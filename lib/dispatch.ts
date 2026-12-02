@@ -26,7 +26,10 @@ export const VERIFY_COMMAND_FILE = "verify-command.json";
 
 const GATE_DENY: Record<Gate, string[]> = {
   push: [],
-  "shared-write": ["Bash(glab *)", "Bash(gh issue *)", "Bash(gh pr *)", "Bash(gh repo *)", "Bash(*curl*-X POST*)", "Bash(*curl*-X PUT*)", "Bash(*curl*-X DELETE*)"],
+  "shared-write": [
+    ...["mr create", "mr merge", "mr approve", "mr revoke", "mr close", "mr reopen", "mr update", "mr note", "mr delete", "mr rebase", "issue", "repo create", "repo delete", "repo fork", "repo archive", "repo transfer", "repo update", "release", "variable", "label", "snippet", "schedule", "ci delete", "ci cancel", "ci run", "auth", "config"].map((c) => `Bash(glab ${c}*)`),
+    ...["-X", "--method", "-f ", "--field", "-F ", "--raw-field", "--input"].map((f) => `Bash(glab api*${f}*)`),
+    "Bash(gh issue *)", "Bash(gh pr *)", "Bash(gh repo *)", "Bash(*curl*-X POST*)", "Bash(*curl*-X PUT*)", "Bash(*curl*-X DELETE*)"],
   delete: ["Bash(rm -rf *)", "Bash(git branch -D *)","Bash(git clean *)"],
 };
 const ALWAYS_DENY = ["Bash(*--no-verify*)", "Bash(*core.hooksPath*)", "Bash(*core.hookspath*)", "Bash(*GIT_CONFIG*)", "Bash(*env -i*)", "Bash(*pushurl*)", "Bash(security *)", "Bash(*Bun.secrets*)"];
