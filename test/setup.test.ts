@@ -361,6 +361,7 @@ test("the mode hooks send Explore and Plan to read the mode, remind a long sessi
   turn(190_000);
   const card = prompt();
   expect(card).toContain("nok-mode reminder: this session is long");
+  expect(card).toContain("Keep this chat the hub");
   expect(card).toContain("- ห้ามบอกราคากับลูกค้า");
   expect(card).toContain("- ทดสอบบน Chrome (2)");
   expect(card).not.toContain("ตอบสั้น");

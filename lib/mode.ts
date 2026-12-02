@@ -211,6 +211,7 @@ export function promptCard(id: string | undefined, transcript: string | undefine
     out.push(
       [
         `${profile.name}-mode reminder: this session is long, and ${profile.name}-mode, loaded at its start, still governs this turn. If it is no longer in your context, read ${MODE_FILE} in full before you reply.`,
+        `Keep this chat the hub, not the workshop: work that will take many more turns here (QA, waiting on CI, a long back-and-forth on one topic) moves to a session of its own where the app can start one (start_session, or hand_off_to_session for the task in progress), with its role and what it must not touch in the brief, and only its result comes back here. Code changes in a project still go through dispatch.`,
         ...(redLines.length ? ["Red lines:", ...redLines.map((r) => `- ${forbid(r)}`)] : []),
         ...(missed.length ? [`Rules missed most in the last ${CARD_DAYS} days:`, ...missed] : []),
       ].join("\n"),
