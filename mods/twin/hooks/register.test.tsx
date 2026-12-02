@@ -74,6 +74,32 @@ test('on desktop each decision gets its own bar above the status line, and its a
   await ui.unmount()
 })
 
+for (const surface of SURFACES) {
+  test(`on ${surface} a blocked card says what it is stuck on and offers the buttons that clear it`, async ($, on) => {
+    const sent: string[] = []
+    on('prompt.submit', (_, e) => {
+      sent.push(e.text)
+      return { text: e.text }
+    })
+    const filled: string[] = []
+    on('prompt.fill', (_, e) => {
+      filled.push(e.text)
+      return { isFilled: true }
+    })
+    const blocked = { id: 'f', project: 'shop', slug: 'qr-repay', status: 'finished', outcome: 'blocked', answered: false, gates: [], turn: 2, doing: 'paused until the backend fixes QR checkout', agents: [], commits: 0, pushed: false, activeAt: NOW }
+    await start($, on, '/dev/nok', { runs: [blocked] })
+    const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    expect(await ui.find({ type: 'Text', text: /paused until the backend fixes QR checkout/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /qr-repay is blocked/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-f-Report' })).toBeDefined()
+    await ui.press({ key: 'bar-f-Answer' })
+    expect(filled).toEqual(['Answer for f: '])
+    await ui.press({ key: 'bar-f-Close' })
+    expect(sent).toEqual(['Close f'])
+    await ui.unmount()
+  })
+}
+
 test('on the terminal the pane leads with decisions, shows live subagents, and opens a report in place', async ($, on) => {
   await start($, on, '/dev/nok')
   const ui = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface: 'terminal', props: PANE_PROPS })
@@ -117,6 +143,8 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /ops · just now/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^Needs attention$/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Report' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-e-Answer' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-e-Close' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
     await ui.unmount()
   })
@@ -128,7 +156,8 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /^2 in progress · 1 agent working$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^In progress$/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'b-Ship UAT' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'e-Answer' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'e-Answer' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'e-Close' })).toBeDefined()
     await ui.unmount()
   })
 

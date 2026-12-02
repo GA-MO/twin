@@ -96,7 +96,7 @@ function kindOf(run: Run): Kind {
 
 function ask(run: Run, kind: Kind) {
   if (run.status === 'crashed') return `${run.slug} stopped mid-run`
-  if (run.outcome === 'blocked') return `${run.slug} is blocked`
+  if (run.outcome === 'blocked') return run.doing || `${run.slug} is blocked`
   if (kind === 'approve') return `Approve ${run.gates.join(' and ')} for ${run.slug}`
   if (kind === 'question') return run.doing || `${run.slug} has a question`
   if (kind === 'ship') return `${run.slug} is ready to ship`
@@ -105,12 +105,14 @@ function ask(run: Run, kind: Kind) {
 
 const REPORT: Action = { label: 'Report', text: '', isReport: true }
 
+const answer = (run: Run): Action => ({ label: 'Answer', text: `Answer for ${run.id}: `, isPrimary: true, isFill: true })
+
 function actions(run: Run, kind: Kind): Action[] {
   const gates = run.gates.join(', ')
   if (kind === 'approve') return [{ label: `Approve ${gates}`, text: `ok ${gates} ${run.id}`, isPrimary: true }, REPORT]
-  if (kind === 'question') return [{ label: 'Answer', text: `Answer for ${run.id}: `, isPrimary: true, isFill: true }, REPORT]
+  if (kind === 'question') return [answer(run), REPORT]
   if (kind === 'ship') return [{ label: 'Ship UAT', text: `ship uat ${run.id}`, isPrimary: true }, { label: 'Close', text: `Close ${run.id}` }]
-  return [{ ...REPORT, isPrimary: true }]
+  return [answer(run), { label: 'Close', text: `Close ${run.id}` }, REPORT]
 }
 
 function hereActions(run: Run, kind: Kind): Action[] {

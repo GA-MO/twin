@@ -106,9 +106,10 @@ Each run that waits on you gets a card. The card names the kind, the project and
 | **Approval** | The run is done and asks for a gate, such as a push. | **Approve push**, **Report** |
 | **Question** | The worker needs an answer to go on. | **Answer**, **Report** |
 | **Ready to ship** | The run has commits that are not pushed yet. | **Ship UAT**, **Close** |
-| **Needs attention** | The worker stopped, is blocked, or left no readable report. | **Report** |
+| **Needs attention** | The worker stopped, is blocked, or left no readable report. A blocked card says what it is stuck on. | **Answer**, **Close**, **Report** |
 
 - **Answer** puts the start of a reply in the message box. You type the rest.
+- A card leaves the band when the run can go on or is closed. Answer, approve or ship it, or press **Close** to end the run. Close removes the run and its worktree, so work you pick up later starts as a new run.
 - **Report** opens the run's report inside the card.
 - After you click a button, it changes to "Sent: … Waiting for `<agent name>`", so you do not send it twice.
 

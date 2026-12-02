@@ -117,6 +117,8 @@ const long = run({
 
 const crashed = run({ id: "r12", project: "shop-web", slug: "cart-badge", status: "crashed", outcome: null, commits: 2, doing: "worker stopped while running bun test", activeAt: ago(7) });
 
+const blocked = run({ id: "r13", project: "sol-new-web", slug: "trello-5fnuz3xj-qr-repay-stuck", status: "finished", outcome: "blocked", doing: "พักไว้ตามที่เจ้าของบอก รอ backend แก้ QR checkout ที่ตอบ 302 ไปหน้าผลก่อนสแกน แล้วค่อยทำซ้ำบน UAT", activeAt: ago(540) });
+
 const snap = (runs: Run[], others: Run[] = []): Snapshot => ({ name: "nok", runs, theirs: others, readAt: Date.now() });
 
 export const SCENARIOS: Record<string, () => Snapshot> = {
@@ -128,6 +130,7 @@ export const SCENARIOS: Record<string, () => Snapshot> = {
   "other session": () => snap([], [theirsWaiting, theirs]),
   done: () => snap([done]),
   failed: () => snap([crashed, working]),
+  blocked: () => snap([blocked, working]),
   typical: () => snap([approve, question, working, reviewing, quiet, ship, done], [theirsWaiting, theirs]),
   "many waiting": () => snap([approve, question, long, run({ ...question, id: "r9", slug: "faq-page" }), working], [theirs]),
   "long names": () => snap([long, working, ship]),

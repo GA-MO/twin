@@ -429,7 +429,7 @@ function ownerSession(owner: string | null, live: LiveSession[] | null): OwnerSe
 
 export function summarize(v: RunView, live: LiveSession[] | null = null): RunSummary {
   const p = transcript(v);
-  const doing = v.status === "running" ? lastWords(v) : v.handling ? v.handling : v.report ? (v.report.question ?? v.report.did) : v.rawResult;
+  const doing = v.status === "running" ? lastWords(v) : v.handling ? v.handling : v.report ? (v.report.question ?? (v.report.outcome === "blocked" && !["", "-"].includes(v.report.pending.trim()) ? v.report.pending : v.report.did)) : v.rawResult;
   return {
     id: v.id,
     owner: v.owner,

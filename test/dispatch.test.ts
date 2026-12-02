@@ -366,11 +366,14 @@ test("a finished turn stays off the band while the agent reviews it, handle keep
     expect(s.twin(["runs", id], "", me).out).toContain("gamo จัดการอยู่: เช็ค pipeline sit");
     mkdirSync(join(dir, "turn-2"), { recursive: true });
     for (const [f, v] of [["pid", "1"], ["exit", "0"], ["prompt.md", "retry"]]) writeFileSync(join(dir, "turn-2", f!), v!);
-    writeFileSync(join(dir, "turn-2/result.json"), JSON.stringify({ subtype: "success", is_error: false, structured_output: { ...REPORT, outcome: "blocked", inputs_tried: [] } }));
+    writeFileSync(join(dir, "turn-2/result.json"), JSON.stringify({ subtype: "success", is_error: false, structured_output: { ...REPORT, outcome: "blocked", pending: "รอ backend แก้ QR checkout", inputs_tried: [] } }));
     expect(summary().handling).toBe("gamo is reviewing this turn before it asks you");
     const past = new Date(Date.now() - 11 * 60_000);
     utimesSync(join(dir, "turn-2/exit"), past, past);
     expect(summary().handling).toBeNull();
+    expect(summary().doing).toBe("รอ backend แก้ QR checkout");
+    writeFileSync(join(dir, "turn-2/result.json"), JSON.stringify({ subtype: "success", is_error: false, structured_output: { ...REPORT, outcome: "blocked", pending: "-", inputs_tried: [] } }));
+    expect(summary().doing).toBe("ทำแล้ว");
     writeFileSync(join(dir, "closed.md"), "closed");
     expect(s.twin(["handle", id, "x"], "", me).err).toContain("ไม่ได้รอคำตอบอยู่");
   } finally {
