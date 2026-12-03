@@ -853,7 +853,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
   const stopped = await stopProcessesIn(view.worktree);
   const kept = await keepIgnored(view.repo, view.worktree, id);
   const head = (await $`git -C ${view.repo} rev-parse -q --verify ${`refs/heads/${view.branch}`}`.quiet().nothrow()).text().trim();
-  if (!kept.failed) await $`git -C ${view.repo} worktree remove --force ${view.worktree}`.quiet().nothrow();
+  const removed = !kept.failed && (await removeWorktree(view.repo, view.worktree));
   await $`git -C ${view.repo} branch -D ${view.branch}`.quiet().nothrow();
   rmSync(join(runDir(id), "hooks"), { recursive: true, force: true });
   const remote = await dropRemoteBranch(view.repo, view.branch, opts.dropUnmergedRemote ?? false);
@@ -869,7 +869,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
     }
   })();
   return [
-    `ปิด ${id} · ลบ worktree + branch local`,
+    removed ? `ปิด ${id} · ลบ worktree + branch local` : kept.failed ? `ปิด ${id} · ลบ branch local` : `ปิด ${id} · ลบ branch local แล้ว แต่ลบโฟลเดอร์ worktree ${view.worktree} ไม่ได้: ยังกิน disk อยู่`,
     ...keptLines(kept, view.worktree),
     ...(remote ? [remote] : []),
     ...(stopped ? [`หยุด process ที่ค้าง ${stopped} ตัว`] : []),
@@ -1041,6 +1041,12 @@ async function keepIgnored(repo: string, worktree: string, label: string): Promi
   return kept;
 }
 
+export async function removeWorktree(repo: string, worktree: string): Promise<boolean> {
+  if (existsSync(worktree)) await $`chmod -R u+w ${worktree}`.quiet().nothrow();
+  await $`git -C ${repo} worktree remove --force ${worktree}`.quiet().nothrow();
+  return !existsSync(worktree);
+}
+
 function keptLines(k: Kept, worktree: string): string[] {
   return [
     ...(k.home ? [`เก็บไฟล์ที่ git ไม่ track ${k.home} ไฟล์ไว้ใน checkout หลัก`] : []),
@@ -1154,7 +1160,7 @@ export async function sweepWorktrees(repoPath: string, agent: string, base: stri
     if (!dry) {
       await stopProcessesIn(path);
       if ((await keepIgnored(repo, path, basename(path))).failed) continue;
-      if ((await $`git -C ${repo} worktree remove --force ${path}`.quiet().nothrow()).exitCode !== 0) continue;
+      if (!(await removeWorktree(repo, path))) continue;
       if (branch) await $`git -C ${repo} branch -D ${branch}`.quiet().nothrow();
     }
     swept.push(basename(path));
