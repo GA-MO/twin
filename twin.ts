@@ -618,9 +618,10 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   _drain: {
-    help: "_drain <id>  (ภายใน) ส่ง followup ที่เข้าคิวไว้เป็น turn ถัดไป",
-    run: async ([id]) => {
-      if (id) await drain(id);
+    help: "_drain <id> [turn ที่เพิ่งจบ]  (ภายใน) ส่ง followup ที่เข้าคิวไว้เป็น turn ถัดไป ถ้ายังไม่มี turn ใหม่กว่านั้นเริ่มไปแล้ว",
+    run: async ([id, ended]) => {
+      if (ended !== undefined && !/^\d+$/.test(ended)) throw new Error("ใช้: _drain <id> [turn ที่เพิ่งจบ เป็นตัวเลข]");
+      if (id) await drain(id, ended === undefined ? undefined : Number(ended));
     },
   },
   _clickcheck: {

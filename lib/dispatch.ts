@@ -258,9 +258,9 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
     `TWIN_PORT=${run.port} ${args.map(q).join(" ")} < ${q(join(dir, "prompt.md"))} > ${q(join(dir, "result.json"))} 2> ${q(join(dir, "err.log"))}`,
     `code=$?`,
     `${twin("_clickcheck")} > ${q(join(dir, "clickcheck.log"))} 2>&1`,
-    `${twin("_drain")} > ${q(join(dir, "drain.log"))} 2>&1`,
+    `${twin("_drain")} ${n} > ${q(join(dir, "drain.log"))} 2>&1`,
     `echo $code > ${q(join(dir, "exit"))}`,
-    `${twin("_drain")} >> ${q(join(dir, "drain.log"))} 2>&1`,
+    `${twin("_drain")} ${n} >> ${q(join(dir, "drain.log"))} 2>&1`,
     `${twin("_verify")} ${n} --mark >> ${q(join(dir, "verify.log"))} 2>&1`,
     twin("_done"),
     `${twin("_verify")} ${n} > ${q(join(dir, "verify.log"))} 2>&1`,
@@ -725,9 +725,26 @@ export function queueChecks(id: string) {
   writeFileSync(join(queueDir(id), `${Date.now()}-check.json`), JSON.stringify({ message: `${asks.join("\n")}\nแล้วรายงานใหม่`, approve: [], check: true }));
 }
 
-export async function drain(id: string) {
+const CLAIM_STALE_MS = 60_000;
+
+function claimTurn(id: string, n: number): boolean {
+  const dir = turnDir(id, n);
+  try {
+    mkdirSync(dir);
+    return true;
+  } catch {
+    if (existsSync(join(dir, "pid")) || Date.now() - statSync(dir).mtimeMs < CLAIM_STALE_MS) return false;
+    rmSync(dir, { recursive: true });
+    return claimTurn(id, n);
+  }
+}
+
+export async function drain(id: string, endedTurn?: number) {
   const dir = queueDir(id);
   if (existsSync(join(runDir(id), "closed.md")) || !existsSync(dir)) return;
+  const n = lastTurn(id) + 1;
+  if (endedTurn !== undefined && n !== endedTurn + 1) return;
+  if (!claimTurn(id, n)) return;
   const claimed = readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => {
     const to = join(dir, `${f}.${process.pid}`);
     try {
@@ -737,15 +754,13 @@ export async function drain(id: string) {
       return [];
     }
   });
-  if (!claimed.length) return;
+  if (!claimed.length) return void rmSync(turnDir(id, n), { recursive: true });
   const items = claimed.map((f) => Queued.parse(JSON.parse(readFileSync(f, "utf8"))));
   stopVerifier(id, lastTurn(id));
   for (const f of claimed) rmSync(f);
   const approve = GATES.filter((g) => items.some((i) => i.approve.includes(g)));
   const prefix = approve.length ? `อนุมัติแล้ว: ${approve.join(", ")} (เฉพาะ turn นี้)\n` : "";
   const run = readRunFile(id);
-  const n = lastTurn(id) + 1;
-  mkdirSync(turnDir(id, n), { recursive: true });
   if (items.some((i) => i.check || i.clickCheck)) writeFileSync(join(turnDir(id, n), "check"), "");
   const fix = items.some((i) => i.fix);
   if (fix || items.some((i) => !i.check && !i.clickCheck && !i.pick && !i.approve.length)) writeFileSync(join(turnDir(id, n), "touch"), fix ? FIX_MARK : "");

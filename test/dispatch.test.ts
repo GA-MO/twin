@@ -381,6 +381,32 @@ test("a finished turn stays off the band while the agent reviews it, handle keep
   }
 }, 120_000);
 
+test("a followup queued while a turn is ending starts one turn, never a second turn beside the one already running", () => {
+  const id = "1203-1658-proj-queued";
+  const dir = join(s.repo, "runs", id);
+  mkdirSync(join(dir, "queue"), { recursive: true });
+  writeFileSync(join(dir, "run.json"), JSON.stringify({ id, agent: "gamo", project: "proj", repo: project, slug: "queued", worktree: join(project, ".claude/worktrees/gamo-queued"), branch: "gamo/queued", base: "main", session: "s", port: 4161, startedAt: new Date().toISOString() }));
+  for (const n of [3, 4]) {
+    mkdirSync(join(dir, `turn-${n}`), { recursive: true });
+    writeFileSync(join(dir, `turn-${n}`, "pid"), String(process.pid));
+    writeFileSync(join(dir, `turn-${n}`, "prompt.md"), "go");
+  }
+  writeFileSync(join(dir, "turn-3/exit"), "0");
+  writeFileSync(join(dir, "queue", `${Date.now()}-late.json`), JSON.stringify({ message: "แนวคลื่น", approve: [] }));
+  try {
+    expect(s.twin(["_drain", id, "3"]).code).toBe(0);
+    expect(existsSync(join(dir, "turn-5"))).toBe(false);
+    expect(readdirSync(join(dir, "queue"))).toHaveLength(1);
+    expect(s.twin(["_drain", id, "x"]).code).toBe(1);
+    mkdirSync(join(dir, "turn-5"));
+    expect(s.twin(["_drain", id]).code).toBe(0);
+    expect(readdirSync(join(dir, "queue"))).toHaveLength(1);
+    expect(existsSync(join(dir, "turn-5/pid"))).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}, 120_000);
+
 test("close leaves nothing behind: processes in the worktree stop and a merged remote branch goes; clean sweeps what older runs left", async () => {
   const origin = join(s.work, "tidy-origin.git");
   s.git(s.work, "init", "-q", "--bare", origin);
