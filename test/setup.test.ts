@@ -33,7 +33,7 @@ beforeAll(() => {
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
 test("setup names the agent, installs its mode skill and hook, and keeps the owner's settings", () => {
-  const r = twin(["setup", "nok", "--no-schedule"]);
+  const r = twin(["setup", "nok", "--no-schedule", "--no-doctor"]);
   expect(r.err).toBe("");
   expect(r.code).toBe(0);
   const profile = JSON.parse(readFileSync(join(repo, "profile/twin.json"), "utf8"));
@@ -50,7 +50,7 @@ test("setup names the agent, installs its mode skill and hook, and keeps the own
 }, 120_000);
 
 test("setup speaks English on a computer set to English, and Thai on one set to the Thai language or region", () => {
-  const en = twin(["setup", "--no-schedule"], "", { TWIN_LANG: "en" });
+  const en = twin(["setup", "--no-schedule", "--no-doctor"], "", { TWIN_LANG: "en" });
   expect(en.code).toBe(0);
   expect(en.out).toContain("no schedule (--no-schedule)");
   expect(en.out).toContain("Ready: if Claude Desktop is open, quit it and open it again first");
@@ -64,7 +64,7 @@ test("the journal reads no prompt or commit before the owner says yes, and setup
   mkdirSync(transcript, { recursive: true });
   const line = { type: "user", timestamp: new Date().toISOString(), cwd: join(realpathSync(repo), "x"), message: { role: "user", content: "a private prompt" } };
   writeFileSync(join(transcript, "s.jsonl"), `${JSON.stringify(line)}\n`);
-  const setup = twin(["setup", "--no-schedule"]);
+  const setup = twin(["setup", "--no-schedule", "--no-doctor"]);
   expect(setup.out).toContain("ยังไม่อ่าน prompt ที่คุณพิมพ์ใน Claude Code, ประวัติ claude.ai, commit ของคุณใน git จนกว่าคุณจะตอบว่าให้อ่านตอน onboard");
   expect(twin(["sync", "journal"]).out).toContain("journal: off");
   const today = new Date().toLocaleDateString("sv-SE");
@@ -107,7 +107,7 @@ test("the mod's marketplace is named for this checkout, so another twin clone on
   expect(before).toMatch(/^twin-mods-[0-9a-f]{8}$/);
   const legacy = { extraKnownMarketplaces: { "twin-mods": { source: { source: "directory", path: "/tmp/gone/mods" } }, other: { source: { source: "directory", path: "/x" } } }, enabledPlugins: { "twin@twin-mods": true, "keep@other": true } };
   writeFileSync(localFile, JSON.stringify(legacy));
-  expect(twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
   const local = JSON.parse(readFileSync(localFile, "utf8"));
   expect(marketplace()).toBe(before);
   expect(Object.keys(local.extraKnownMarketplaces).sort()).toEqual([before, "other"].sort());
@@ -127,7 +127,7 @@ test("a session start rebuilds the mod's marketplace after a pull removed the ma
   rmSync(join(repo, "mods/.claude-plugin/marketplace.json"));
   expect(twin(["mode"]).code).toBe(0);
   expect(existsSync(join(repo, "mods/.claude-plugin/marketplace.json"))).toBe(false);
-  expect(twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 test("a mod the owner turned off stays off when its marketplace is renamed", () => {
@@ -136,7 +136,7 @@ test("a mod the owner turned off stays off when its marketplace is renamed", () 
   expect(twin(["mode"]).code).toBe(0);
   expect(JSON.parse(readFileSync(localFile, "utf8")).enabledPlugins).toEqual({ [`twin@${marketplace()}`]: false });
   writeFileSync(localFile, JSON.stringify({}));
-  expect(twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 test("setup forgets only the twin marketplaces Claude registered for this checkout or for a folder that is gone", () => {
@@ -152,12 +152,12 @@ test("setup forgets only the twin marketplaces Claude registered for this checko
     { name: marketplace(), path: realpathSync(join(repo, "mods")) },
   ];
   writeFileSync(join(bin, "claude"), `#!/bin/sh\nif [ "$3" = list ]; then echo '${JSON.stringify(listed)}'; elif [ "$3" = remove ]; then echo "$4" >> ${removed}; fi\n`, { mode: 0o755 });
-  expect(twin(["setup", "--no-schedule"], "", { PATH: `${bin}:/usr/bin:/bin` }).code).toBe(0);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"], "", { PATH: `${bin}:/usr/bin:/bin` }).code).toBe(0);
   expect(readFileSync(removed, "utf8").trim().split("\n")).toEqual(["twin-mods", "twin-mods-deadbeef"]);
 }, 120_000);
 
 test("running setup again changes nothing it already did", () => {
-  expect(twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
   const settings = JSON.parse(readFileSync(join(home, ".claude/settings.json"), "utf8"));
   expect(settings.hooks.SessionStart).toHaveLength(2);
 }, 120_000);
@@ -166,16 +166,16 @@ test("project scope keeps the hook and the mode skill inside this repo, and glob
   const hooks = (file: string) => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")).hooks?.SessionStart ?? []) : []).flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((h) => h.command));
   const globalFile = join(home, ".claude/settings.json");
   const localFile = join(repo, ".claude/settings.local.json");
-  expect(twin(["setup", "--scope", "project", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--scope", "project", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(hooks(localFile).filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
   expect(hooks(globalFile)).toEqual(["echo mine"]);
   expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe("my own rules\n");
   expect(existsSync(join(repo, ".claude/skills/nok-mode/SKILL.md"))).toBe(true);
   expect(existsSync(join(home, ".claude/skills/nok-mode"))).toBe(false);
   expect(JSON.parse(readFileSync(localFile, "utf8")).enabledPlugins[`twin@${marketplace()}`]).toBe(true);
-  expect(twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(hooks(localFile).filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
-  expect(twin(["setup", "--scope", "global", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--scope", "global", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(hooks(localFile)).toEqual([]);
   expect(hooks(globalFile).filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
   expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8").match(/state\/mode\.md/g)).toHaveLength(1);
@@ -185,7 +185,7 @@ test("project scope keeps the hook and the mode skill inside this repo, and glob
 }, 120_000);
 
 test("a name that cannot be a skill name is refused with the rule", () => {
-  const r = twin(["setup", "Nok Boss", "--no-schedule"]);
+  const r = twin(["setup", "Nok Boss", "--no-schedule", "--no-doctor"]);
   expect(r.code).toBe(1);
   expect(r.err).toContain("a-z");
 });
@@ -223,7 +223,7 @@ test("the profile file is written only through the CLI", () => {
 
 test("a new name that collides with the owner's own skill changes nothing", () => {
   mkdirSync(join(home, ".claude/skills/boss-mode"), { recursive: true });
-  const r = twin(["setup", "boss", "--no-schedule"]);
+  const r = twin(["setup", "boss", "--no-schedule", "--no-doctor"]);
   expect(r.code).toBe(1);
   expect(JSON.parse(readFileSync(join(repo, "profile/twin.json"), "utf8")).name).toBe("nok");
   expect(readFileSync(join(home, ".claude/skills/nok-mode/SKILL.md"), "utf8")).toContain("name: nok-mode");
@@ -448,7 +448,7 @@ test("a run whose session has closed belongs to whoever picks it up next", () =>
 }, 120_000);
 
 test("uninstall removes the hook, the skill link, the mod and the schedule files, and keeps the owner's data", () => {
-  expect(twin(["setup", "--scope", "global"]).code).toBe(0);
+  expect(twin(["setup", "--scope", "global", "--no-doctor"]).code).toBe(0);
   const out = twin(["uninstall"]);
   expect(out.code).toBe(0);
   const after = JSON.parse(readFileSync(join(home, ".claude/settings.json"), "utf8"));

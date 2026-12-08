@@ -10,7 +10,7 @@ beforeAll(() => {
   s.git(s.repo, "init", "-q", "-b", "main");
   s.git(s.repo, "add", "-A");
   s.git(s.repo, "commit", "-q", "-m", "template");
-  expect(s.twin(["setup", "nok", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 afterAll(() => s.remove());
@@ -129,7 +129,7 @@ test("setup links the owner's skills where Claude Code reads them, in either sco
   mkdirSync(join(s.home, ".claude/skills/mine"), { recursive: true });
   writeFileSync(join(s.home, ".claude/skills/mine/SKILL.md"), "the owner's own");
   expect(s.twin(["brief"]).out).toContain("skill foo ยังไม่ได้ลิงก์");
-  const global = s.twin(["setup", "--no-schedule"]);
+  const global = s.twin(["setup", "--no-schedule", "--no-doctor"]);
   expect(global.code).toBe(0);
   expect(global.out).toContain("ข้าม skill dispatch");
   expect(global.out).toContain("ข้าม skill mine");
@@ -141,7 +141,7 @@ test("setup links the owner's skills where Claude Code reads them, in either sco
   expect(brief).toContain("skill dispatch ชื่อซ้ำกับ skill ที่มีอยู่แล้ว");
   rmSync(join(s.repo, "profile/skills/dispatch"), { recursive: true });
 
-  expect(s.twin(["setup", "--scope", "project", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "--scope", "project", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(readFileSync(join(s.repo, ".claude/skills/foo/SKILL.md"), "utf8")).toContain("name: foo");
   expect(readFileSync(join(s.repo, ".claude/skills/mine/SKILL.md"), "utf8")).toContain("name: mine");
   expect(existsSync(join(s.home, ".claude/skills/foo"))).toBe(false);
@@ -149,7 +149,7 @@ test("setup links the owner's skills where Claude Code reads them, in either sco
   expect(s.git(s.repo, "status", "--porcelain", "--", ".claude")).toBe("");
 
   rmSync(join(s.repo, "profile/skills/mine"), { recursive: true });
-  expect(s.twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(isLink(join(s.repo, ".claude/skills/mine"))).toBe(false);
   expect(existsSync(join(s.repo, ".claude/skills/foo"))).toBe(true);
 
@@ -159,7 +159,7 @@ test("setup links the owner's skills where Claude Code reads them, in either sco
   expect(existsSync(join(s.home, ".claude/skills/foo"))).toBe(false);
   expect(existsSync(join(s.home, ".claude/skills/mine/SKILL.md"))).toBe(true);
   expect(existsSync(join(s.repo, "profile/skills/foo/SKILL.md"))).toBe(true);
-  expect(s.twin(["setup", "--scope", "global", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "--scope", "global", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(readFileSync(join(s.home, ".claude/skills/foo/SKILL.md"), "utf8")).toContain("name: foo");
 }, 120_000);
 
@@ -168,7 +168,7 @@ test("a dangling link in profile/skills costs only that skill", () => {
   const brief = s.twin(["brief"]);
   expect(brief.code).toBe(0);
   expect(brief.out).toStartWith("# nok ·");
-  expect(s.twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
   rmSync(join(s.repo, "profile/skills/ghost"));
 }, 120_000);
 
@@ -182,11 +182,11 @@ test("a collector cannot write outside its own state folder", () => {
 
 test("renaming the agent keeps the secret service it started with", () => {
   expect(JSON.parse(readFileSync(join(s.repo, "profile/twin.json"), "utf8")).secretService).toBe("nok");
-  expect(s.twin(["setup", "kai", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "kai", "--no-schedule", "--no-doctor"]).code).toBe(0);
   const profile = JSON.parse(readFileSync(join(s.repo, "profile/twin.json"), "utf8"));
   expect(profile.name).toBe("kai");
   expect(profile.secretService).toBe("nok");
-  expect(s.twin(["setup", "nok", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 test("profile/CLAUDE.md and the rendered mode are imported into this repo's sessions", () => {

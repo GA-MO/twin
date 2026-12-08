@@ -22,6 +22,8 @@ import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
 import { exportFile } from "./lib/transcript.ts";
 import { update } from "./lib/update.ts";
+import { doctor, doctorAlert, doctorUsage, parseTiers, type Tier } from "./lib/doctor.ts";
+import { VERSION } from "./lib/version.ts";
 import { stepsReport } from "./collectors/audit.ts";
 import { liveSessions, ownerIsGone } from "./lib/sessions.ts";
 import { tr } from "./lib/lang.ts";
@@ -436,9 +438,11 @@ async function readHidden(label: string): Promise<string> {
   }
 }
 
+const SETUP_TIERS: Tier[] = [1, 2];
+
 const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void> }> = {
   setup: {
-    help: "setup [<ชื่อ agent>] [--dev <path>] [--scope global|project] [--no-schedule | --schedule] [--no-sync]  ตั้งชื่อ agent, ตรวจเครื่อง, เขียน profile/, ติดตั้ง <ชื่อ>-mode + SessionStart hook (global: ~/.claude ทุก session · project: เฉพาะ repo นี้) + ตารางเวลา sync (รันซ้ำได้)",
+    help: "setup [<ชื่อ agent>] [--dev <path>] [--scope global|project] [--no-schedule | --schedule] [--no-sync] [--no-doctor]  ตั้งชื่อ agent, ตรวจเครื่อง, เขียน profile/, ติดตั้ง <ชื่อ>-mode + SessionStart hook (global: ~/.claude ทุก session · project: เฉพาะ repo นี้) + ตารางเวลา sync แล้วรัน doctor ชั้น 1 และ 2 (รันซ้ำได้)",
     run: async (args) => {
       const devRoot = flag(args, "--dev");
       const scopeArg = flag(args, "--scope");
@@ -454,6 +458,11 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       if (args.includes("--no-sync")) return;
       await syncIsolated(await enabledCollectors(profile));
       console.log(`\n${consentLine(profile)}`);
+      if (!args.includes("--no-doctor")) {
+        console.log("");
+        await doctor(SETUP_TIERS, (line) => console.log(line));
+      }
+      console.log("");
       console.log(
         tr(
           `พร้อมแล้ว: ถ้าเปิด Claude Desktop ค้างไว้ ให้ปิดแอปแล้วเปิดใหม่ก่อน (session ที่เปิดอยู่จะยังไม่เห็น twin) แล้วเปิดแท็บ Code เลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้ใน terminal ใหม่) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`,
@@ -467,6 +476,14 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: async () => {
       for (const l of await update()) console.log(l.startsWith("  ") ? l : `- ${l}`);
       Bun.spawnSync([process.execPath, join(ROOT, "twin.ts"), "sync", "update"], { stdout: "ignore", stderr: "ignore", timeout: 60_000 });
+    },
+  },
+  doctor: {
+    help: "doctor [1|2|3|all]  ตรวจว่า twin พร้อมใช้ไหม พร้อมวิธีแก้ทุกข้อที่ไม่ผ่าน · 1 เครื่องพร้อม (ไม่กี่วินาที, ค่าเริ่มต้น) · 2 ส่งงานจิ๋วให้ worker ใน repo ชั่วคราวแล้วลบทิ้ง · 3 ลองกฎที่เจ้าของยืนยันแล้ว 3 ข้อกับสถานการณ์ใหม่ · all ทุกชั้น",
+    run: async (args) => {
+      if (args.some((a) => a === "--help" || a === "-h")) return console.log(doctorUsage());
+      const { failed } = await doctor(parseTiers(args), (line) => console.log(line));
+      if (failed) process.exit(1);
     },
   },
   uninstall: {
@@ -574,7 +591,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       for (const name of enabled) if ((await loadCollector(name)).refreshOnBrief) await runCollector(name, profile);
       const fragments = readFragments(enabled);
       const notices = [...mine().problems, ...ownerCollectors().problems, ...skillNotices(profile.name, profile.scope)];
-      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem()].filter((a) => a !== null)));
+      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date())].filter((a) => a !== null)));
       process.exit(0);
     },
   },
@@ -674,7 +691,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
 const mine = () => ownerFiles("commands", Object.keys(COMMANDS));
 
 async function help(): Promise<string> {
-  const engine = Object.entries(COMMANDS).filter(([k]) => !k.startsWith("_")).map(([, c]) => `bun twin.ts ${c.help}`);
+  const engine = [`twin ${VERSION}`, "", ...Object.entries(COMMANDS).filter(([k]) => !k.startsWith("_")).map(([, c]) => `bun twin.ts ${c.help}`)];
   const owner = mine();
   const loaded = await Promise.all([...owner.files].map(([name, file]) => loadOwnerCommand(name, file)));
   const lines = [
@@ -685,6 +702,7 @@ async function help(): Promise<string> {
 }
 
 async function main(cmd: string | undefined, args: string[]) {
+  if (cmd === "--version" || cmd === "-v") return console.log(VERSION);
   const engine = cmd ? COMMANDS[cmd] : undefined;
   if (engine) {
     if (mine().problems.some((p) => p.startsWith(`profile/commands/${cmd}.ts `))) console.error(`⚠ profile/commands/${cmd}.ts ชื่อซ้ำกับคำสั่งของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`);

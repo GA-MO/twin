@@ -38,7 +38,7 @@ beforeAll(() => {
   writeFileSync(join(project, "bundle.tsx"), "export const Bundle = 1;\n");
   s.git(project, "add", "-A");
   s.git(project, "commit", "-q", "-m", "base");
-  expect(s.twin(["setup", "gamo", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "gamo", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 afterAll(() => s.remove());

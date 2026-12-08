@@ -57,7 +57,7 @@ beforeAll(() => {
   mkdirSync(project, { recursive: true });
   s.git(project, "init", "-q", "-b", "main");
   s.git(project, "commit", "-q", "--allow-empty", "-m", "base");
-  expect(s.twin(["setup", "gamo", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "gamo", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 afterAll(() => s.remove());

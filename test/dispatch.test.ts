@@ -33,7 +33,7 @@ beforeAll(() => {
   mkdirSync(project, { recursive: true });
   s.git(project, "init", "-q", "-b", "main");
   s.git(project, "commit", "-q", "--allow-empty", "-m", "base");
-  expect(s.twin(["setup", "gamo", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "gamo", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 afterAll(() => s.remove());
@@ -283,7 +283,7 @@ test("how many runs may run at once is the owner's setting, kept across setup, a
   const profile = () => JSON.parse(readFileSync(join(s.repo, "profile/twin.json"), "utf8"));
   expect(profile().maxRuns).toBe(3);
   expect(s.twin(["profile", "maxRuns=6"]).code).toBe(0);
-  expect(s.twin(["setup", "--no-schedule"]).code).toBe(0);
+  expect(s.twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(profile().maxRuns).toBe(6);
   for (const bad of ["0", "-1", "2.5", "abc", "", "21"]) {
     const r = s.twin(["profile", `maxRuns=${bad}`]);
