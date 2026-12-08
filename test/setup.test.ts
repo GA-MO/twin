@@ -53,7 +53,7 @@ test("setup speaks English on a computer set to English, and Thai on one set to 
   const en = twin(["setup", "--no-schedule"], "", { TWIN_LANG: "en" });
   expect(en.code).toBe(0);
   expect(en.out).toContain("no schedule (--no-schedule)");
-  expect(en.out).toContain("Ready: open the Code tab in Claude Desktop");
+  expect(en.out).toContain("Ready: if Claude Desktop is open, quit it and open it again first");
   expect(en.out).not.toMatch(/[ก-๙]/);
   expect(twin(["setup", "--no-schedule", "--no-sync"]).out).toContain("ข้ามตารางเวลา (--no-schedule)");
   expect(["th_TH.UTF-8", "en_TH", "th", "en_US.UTF-8", "en-GB", "C.UTF-8"].map(localeLang)).toEqual(["th", "th", "th", "en", "en", "en"]);

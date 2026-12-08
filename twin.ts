@@ -456,8 +456,8 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       console.log(`\n${consentLine(profile)}`);
       console.log(
         tr(
-          `พร้อมแล้ว: เปิด Claude Desktop แท็บ Code แล้วเลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`,
-          `Ready: open the Code tab in Claude Desktop, pick the folder ${ROOT} (or type claude in this folder), then type onboard so ${profile.name} gets to know you`,
+          `พร้อมแล้ว: ถ้าเปิด Claude Desktop ค้างไว้ ให้ปิดแอปแล้วเปิดใหม่ก่อน (session ที่เปิดอยู่จะยังไม่เห็น twin) แล้วเปิดแท็บ Code เลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้ใน terminal ใหม่) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`,
+          `Ready: if Claude Desktop is open, quit it and open it again first (sessions already open do not see twin), then open the Code tab, pick the folder ${ROOT} (or type claude in this folder in a new terminal), then type onboard so ${profile.name} gets to know you`,
         ),
       );
     },
