@@ -2,6 +2,11 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.2.0 · 2026-12-09
+
+- `bun twin.ts audit steps` shows how many workers listed every step of their playbook.
+- `bun twin.ts audit steps` flags deslop and no-comments steps ticked done with no trace of running them, naming example runs.
+
 ## 0.1.1 · 2026-12-08
 
 - The README shows the latest version, and each new version is released with its changelog in both languages.
