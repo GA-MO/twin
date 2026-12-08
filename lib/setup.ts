@@ -6,7 +6,7 @@ import { installGate, removeGate } from "./evalgate.ts";
 import { OWNER, ownerSkills } from "./extensions.ts";
 import { FILES, starterCoverage } from "./identity.ts";
 import { installSchedule, removeSchedule } from "./os.ts";
-import { MODE_FILE, MODE_HOOK_FILE, MODE_HOOKS, engineSkills, modeReadRule, placeImport, writeMode } from "./mode.ts";
+import { MODE_FILE, MODE_HOOK_FILE, MODE_HOOKS, engineSkills, modeImported, modeReadRule, placeImport, writeMode } from "./mode.ts";
 import { inside } from "./paths.ts";
 import { AgentName, DEFAULT_MAX_RUNS, HOME, MODE_DIR, ROOT, defaultSources, isSandboxedHome, potetoDir, readProfile, writeProfile, type Browser, type Profile } from "./profile.ts";
 import { tr } from "./lang.ts";
@@ -190,6 +190,25 @@ function installHook(scope: Scope): string {
   writeMode();
   const via = scope === "global" ? "~/.claude/CLAUDE.md" : tr("CLAUDE.md ของ repo นี้", "the CLAUDE.md of this repo");
   return tr(`hook ของ mode ใน ${target}${moved ? ` (เอาของเดิมออกจาก ${other})` : ""} · ตัวตนโหลดผ่าน ${via}`, `mode hooks in ${target}${moved ? ` (removed the old one from ${other})` : ""} · identity loads through ${via}`);
+}
+
+export function installProblems(name: string, scope: Scope): string[] {
+  const settings = scope === "global" ? globalSettings() : localSettings();
+  const hooks = (() => {
+    try {
+      return readSettings(settings).hooks ?? {};
+    } catch {
+      return null;
+    }
+  })();
+  const missingHooks = hooks === null ? [] : MODE_HOOKS.filter((h) => !(hooks[h.event] ?? []).some(ours)).map((h) => h.event);
+  return [
+    ...(pointsHere(skillLink(name, scope)) ? [] : [tr(`skill ${name}-mode ยังไม่ได้ลิงก์`, `the ${name}-mode skill is not linked`)]),
+    ...(hooks === null ? [tr(`${settings} ไม่ใช่ JSON ที่ถูกต้อง`, `${settings} is not valid JSON`)] : missingHooks.length ? [tr(`hook ${missingHooks.join(", ")} ไม่อยู่ใน ${settings}`, `the ${missingHooks.join(", ")} hooks are missing from ${settings}`)] : []),
+    ...(scope === "global" && !modeImported() ? [tr("~/.claude/CLAUDE.md ยังไม่ได้โหลดตัวตน", "~/.claude/CLAUDE.md does not load the identity")] : []),
+    ...(existsSync(MODE_FILE) ? [] : [tr("ยังไม่มี state/mode.md", "state/mode.md is missing")]),
+    ...skillNotices(name, scope),
+  ];
 }
 
 const MARKETPLACE = `twin-mods-${new Bun.CryptoHasher("sha256").update(ROOT).digest("hex").slice(0, 8)}`;

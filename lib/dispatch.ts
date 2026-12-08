@@ -86,6 +86,7 @@ const RunFile = z.object({
   startedAt: z.string(),
   secrets: z.array(z.string()).default([]),
   isolated: z.boolean().default(false),
+  probe: z.boolean().default(false),
   kind: z.string().optional(),
   asks: z.array(Ask).default([]),
   locks: z.array(Lock).default([]),
@@ -247,6 +248,7 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
     "claude", "-p", "--model", WORKER_MODEL, "--output-format", "json", "--json-schema", REPORT_SCHEMA,
     "--permission-mode", "auto", "--permission-prompts", "none", "--settings", join(dir, "settings.json"),
     ...(run.isolated ? ["--setting-sources", "project,local"] : []),
+    ...(run.probe ? ["--no-session-persistence"] : []),
     ...(n === 1
       ? ["--session-id", run.session, "-n", `${run.agent}-${run.slug}`, "--append-system-prompt-file", join(runDir(run.id), "contract.md")]
       : ["--resume", run.session]),
@@ -338,7 +340,8 @@ export function listRuns(): RunView[] {
     .filter((d) => existsSync(join(RUNS, d, "run.json")))
     .flatMap((d) => {
       try {
-        return [readRun(d)];
+        const v = readRun(d);
+        return v.probe ? [] : [v];
       } catch {
         return [];
       }
@@ -468,6 +471,8 @@ const CLAUDE_INSTALL = process.platform === "win32" ? "irm https://claude.ai/ins
 
 const AuthStatus = z.object({ loggedIn: z.boolean() });
 
+export type ClaudeIssue = { why: string; fix: string };
+
 function signedOut(bin: string): boolean {
   try {
     const status = AuthStatus.safeParse(JSON.parse(Bun.spawnSync([bin, "auth", "status"]).stdout.toString()));
@@ -477,22 +482,27 @@ function signedOut(bin: string): boolean {
   }
 }
 
-export function claudeProblem(): string | null {
+export function claudeIssue(): ClaudeIssue | null {
   const bin = Bun.which("claude");
   if (!bin)
-    return tr(
-      `ไม่พบคำสั่ง claude (Claude Code CLI) จึงส่งงานไปทำใน project อื่นไม่ได้: ติดตั้งด้วย ${CLAUDE_INSTALL} แล้วเปิด terminal ใหม่ พิมพ์ claude หนึ่งครั้งเพื่อล็อกอิน แล้วรัน bun twin.ts setup`,
-      `The claude command (Claude Code CLI) is not found, so work cannot be sent to other projects: install it with ${CLAUDE_INSTALL}, open a new terminal, run claude once to sign in, then run bun twin.ts setup`,
-    );
+    return {
+      why: tr("ไม่พบคำสั่ง claude (Claude Code CLI) จึงส่งงานไปทำใน project อื่นไม่ได้", "The claude command (Claude Code CLI) is not found, so work cannot be sent to other projects"),
+      fix: tr(`ติดตั้งด้วย ${CLAUDE_INSTALL} แล้วเปิด terminal ใหม่ พิมพ์ claude หนึ่งครั้งเพื่อล็อกอิน แล้วรัน bun twin.ts setup`, `install it with ${CLAUDE_INSTALL}, open a new terminal, run claude once to sign in, then run bun twin.ts setup`),
+    };
   if (signedOut(bin))
-    return tr(
-      "คำสั่ง claude ยังไม่ได้ล็อกอิน จึงส่งงานไปทำใน project อื่นไม่ได้: เปิด terminal พิมพ์ claude แล้วล็อกอินหนึ่งครั้ง",
-      "The claude command is not signed in, so work cannot be sent to other projects: open a terminal, run claude and sign in once",
-    );
+    return {
+      why: tr("คำสั่ง claude ยังไม่ได้ล็อกอิน จึงส่งงานไปทำใน project อื่นไม่ได้", "The claude command is not signed in, so work cannot be sent to other projects"),
+      fix: tr("เปิด terminal พิมพ์ claude แล้วล็อกอินหนึ่งครั้ง", "open a terminal, run claude and sign in once"),
+    };
   return null;
 }
 
-export async function start(project: string, slug: string, task: string, opts: { contract?: string; isolated?: boolean } = {}): Promise<RunView> {
+export function claudeProblem(): string | null {
+  const issue = claudeIssue();
+  return issue ? `${issue.why}: ${issue.fix}` : null;
+}
+
+export async function start(project: string, slug: string, task: string, opts: { contract?: string; isolated?: boolean; probe?: boolean } = {}): Promise<RunView> {
   const noClaude = claudeProblem();
   if (noClaude) throw new Error(noClaude);
   const profile = loadProfile();
@@ -527,6 +537,7 @@ export async function start(project: string, slug: string, task: string, opts: {
     startedAt: now.toISOString(),
     secrets: brief.secrets,
     isolated: opts.isolated === true,
+    probe: opts.probe === true,
     kind: brief.kind,
     asks: brief.asks,
     locks: brief.locks,
@@ -534,7 +545,7 @@ export async function start(project: string, slug: string, task: string, opts: {
   mkdirSync(runDir(run.id), { recursive: true });
   writeFileSync(join(runDir(run.id), "run.json"), JSON.stringify(run, null, 2));
   const terms = opts.contract ?? contract(profile.name, method);
-  const identity = run.isolated && profile.scope === "global" ? renderMode() : null;
+  const identity = run.isolated && !run.probe && profile.scope === "global" ? renderMode() : null;
   const tasteFile = join(ROOT, "profile", "taste.md");
   const taste = mayTouchScreen(brief.kind) && existsSync(tasteFile) ? tasteSection(readFileSync(tasteFile, "utf8")) : "";
   writeFileSync(join(runDir(run.id), "contract.md"), [terms, identity, taste].filter(Boolean).join("\n\n"));
@@ -750,6 +761,7 @@ function taskAsks(run: Run): string[] {
 
 export function queueChecks(id: string) {
   const run = readRunFile(id);
+  if (run.probe) return;
   const dir = turnDir(id, lastTurn(id));
   if (CHECK_MARKS.some((m) => existsSync(join(dir, m)))) return;
   const asks = uncheckedAsks(run, dir, parseTurn(dir).report);
@@ -878,11 +890,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
   if (view.commits.length && !view.pushed && !opts.discard) throw new Error(`มี ${view.commits.length} commit ยังไม่ push (ใช้ --discard เพื่อทิ้ง ซึ่งลบ branch บน remote ด้วย)`);
   claim(id, opts.take);
   stopVerifier(id, view.turn);
-  if (view.status === "running") {
-    const pid = Number(readFileSync(join(turnDir(id, view.turn), "pid"), "utf8"));
-    await $`pkill -P ${pid}`.quiet().nothrow();
-    process.kill(pid);
-  }
+  await stopTurn(view);
   const stopped = await stopProcessesIn(view.worktree);
   const kept = await keepIgnored(view.repo, view.worktree, id);
   const head = (await $`git -C ${view.repo} rev-parse -q --verify ${`refs/heads/${view.branch}`}`.quiet().nothrow()).text().trim();
@@ -909,6 +917,32 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
     ...(swept ? [`ลบ worktree ที่ค้างอยู่ ${swept} อัน (งานอยู่ใน branch แล้ว)`] : []),
     ...adopted,
   ].join(" · ");
+}
+
+async function stopTurn(view: RunView): Promise<void> {
+  if (view.status !== "running") return;
+  const pid = Number(readFileSync(join(turnDir(view.id, view.turn), "pid"), "utf8"));
+  await $`pkill -P ${pid}`.quiet().nothrow();
+  try {
+    process.kill(pid);
+  } catch {}
+}
+
+export async function waitProbe(id: string, ms: number): Promise<{ view: RunView; timedOut: boolean }> {
+  const pid = join(turnDir(id, 1), "pid");
+  const until = Date.now() + ms;
+  while (alive(pid) && Date.now() < until) await Bun.sleep(1000);
+  return { view: readRun(id), timedOut: alive(pid) };
+}
+
+export async function discardProbe(id: string): Promise<void> {
+  if (!existsSync(join(runDir(id), "run.json"))) return;
+  const view = readRun(id);
+  if (!view.probe) throw new Error(`${id} is not a doctor probe`);
+  const pid = join(turnDir(id, view.turn), "pid");
+  if (alive(pid)) await stopTurn({ ...view, status: "running" });
+  rmSync(runDir(id), { recursive: true, force: true });
+  rmSync(join(HOME, ".claude/tasks", view.session), { recursive: true, force: true });
 }
 
 const ADOPT_TITLE_SLUGS = 3;

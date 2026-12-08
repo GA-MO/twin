@@ -57,6 +57,8 @@ export function writeMode(): { text: string | null; changed: boolean } {
   return { text, changed: true };
 }
 
+export const modeImported = () => existsSync(USER_MEMORY()) && readFileSync(USER_MEMORY(), "utf8").split("\n").includes(IMPORT);
+
 export function placeImport(present: boolean): boolean {
   const file = USER_MEMORY();
   const current = existsSync(file) ? readFileSync(file, "utf8") : null;
