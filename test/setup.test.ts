@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { localeLang } from "../lib/lang.ts";
@@ -20,7 +20,7 @@ beforeAll(() => {
   repo = join(work, "repo");
   home = join(work, "home");
   const files = Bun.spawnSync(["git", "-C", SOURCE, "ls-files", "--cached", "--others", "--exclude-standard"]).stdout.toString().split("\n").filter((f) => f && f !== "node_modules");
-  for (const f of files) if (existsSync(join(SOURCE, f))) cpSync(join(SOURCE, f), join(repo, f), { recursive: true });
+  for (const f of files) if (existsSync(join(SOURCE, f)) && !lstatSync(join(SOURCE, f)).isSymbolicLink()) cpSync(join(SOURCE, f), join(repo, f), { recursive: true });
   symlinkSync(join(SOURCE, "node_modules"), join(repo, "node_modules"));
   mkdirSync(join(home, ".claude"), { recursive: true });
   writeFileSync(join(home, ".claude/CLAUDE.md"), "my own rules\n");
