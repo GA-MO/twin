@@ -198,14 +198,47 @@ function turns(since: Date, until: Date) {
 
 const read = (file: string) => (existsSync(file) ? readFileSync(file, "utf8") : "");
 
+const PSTACK = join(HOME, ".claude/plugins/cache/pstack-claude/pstack");
+const PLAYBOOK_IN_PROMPT = /Run poteto-mode's ([a-z][a-z-]*) playbook/;
+const PLAYBOOK_STEP = /^\d+\.\s/gm;
+const VERSION = /^\d+(\.\d+)*$/;
+
+const list = (dir: string) => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
+function playbookSteps(): (prompt: string) => number | null {
+  const latest = list(PSTACK).filter((v) => VERSION.test(v)).sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+  const counts = new Map<string, number | null>();
+  return (prompt) => {
+    const name = PLAYBOOK_IN_PROMPT.exec(prompt)?.[1];
+    if (!latest || !name) return null;
+    if (!counts.has(name)) counts.set(name, read(join(PSTACK, latest, "skills/poteto-mode/playbooks", `${name}.md`)).match(PLAYBOOK_STEP)?.length ?? null);
+    return counts.get(name) ?? null;
+  };
+}
+
+function transcriptOf(): (session: string) => string | null {
+  const root = join(HOME, ".claude/projects");
+  const dirs = list(root);
+  return (session) => dirs.map((d) => join(root, d, `${session}.jsonl`)).find((f) => existsSync(f)) ?? null;
+}
+
 function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number } {
   let before = 0;
   if (!existsSync(RUNS)) return { runs: [], before };
+  const stepsOf = playbookSteps();
+  const transcript = transcriptOf();
   const runs = readdirSync(RUNS).flatMap((id) => {
     const dir = join(RUNS, id);
     const run = readRun(dir);
     const first = join(dir, "turn-1");
-    if (!run?.session || isHarness(run) || !existsSync(join(first, "pid")) || !read(join(first, "prompt.md")).includes(PLAYBOOK_NAMED)) return [];
+    const prompt = read(join(first, "prompt.md"));
+    if (!run?.session || isHarness(run) || !existsSync(join(first, "pid")) || !prompt.includes(PLAYBOOK_NAMED)) return [];
     const started = statSync(join(first, "pid")).mtimeMs;
     if (started < since.getTime() || started >= until.getTime()) return [];
     if (!read(join(dir, "contract.md")).includes(TASK_RULE)) {
@@ -213,7 +246,7 @@ function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number }
       return [];
     }
     const checkTurns = readdirSync(dir).filter((t) => t.startsWith("turn-") && existsSync(join(dir, t, "check")) && [TASK_OPEN, TASK_NONE].some((m) => read(join(dir, t, "prompt.md")).includes(m))).length;
-    return [{ session: run.session, checkTurns }];
+    return [{ id, session: run.session, checkTurns, steps: stepsOf(prompt), transcript: transcript(run.session) }];
   });
   return { runs, before };
 }
