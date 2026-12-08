@@ -6,7 +6,7 @@ import { installGate, removeGate } from "./evalgate.ts";
 import { OWNER, ownerSkills } from "./extensions.ts";
 import { FILES, starterCoverage } from "./identity.ts";
 import { installSchedule, removeSchedule } from "./os.ts";
-import { MODE_FILE, MODE_HOOK_FILE, MODE_HOOKS, modeReadRule, placeImport, writeMode } from "./mode.ts";
+import { MODE_FILE, MODE_HOOK_FILE, MODE_HOOKS, engineSkills, modeReadRule, placeImport, writeMode } from "./mode.ts";
 import { inside } from "./paths.ts";
 import { AgentName, DEFAULT_MAX_RUNS, HOME, MODE_DIR, ROOT, defaultSources, isSandboxedHome, potetoDir, readProfile, writeProfile, type Browser, type Profile } from "./profile.ts";
 import { tr } from "./lang.ts";
@@ -90,11 +90,6 @@ const link = (target: string, at: string) => {
 };
 
 export type SkillState = { skill: string; link: string; state: "linked" | "unlinked" | "taken" };
-
-const engineSkills = () => {
-  const dir = join(ROOT, ".claude/skills");
-  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
-};
 
 export function ownerSkillStates(agent: string, scope: Scope): SkillState[] {
   const reserved = new Set([...engineSkills(), `${agent}-mode`]);

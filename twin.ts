@@ -13,7 +13,7 @@ import { claim, close, claudeProblem, describe, drain, followup, handle, listRun
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
 import { ownerFiles } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
-import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoaded, oversize, refreshMode, writeMode } from "./lib/mode.ts";
+import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoaded, outsideNotice, oversize, refreshMode, writeMode } from "./lib/mode.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
@@ -83,7 +83,7 @@ async function runs(args: string[]) {
   console.log([...mine.map(describe), ...(others.length ? [`จาก session อื่น (ดูได้ ทำต่อด้วย --take):\n${others.map((v) => `- ${v.id} · ${v.status}`).join("\n")}`] : [])].join("\n\n"));
 }
 
-const HookInput = z.object({ session_id: z.string(), source: z.string().optional(), prompt: z.string().optional() });
+const HookInput = z.object({ session_id: z.string(), source: z.string().optional(), prompt: z.string().optional(), cwd: z.string().optional() });
 const BRIEF_SESSIONS_TIMEOUT_MS = 3_000;
 const COMPACTED = "This session was just compacted. The mode is still loaded in full through CLAUDE.md, but every skill invoked before the compaction (pstack:poteto-mode, a playbook, dispatch, improve) is gone from context: invoke again, before the next tool call, each skill the current task still runs under.";
 
@@ -495,7 +495,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       try {
         healMods();
       } catch {}
-      for (const line of [refreshMode(), input?.source === "compact" ? COMPACTED : null]) if (line) console.log(line);
+      for (const line of [refreshMode(), input?.source === "compact" ? COMPACTED : null, outsideNotice(input?.cwd, input?.source)]) if (line) console.log(line);
       try {
         markLoaded(input?.session_id);
       } catch {}

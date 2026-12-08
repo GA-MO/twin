@@ -1,8 +1,9 @@
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { forbid, readIdentity, renderIdentity } from "./identity.ts";
 import { readJsonl, Tag, TAGS_FILE } from "./misses.ts";
+import { inside } from "./paths.ts";
 import { HOME, MODE_DIR, ROOT, modeHookCommand, potetoDir, readProfile } from "./profile.ts";
 
 export const MODE_FILE = join(ROOT, "state/mode.md");
@@ -70,6 +71,27 @@ export function placeImport(present: boolean): boolean {
     writeFileSync(file, `${[...lines.slice(0, from), ...lines.slice(at + 1)].join("\n").trimEnd()}\n`);
   }
   return true;
+}
+
+export const engineSkills = () => {
+  const dir = join(ROOT, ".claude/skills");
+  return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name) : [];
+};
+
+export function outsideNotice(cwd: string | undefined, source: string | undefined, env: Record<string, string | undefined> = process.env): string | null {
+  const profile = readProfile();
+  if (!profile || !cwd || source === "resume" || env["TWIN_PORT"]) return null;
+  const real = (p: string) => {
+    try {
+      return realpathSync(p);
+    } catch {
+      return resolve(p);
+    }
+  };
+  const root = real(ROOT);
+  const here = real(cwd);
+  if (relative(root, here) === "" || inside(root, here)) return null;
+  return `This session is outside ${ROOT}, the folder of ${profile.name}. ${profile.name}-mode applies here, but ${profile.name}'s skills (${engineSkills().join(", ")}), its brief and its notes load only in a session opened on that folder. When the owner asks for one of them, tell them in their language to open ${ROOT} in the Code tab of Claude Desktop (or run claude in it), instead of trying it from here.`;
 }
 
 export function refreshMode(): string | null {

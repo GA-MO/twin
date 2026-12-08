@@ -197,6 +197,13 @@ test("the brief and the mode hook speak as the named agent and point at onboard"
   expect(twin(["mode"]).out).toBe("");
   expect(twin(["mode"], JSON.stringify({ session_id: "s", source: "compact" })).out).toContain("invoke again");
   expect(twin(["mode"], JSON.stringify({ session_id: "s", source: "resume" })).out).toBe("");
+  const elsewhere = twin(["mode"], JSON.stringify({ session_id: "s", source: "startup", cwd: work })).out;
+  expect(elsewhere).toContain(`open ${realpathSync(repo)} in the Code tab`);
+  expect(elsewhere).toContain("onboard");
+  expect(elsewhere).toContain("dispatch");
+  expect(twin(["mode"], JSON.stringify({ session_id: "s", source: "startup", cwd: join(repo, "lib") })).out).toBe("");
+  expect(twin(["mode"], JSON.stringify({ session_id: "s", source: "resume", cwd: work })).out).toBe("");
+  expect(twin(["mode"], JSON.stringify({ session_id: "s", source: "startup", cwd: work }), { TWIN_PORT: "4101" }).out).toBe("");
   const mode = readFileSync(join(repo, "state/mode.md"), "utf8");
   expect(mode).toContain("You work for your owner as nok");
   expect(mode).not.toContain("poteto");
