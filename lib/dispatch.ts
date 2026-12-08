@@ -940,9 +940,29 @@ export async function discardProbe(id: string): Promise<void> {
   const view = readRun(id);
   if (!view.probe) throw new Error(`${id} is not a doctor probe`);
   const pid = join(turnDir(id, view.turn), "pid");
-  if (alive(pid)) await stopTurn({ ...view, status: "running" });
+  if (alive(pid)) {
+    try {
+      process.kill(-Number(readFileSync(pid, "utf8")), "SIGTERM");
+    } catch {
+      await stopTurn({ ...view, status: "running" });
+    }
+  }
   rmSync(runDir(id), { recursive: true, force: true });
   rmSync(join(HOME, ".claude/tasks", view.session), { recursive: true, force: true });
+}
+
+const PROBE_START_MS = 60_000;
+
+export async function discardStaleProbes(olderThanMs: number, now = Date.now()): Promise<string[]> {
+  if (!existsSync(RUNS)) return [];
+  const stale = readdirSync(RUNS).filter((id) => {
+    if (!isProbeDir(id)) return false;
+    const view = readRun(id);
+    const age = now - Date.parse(view.startedAt);
+    return age > olderThanMs || (age > PROBE_START_MS && !alive(join(turnDir(id, view.turn), "pid")));
+  });
+  for (const id of stale) await discardProbe(id);
+  return stale;
 }
 
 const ADOPT_TITLE_SLUGS = 3;
@@ -1193,10 +1213,18 @@ export async function stopProcessesIn(dir: string): Promise<number> {
 const real = (p: string) => (existsSync(p) ? realpathSync(p) : null);
 const FRESH_MS = 10 * 60_000;
 
+const isProbeDir = (id: string) => {
+  try {
+    return RunFile.safeParse(JSON.parse(readFileSync(join(runDir(id), "run.json"), "utf8"))).data?.probe === true;
+  } catch {
+    return false;
+  }
+};
+
 export function runsReadable(runs: RunView[] = listRuns()): boolean {
   if (!existsSync(RUNS)) return runs.length === 0;
   const ids = new Set(runs.map((r) => r.id));
-  const dirs = readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, "run.json")));
+  const dirs = readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, "run.json")) && !isProbeDir(d));
   return dirs.length === ids.size && dirs.every((d) => ids.has(d));
 }
 

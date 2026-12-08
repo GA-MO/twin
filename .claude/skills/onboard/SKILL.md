@@ -121,6 +121,6 @@ bun twin.ts profile devRoot=<folder|none> collector.calendar=on collector.radar=
 
 `radar` comes from the life layer first and the work layer second. `calendar` and `inbox` work only on a Mac. `projects` and `deps` need `devRoot`. A tool with no collector yet (Outlook, Jira, Trello, LINE) goes under ยังไม่รู้ in the mode as a source to add. A key or token is set by the owner in a terminal with `bun twin.ts secret <name>`; never ask for one in chat.
 
-Then run `bun twin.ts doctor 3`. It tries three of the rules they just confirmed on new situations and judges whether your answers follow them.
+Then run `bun twin.ts doctor 3` with a 10-minute timeout on the command (it took about two minutes when measured, longer than the default). It tries three of the rules they just confirmed on new situations and judges whether your answers follow them.
 
 Reply in a few plain lines: who you understood them to be (five lines), the red lines, where each category starts and why, what you turned on, how the test went in plain words (which rules held and which did not, with the reason it gave; never the command or its raw output), and that from the next conversation you will work this way. End with: "ถ้าตรงไหนไม่ใช่ บอกได้เลยว่า 'จด feedback: …'".

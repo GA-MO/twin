@@ -207,7 +207,6 @@ export function installProblems(name: string, scope: Scope): string[] {
     ...(hooks === null ? [tr(`${settings} ไม่ใช่ JSON ที่ถูกต้อง`, `${settings} is not valid JSON`)] : missingHooks.length ? [tr(`hook ${missingHooks.join(", ")} ไม่อยู่ใน ${settings}`, `the ${missingHooks.join(", ")} hooks are missing from ${settings}`)] : []),
     ...(scope === "global" && !modeImported() ? [tr("~/.claude/CLAUDE.md ยังไม่ได้โหลดตัวตน", "~/.claude/CLAUDE.md does not load the identity")] : []),
     ...(existsSync(MODE_FILE) ? [] : [tr("ยังไม่มี state/mode.md", "state/mode.md is missing")]),
-    ...skillNotices(name, scope),
   ];
 }
 

@@ -39,7 +39,7 @@ export function parseChangelog(text: string): Release[] {
   for (const line of text.split("\n")) {
     const head = /^## (\d+\.\d+\.\d+)\b/.exec(line);
     if (head) releases.push({ version: head[1]!, changes: [] });
-    else if (line.startsWith("- ") && releases.length) releases.at(-1)!.changes.push(line.slice(2).trim());
+    else if (line.startsWith("- ") && releases.length) releases.at(-1)!.changes.push(line.slice(2).replaceAll("`", "").trim());
   }
   return releases;
 }

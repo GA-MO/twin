@@ -10,17 +10,21 @@ process.env.TWIN_LANG = "th";
 let s: Sandbox;
 let calls = "";
 const noCommit = () => join(s.work, "no-commit");
+const slow = () => join(s.work, "slow");
+const crash = () => join(s.work, "crash");
 const withClaude = () => ({ PATH: `${s.bin}:/usr/bin:/bin` });
 const noClaude = { PATH: "/usr/bin:/bin" };
 const probes = () => readdirSync(tmpdir()).filter((d) => d.startsWith("twin-doctor-"));
 
-const STUB = (log: string, flag: string) => `#!/bin/sh
+const STUB = (log: string, flag: string, slowFlag: string, crashFlag: string) => `#!/bin/sh
 if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 if [ "$1" = agents ]; then echo "[]"; exit 0; fi
 prompt=$(cat)
 echo "$*" >> ${JSON.stringify(log)}
 case "$*" in
   *'"outcome"'*)
+    [ -f ${JSON.stringify(slowFlag)} ] && sleep 30
+    if [ -f ${JSON.stringify(crashFlag)} ]; then printf '%s' '{"type":"result","subtype":"error_max_turns","is_error":true}'; exit 1; fi
     token=$(printf '%s' "$prompt" | grep -o 'twin-doctor-[0-9a-f]\\{8\\}' | head -1)
     if [ ! -f ${JSON.stringify(flag)} ]; then
       printf '%s\\n' "$token" > doctor.txt
@@ -49,7 +53,7 @@ esac
 beforeAll(() => {
   s = sandbox("twin-doctor-test-");
   calls = join(s.work, "claude-calls.log");
-  writeFileSync(join(s.bin, "claude"), STUB(calls, noCommit()), { mode: 0o755 });
+  writeFileSync(join(s.bin, "claude"), STUB(calls, noCommit(), slow(), crash()), { mode: 0o755 });
   expect(s.twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
@@ -116,6 +120,45 @@ test("tier 2 says so with a fix when the worker answers without committing, and 
   expect(r.out).toMatch(/✗ dispatch: worker ไม่ได้ commit ไฟล์ที่สั่ง[^\n]*\n {2}แก้: รัน claude update/);
   expect(probes()).toEqual(before);
   expect(existsSync(join(s.repo, "runs")) ? readdirSync(join(s.repo, "runs")) : []).toEqual([]);
+}, 120_000);
+
+test("a worker that ends in an error shows a plain sentence, never the raw JSON it returned", () => {
+  writeFileSync(crash(), "");
+  const r = s.twin(["doctor", "2"], "", withClaude());
+  rmSync(crash());
+  expect(r.code).toBe(1);
+  const line = r.out.split("\n").find((l) => l.startsWith("✗ dispatch:")) ?? "";
+  expect(line).toContain("worker ไม่ได้ commit ไฟล์ที่สั่ง");
+  expect(line).not.toMatch(/[{}]|subtype|is_error/);
+}, 120_000);
+
+const twinEnv = () => ({ ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: `${s.bin}:/usr/bin:/bin`, CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th" });
+const runDirs = () => (existsSync(join(s.repo, "runs")) ? readdirSync(join(s.repo, "runs")) : []);
+
+test("Ctrl-C during tier 2 still removes the probe run, the temp repo and the worker", async () => {
+  writeFileSync(slow(), "");
+  const before = probes();
+  const child = Bun.spawn([process.execPath, join(s.repo, "twin.ts"), "doctor", "2"], { cwd: s.repo, env: twinEnv(), stdout: "pipe", stderr: "pipe" });
+  for (let i = 0; i < 100 && !runDirs().length; i++) await Bun.sleep(100);
+  expect(runDirs().length).toBe(1);
+  child.kill("SIGINT");
+  expect(await child.exited).toBe(130);
+  rmSync(slow());
+  expect(runDirs()).toEqual([]);
+  expect(probes()).toEqual(before);
+  expect(Bun.spawnSync(["pgrep", "-f", s.repo]).stdout.toString().trim()).toBe("");
+}, 120_000);
+
+test("a probe left by a doctor that was killed outright does not stop worktree sweeping, and the next tier 2 removes it", () => {
+  const id = "0101-0000-repo-doctor-probe-deadbeef";
+  s.write(`runs/${id}/run.json`, JSON.stringify({ id, project: "repo", repo: "/nonexistent/repo", slug: "doctor-probe-deadbeef", worktree: "/nonexistent/wt", branch: "nok/doctor-probe-deadbeef", base: "origin/HEAD", session: "00000000-0000-0000-0000-000000000000", port: 4101, startedAt: "2026-01-01T00:00:00.000Z", isolated: true, probe: true }));
+  s.write(`runs/${id}/turn-1/pid`, "999999");
+  s.write("readable.ts", 'import { runsReadable } from "./lib/dispatch.ts";\nconsole.log(runsReadable());\n');
+  expect(Bun.spawnSync([process.execPath, join(s.repo, "readable.ts")], { cwd: s.repo, env: twinEnv() }).stdout.toString().trim()).toBe("true");
+  expect(s.twin(["runs"]).out).not.toContain("doctor-probe");
+  expect(s.twin(["doctor", "2"], "", withClaude()).code).toBe(0);
+  expect(runDirs()).toEqual([]);
+  rmSync(join(s.repo, "readable.ts"));
 }, 120_000);
 
 test("tier 2 without the claude command refuses before making anything and says how to install it", () => {

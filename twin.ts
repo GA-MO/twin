@@ -21,7 +21,7 @@ import { MAX_RUNS_CEILING, PROFILE_FILE, ROOT, loadProfile, readProfile, writePr
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
 import { exportFile } from "./lib/transcript.ts";
-import { update } from "./lib/update.ts";
+import { update, whatsNew } from "./lib/update.ts";
 import { doctor, doctorAlert, doctorUsage, parseTiers, type Tier } from "./lib/doctor.ts";
 import { VERSION } from "./lib/version.ts";
 import { stepsReport } from "./collectors/audit.ts";
@@ -632,6 +632,13 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       if (!id || !note.length) throw new Error("ใช้: handle <id> <ทำอะไรอยู่>");
       handle(id, note.join(" "));
       console.log(`${id} · band ย้ายไปช่องกำลังทำ จนกว่าจะมี turn ใหม่หรือครบ 2 ชม.`);
+    },
+  },
+  _whatsnew: {
+    help: "_whatsnew <before> <after> <upstream>  (ภายใน) update เรียกหลังดึงโค้ดใหม่ ให้โค้ดรุ่นใหม่เป็นคนบอกว่าขยับจากรุ่นไหนไปรุ่นไหนและเปลี่ยนอะไร",
+    run: async ([before, after, upstream]) => {
+      if (!before || !after || !upstream) throw new Error("ใช้: _whatsnew <before> <after> <upstream>");
+      for (const l of await whatsNew(before, after, upstream)) console.log(l);
     },
   },
   _drain: {

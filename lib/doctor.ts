@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { age } from "./brief.ts";
 import { enabledCollectors, readFragments } from "./collector.ts";
-import { claudeIssue, discardProbe, listRuns, start, waitProbe } from "./dispatch.ts";
+import { claudeIssue, discardProbe, discardStaleProbes, listRuns, start, waitProbe } from "./dispatch.ts";
 import { readIdentity, type Rule } from "./identity.ts";
 import { tr } from "./lang.ts";
 import { scheduleInstalled } from "./os.ts";
@@ -28,7 +28,7 @@ const MIN_BUN = "1.3.0";
 const CHECK_MS = 15_000;
 const FETCH_MS = 10_000;
 const PROBE_WAIT_MS = 5 * 60_000;
-const CLAUDE_MS = 4 * 60_000;
+const CLAUDE_MS = 150_000;
 const PROBE_FILE = "doctor.txt";
 const RULES_JUDGED = 3;
 const DETAIL_CHARS = 160;
@@ -257,31 +257,45 @@ export async function probeDispatch(profile: Profile | null): Promise<Outcome> {
   const issue = claudeIssue();
   if (issue) return fail(issue.why, issue.fix);
   const running = listRuns().filter((r) => r.status === "running").length;
-  if (running >= profile.maxRuns) return warn(tr(`มีงานรันอยู่เต็ม ${running} งาน จึงยังไม่ลองส่ง`, `${running} runs are already going, the most allowed, so the probe waited`), tr("รอให้งานหนึ่งจบแล้วรัน bun twin.ts doctor 2", "wait for one to finish, then run bun twin.ts doctor 2"));
-  const token = `twin-doctor-${crypto.randomUUID().slice(0, 8)}`;
+  if (running >= profile.maxRuns) return warn(tr(`มีงานรันอยู่เต็ม ${running} งาน จึงข้ามการลองส่งไปก่อน`, `${running} runs are already going, the most allowed, so the probe was skipped`), tr("รอให้งานหนึ่งจบแล้วรัน bun twin.ts doctor 2", "wait for one to finish, then run bun twin.ts doctor 2"));
+  await discardStaleProbes(PROBE_WAIT_MS + 60_000);
+  const nonce = crypto.randomUUID().slice(0, 8);
+  const token = `twin-doctor-${nonce}`;
   const begun = Date.now();
   let made: { work: string; repo: string } | null = null;
   let id: string | null = null;
+  const cleanup = async () => {
+    if (id) await discardProbe(id);
+    if (made) {
+      rmSync(made.work, { recursive: true, force: true });
+      rmSync(join(HOME, ".claude/projects", made.repo.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
+    }
+  };
+  let step: Promise<unknown> = Promise.resolve();
+  const interrupted = () => void step.catch(() => null).then(cleanup).finally(() => process.exit(130));
+  process.once("SIGINT", interrupted);
+  process.once("SIGTERM", interrupted);
   try {
-    made = await tempRepo();
-    id = (await start(made.repo, "doctor-probe", probeBrief(token), { contract: PROBE_CONTRACT, isolated: true, probe: true })).id;
-    const { view, timedOut } = await waitProbe(id, PROBE_WAIT_MS);
+    const repo = tempRepo().then((m) => (made = m));
+    step = repo;
+    const probeRepo = (await repo).repo;
+    const started = start(probeRepo, `doctor-probe-${nonce}`, probeBrief(token), { contract: PROBE_CONTRACT, isolated: true, probe: true }).then((v) => (id = v.id));
+    step = started;
+    const { view, timedOut } = await waitProbe(await started, PROBE_WAIT_MS);
     const seconds = Math.round((Date.now() - begun) / 1000);
     if (timedOut) return fail(tr(`worker ไม่จบใน ${PROBE_WAIT_MS / 60_000} นาที`, `the worker did not finish within ${PROBE_WAIT_MS / 60_000} minutes`), tr('เปิด terminal พิมพ์ claude -p "ตอบ ok" ถ้าไม่ตอบให้ล็อกอินใหม่หรือ claude update แล้วรัน bun twin.ts doctor 2', 'open a terminal and run claude -p "say ok"; if it does not answer, sign in again or run claude update, then bun twin.ts doctor 2'));
-    const shown = await git(["show", `${view.branch}:${PROBE_FILE}`], { cwd: made.repo });
+    const shown = await git(["show", `${view.branch}:${PROBE_FILE}`], { cwd: probeRepo });
     const wrote = shown.code === 0 && shown.out === token;
-    const raw = clip(view.rawResult ?? "", 140);
+    const raw = view.report ? "" : clip(view.answer ?? "", 140);
     if (!view.commits.length || !wrote) return fail(tr(`worker ไม่ได้ commit ไฟล์ที่สั่ง${raw ? ` (${raw})` : ""}`, `the worker did not commit the file it was asked for${raw ? ` (${raw})` : ""}`), retryProbe());
     if (!view.report) return fail(tr(`worker commit แล้วแต่รายงานกลับอ่านไม่ได้${raw ? ` (${raw})` : ""}`, `the worker committed but its report could not be read${raw ? ` (${raw})` : ""}`), retryProbe());
     return pass(tr(`worker commit ${view.commits[0]?.split(" ")[0]} และรายงาน ${view.report.outcome} ใน ${seconds} วินาที`, `the worker committed ${view.commits[0]?.split(" ")[0]} and reported ${view.report.outcome} in ${seconds} seconds`));
   } catch (e) {
     return fail(clip(e instanceof Error ? e.message : String(e)), retryProbe());
   } finally {
-    if (id) await discardProbe(id);
-    if (made) {
-      rmSync(made.work, { recursive: true, force: true });
-      rmSync(join(HOME, ".claude/projects", made.repo.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
-    }
+    process.off("SIGINT", interrupted);
+    process.off("SIGTERM", interrupted);
+    await cleanup();
   }
 }
 
@@ -303,7 +317,7 @@ async function askClaude(args: string[], prompt: string): Promise<Asked> {
       return null;
     }
   })();
-  if (!parsed?.success || parsed.data.is_error || r.code !== 0) return { ok: false, why: clip(r.err || parsed?.data?.result || r.out || `exit ${r.code}`, 140) };
+  if (!parsed?.success || parsed.data.is_error || r.code !== 0) return { ok: false, why: clip(r.err.split("\n").find((l) => l.trim()) || parsed?.data?.result || `exit ${r.code}`, 140) };
   return { ok: true, text: parsed.data.result ?? "", data: parsed.data.structured_output };
 }
 

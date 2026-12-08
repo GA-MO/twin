@@ -23,7 +23,7 @@ async function pull(upstream: string): Promise<void> {
 
 const versionAt = async (ref: string) => parseVersion((await git("show", `${ref}:package.json`)).text());
 
-async function whatsNew(before: string, after: string, upstream: string): Promise<string[]> {
+export async function whatsNew(before: string, after: string, upstream: string): Promise<string[]> {
   const [from, to] = await Promise.all([versionAt(before), versionAt(after)]);
   const range = `${before.slice(0, 7)}..${after.slice(0, 7)}`;
   if (!to || from === to) {
@@ -41,6 +41,12 @@ async function upstreamOf(): Promise<string> {
   if (upstream) return upstream;
   const branch = await out("branch", "--show-current");
   throw new Error(branch ? tr(`branch ${branch} ไม่มี upstream · ตั้งด้วย git branch --set-upstream-to origin/main`, `branch ${branch} has no upstream · set one with git branch --set-upstream-to origin/main`) : tr("HEAD ไม่ได้อยู่บน branch · git switch main ก่อน แล้วรัน update ใหม่", "HEAD is not on a branch · git switch main, then run update again"));
+}
+
+async function newCodeSays(before: string, after: string, upstream: string): Promise<string[]> {
+  const r = await $`${process.execPath} ${join(ROOT, "twin.ts")} _whatsnew ${before} ${after} ${upstream}`.cwd(ROOT).quiet().nothrow();
+  const lines = r.text().split("\n").filter((l) => l.trim());
+  return r.exitCode === 0 && lines.length ? lines : [tr(`อัปเดตจาก ${upstream}: ${before.slice(0, 7)} → ${after.slice(0, 7)}`, `updated from ${upstream}: ${before.slice(0, 7)} → ${after.slice(0, 7)}`)];
 }
 
 export type Available = { upstream: string; subjects: string[]; version: string | null; changelog: string };
@@ -63,7 +69,7 @@ export async function update(): Promise<string[]> {
   await out("fetch", "--quiet");
   await pull(upstream);
   const after = await out("rev-parse", "HEAD");
-  const log = after === before ? [tr(`เป็นรุ่นล่าสุดของ ${upstream} แล้ว (${VERSION})`, `already the latest ${upstream} (${VERSION})`)] : await whatsNew(before, after, upstream);
+  const log = after === before ? [tr(`เป็นรุ่นล่าสุดของ ${upstream} แล้ว (${VERSION})`, `already the latest ${upstream} (${VERSION})`)] : null;
 
   const install = await $`${process.execPath} install --frozen-lockfile`.cwd(ROOT).quiet().nothrow();
   if (install.exitCode !== 0) {
@@ -73,8 +79,9 @@ export async function update(): Promise<string[]> {
     throw new Error(`${tr(`bun install ของรุ่นใหม่ไม่ผ่าน จึงถอยกลับไปรุ่นเดิม ${before.slice(0, 7)} ไม่มีอะไรเปลี่ยน`, `bun install of the new version failed, so it went back to ${before.slice(0, 7)} and nothing changed`)}: ${why} · ${retry()}`);
   }
 
+  const told = log ?? (await newCodeSays(before, after, upstream));
   const setup = await $`${process.execPath} ${join(ROOT, "twin.ts")} setup --no-sync`.cwd(ROOT).quiet().nothrow();
   if (setup.exitCode !== 0) throw new Error(`${tr("โค้ดใหม่ลงแล้ว แต่ setup ซ้ำไม่ผ่าน", "the new code is in, but setup failed")}: ${setup.stderr.toString().trim() || setup.text().trim()} · ${retry()}`);
-  log.push(tr("ตั้งค่าซ้ำแล้ว:", "set up again:"), ...setup.text().split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
-  return log;
+  told.push(tr("ตั้งค่าซ้ำแล้ว:", "set up again:"), ...setup.text().split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
+  return told;
 }
