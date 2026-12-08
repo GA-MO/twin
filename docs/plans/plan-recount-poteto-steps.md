@@ -9,7 +9,7 @@ Todo: notes/2026-11-21-recount-poteto-steps.md (due 5 ธ.ค. 2026)
 2. ขั้นที่ worker ข้ามเกือบทุกครั้งเพราะ contract (Opening a PR 93/95, interrogate 76/76, architect 75/76, delegate 73/75) ให้ contract ติ๊ก skip ไว้ให้เลยไหม
    แนะนำ: ไม่ทำ ต้นทุนแค่ไม่กี่บรรทัดต่อ run และเหตุผลของ interrogate กับ architect ยังเป็นการตัดสินจริงของ worker ("design not contested") ที่อ่านย้อนได้
 
-ไม่ตอบ = Phase 1 อย่างเดียว
+ตัดสินแล้ว 8 ธ.ค. (เจ้าของ: "เอาตามที่แนะนำ"): ข้อ 1 ทำ Phase 2 · ข้อ 2 ไม่ติ๊ก skip ให้
 
 ## นับแล้ว 5 ธ.ค. (ข้อมูลกำลังหาย)
 
