@@ -26,7 +26,7 @@ beforeAll(() => {
   calls = join(s.work, "claude-calls.log");
   writeFileSync(
     join(s.bin, "claude"),
-    `#!/bin/sh\nif [ "$1" = agents ]; then echo "[]"; exit 0; fi\n${STUB_NO_VERIFIER}\n${STUB_LEDGER}\n[ -f ${JSON.stringify(slowFlag())} ] && sleep 3\necho "$PWD $*" >> ${JSON.stringify(calls)}\necho "$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL> $GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" > ${JSON.stringify(identityLog())}\n[ -f ${JSON.stringify(pushScript())} ] && sh ${JSON.stringify(pushScript())} >> ${JSON.stringify(pushLog())} 2>&1\nprintf '%s' '${withLedger(JSON.stringify({ subtype: "success", is_error: false, result: "ok", structured_output: REPORT }))}'\n`,
+    `#!/bin/sh\nif [ "$1" = agents ]; then echo "[]"; exit 0; fi\nif [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi\n${STUB_NO_VERIFIER}\n${STUB_LEDGER}\n[ -f ${JSON.stringify(slowFlag())} ] && sleep 3\necho "$PWD $*" >> ${JSON.stringify(calls)}\necho "$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL> $GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" > ${JSON.stringify(identityLog())}\n[ -f ${JSON.stringify(pushScript())} ] && sh ${JSON.stringify(pushScript())} >> ${JSON.stringify(pushLog())} 2>&1\nprintf '%s' '${withLedger(JSON.stringify({ subtype: "success", is_error: false, result: "ok", structured_output: REPORT }))}'\n`,
     { mode: 0o755 },
   );
   project = join(s.work, "proj");
@@ -153,6 +153,30 @@ test("a brief naming a secret the store does not have is refused before any work
   expect(r.code).toBe(1);
   expect(r.err).toContain("bun twin.ts secret twin-test-absent-key");
   expect(existsSync(join(project, ".claude/worktrees/gamo-needs-key"))).toBe(false);
+}, 120_000);
+
+test("without the claude command, dispatch says how to install it before any worktree exists, and the brief warns first", () => {
+  const noClaude = { PATH: "/usr/bin:/bin" };
+  const r = s.twin(["dispatch", project, "no-claude"], BRIEF, noClaude);
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("ไม่พบคำสั่ง claude");
+  expect(r.err).toContain("https://claude.ai/install");
+  expect(existsSync(join(project, ".claude/worktrees/gamo-no-claude"))).toBe(false);
+  expect(s.twin(["brief"], "", noClaude).out).toContain("⚠ ไม่พบคำสั่ง claude");
+  expect(s.twin(["brief"]).out).not.toContain("ไม่พบคำสั่ง claude");
+}, 120_000);
+
+test("a claude command that is not signed in is refused the same way, with how to sign in", () => {
+  const bin = join(s.work, "bin-signed-out");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\necho '{"loggedIn": false, "authMethod": "none"}'\nexit 1\n`, { mode: 0o755 });
+  const signedOut = { PATH: `${bin}:/usr/bin:/bin` };
+  const r = s.twin(["dispatch", project, "signed-out"], BRIEF, signedOut);
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("ยังไม่ได้ล็อกอิน");
+  expect(existsSync(join(project, ".claude/worktrees/gamo-signed-out"))).toBe(false);
+  expect(s.twin(["brief"], "", signedOut).out).toContain("⚠ คำสั่ง claude ยังไม่ได้ล็อกอิน");
+  expect(s.twin(["brief"]).out).not.toContain("ล็อกอิน");
 }, 120_000);
 
 test("a run written by an earlier engine, with no agent field, still lists, follows up and closes, and close sweeps merged delegate worktrees", () => {

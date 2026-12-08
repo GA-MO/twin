@@ -56,11 +56,12 @@ function body(f: Fragment, viewer: Viewer): string {
   return [f.body, ...mine, ...others].filter(Boolean).join("\n");
 }
 
-export function renderBrief(name: string, fragments: Fragment[], now: Date, viewer: Viewer, notices: string[] = []): string {
+export function renderBrief(name: string, fragments: Fragment[], now: Date, viewer: Viewer, notices: string[] = [], alerts: string[] = []): string {
   const items = rank(fragments.flatMap((f) => f.items), now);
   const head = [`# ${name} · ${dateTh(now)}`];
   const health = healthLine(fragments, now);
   if (health) head.push(health);
+  head.push(...alerts.map((a) => `⚠ ${a}`));
   if (notices.length) head.push(`⚠ ของที่เพิ่มเองใน profile/: ${notices.join(" · ")}`);
   const top = spread(items).slice(0, BRIEF_TOP_ITEMS);
   if (top.length) {

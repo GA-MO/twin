@@ -12,6 +12,7 @@ import { PLAYBOOK_NAMED, readTasks, TASK_NONE, TASK_OPEN } from "./steps.ts";
 import { NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
 import { renderMode } from "./mode.ts";
+import { tr } from "./lang.ts";
 import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
 import { getSecret, workerEnv } from "./secrets.ts";
 import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSession } from "./sessions.ts";
@@ -463,7 +464,37 @@ export function summarize(v: RunView, live: LiveSession[] | null = null): RunSum
   };
 }
 
+const CLAUDE_INSTALL = process.platform === "win32" ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash";
+
+const AuthStatus = z.object({ loggedIn: z.boolean() });
+
+function signedOut(bin: string): boolean {
+  try {
+    const status = AuthStatus.safeParse(JSON.parse(Bun.spawnSync([bin, "auth", "status"]).stdout.toString()));
+    return status.success && !status.data.loggedIn;
+  } catch {
+    return false;
+  }
+}
+
+export function claudeProblem(): string | null {
+  const bin = Bun.which("claude");
+  if (!bin)
+    return tr(
+      `ไม่พบคำสั่ง claude (Claude Code CLI) จึงส่งงานไปทำใน project อื่นไม่ได้: ติดตั้งด้วย ${CLAUDE_INSTALL} แล้วเปิด terminal ใหม่ พิมพ์ claude หนึ่งครั้งเพื่อล็อกอิน แล้วรัน bun twin.ts setup`,
+      `The claude command (Claude Code CLI) is not found, so work cannot be sent to other projects: install it with ${CLAUDE_INSTALL}, open a new terminal, run claude once to sign in, then run bun twin.ts setup`,
+    );
+  if (signedOut(bin))
+    return tr(
+      "คำสั่ง claude ยังไม่ได้ล็อกอิน จึงส่งงานไปทำใน project อื่นไม่ได้: เปิด terminal พิมพ์ claude แล้วล็อกอินหนึ่งครั้ง",
+      "The claude command is not signed in, so work cannot be sent to other projects: open a terminal, run claude and sign in once",
+    );
+  return null;
+}
+
 export async function start(project: string, slug: string, task: string, opts: { contract?: string; isolated?: boolean } = {}): Promise<RunView> {
+  const noClaude = claudeProblem();
+  if (noClaude) throw new Error(noClaude);
   const profile = loadProfile();
   const method = currentMethod();
   const brief = parseBrief(task, profile.name, method);
@@ -596,6 +627,8 @@ export async function followup(id: string, approve: Gate[], message: string, opt
   const pickedIds = new Set((opts.picks ?? []).map((p) => p.split("=")[0]!.trim().toLowerCase()));
   const unpicked = readRunFile(id).locks.filter((l) => isOpen(l) && !pickedIds.has(l.id));
   if (approve.includes("push") && unpicked.length) throw new Error(`ยังมีล็อกที่เจ้าของยังไม่เลือกแบบ (${unpicked.map((l) => l.id).join(", ")}): เลือกด้วย --pick ก่อน push`);
+  const noClaude = claudeProblem();
+  if (noClaude) throw new Error(noClaude);
   const picked = pickLocks(id, opts.picks ?? []);
   const added = addSecrets(id, opts.secrets ?? []);
   const run = readRunFile(id);
