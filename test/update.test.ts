@@ -4,6 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 const SOURCE = dirname(import.meta.dir);
+const [MAJOR, MINOR, PATCH] = (JSON.parse(readFileSync(join(SOURCE, "package.json"), "utf8")) as { version: string }).version.split(".").map(Number) as [number, number, number];
+const NOW = `${MAJOR}.${MINOR}.${PATCH}`;
+const PATCHED = `${MAJOR}.${MINOR}.${PATCH + 1}`;
+const NEXT = `${MAJOR}.${MINOR + 1}.0`;
+const AFTER = `${MAJOR}.${MINOR + 2}.0`;
 let work = "";
 let origin = "";
 let repo = "";
@@ -69,18 +74,18 @@ test("update with nothing new says so and leaves the checkout alone", () => {
   const head = sh(repo, ["git", "rev-parse", "HEAD"]);
   const r = twin(["update"]);
   expect(r.code).toBe(0);
-  expect(r.out).toContain("เป็นรุ่นล่าสุดของ origin/main แล้ว (0.1.0)");
+  expect(r.out).toContain(`เป็นรุ่นล่าสุดของ origin/main แล้ว (${NOW})`);
   expect(sh(repo, ["git", "rev-parse", "HEAD"])).toBe(head);
 }, 120_000);
 
 test("the brief names the new version instead of counting commits, and update clears it", () => {
   publish("README.md", "\nnotice\n", "readme: a line with no new version");
   expect(twin(["sync", "update"]).code).toBe(0);
-  expect(twin(["todo"]).out).toContain("มีแก้เล็กน้อยใน nok 0.1.0 (origin/main)");
-  release("0.1.1", ["แก้ให้ brief สั้นลง"]);
+  expect(twin(["todo"]).out).toContain(`มีแก้เล็กน้อยใน nok ${NOW} (origin/main)`);
+  release(PATCHED, ["แก้ให้ brief สั้นลง"]);
   expect(twin(["sync", "update"]).code).toBe(0);
   const todo = twin(["todo"]).out;
-  expect(todo).toContain("มี nok รุ่นใหม่ 0.1.1 (ตอนนี้ 0.1.0)");
+  expect(todo).toContain(`มี nok รุ่นใหม่ ${PATCHED} (ตอนนี้ ${NOW})`);
   expect(todo).not.toMatch(/\d+ เรื่อง/);
   expect(readFileSync(join(repo, "state/update/index.md"), "utf8")).toContain("- แก้ให้ brief สั้นลง");
   expect(twin(["update"]).code).toBe(0);
@@ -88,18 +93,18 @@ test("the brief names the new version instead of counting commits, and update cl
 }, 120_000);
 
 test("update shows the old version, the new one and what changed in at most five plain lines, and reruns setup with the owner's choices", () => {
-  release("0.2.0", ["หนึ่ง", "สอง", "สาม"]);
-  release("0.3.0", ["สี่", "ห้า", "หก"]);
+  release(NEXT, ["หนึ่ง", "สอง", "สาม"]);
+  release(AFTER, ["สี่", "ห้า", "หก"]);
   rmSync(join(repo, "mods/.claude-plugin/marketplace.json"));
   const r = twin(["update"]);
   expect(r.err).toBe("");
   expect(r.code).toBe(0);
   const lines = r.out.split("\n");
-  const head = lines.findIndex((l) => l.includes("อัปเดต 0.1.1 → 0.3.0 จาก origin/main"));
+  const head = lines.findIndex((l) => l.includes(`อัปเดต ${PATCHED} → ${AFTER} จาก origin/main`));
   expect(head).toBeGreaterThanOrEqual(0);
   const changes = lines.slice(head + 1).filter((l, i, all) => l.startsWith("  ") && all.slice(0, i).every((p) => p.startsWith("  ")));
-  expect(changes).toEqual(["  0.3.0: สี่", "  0.3.0: ห้า", "  0.3.0: หก", "  0.2.0: หนึ่ง", "  …อีก 2 เรื่องใน CHANGELOG.th.md"]);
-  expect(r.out).not.toContain("release 0.2.0");
+  expect(changes).toEqual([`  ${AFTER}: สี่`, `  ${AFTER}: ห้า`, `  ${AFTER}: หก`, `  ${NEXT}: หนึ่ง`, "  …อีก 2 เรื่องใน CHANGELOG.th.md"]);
+  expect(r.out).not.toContain(`release ${NEXT}`);
   expect(sh(repo, ["git", "rev-parse", "HEAD"])).toBe(sh(author, ["git", "rev-parse", "HEAD"]));
   expect(existsSync(join(repo, "mods/.claude-plugin/marketplace.json"))).toBe(true);
   const profile = JSON.parse(readFileSync(join(repo, "profile/twin.json"), "utf8"));
@@ -111,7 +116,7 @@ test("an update with no new version says it is small and points at the log inste
   publish("README.md", "\nsmall\n", "readme: a small fix");
   const r = twin(["update"]);
   expect(r.code).toBe(0);
-  expect(r.out).toContain("อัปเดตเล็กน้อยในรุ่น 0.3.0 จาก origin/main · 1 เรื่อง");
+  expect(r.out).toContain(`อัปเดตเล็กน้อยในรุ่น ${AFTER} จาก origin/main · 1 เรื่อง`);
   expect(r.out).not.toContain("readme: a small fix");
 }, 120_000);
 

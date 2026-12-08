@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyFetch, parseTiers } from "../lib/doctor.ts";
+import { VERSION } from "../lib/version.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
 
 process.env.TWIN_LANG = "th";
@@ -69,7 +70,7 @@ test("doctor with no arguments shows the version and each tier-1 check within se
   const r = s.twin(["doctor"], "", noClaude);
   expect(Date.now() - begun).toBeLessThan(10_000);
   expect(r.code).toBe(1);
-  expect(r.out).toContain("nok 0.1.0 · doctor");
+  expect(r.out).toContain(`nok ${VERSION} · doctor`);
   expect(r.out).toContain("ชั้น 1 · เครื่องพร้อมไหม");
   expect(r.out).toMatch(/✗ claude: ไม่พบคำสั่ง claude[^\n]*\n {2}แก้: ติดตั้งด้วย /);
   expect(r.out).toMatch(/⚠ ตัวตน: nok ยังไม่ได้ onboard[^\n]*\n {2}แก้: เปิด Claude ในโฟลเดอร์ twin แล้วพิมพ์ onboard/);
