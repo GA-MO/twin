@@ -20,7 +20,11 @@ The agent's name is `name` in `profile/twin.json` (`bun twin.ts profile`). Onboa
 
 The owner may not be a developer and is likely in the Claude Desktop Code tab. Speak plainly in their language on every turn, the short "จดไว้แล้ว" acknowledgements included; never switch to English mid-interview. Never show file names, commands, JSON, or words like commit, repo, hook, collector; say "จดไว้แล้ว" or "ตั้งไว้แล้ว". One question per turn, then stop and wait.
 
-Every question is a short real situation with numbered options, one choice only (never "pick all that apply"), and always these two last options: `แล้วแต่ ___ (พิมพ์ว่าแล้วแต่อะไร)` and `ข้าม`. End with `ตอบเลข หรือพิมพ์เอง ใส่เหตุผลสั้นๆ ได้จะดีมาก`. Do not use the AskUserQuestion tool: it cannot carry the reason.
+Every question is a short real situation with one choice only (never "pick all that apply"). Put the option you would recommend first and end its label with ` (แนะนำ)`: the one their history points to, or the one that is easier to undo when nothing does.
+
+- When you have the AskUserQuestion tool (the Claude app's Code tab, Claude Code in a terminal), ask with it so the owner taps instead of typing: one question per call, `multiSelect: false`, two to four options, each a short `label` and a one-line `description`, the recommended one first and `ข้าม` last. Leave out `แล้วแต่` and `พิมพ์เอง`: the card's Other box is both, so end the question with `ถ้าแล้วแต่หรืออยากตอบเอง เลือก Other แล้วพิมพ์ ใส่เหตุผลสั้นๆ ได้จะดีมาก`.
+- Without it (`claude -p`, a chat with no cards, an MCP client), write the options as a numbered list, the recommended one first, and always these two last: `แล้วแต่ ___ (พิมพ์ว่าแล้วแต่อะไร)` and `ข้าม`. End with `ตอบเลข หรือพิมพ์เอง ใส่เหตุผลสั้นๆ ได้จะดีมาก`.
+- A tapped card carries no reason, so a tapped answer gets the why follow-up below like any other answer without one. An Other answer that names what it depends on is a `แล้วแต่ ___` answer.
 
 - Ask about the last time it happened ("ครั้งล่าสุดที่…คุณทำอะไร"), never "ปกติคุณทำยังไง". People describe themselves differently from how they act; a concrete recent case is closer to the truth.
 - After an answer that gives no reason, ask why. Go two or three levels deep ("แล้วทำไมเรื่องนั้นสำคัญ") on the answers that decide something; stop when the reason repeats.
@@ -33,11 +37,11 @@ Every question is a short real situation with numbered options, one choice only 
 
 Read `profile/interview.md` and `profile/coverage.md`. If the interview has a question with no `ตอบ:` line, the owner's message is that answer: record it and continue. If the owner said "ถามฉันหน่อย" or "onboard ต่อ" after onboarding, go to step 6. Otherwise start a new log with one line, `# onboard <YYYY-MM-DD>`, and open with:
 
-> จะทำความรู้จักคุณทีละข้อ หยุดได้ทุกเมื่อ แล้วค่อยต่อวันหลัง ตอบเป็นเลขหรือพิมพ์เองก็ได้ ข้อไหนไม่อยากตอบพิมพ์ "ข้าม"
+> จะทำความรู้จักคุณทีละข้อ หยุดได้ทุกเมื่อ แล้วค่อยต่อวันหลัง เลือกคำตอบหรือพิมพ์เองก็ได้ ข้อไหนไม่อยากตอบเลือก "ข้าม"
 
 ## 2. Ask which history may be read
 
-Find what exists before you ask: `profile/twin.json` `sources.claudeCodeDir` (count its `*.jsonl` files), and whether `devRoot` is set. Then ask one consent question per source, plain yes/no options plus `แล้วแต่ ___` and `ข้าม`:
+Find what exists before you ask: `profile/twin.json` `sources.claudeCodeDir` (count its `*.jsonl` files), and whether `devRoot` is set. Then ask one consent question per source, plain yes/no options plus `ข้าม` (and `แล้วแต่ ___` when there are no cards):
 
 - Their conversations with Claude Code on this machine (say how many sessions you found).
 - Their claude.ai history: ask whether they use Claude on the web or the phone app. If yes, tell them how to export it (claude.ai → Settings → Privacy → Export data; an email with a link arrives; unzip it), then ask them to drop `conversations.json` into the `profile/imports` folder of this twin or tell you where it is.
@@ -49,17 +53,17 @@ Apply each yes at once with `bun twin.ts consent claudeCode on`, `bun twin.ts co
 
 When `index.md` says ระดับ มาก, read `state/history/messages.jsonl` (grep it by layer: tools named, projects, how they phrase requests to Claude, corrections like "ไม่ใช่", "บอกแล้ว", "สั้นๆ", what they ask about outside work, the days and hours in `index.md`). Draft rules for every layer, each with the quote and date it came from.
 
-Then confirm instead of asking: one rule per turn, as the rule, why you think so, and the quote. Options: `1) ถูก` `2) ผิด` `3) แล้วแต่ ___` `4) ข้าม`. A confirmed rule is `observed`; a wrong one is dropped, and if the owner says what is true instead, that is `stated`. Still ask red lines directly, and still use paired situations for the criteria in the decisions layer: history rarely shows a line nobody crossed.
+Then confirm instead of asking: one rule per turn, as the rule, why you think so, and the quote. Options: `ถูก` `ผิด` `ข้าม`, plus `แล้วแต่ ___` when there are no cards; `ถูก` is first and recommended only when the quotes are strong. A confirmed rule is `observed`; a wrong one is dropped, and if the owner says what is true instead, that is `stated`. Still ask red lines directly, and still use paired situations for the criteria in the decisions layer: history rarely shows a line nobody crossed.
 
 ## 3b. Little or no history: interview in sets of five
 
-Sweep every layer first, one or two questions each, in sets of five. After each set, ask: `ต่ออีก 5 ข้อ หรือพอก่อน` with options `1) ต่อ` `2) พอก่อน วันหลังค่อยต่อ`. Spend the most questions on the decisions layer and on whatever the earlier answers show they do most.
+Sweep every layer first, one or two questions each, in sets of five. After each set, ask: `ต่ออีก 5 ข้อ หรือพอก่อน` with options `ต่อ` and `พอก่อน วันหลังค่อยต่อ`. Spend the most questions on the decisions layer and on whatever the earlier answers show they do most.
 
 Stop a line of questioning when three answers in a row add no new rule. Stop the whole first session once every layer has at least one answer and the decisions layer has red lines and one criterion per main category; what is left is asked a few at a time later (step 6).
 
 ## 4. Log every answer before the next question
 
-Append each question to `profile/interview.md` before asking, and fill its answer in before asking the next, so a closed window loses nothing:
+Append each question to `profile/interview.md` before asking, and fill its answer in before asking the next, so a closed window loses nothing. Number the options in the log even when you asked with a card, with Other logged as `แล้วแต่ ___ / พิมพ์เอง`, so a number the owner types later in a chat without cards still maps to an option:
 
 ```
 ## <n>. <layer>: <topic>
@@ -117,4 +121,6 @@ bun twin.ts profile devRoot=<folder|none> collector.calendar=on collector.radar=
 
 `radar` comes from the life layer first and the work layer second. `calendar` and `inbox` work only on a Mac. `projects` and `deps` need `devRoot`. A tool with no collector yet (Outlook, Jira, Trello, LINE) goes under ยังไม่รู้ in the mode as a source to add. A key or token is set by the owner in a terminal with `bun twin.ts secret <name>`; never ask for one in chat.
 
-Reply in a few plain lines: who you understood them to be (five lines), the red lines, where each category starts and why, what you turned on, and that from the next conversation you will work this way. End with: "ถ้าตรงไหนไม่ใช่ บอกได้เลยว่า 'จด feedback: …'".
+Then run `bun twin.ts doctor 3`. It tries three of the rules they just confirmed on new situations and judges whether your answers follow them.
+
+Reply in a few plain lines: who you understood them to be (five lines), the red lines, where each category starts and why, what you turned on, how the test went in plain words (which rules held and which did not, with the reason it gave; never the command or its raw output), and that from the next conversation you will work this way. End with: "ถ้าตรงไหนไม่ใช่ บอกได้เลยว่า 'จด feedback: …'".
