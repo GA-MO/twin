@@ -12,10 +12,10 @@ The engine prints its messages in Thai.
 ### `setup`
 
 ```bash
-bun twin.ts setup [<name>] [--dev <path>] [--scope global|project] [--no-schedule]
+bun twin.ts setup [<name>] [--dev <path>] [--scope global|project] [--no-schedule] [--no-doctor]
 ```
 
-Names the agent, detects the machine, writes `profile/twin.json`, installs `<name>-mode` and the SessionStart hook, turns on the status band, and installs the sync schedule. Then it runs every collector that is on once. Setup is idempotent. It asks for the name when you give none and the profile has none.
+Names the agent, detects the machine, writes `profile/twin.json`, installs `<name>-mode` and the SessionStart hook, turns on the status band, and installs the sync schedule. Then it runs every collector that is on once, and ends with `doctor` tiers 1 and 2. Setup is idempotent. It asks for the name when you give none and the profile has none.
 
 | Flag | Effect |
 |---|---|
@@ -23,7 +23,25 @@ Names the agent, detects the machine, writes `profile/twin.json`, installs `<nam
 | `--scope global` | Default. The hook and the mode skill go in `~/.claude`, so every session loads them. |
 | `--scope project` | The hook and the mode skill go in this repository only. Switching scope moves them and removes the old ones. |
 | `--no-schedule` | Skips the OS schedule. Setup remembers the choice; `--schedule` turns it back on. |
-| `--no-sync` | Skips the first sync of every collector at the end. `update` passes it. |
+| `--no-sync` | Skips the first sync of every collector and the doctor at the end. `update` passes it. |
+| `--no-doctor` | Skips `doctor` tiers 1 and 2 at the end. |
+
+### `doctor`
+
+```bash
+bun twin.ts doctor [1|2|3|all]
+```
+
+Checks that twin is ready and prints one line per check: ✓ passed, ⚠ warning, ✗ failed. Every line that is not ✓ has a `fix:` line under it. With no tier it runs tier 1. It exits 1 when a check fails. The first line names the agent and the version.
+
+| Tier | Checks | Takes |
+|---|---|---|
+| `1` | Install, hooks and identity loading, `claude` installed and signed in, git name and email, Bun version, identity files, skills, schedule, code folder, collectors, edited engine files, and whether the update server answers and has a newer version. | a few seconds |
+| `2` | Sends a tiny job through `dispatch` to a worker in a throwaway git repo outside your code folder, checks the worker's commit and report, then removes the repo, worktree, branch and run. It never shows in `runs` or the audit. | about 1-2 minutes |
+| `3` | After onboard: three rules you confirmed, most recent first, each tried on a new situation. A fresh session of your twin answers, and a judge says whether the answer follows the rule and why. Before onboard it says to type `onboard`. | about 1-2 minutes |
+| `all` | Tiers 1, 2 and 3. | |
+
+The brief shows a ⚠ line while the latest run of a tier has a failing check.
 
 ### `update`
 
@@ -31,7 +49,7 @@ Names the agent, detects the machine, writes `profile/twin.json`, installs `<nam
 bun twin.ts update
 ```
 
-Fast-forwards this checkout to its upstream branch, runs `bun install --frozen-lockfile`, runs setup again with the scope and schedule you chose, and lists the new commits. Stops and names the files when an engine file has uncommitted edits, and stops when the branch has commits its upstream lacks. When `bun install` fails on the new version, it resets to the old one. It then refreshes the `update` collector, so the brief stops saying a new version waits.
+Fast-forwards this checkout to its upstream branch, runs `bun install --frozen-lockfile`, runs setup again with the scope and schedule you chose, and prints the old version, the new one, and what changed in at most five lines from `CHANGELOG.md`. An update with no new version says it is small and points at `git log`. Stops and names the files when an engine file has uncommitted edits, and stops when the branch has commits its upstream lacks. When `bun install` fails on the new version, it resets to the old one. It then refreshes the `update` collector, so the brief stops saying a new version waits.
 
 ### `uninstall`
 

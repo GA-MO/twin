@@ -16,11 +16,18 @@ const TOOLS: Line[] = [
   { at: 1300, tone: 'dim', text: 'claude 2.1.312 (Claude Code)' },
 ];
 const UPDATE_CMD: Line = { at: 0, tone: 'cmd', text: 'bun twin.ts update' };
-const SUBJECTS: Line[] = [
-  { at: 1000, tone: 'dim', text: "  install, setup, update and uninstall speak the computer's language…" },
-  { at: 1080, tone: 'dim', text: '  site: install step 2 replays the output of a real install…' },
-  { at: 1160, tone: 'dim', text: '  audit: a section and audit steps count whether workers list…' },
-];
+const CHANGES: Record<Lang, Line[]> = {
+  en: [
+    { at: 1000, tone: 'dim', text: '  twin has a version number: bun twin.ts --version prints it…' },
+    { at: 1080, tone: 'dim', text: '  bun twin.ts doctor checks that twin is ready and says how to fix…' },
+    { at: 1160, tone: 'dim', text: '  bun twin.ts doctor 2 sends a tiny job to a worker in a throwaway repo…' },
+  ],
+  th: [
+    { at: 1000, tone: 'dim', text: '  twin มีเลขรุ่นแล้ว: bun twin.ts --version บอกรุ่น…' },
+    { at: 1080, tone: 'dim', text: '  bun twin.ts doctor ตรวจว่า twin พร้อมใช้ไหม และบอกวิธีแก้…' },
+    { at: 1160, tone: 'dim', text: '  bun twin.ts doctor 2 ลองส่งงานจิ๋วให้ worker ใน repo ชั่วคราว…' },
+  ],
+};
 
 const SCRIPTS: Record<'install' | 'update', Record<Lang, Script>> = {
   install: {
@@ -69,8 +76,8 @@ const SCRIPTS: Record<'install' | 'update', Record<Lang, Script>> = {
       caption: 'Output from a real update, shortened.',
       lines: [
         UPDATE_CMD,
-        { at: 800, tone: 'head', text: '- updated from origin/main: dd182e7 → 01f00e6 · 3 changes' },
-        ...SUBJECTS,
+        { at: 800, tone: 'head', text: '- updated b8a72bd (before version numbers) → 0.1.0 from origin/main' },
+        ...CHANGES.en,
         { at: 2000, tone: 'head', text: '- set up again:' },
         { at: 2100, tone: 'plain', text: '  profile/twin.json · nok · darwin' },
         { at: 2180, tone: 'plain', text: '  SessionStart hook in ~/.claude/settings.json · identity loads through ~/.claude/CLAUDE.md' },
@@ -83,8 +90,8 @@ const SCRIPTS: Record<'install' | 'update', Record<Lang, Script>> = {
       caption: 'ข้อความจากการอัปเดตจริง ตัดให้สั้นลง',
       lines: [
         UPDATE_CMD,
-        { at: 800, tone: 'head', text: '- อัปเดตจาก origin/main: dd182e7 → 01f00e6 · 3 เรื่อง' },
-        ...SUBJECTS,
+        { at: 800, tone: 'head', text: '- อัปเดต b8a72bd (ก่อนมีเลขรุ่น) → 0.1.0 จาก origin/main' },
+        ...CHANGES.th,
         { at: 2000, tone: 'head', text: '- ตั้งค่าซ้ำแล้ว:' },
         { at: 2100, tone: 'plain', text: '  profile/twin.json · nok · darwin' },
         { at: 2180, tone: 'plain', text: '  SessionStart hook ใน ~/.claude/settings.json · ตัวตนโหลดผ่าน ~/.claude/CLAUDE.md' },

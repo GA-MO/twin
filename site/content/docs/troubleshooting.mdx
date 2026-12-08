@@ -5,6 +5,8 @@ description: Fixes for common problems, setup options, update, backup, and unins
 
 ## Common problems
 
+Start with `bun twin.ts doctor` in `my-twin`. It checks the install in a few seconds and prints a `fix:` line under every check that does not pass. `bun twin.ts doctor 2` proves that handing off work runs on this computer.
+
 <Accordions>
 <Accordion title="No brief appears, or the agent does not know its name">
 
@@ -119,7 +121,7 @@ When a new version is out, the brief says so. Type `update` in a session, or run
 
 <Replay of="update" lang="en" />
 
-It pulls the new engine, installs changed dependencies, runs setup again, and lists what is new. Your `profile/`, `notes/`, and `journal/` stay untouched. If you edited an engine file, it stops and names the file. If the new version fails to install, it goes back to the old one.
+It pulls the new engine, installs changed dependencies, runs setup again, and says which version it moved from and to, with what changed in at most five lines. Your `profile/`, `notes/`, and `journal/` stay untouched. If you edited an engine file, it stops and names the file. If the new version fails to install, it goes back to the old one.
 
 If `update` is unknown, your twin predates it. Run `git pull`, then `bun twin.ts setup` once.
 

@@ -126,8 +126,20 @@ bun twin.ts setup            # ถามชื่อ agent แล้วตั้
 - เพิ่ม SessionStart hook หนึ่งตัวใน `~/.claude/settings.json` (hook เดิมของคุณยังอยู่) และบรรทัด import หนึ่งบรรทัดใน `~/.claude/CLAUDE.md` ที่โหลดตัวตนเข้าทุก session หรือใส่ `--scope project` เพื่อให้ hook กับ skill อยู่ใน repo นี้อย่างเดียว เหมาะกับเครื่องที่มี agent อื่นอยู่แล้ว
 - เปิดแถบสถานะงาน (mod) ให้ repo นี้ใน `.claude/settings.local.json`
 - ตั้งตารางเวลา sync ทุก 10 นาทีและ daily 08:30: launchd บน Mac, cron บน Linux, Task Scheduler บน Windows (`--no-schedule` เพื่อข้าม; Windows ยังไม่ได้ทดสอบบนเครื่องจริง)
+- จบด้วย `doctor` ชั้น 1 และ 2 (`--no-doctor` เพื่อข้าม)
 
 </details>
+
+### เช็กว่าพร้อมใช้ และดูรุ่น
+
+```bash
+bun twin.ts doctor       # ชั้น 1: เครื่องพร้อมไหม ไม่กี่วินาที
+bun twin.ts doctor 2     # ส่งงานจิ๋วให้ worker ใน repo ชั่วคราว แล้วลบทิ้งหมด ราว 1-2 นาที
+bun twin.ts doctor 3     # หลัง onboard: เอากฎที่คุณยืนยันแล้ว 3 ข้อมาลองกับสถานการณ์ใหม่
+bun twin.ts --version    # รุ่นที่ใช้อยู่
+```
+
+แต่ละข้อขึ้น ✓ ผ่าน, ⚠ เตือน หรือ ✗ ไม่ผ่าน ข้อที่ไม่ผ่านมีบรรทัด `แก้:` บอกว่าต้องทำอะไร ชั้น 2 ไม่แตะ project ของคุณ และไม่โผล่ในรายการงานหรือ audit ถ้า doctor ครั้งล่าสุดของชั้นไหนมีข้อไม่ผ่าน brief จะขึ้น ⚠ จนกว่าจะรันชั้นนั้นผ่าน `bun twin.ts update` บอกว่าขยับจากรุ่นไหนไปรุ่นไหนและเปลี่ยนอะไรไม่เกิน 5 บรรทัด จาก [CHANGELOG.th.md](CHANGELOG.th.md)
 
 ## ใช้ทุกวัน
 

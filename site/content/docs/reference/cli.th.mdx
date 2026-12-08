@@ -10,19 +10,35 @@ description: ทุกคำสั่งของ bun twin.ts แบ่งตา
 ### `bun twin.ts setup`
 
 ```bash
-bun twin.ts setup [<ชื่อ agent>] [--dev <path>] [--scope global|project] [--no-schedule]
+bun twin.ts setup [<ชื่อ agent>] [--dev <path>] [--scope global|project] [--no-schedule] [--no-doctor]
 ```
 
-ตั้งชื่อ agent ตรวจเครื่อง เขียน `profile/twin.json` ลิงก์ `<ชื่อ>-mode` ติดตั้ง SessionStart hook เปิดแถบสถานะงาน และตั้งตารางเวลา sync รันซ้ำได้ ผลเหมือนเดิม
+ตั้งชื่อ agent ตรวจเครื่อง เขียน `profile/twin.json` ลิงก์ `<ชื่อ>-mode` ติดตั้ง SessionStart hook เปิดแถบสถานะงาน ตั้งตารางเวลา sync แล้วจบด้วย `doctor` ชั้น 1 และ 2 รันซ้ำได้ ผลเหมือนเดิม
 
 - `--dev <path>` โฟลเดอร์ที่เก็บ repo ของคุณ (devRoot)
 - `--scope global` (ค่าเริ่มต้น) hook อยู่ใน `~/.claude` ทุก session โหลดตัวตน `--scope project` hook กับ skill อยู่ใน repo นี้อย่างเดียว เปลี่ยน scope ทีหลังได้ setup ย้าย hook กับลิงก์และลบของเดิมให้
 - `--no-schedule` ไม่ตั้งตารางเวลา setup จำไว้ให้ครั้งต่อไป `--schedule` เปิดกลับ
-- `--no-sync` ไม่ sync collector ทุกตัวตอนจบ (`update` ใช้ตัวนี้)
+- `--no-sync` ไม่ sync collector ทุกตัวและไม่รัน doctor ตอนจบ (`update` ใช้ตัวนี้)
+- `--no-doctor` ไม่รัน `doctor` ชั้น 1 และ 2 ตอนจบ
+
+### `bun twin.ts doctor`
+
+```bash
+bun twin.ts doctor [1|2|3|all]
+```
+
+ตรวจว่า twin พร้อมใช้ไหม ข้อละบรรทัด: ✓ ผ่าน, ⚠ เตือน, ✗ ไม่ผ่าน ทุกข้อที่ไม่ใช่ ✓ มีบรรทัด `แก้:` ใต้มัน ไม่ใส่ชั้นคือชั้น 1 มีข้อไม่ผ่านจะจบด้วย exit 1 บรรทัดแรกบอกชื่อ agent และรุ่น
+
+- `1` เครื่องพร้อมไหม (ไม่กี่วินาที): การติดตั้ง hook และการโหลดตัวตน, `claude` ติดตั้งและล็อกอิน, ชื่อและอีเมลใน git, รุ่น Bun, ไฟล์ตัวตน, skill, ตารางเวลา, โฟลเดอร์โค้ด, collector, ไฟล์ engine ที่ถูกแก้ และเข้า server อัปเดตได้ไหม มีรุ่นใหม่ไหม
+- `2` ส่งงานได้จริงไหม (ราว 1-2 นาที): ส่งงานจิ๋วผ่าน `dispatch` ให้ worker ใน git repo ชั่วคราวนอกโฟลเดอร์โค้ด ตรวจ commit และรายงานของ worker แล้วลบ repo, worktree, branch และ run ทิ้งหมด ไม่โผล่ใน `runs` หรือ audit
+- `3` ตอบแทนคุณได้ไหม (ราว 1-2 นาที หลัง onboard): เอากฎที่คุณยืนยันล่าสุด 3 ข้อ ข้อละหนึ่งสถานการณ์ใหม่ ให้ twin ตอบใน session ใหม่ แล้วให้ผู้ตัดสินบอกว่าทำตามกฎไหมพร้อมเหตุผล ก่อน onboard จะบอกให้พิมพ์ `onboard`
+- `all` ทุกชั้น
+
+ถ้า doctor ครั้งล่าสุดของชั้นไหนมีข้อไม่ผ่าน brief จะขึ้นบรรทัด ⚠
 
 ### `bun twin.ts update`
 
-ดึง checkout นี้ไปที่ upstream ของ branch แบบ fast-forward รัน `bun install --frozen-lockfile` แล้ว setup ซ้ำด้วย scope และตารางเวลาที่คุณเลือกไว้ พร้อมบอก commit ใหม่ ถ้าไฟล์ engine มีการแก้ที่ยังไม่ commit จะหยุดและบอกชื่อไฟล์ และหยุดถ้า branch มี commit ที่ upstream ไม่มี ถ้า `bun install` ของรุ่นใหม่ไม่ผ่านจะถอยกลับรุ่นเดิม จบแล้วรีเฟรช collector `update` ให้ brief เลิกบอกว่ามีรุ่นใหม่
+ดึง checkout นี้ไปที่ upstream ของ branch แบบ fast-forward รัน `bun install --frozen-lockfile` แล้ว setup ซ้ำด้วย scope และตารางเวลาที่คุณเลือกไว้ แล้วบอกรุ่นเดิม รุ่นใหม่ และสิ่งที่เปลี่ยนไม่เกิน 5 บรรทัดจาก `CHANGELOG.th.md` อัปเดตที่ไม่ขึ้นรุ่นใหม่จะบอกว่าเป็นแก้เล็กน้อยและชี้ไปที่ `git log` ถ้าไฟล์ engine มีการแก้ที่ยังไม่ commit จะหยุดและบอกชื่อไฟล์ และหยุดถ้า branch มี commit ที่ upstream ไม่มี ถ้า `bun install` ของรุ่นใหม่ไม่ผ่านจะถอยกลับรุ่นเดิม จบแล้วรีเฟรช collector `update` ให้ brief เลิกบอกว่ามีรุ่นใหม่
 
 ### `bun twin.ts uninstall`
 

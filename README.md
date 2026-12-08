@@ -105,7 +105,18 @@ bun install
 bun twin.ts setup
 ```
 
-`setup` asks for your agent's name, writes `profile/twin.json`, links your mode skill, adds one SessionStart hook (your existing hooks stay) and one import line to `~/.claude/CLAUDE.md` that loads your mode into every session, and schedules `sync` every 10 minutes and `daily` at 08:30 with launchd, cron or Task Scheduler. Running it again converges to the same state. Use `--scope project` to keep the hook and skill inside this repo only, and `--no-schedule` to skip the schedule.
+`setup` asks for your agent's name, writes `profile/twin.json`, links your mode skill, adds one SessionStart hook (your existing hooks stay) and one import line to `~/.claude/CLAUDE.md` that loads your mode into every session, schedules `sync` every 10 minutes and `daily` at 08:30 with launchd, cron or Task Scheduler, and ends with doctor tiers 1 and 2. Running it again converges to the same state. Use `--scope project` to keep the hook and skill inside this repo only, `--no-schedule` to skip the schedule, and `--no-doctor` to skip the checks.
+
+### Check that it works, and see the version
+
+```bash
+bun twin.ts doctor       # tier 1: is this computer ready, a few seconds
+bun twin.ts doctor 2     # a tiny job for a worker in a throwaway repo, all removed after, about 1-2 minutes
+bun twin.ts doctor 3     # after onboard: three rules you confirmed, tried on new situations
+bun twin.ts --version    # the version you run
+```
+
+Each check reads ✓ passed, ⚠ warning or ✗ failed, and every one that is not ✓ has a `fix:` line that says what to do. Tier 2 never touches your projects and never shows up in your runs or audit. While the latest run of a tier has a failing check, the brief shows a ⚠ line until that tier passes. `bun twin.ts update` says which version it moved from and to, and what changed in at most five lines from [CHANGELOG.md](CHANGELOG.md).
 
 Then open the folder in Claude Desktop's **Code** tab (or run `claude` in it) and type `onboard`.
 
