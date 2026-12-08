@@ -40,7 +40,7 @@ const FINISHERS = {
 
 const ToolUse = z.object({ type: z.literal("tool_use"), name: z.string(), input: z.record(z.string(), z.unknown()) });
 const Assistant = z.object({ type: z.literal("assistant"), message: z.object({ content: z.array(z.unknown()) }) });
-type Use = Omit<z.infer<typeof ToolUse>, "type">;
+type Use = z.infer<typeof ToolUse>;
 
 function readUses(transcript: string | null): Use[] | null {
   if (!transcript) return null;
@@ -57,7 +57,7 @@ function readUses(transcript: string | null): Use[] | null {
       if (!a.success) return [];
       return a.data.message.content.flatMap((block) => {
         const u = ToolUse.safeParse(block);
-        return u.success ? [{ name: u.data.name, input: u.data.input }] : [];
+        return u.success ? [u.data] : [];
       });
     } catch {
       return [];

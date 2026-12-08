@@ -103,7 +103,9 @@ test("deslop and no-comments ticked done count as traced only from a Skill call,
 });
 
 test("with no transcripts at all the trace line shows - instead of 0", () => {
-  const text = stepLines(summarize([run("lost"), run("skill", { transcript: null })], root), W).join("\n");
+  session("untraced-a", [...steps3, ...finishers]);
+  session("untraced-b", [...steps3, ...finishers]);
+  const text = stepLines(summarize([run("untraced-a"), run("untraced-b", { transcript: join(root, "gone.jsonl") })], root), W).join("\n");
   expect(text).toContain("- ติ๊กเสร็จแต่ไม่มีร่องรอยใน transcript: deslop - · no-comments - · ไม่มี transcript ให้ตรวจ 2 งาน");
 });
 
