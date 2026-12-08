@@ -90,6 +90,7 @@ const reviewing = run({
 });
 const ship = run({ id: "r4", project: "ops-portal", slug: "permissions", turn: 4, commits: 11, pushed: false, doing: "ทดสอบสิทธิ์ผู้ใช้ 2 แบบผ่าน", activeAt: ago(30) });
 const done = run({ id: "r5", project: "company-site", slug: "footer-links", commits: 1, doing: "แก้ลิงก์ footer", activeAt: ago(90) });
+const doneLong = run({ id: "r14", project: "gamo", slug: "plan-recount-poteto-steps", commits: 1, doing: "ยังไม่มีใครทำ todo นี้ commit ตั้งแต่ 21 พ.ย. จึงนับซ้ำว่า worker ทำตามขั้นของ poteto จริงไหมหลังเปิด task list", activeAt: ago(77 * 60) });
 const theirs = run({ id: "r6", owner: "other", ownerSession: { state: "live", name: "twin-71", where: "terminal", status: "idle" }, project: "draft-tool", slug: "report-export", status: "running", outcome: null, doing: "อ่านโค้ดส่วน export", activeAt: ago(2) });
 const theirsWaiting = run({
   id: "r11",
@@ -131,7 +132,7 @@ export const SCENARIOS: Record<string, () => Snapshot> = {
   done: () => snap([done]),
   failed: () => snap([crashed, working]),
   blocked: () => snap([blocked, working]),
-  typical: () => snap([approve, question, working, reviewing, quiet, ship, done], [theirsWaiting, theirs]),
+  typical: () => snap([approve, question, working, reviewing, quiet, ship, done, doneLong], [theirsWaiting, theirs]),
   "many waiting": () => snap([approve, question, long, run({ ...question, id: "r9", slug: "faq-page" }), working], [theirs]),
   "long names": () => snap([long, working, ship]),
   "only other sessions": () => snap([], [theirsWaiting, theirs, { ...working, owner: "other" }]),

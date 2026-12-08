@@ -240,22 +240,26 @@ export function DesktopBoard({ ui, board, now, ctl }: { ui: Ui; board: Board; no
           {ctl.showTheirs &&
             board.rest.map(line => (
               <Box key={line.run.id} alignItems="center" justifyContent="space-between" gap="sm" paddingY="xs" minWidth={0}>
-                <Box alignItems="center" gap="sm" flexShrink={1} minWidth={0}>
+                <Box alignItems="center" gap="sm" flexGrow={1} flexShrink={1} minWidth={0}>
                   <Text size="footnote" color={DOT.live}>
                     ✓
                   </Text>
-                  <Text size="footnote" weight="medium">
-                    {line.run.slug}
-                  </Text>
                   <Box flexShrink={1} minWidth={0}>
+                    <Text size="footnote" weight="medium" wrap="truncate-end">
+                      {line.run.slug}
+                    </Text>
+                  </Box>
+                  <Box width={0} flexGrow={1} minWidth={0}>
                     <Text size="caption" color="inactive" wrap="truncate-end">
                       {line.detail}
                     </Text>
                   </Box>
                 </Box>
-                <Text size="caption" color="inactive">
-                  {line.age}
-                </Text>
+                <Box flexShrink={0}>
+                  <Text size="caption" color="inactive" wrap="truncate">
+                    {line.age}
+                  </Text>
+                </Box>
               </Box>
             ))}
         </Box>
