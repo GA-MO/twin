@@ -941,7 +941,7 @@ export async function discardProbe(id: string): Promise<void> {
   if (!view.probe) throw new Error(`${id} is not a doctor probe`);
   const pidFile = join(turnDir(id, view.turn), "pid");
   const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-  const ours = Number.isInteger(pid) && pid > 1 && Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]).stdout.toString().includes(view.worktree);
+  const ours = Number.isInteger(pid) && pid > 1 && Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]).stdout.toString().includes(view.worktree);
   if (ours) {
     try {
       process.kill(-pid, "SIGTERM");
@@ -955,21 +955,23 @@ export async function discardProbe(id: string): Promise<void> {
 
 const PROBE_START_MS = 60_000;
 
-export async function discardStaleProbes(olderThanMs: number, now = Date.now()): Promise<RunView[]> {
+export async function discardStaleProbes(olderThanMs: number, now = Date.now()): Promise<string[]> {
   if (!existsSync(RUNS)) return [];
-  const gone: RunView[] = [];
+  const repos: string[] = [];
   for (const id of readdirSync(RUNS).filter(isProbeDir)) {
+    const run = readRunFile(id);
     try {
       const view = readRun(id);
       const age = now - Date.parse(view.startedAt);
       if (age <= olderThanMs && (age <= PROBE_START_MS || alive(join(turnDir(id, view.turn), "pid")))) continue;
       await discardProbe(id);
-      gone.push(view);
     } catch {
       rmSync(runDir(id), { recursive: true, force: true });
+      rmSync(join(HOME, ".claude/tasks", run.session), { recursive: true, force: true });
     }
+    repos.push(run.repo);
   }
-  return gone;
+  return repos;
 }
 
 const ADOPT_TITLE_SLUGS = 3;

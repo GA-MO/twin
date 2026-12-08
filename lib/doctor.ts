@@ -268,7 +268,7 @@ export async function probeDispatch(profile: Profile | null): Promise<Outcome> {
   if (issue) return fail(issue.why, issue.fix);
   const running = listRuns().filter((r) => r.status === "running").length;
   if (running >= profile.maxRuns) return warn(tr(`มีงานรันอยู่เต็ม ${running} งาน จึงข้ามการลองส่งไปก่อน`, `${running} runs are already going, the most allowed, so the probe was skipped`), tr("รอให้งานหนึ่งจบแล้วรัน bun twin.ts doctor 2", "wait for one to finish, then run bun twin.ts doctor 2"));
-  for (const left of await discardStaleProbes(PROBE_WAIT_MS + 60_000)) removeTempRepo(left.repo);
+  for (const repo of await discardStaleProbes(PROBE_WAIT_MS + 60_000)) removeTempRepo(repo);
   const nonce = crypto.randomUUID().slice(0, 8);
   const token = `twin-doctor-${nonce}`;
   const begun = Date.now();

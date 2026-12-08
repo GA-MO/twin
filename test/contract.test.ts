@@ -99,6 +99,8 @@ test("a design the brief only describes, keeps in a scratchpad, or cannot find i
   expect(() => parseBrief(ui("ภาพจำลอง 4 ภาพข้างบน (จอ 1280 และมือถือ 393)"), "nok", { kind: "lean" })).toThrow("path หรือ URL");
   expect(() => parseBrief(ui("/private/tmp/claude-501/x/scratchpad/mock/index.html ส่วน A–E"), "nok", { kind: "lean" })).toThrow("scratchpad");
   expect(() => parseBrief(ui("/usr/nobody-here/mock.png"), "nok", { kind: "lean" })).toThrow("ไม่มีอยู่");
+  expect(() => parseBrief(ui(`${ROOT}/.twin-scratch/mock.png`), "nok", { kind: "lean" })).toThrow("scratchpad");
+  expect(() => parseBrief(ui("/Users/someone/proj/.claude/worktrees/gamo-x/mock.png"), "nok", { kind: "lean" })).toThrow("scratchpad");
   expect(() => parseBrief(ui("หน้าใหม่โล่งกว่าเดิม", "ui-redo").replace("คงไว้:", "ของเดิม: https://uat.x.test\nคงไว้:"), "nok", { kind: "lean" })).toThrow("ต้องชี้ไปที่ไฟล์");
   expect(parseBrief(ui("ทำ 2-3 แบบเป็นภาพนิ่งให้เจ้าของเลือกก่อน"), "nok", { kind: "lean" }).asks.filter((a) => a.id.startsWith("m"))).toEqual([]);
   for (const plain of ["ปุ่ม Save ให้เหมือนใน /users/settings", "เหมือนหน้า /home", "รูปสินค้าแสดงภาพแบบเต็มความกว้าง", "ทำให้หน้าแบบเดียวกับหน้า Orders", "ใช้ข้อมูล mock ก่อน"]) {

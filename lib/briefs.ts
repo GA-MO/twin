@@ -1,7 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { DESIGN_KINDS, type Method } from "./contract.ts";
+import { inside } from "./paths.ts";
 import { ROOT } from "./profile.ts";
 import { SECRET_NAME, secretEnv } from "./secrets.ts";
 import { PLAYBOOK_NAMED } from "./steps.ts";
@@ -155,6 +156,8 @@ const QUOTED_REF = /["`'“]((?:~\/|\/|notes\/)[^"`'”\n]+)["`'”]/g;
 const DESIGN_REF = /https?:\/\/[^\s,;()<>]+|(?:^|[\s(=])(~?\/[^\s,;()]+|notes\/[\w./-]+|[\w.-]+\/[\w./-]*\.\w{2,5})(?=$|[\s,;)])/g;
 const DESIGN_WORDS = /หน้าแบบ(?!เดียว)|ภาพจำลอง|ภาพแบบ(?!เต็ม|เดียว)|(?<!ข้อมูล\s?)\bmock(?:up)?\b|(?:ใน|ตาม)ภาพนิ่ง|ภาพนิ่งที่.{0,12}อนุมัติ/i;
 const SCRATCH = /^(?:\/private)?\/(?:tmp|var\/folders)\/|\/\.claude\/worktrees\/|\/\.twin-scratch\//;
+const OWN_SCRATCH = /^\.twin-scratch(?:\/|$)/;
+const isScratch = (ref: string) => (isAbsolute(ref) && inside(ROOT, ref) ? OWN_SCRATCH.test(relative(ROOT, ref)) : SCRATCH.test(ref));
 const MUST_POINT: readonly string[] = ["ui-redo", "ui-figma"];
 
 let rootDirs: Set<string> | null = null;
@@ -198,7 +201,7 @@ const askTexts = (from: string, value: string) => {
 export function designProblem(kind: string, value: (k: string) => string): string | null {
   const design = value("แบบ");
   const raw = rawRefs(design);
-  const temp = raw.find((r) => SCRATCH.test(r));
+  const temp = raw.find(isScratch);
   if (temp) return `แบบ ชี้ไปที่ scratchpad ที่หายได้ (${temp}): ย้ายไฟล์แบบไปไว้ notes/<YYYY-MM-DD>-<slug>/ ก่อน แล้วชี้ที่นั่น`;
   const refs = designRefs(design);
   if (MUST_POINT.includes(kind) && !refs.length) return `แบบ ของชนิด ${kind} ต้องชี้ไปที่ไฟล์หรือ URL ของแบบที่อนุมัติ ห้ามเล่าแบบเป็นคำ`;
@@ -234,7 +237,7 @@ export function parseLocks(kind: string, line: string): Lock[] {
       const target = m?.[2] ?? "";
       const raw = m ? rawRefs(target) : [];
       if (at >= 0 && !raw.length) throw new Error(`ล็อก "${name}": หลัง = ต้องเป็น path หรือ URL ของภาพที่อนุมัติ`);
-      const temp = raw.find((r) => SCRATCH.test(r));
+      const temp = raw.find(isScratch);
       if (temp) throw new Error(`ล็อก "${name}" ชี้ไปที่ scratchpad ที่หายได้ (${temp}): ย้ายไฟล์ไปไว้ notes/<YYYY-MM-DD>-<slug>/ ก่อน แล้วชี้ที่นั่น`);
       if (!name) throw new Error("ล็อก มีส่วนที่ไม่มีชื่อ: เขียนเป็น <ส่วน> · <ส่วน> = <path ของภาพที่อนุมัติ>");
       const approved = designRefs(target);

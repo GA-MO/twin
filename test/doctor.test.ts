@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyFetch, parseTiers } from "../lib/doctor.ts";
@@ -166,10 +166,28 @@ test("a stale probe whose pid now belongs to another process is removed without 
   const id = "0101-0001-repo-doctor-probe-cafebabe";
   s.write(`runs/${id}/run.json`, JSON.stringify({ id, project: "repo", repo: "/nonexistent/repo", slug: "doctor-probe-cafebabe", worktree: "/nonexistent/wt", branch: "nok/doctor-probe-cafebabe", base: "origin/HEAD", session: "00000000-0000-0000-0000-000000000001", port: 4101, startedAt: "2026-01-01T00:00:00.000Z", isolated: true, probe: true }));
   s.write(`runs/${id}/turn-1/pid`, String(bystander.pid));
+  try {
+    expect(s.twin(["doctor", "2"], "", withClaude()).code).toBe(0);
+    expect(runDirs()).toEqual([]);
+    const state = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(bystander.pid)]).stdout.toString().trim();
+    expect(state).not.toBe("");
+    expect(state.startsWith("Z")).toBe(false);
+  } finally {
+    bystander.kill();
+  }
+}, 120_000);
+
+test("a probe whose run cannot be read is removed with its temp repo", () => {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), "twin-doctor-")));
+  const repo = join(work, "repo");
+  mkdirSync(repo, { recursive: true });
+  const id = "0101-0002-repo-doctor-probe-0badf00d";
+  s.write(`runs/${id}/run.json`, JSON.stringify({ id, project: "repo", repo, slug: "doctor-probe-0badf00d", worktree: join(repo, ".claude/worktrees/x"), branch: "nok/doctor-probe-0badf00d", base: "origin/HEAD", session: "00000000-0000-0000-0000-000000000002", port: 4101, startedAt: "2026-01-01T00:00:00.000Z", isolated: true, probe: true }));
+  s.write(`runs/${id}/turn-1/pid`, "999999");
+  s.write(`runs/${id}/turn-1/exit`, "1");
   expect(s.twin(["doctor", "2"], "", withClaude()).code).toBe(0);
   expect(runDirs()).toEqual([]);
-  expect(bystander.killed || bystander.exitCode !== null).toBe(false);
-  bystander.kill();
+  expect(existsSync(work)).toBe(false);
 }, 120_000);
 
 test("tier 2 without the claude command refuses before making anything and says how to install it", () => {
