@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { $ } from "bun";
+import { compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
+
+const ROOT = join(import.meta.dir, "..");
+const BRANCH = "develop";
+const dry = process.argv.includes("--dry");
+const unknown = process.argv.slice(2).filter((a) => a !== "--dry");
+
+const git = async (...args: string[]) => (await $`git -C ${ROOT} ${args}`.quiet().text()).trim();
+const fail = (why: string, fix: string): never => {
+  console.error(`release stopped: ${why}\nfix: ${fix}`);
+  process.exit(1);
+};
+
+if (unknown.length) fail(`unknown argument ${unknown.join(" ")}`, "bun run release [--dry]");
+
+const version = parseVersion(readFileSync(join(ROOT, "package.json"), "utf8")) ?? fail("package.json has no x.y.z version", "set version in package.json to the new x.y.z");
+const tag = `v${version}`;
+
+const branch = await git("branch", "--show-current");
+if (branch !== BRANCH) fail(`on branch ${branch || "(detached)"}, releases go from ${BRANCH}`, `git switch ${BRANCH}`);
+if (await git("status", "--porcelain")) fail("the working tree has uncommitted changes", "commit or stash them first");
+
+await git("fetch", "--quiet", "--tags", "origin");
+const head = await git("rev-parse", "HEAD");
+if (head !== (await git("rev-parse", `origin/${BRANCH}`))) fail(`${BRANCH} is not the same as origin/${BRANCH}`, `git pull --ff-only, push ${BRANCH}, then release again`);
+if ((await $`git -C ${ROOT} merge-base --is-ancestor origin/main HEAD`.quiet().nothrow()).exitCode !== 0) fail("origin/main has commits that develop does not", "merge main into develop first");
+
+const tags = (await git("tag", "--list", "v*")).split("\n").map((t) => t.slice(1)).filter((t) => /^\d+\.\d+\.\d+$/.test(t));
+const latest = tags.sort(compareVersions).at(-1) ?? null;
+if (latest && compareVersions(version, latest) <= 0) fail(`package.json says ${version}, but v${latest} is already released`, `bump version in package.json above ${latest} and add a ${"`## x.y.z · YYYY-MM-DD`"} entry to CHANGELOG.md and CHANGELOG.th.md`);
+
+for (const file of ["CHANGELOG.md", "CHANGELOG.th.md"]) {
+  const newest = parseChangelog(readFileSync(join(ROOT, file), "utf8"))[0];
+  if (newest?.version !== version) fail(`${file} has no entry for ${version} on top`, `add ${"`## " + version + " · " + new Date().toISOString().slice(0, 10) + "`"} with one to five lines of what changed for the owner`);
+}
+
+const checks = [
+  ["bunx tsc --noEmit -p .", () => $`bunx tsc --noEmit -p .`],
+  ["bun test test/version.test.ts", () => $`bun test test/version.test.ts`],
+] as const;
+for (const [name, run] of checks) if ((await run().cwd(ROOT).quiet().nothrow()).exitCode !== 0) fail(`${name} failed`, `run ${name}, fix what it names, commit, then release again`);
+
+const since = latest ? `v${latest}..HEAD` : "HEAD";
+const count = (await git("rev-list", "--count", since)) || "0";
+console.log(`${latest ? `v${latest}` : "first release"} → ${tag} · ${count} commits · ${head.slice(0, 7)}`);
+if (dry) {
+  console.log(`dry run: would push ${head.slice(0, 7)} to main, tag ${tag} and push the tag`);
+  process.exit(0);
+}
+
+await git("push", "--quiet", "origin", `HEAD:refs/heads/main`);
+await git("tag", "-a", tag, head, "-m", `twin ${version}`);
+await git("push", "--quiet", "origin", tag);
+if ((await $`git -C ${ROOT} show-ref --quiet refs/heads/main`.nothrow()).exitCode === 0) await git("branch", "-f", "main", "origin/main");
+console.log(`released ${tag}: main and the tag are on origin; the README badge reads the new tag`);

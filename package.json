@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit -p .",
+    "release": "bun scripts/release.ts",
     "preview:mod": "bun mods/preview/serve.ts"
   },
   "dependencies": {

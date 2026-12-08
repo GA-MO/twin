@@ -13,6 +13,7 @@
 <p align="center">
   <a href="https://ga-mo.github.io/twin/"><img alt="Website" src="https://img.shields.io/badge/website-ga--mo.github.io%2Ftwin-1a73d9?style=flat-square"></a>
   <a href="https://ga-mo.github.io/twin/docs"><img alt="Docs" src="https://img.shields.io/badge/docs-English%20%C2%B7%20%E0%B9%84%E0%B8%97%E0%B8%A2-1a73d9?style=flat-square"></a>
+  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/github/v/tag/GA-MO/twin?sort=semver&label=version&color=1a73d9&style=flat-square"></a>
   <img alt="Bun 1.3+" src="https://img.shields.io/badge/bun-1.3%2B-555?style=flat-square&logo=bun&logoColor=white">
   <img alt="macOS, Linux, Windows" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-555?style=flat-square">
 </p>
