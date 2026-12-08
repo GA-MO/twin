@@ -161,6 +161,17 @@ test("a probe left by a doctor that was killed outright does not stop worktree s
   rmSync(join(s.repo, "readable.ts"));
 }, 120_000);
 
+test("a stale probe whose pid now belongs to another process is removed without touching that process", () => {
+  const bystander = Bun.spawn(["sleep", "60"]);
+  const id = "0101-0001-repo-doctor-probe-cafebabe";
+  s.write(`runs/${id}/run.json`, JSON.stringify({ id, project: "repo", repo: "/nonexistent/repo", slug: "doctor-probe-cafebabe", worktree: "/nonexistent/wt", branch: "nok/doctor-probe-cafebabe", base: "origin/HEAD", session: "00000000-0000-0000-0000-000000000001", port: 4101, startedAt: "2026-01-01T00:00:00.000Z", isolated: true, probe: true }));
+  s.write(`runs/${id}/turn-1/pid`, String(bystander.pid));
+  expect(s.twin(["doctor", "2"], "", withClaude()).code).toBe(0);
+  expect(runDirs()).toEqual([]);
+  expect(bystander.killed || bystander.exitCode !== null).toBe(false);
+  bystander.kill();
+}, 120_000);
+
 test("tier 2 without the claude command refuses before making anything and says how to install it", () => {
   const before = probes();
   const r = s.twin(["doctor", "2"], "", noClaude);

@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -227,8 +228,17 @@ const PROBE_CONTRACT = `You are a doctor probe for twin: a one-turn check that a
 - Do not push, start servers, spawn subagents, invoke skills, read playbooks or run tests. Ignore any playbook or method the prompt names.
 - Then return the structured report: outcome "done"; did and verified one short line each; pending, discovered and question empty; every list empty except ledger, which has one row per ask the prompt lists, with where "${PROBE_FILE}", how "git show", the commit SHA as evidence and result "pass"; review { rounds: 0, findings: [] }.`;
 
+const TEMP_PREFIX = "twin-doctor-";
+
+function removeTempRepo(repo: string) {
+  const work = dirname(repo);
+  if (dirname(work) !== realpathSync(tmpdir()) || !basename(work).startsWith(TEMP_PREFIX)) return;
+  rmSync(work, { recursive: true, force: true });
+  rmSync(join(HOME, ".claude/projects", repo.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
+}
+
 async function tempRepo(): Promise<{ work: string; repo: string }> {
-  const work = realpathSync(mkdtempSync(join(tmpdir(), "twin-doctor-")));
+  const work = realpathSync(mkdtempSync(join(tmpdir(), TEMP_PREFIX)));
   const repo = join(work, "repo");
   const remote = join(work, "remote.git");
   const id = ["-c", "user.name=twin doctor", "-c", "user.email=doctor@twin.invalid"];
@@ -258,7 +268,7 @@ export async function probeDispatch(profile: Profile | null): Promise<Outcome> {
   if (issue) return fail(issue.why, issue.fix);
   const running = listRuns().filter((r) => r.status === "running").length;
   if (running >= profile.maxRuns) return warn(tr(`มีงานรันอยู่เต็ม ${running} งาน จึงข้ามการลองส่งไปก่อน`, `${running} runs are already going, the most allowed, so the probe was skipped`), tr("รอให้งานหนึ่งจบแล้วรัน bun twin.ts doctor 2", "wait for one to finish, then run bun twin.ts doctor 2"));
-  await discardStaleProbes(PROBE_WAIT_MS + 60_000);
+  for (const left of await discardStaleProbes(PROBE_WAIT_MS + 60_000)) removeTempRepo(left.repo);
   const nonce = crypto.randomUUID().slice(0, 8);
   const token = `twin-doctor-${nonce}`;
   const begun = Date.now();
@@ -266,15 +276,18 @@ export async function probeDispatch(profile: Profile | null): Promise<Outcome> {
   let id: string | null = null;
   const cleanup = async () => {
     if (id) await discardProbe(id);
-    if (made) {
-      rmSync(made.work, { recursive: true, force: true });
-      rmSync(join(HOME, ".claude/projects", made.repo.replace(/[^A-Za-z0-9]/g, "-")), { recursive: true, force: true });
-    }
+    if (made) removeTempRepo(made.repo);
   };
   let step: Promise<unknown> = Promise.resolve();
-  const interrupted = () => void step.catch(() => null).then(cleanup).finally(() => process.exit(130));
-  process.once("SIGINT", interrupted);
-  process.once("SIGTERM", interrupted);
+  const SIGNALS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+  const handlers = Object.entries(SIGNALS).map(([signal, code]) => {
+    const handler = () => {
+      console.error(tr("หยุดแล้ว กำลังลบ repo ชั่วคราวและงานทดสอบ…", "stopping: removing the throwaway repo and the probe run…"));
+      void step.catch(() => null).then(cleanup).finally(() => process.exit(code));
+    };
+    process.once(signal, handler);
+    return [signal, handler] as const;
+  });
   try {
     const repo = tempRepo().then((m) => (made = m));
     step = repo;
@@ -286,15 +299,15 @@ export async function probeDispatch(profile: Profile | null): Promise<Outcome> {
     if (timedOut) return fail(tr(`worker ไม่จบใน ${PROBE_WAIT_MS / 60_000} นาที`, `the worker did not finish within ${PROBE_WAIT_MS / 60_000} minutes`), tr('เปิด terminal พิมพ์ claude -p "ตอบ ok" ถ้าไม่ตอบให้ล็อกอินใหม่หรือ claude update แล้วรัน bun twin.ts doctor 2', 'open a terminal and run claude -p "say ok"; if it does not answer, sign in again or run claude update, then bun twin.ts doctor 2'));
     const shown = await git(["show", `${view.branch}:${PROBE_FILE}`], { cwd: probeRepo });
     const wrote = shown.code === 0 && shown.out === token;
-    const raw = view.report ? "" : clip(view.answer ?? "", 140);
+    const said = view.answer ?? (view.rawResult?.trimStart().startsWith("{") ? null : view.rawResult?.split("\n").find((l) => l.trim()));
+    const raw = view.report ? "" : clip(said ?? "", 140);
     if (!view.commits.length || !wrote) return fail(tr(`worker ไม่ได้ commit ไฟล์ที่สั่ง${raw ? ` (${raw})` : ""}`, `the worker did not commit the file it was asked for${raw ? ` (${raw})` : ""}`), retryProbe());
     if (!view.report) return fail(tr(`worker commit แล้วแต่รายงานกลับอ่านไม่ได้${raw ? ` (${raw})` : ""}`, `the worker committed but its report could not be read${raw ? ` (${raw})` : ""}`), retryProbe());
     return pass(tr(`worker commit ${view.commits[0]?.split(" ")[0]} และรายงาน ${view.report.outcome} ใน ${seconds} วินาที`, `the worker committed ${view.commits[0]?.split(" ")[0]} and reported ${view.report.outcome} in ${seconds} seconds`));
   } catch (e) {
     return fail(clip(e instanceof Error ? e.message : String(e)), retryProbe());
   } finally {
-    process.off("SIGINT", interrupted);
-    process.off("SIGTERM", interrupted);
+    for (const [signal, handler] of handlers) process.off(signal, handler);
     await cleanup();
   }
 }
