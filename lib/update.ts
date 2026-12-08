@@ -2,8 +2,7 @@ import { $ } from "bun";
 import { join } from "node:path";
 import { ROOT, readProfile } from "./profile.ts";
 import { tr } from "./lang.ts";
-
-const MAX_LISTED = 15;
+import { CHANGELOG, changesBetween, parseVersion, VERSION } from "./version.ts";
 const retry = () => tr("แก้แล้วรัน bun twin.ts update ซ้ำ", "fix it, then run bun twin.ts update again");
 
 const git = (...args: string[]) => $`git -C ${ROOT} ${args}`.quiet().nothrow();
@@ -22,12 +21,17 @@ async function pull(upstream: string): Promise<void> {
   throw new Error(`${tr(`รวม ${upstream} ไม่ได้`, `could not merge ${upstream}`)}: ${merged.stderr.toString().trim()} · ${retry()}`);
 }
 
+const versionAt = async (ref: string) => parseVersion((await git("show", `${ref}:package.json`)).text());
+
 async function whatsNew(before: string, after: string, upstream: string): Promise<string[]> {
-  const subjects = (await out("log", "--no-merges", "--format=%s", `${before}..${after}`)).split("\n").filter(Boolean);
-  const log = [tr(`อัปเดตจาก ${upstream}: ${before.slice(0, 7)} → ${after.slice(0, 7)} · ${subjects.length} เรื่อง`, `updated from ${upstream}: ${before.slice(0, 7)} → ${after.slice(0, 7)} · ${subjects.length} ${subjects.length === 1 ? "change" : "changes"}`)];
-  log.push(...subjects.slice(0, MAX_LISTED).map((s) => `  ${s}`));
-  if (subjects.length > MAX_LISTED) log.push(`  …${tr(`อีก ${subjects.length - MAX_LISTED} เรื่อง`, `${subjects.length - MAX_LISTED} more`)}: git log ${before.slice(0, 7)}..${after.slice(0, 7)}`);
-  return log;
+  const [from, to] = await Promise.all([versionAt(before), versionAt(after)]);
+  const range = `${before.slice(0, 7)}..${after.slice(0, 7)}`;
+  if (!to || from === to) {
+    const count = (await out("rev-list", "--count", "--no-merges", `${before}..${after}`)) || "0";
+    return [tr(`อัปเดตเล็กน้อยในรุ่น ${to ?? after.slice(0, 7)} จาก ${upstream} · ${count} เรื่อง (รายละเอียด: git log ${range})`, `small update to ${to ?? after.slice(0, 7)} from ${upstream} · ${count} ${count === "1" ? "change" : "changes"} (details: git log ${range})`)];
+  }
+  const was = from ?? tr(`${before.slice(0, 7)} (ก่อนมีเลขรุ่น)`, `${before.slice(0, 7)} (before version numbers)`);
+  return [tr(`อัปเดต ${was} → ${to} จาก ${upstream}`, `updated ${was} → ${to} from ${upstream}`), ...changesBetween(from, to).map((c) => `  ${c}`)];
 }
 
 const upstreamName = async () => (await git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")).text().trim();
@@ -39,14 +43,14 @@ async function upstreamOf(): Promise<string> {
   throw new Error(branch ? tr(`branch ${branch} ไม่มี upstream · ตั้งด้วย git branch --set-upstream-to origin/main`, `branch ${branch} has no upstream · set one with git branch --set-upstream-to origin/main`) : tr("HEAD ไม่ได้อยู่บน branch · git switch main ก่อน แล้วรัน update ใหม่", "HEAD is not on a branch · git switch main, then run update again"));
 }
 
-export type Available = { upstream: string; subjects: string[] };
+export type Available = { upstream: string; subjects: string[]; version: string | null; changelog: string };
 
 export async function available(): Promise<Available | null> {
   const upstream = await upstreamName();
   if (!upstream) return null;
   await out("fetch", "--quiet");
   const subjects = (await out("log", "--no-merges", "--format=%s", `HEAD..${upstream}`)).split("\n").filter(Boolean);
-  return { upstream, subjects };
+  return { upstream, subjects, version: await versionAt(upstream), changelog: (await git("show", `${upstream}:${CHANGELOG()}`)).text() };
 }
 
 export async function update(): Promise<string[]> {
@@ -59,7 +63,7 @@ export async function update(): Promise<string[]> {
   await out("fetch", "--quiet");
   await pull(upstream);
   const after = await out("rev-parse", "HEAD");
-  const log = after === before ? [tr(`เป็นรุ่นล่าสุดของ ${upstream} แล้ว`, `already the latest ${upstream}`)] : await whatsNew(before, after, upstream);
+  const log = after === before ? [tr(`เป็นรุ่นล่าสุดของ ${upstream} แล้ว (${VERSION})`, `already the latest ${upstream} (${VERSION})`)] : await whatsNew(before, after, upstream);
 
   const install = await $`${process.execPath} install --frozen-lockfile`.cwd(ROOT).quiet().nothrow();
   if (install.exitCode !== 0) {

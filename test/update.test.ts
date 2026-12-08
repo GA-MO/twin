@@ -30,6 +30,19 @@ function publish(file: string, line: string, subject: string) {
   sh(author, ["git", "push", "-q"]);
 }
 
+function release(version: string, changes: string[]) {
+  sh(author, ["git", "pull", "-q", "--ff-only"]);
+  const pkg = JSON.parse(readFileSync(join(author, "package.json"), "utf8"));
+  writeFileSync(join(author, "package.json"), `${JSON.stringify({ ...pkg, version }, null, 2)}\n`);
+  for (const file of ["CHANGELOG.md", "CHANGELOG.th.md"]) {
+    const text = readFileSync(join(author, file), "utf8");
+    const at = text.indexOf("\n## ");
+    writeFileSync(join(author, file), `${text.slice(0, at)}\n## ${version} · 2026-12-09\n\n${changes.map((c) => `- ${c}`).join("\n")}\n${text.slice(at)}`);
+  }
+  sh(author, ["git", "commit", "-qam", `release ${version}`]);
+  sh(author, ["git", "push", "-q"]);
+}
+
 beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), "twin-update-"));
   const seed = join(work, "seed");
@@ -47,7 +60,7 @@ beforeAll(() => {
   sh(work, ["git", "clone", "-q", origin, repo]);
   sh(work, ["git", "clone", "-q", origin, author]);
   symlinkSync(join(SOURCE, "node_modules"), join(repo, "node_modules"));
-  expect(twin(["setup", "nok", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
 afterAll(() => rmSync(work, { recursive: true, force: true }));
@@ -56,31 +69,50 @@ test("update with nothing new says so and leaves the checkout alone", () => {
   const head = sh(repo, ["git", "rev-parse", "HEAD"]);
   const r = twin(["update"]);
   expect(r.code).toBe(0);
-  expect(r.out).toContain("เป็นรุ่นล่าสุดของ origin/main แล้ว");
+  expect(r.out).toContain("เป็นรุ่นล่าสุดของ origin/main แล้ว (0.1.0)");
   expect(sh(repo, ["git", "rev-parse", "HEAD"])).toBe(head);
 }, 120_000);
 
-test("the brief says when a newer engine waits upstream, and update clears it", () => {
-  publish("README.md", "\nnotice\n", "readme: a line the notice counts");
+test("the brief names the new version instead of counting commits, and update clears it", () => {
+  publish("README.md", "\nnotice\n", "readme: a line with no new version");
   expect(twin(["sync", "update"]).code).toBe(0);
-  expect(twin(["todo"]).out).toContain("มี nok รุ่นใหม่ 1 เรื่อง (origin/main)");
+  expect(twin(["todo"]).out).toContain("มีแก้เล็กน้อยใน nok 0.1.0 (origin/main)");
+  release("0.1.1", ["แก้ให้ brief สั้นลง"]);
+  expect(twin(["sync", "update"]).code).toBe(0);
+  const todo = twin(["todo"]).out;
+  expect(todo).toContain("มี nok รุ่นใหม่ 0.1.1 (ตอนนี้ 0.1.0)");
+  expect(todo).not.toMatch(/\d+ เรื่อง/);
+  expect(readFileSync(join(repo, "state/update/index.md"), "utf8")).toContain("- แก้ให้ brief สั้นลง");
   expect(twin(["update"]).code).toBe(0);
   expect(twin(["todo"]).out).not.toContain("รุ่นใหม่");
 }, 120_000);
 
-test("update fast-forwards to the new engine, lists what changed, and reruns setup with the owner's choices", () => {
-  publish("README.md", "\nnew line\n", "readme: a new line for owners");
+test("update shows the old version, the new one and what changed in at most five plain lines, and reruns setup with the owner's choices", () => {
+  release("0.2.0", ["หนึ่ง", "สอง", "สาม"]);
+  release("0.3.0", ["สี่", "ห้า", "หก"]);
   rmSync(join(repo, "mods/.claude-plugin/marketplace.json"));
   const r = twin(["update"]);
   expect(r.err).toBe("");
   expect(r.code).toBe(0);
-  expect(r.out).toContain("1 เรื่อง");
-  expect(r.out).toContain("readme: a new line for owners");
+  const lines = r.out.split("\n");
+  const head = lines.findIndex((l) => l.includes("อัปเดต 0.1.1 → 0.3.0 จาก origin/main"));
+  expect(head).toBeGreaterThanOrEqual(0);
+  const changes = lines.slice(head + 1).filter((l, i, all) => l.startsWith("  ") && all.slice(0, i).every((p) => p.startsWith("  ")));
+  expect(changes).toEqual(["  0.3.0: สี่", "  0.3.0: ห้า", "  0.3.0: หก", "  0.2.0: หนึ่ง", "  …อีก 2 เรื่องใน CHANGELOG.th.md"]);
+  expect(r.out).not.toContain("release 0.2.0");
   expect(sh(repo, ["git", "rev-parse", "HEAD"])).toBe(sh(author, ["git", "rev-parse", "HEAD"]));
   expect(existsSync(join(repo, "mods/.claude-plugin/marketplace.json"))).toBe(true);
   const profile = JSON.parse(readFileSync(join(repo, "profile/twin.json"), "utf8"));
   expect(profile.name).toBe("nok");
   expect(profile.schedule).toBe(false);
+}, 120_000);
+
+test("an update with no new version says it is small and points at the log instead of listing commits", () => {
+  publish("README.md", "\nsmall\n", "readme: a small fix");
+  const r = twin(["update"]);
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("อัปเดตเล็กน้อยในรุ่น 0.3.0 จาก origin/main · 1 เรื่อง");
+  expect(r.out).not.toContain("readme: a small fix");
 }, 120_000);
 
 test("update refuses while an engine file has the owner's own edits, and names the file", () => {
@@ -122,7 +154,7 @@ test("plain setup keeps the owner's schedule choice, and --schedule turns it bac
   expect(schedule()).toBe(false);
   expect(twin(["setup", "--no-sync", "--schedule"]).code).toBe(0);
   expect(schedule()).toBe(true);
-  expect(twin(["setup", "--no-sync", "--no-schedule"]).code).toBe(0);
+  expect(twin(["setup", "--no-sync", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(schedule()).toBe(false);
   rmSync(join(home, "Library"), { recursive: true, force: true });
 }, 120_000);
