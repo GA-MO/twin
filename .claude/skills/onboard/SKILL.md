@@ -41,7 +41,7 @@ Read `profile/interview.md` and `profile/coverage.md`. If the interview has a qu
 
 ## 2. Ask which history may be read
 
-Find what exists before you ask: `profile/twin.json` `sources.claudeCodeDir` (count its `*.jsonl` files), and whether `devRoot` is set. Then ask one consent question per source, plain yes/no options plus `ข้าม` (and `แล้วแต่ ___` when there are no cards):
+Find what exists before you ask: `profile/twin.json` `sources.claudeCodeDir` (count its `*.jsonl` files), and whether `devRoot` is set. Then ask one consent question per source, plain yes/no options plus `ข้าม` (and `แล้วแต่ ___` when there are no cards). A consent question marks no option `(แนะนำ)`: whether their history is read is theirs to decide, never nudged.
 
 - Their conversations with Claude Code on this machine (say how many sessions you found).
 - Their claude.ai history: ask whether they use Claude on the web or the phone app. If yes, tell them how to export it (claude.ai → Settings → Privacy → Export data; an email with a link arrives; unzip it), then ask them to drop `conversations.json` into the `profile/imports` folder of this twin or tell you where it is.
