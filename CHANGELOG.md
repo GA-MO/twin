@@ -2,6 +2,10 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.1.1 · 2026-12-08
+
+- The README shows the latest version, and each new version is released with its changelog in both languages.
+
 ## 0.1.0 · 2026-12-08
 
 - twin has a version number: `bun twin.ts --version` prints it, and the brief names the new version when one is out.
