@@ -1,6 +1,6 @@
 # ให้ worker ใช้ pstack ครบตาม playbook
 
-ค้าง: Phase 1 บังคับให้ขั้น skill ใน playbook ทำจริง
+ค้าง: Phase 1 ยืนยันกับ run จริงงาน feature และ bug ครั้งถัดไปว่ามีร่องรอยของ how/why (โค้ดลงแล้ว 10 ธ.ค.)
 ค้าง: Phase 2 verification skill ต่อโปรเจกต์
 ค้าง: Phase 3 วัด effort medium เทียบกับ xhigh
 
@@ -40,7 +40,11 @@
 
 ขนาด: กลาง ใช้ reviewer อิสระหนึ่งตัวกับ diff สุดท้าย
 
-`lib/contract.ts`: ระบุชื่อ skill ที่แต่ละขั้นต้องใช้ ให้ worker เรียกด้วย Skill tool หรือเปิด SKILL.md ของมัน และทำในเธรดของตัวเอง ส่วน one agent คงไว้:
+`lib/contract.ts`: ระบุชื่อ skill ที่แต่ละขั้นต้องใช้ ให้ worker เรียกด้วย Skill tool หรือเปิด SKILL.md ของมัน ส่วน one agent คงไว้
+
+ทำต่างจากแผน 10 ธ.ค.: subagent ที่ skill เรียกเอง (explainer ของ how, investigator ของ why) ให้ใช้ได้ เพราะ how เรียก explainer ทุกกรณีตาม SKILL.md และเป็นงานอ่านอย่างเดียว ถ้าบังคับให้ทำในเธรดเดียวก็คือกลับไปอ่านไฟล์เองแบบเดิม กฎ one agent ยังห้ามการแตกงานเขียนโค้ด
+
+รายการ skill:
 - `how`: งาน feature, bug, refactor, perf ต้องได้ output ตามรูปแบบของ how คือ Overview, Key Concepts, How It Works, Where Things Live, Gotchas
 - `why`: งาน bug ใช้ดูประวัติของ regression
 - `architect` แยกตาม Size (เจ้าของตัดสิน 10 ธ.ค.: ไม่ข้าม architect):

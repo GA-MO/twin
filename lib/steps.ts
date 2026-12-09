@@ -25,24 +25,91 @@ export function readTasks(tasksRoot: string, session: string): Task[] {
     });
 }
 
-export type StepRun = { id: string; session: string; checkTurns: number; steps: number | null; transcript: string | null };
+export type StepRun = { id: string; session: string; checkTurns: number; steps: number | null; transcript: string | null; context?: StepContext };
 export type StepWindow = { since: Date; title: string; before: number; keptSince: Date };
 type Tally = { seen: number; skipped: number; reasons: string[] };
 type Finish = { done: number; skipped: number; open: number; missing: number; checked: number; bare: string[] };
 type Complete = { known: number; short: string[] };
-export type StepSummary = { runs: number; listed: number; checkTurns: number; untraced: number; complete: Complete; steps: Map<string, Tally>; deslop: Finish; noComments: Finish };
+type Usage = { due: number; traced: number; checked: number };
+export type StepSummary = { runs: number; listed: number; checkTurns: number; untraced: number; complete: Complete; steps: Map<string, Tally>; deslop: Finish; noComments: Finish; skills: Map<string, Usage> };
 
+export const SIZES = ["เล็ก", "กลาง", "ใหญ่"] as const;
+export type Size = (typeof SIZES)[number];
+type Need = "required" | "listed";
+export type StepContext = { playbook: string | null; kind: string | undefined; size: Size | null; changed: string[] };
 type Finisher = { task: RegExp; skill: string; agents: string[] };
+type SkillStep = Finisher & { rule: string; need: (c: StepContext) => Need | null };
+
+const CODE_PLAYBOOKS = new Set(["feature", "bug-fix", "refactoring"]);
+const TS_SOURCE = /\.(ts|tsx|mts|cts)$/;
+const TS_SKIP = /\.d\.ts$|(^|\/)\.twin-scratch\//;
 const FINISHERS = {
-  deslop: { task: /deslop/i, skill: "deslop", agents: [] },
-  noComments: { task: /no[\s-]?comments/i, skill: "no-comments", agents: ["comment-sicko"] },
-} satisfies Record<"deslop" | "noComments", Finisher>;
+  deslop: { skill: "deslop", task: /deslop/i, agents: [], rule: "deslop: before the last commit", need: (c) => (c.playbook ? "listed" : null) },
+  noComments: { skill: "no-comments", task: /no[\s-]?comments/i, agents: ["comment-sicko"], rule: "no-comments: before review, or before the last commit when no reviewer runs", need: (c) => (c.playbook ? "listed" : null) },
+} satisfies Record<"deslop" | "noComments", SkillStep>;
+const named = (skill: string) => new RegExp(`^\\s*(\\d+\\.\\s*)?[\`*]*${skill}\\b|\`${skill}\`|\\*\\*${skill}\\*\\*`, "i");
+const code = (c: StepContext) => c.playbook !== null && CODE_PLAYBOOKS.has(c.playbook);
+
+export const SKILL_STEPS: readonly SkillStep[] = [
+  {
+    skill: "how",
+    task: named("how"),
+    agents: [],
+    rule: "how: before changing code, on the feature, bug-fix and refactoring playbooks, over the code the task changes, as the skill says (its read-only explainer subagents included); it ends in its Overview, Key Concepts, How It Works, Where Things Live and Gotchas. Reading the files yourself is not this step. Required at กลาง and ใหญ่",
+    need: (c) => (code(c) ? (c.size === "เล็ก" ? "listed" : "required") : null),
+  },
+  {
+    skill: "why",
+    task: named("why"),
+    agents: [],
+    rule: "why: on the bug-fix playbook, for the history of what broke. Required on a bug brief at กลาง and ใหญ่",
+    need: (c) => (c.playbook === "bug-fix" ? (c.kind === "bug" && c.size !== "เล็ก" ? "required" : "listed") : null),
+  },
+  {
+    skill: "architect",
+    task: named("architect"),
+    agents: [],
+    rule: "architect: at ใหญ่, in full, arena included, before code that crosses a module boundary (required). At กลาง, when the change crosses a function or module boundary, run the architect skill (Skill tool or its SKILL.md) in your own thread, with its Phase B done by you instead of arena: ground with how, sketch at least two structurally different shapes as types and signatures, screen each against its references/design-red-flags.md, pick the one with the smaller interface that hides more, and write why in the item's description; skip only when nothing crosses a function boundary, saying so",
+    need: (c) => (code(c) ? (c.size === "ใหญ่" ? "required" : c.size === "กลาง" ? "listed" : null) : null),
+  },
+  {
+    skill: "tdd",
+    task: named("tdd"),
+    agents: [],
+    rule: "tdd: on the bug-fix playbook when the bug has a cheap test path; the failing test is committed before the fix",
+    need: (c) => (c.playbook === "bug-fix" ? "listed" : null),
+  },
+  {
+    skill: "blast-radius",
+    task: /blast[\s-]?radius/i,
+    agents: [],
+    rule: "blast-radius: keep an item at กลาง and ใหญ่; run it when the diff changes code other files import, before you design against what it does, and otherwise skip it saying nothing imported changed",
+    need: (c) => (code(c) && c.size !== "เล็ก" ? "listed" : null),
+  },
+  {
+    skill: "typescript-best-practices",
+    task: /typescript[\s-]?best[\s-]?practices/i,
+    agents: [],
+    rule: "typescript-best-practices: whenever the diff changes a .ts or .tsx file, before writing it (required; it does not load by itself)",
+    need: (c) => (c.changed.some((f) => TS_SOURCE.test(f) && !TS_SKIP.test(f)) ? "required" : null),
+  },
+  FINISHERS.deslop,
+  FINISHERS.noComments,
+];
+
+const PLAYBOOK_IN = /Run poteto-mode's (\S+) playbook for it\./;
+const SIZE_IN = /\bSize (เล็ก|กลาง|ใหญ่)\./;
+const isSize = (v: string | undefined): v is Size => SIZES.some((z) => z === v);
+export function promptContext(prompt: string, kind: string | undefined, changed: string[]): StepContext {
+  const size = SIZE_IN.exec(prompt)?.[1];
+  return { playbook: PLAYBOOK_IN.exec(prompt)?.[1] ?? null, kind, size: isSize(size) ? size : null, changed };
+}
 
 const ToolUse = z.object({ type: z.literal("tool_use"), name: z.string(), input: z.record(z.string(), z.unknown()) });
 const Assistant = z.object({ type: z.literal("assistant"), message: z.object({ content: z.array(z.unknown()) }) });
 type Use = z.infer<typeof ToolUse>;
 
-function readUses(transcript: string | null): Use[] | null {
+export function readUses(transcript: string | null): Use[] | null {
   if (!transcript) return null;
   let text: string;
   try {
@@ -104,13 +171,47 @@ function tally(f: Finish, tasks: Task[], finisher: Finisher, id: string, uses: (
   }
 }
 
+export const SKILL_MISSING = "skill ที่งานนี้ต้องใช้";
+
+export function skillAsks(c: StepContext, tasks: Task[], uses: Use[] | null): string[] {
+  return SKILL_STEPS.flatMap((step) => {
+    const need = step.need(c);
+    if (!need) return [];
+    const seen = uses ? uses.some((u) => traced(u, step)) : null;
+    if (seen) return [];
+    if (need === "required") return seen === null ? [] : [`${SKILL_MISSING}: ${step.skill} ยังไม่ได้เรียก (${step.rule}) เรียกด้วย Skill tool หรือเปิด SKILL.md ของมัน แล้วทำตาม งานนี้ข้ามไม่ได้`];
+    const items = tasks.filter((x) => step.task.test(x.subject));
+    if (!items.length) return [`${SKILL_MISSING}: ไม่มี item ของ ${step.skill} ใน task list (${step.rule}) เพิ่มแล้วทำ หรือ set completed พร้อม "skip: <เหตุผล>"`];
+    if (seen === null || items.some((t) => t.status !== "completed" || SKIP.test(t.description))) return [];
+    return [`${SKILL_MISSING}: ${items.map((t) => `#${t.id}`).join(" ")} ${step.skill} ติ๊กเสร็จแต่ไม่มีร่องรอยว่าเรียก skill นี้ เรียกด้วย Skill tool หรือเปิด SKILL.md ของมันแล้วทำตาม หรือ set "skip: <เหตุผล>" ใน description`];
+  });
+}
+
+const EDITS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const edited = (uses: Use[] | null) => (uses ?? []).filter((u) => EDITS.has(u.name)).map((u) => str(u.input.file_path));
+
+function usage(map: Map<string, Usage>, context: StepContext, uses: () => Use[] | null) {
+  const c = context.changed.length ? context : { ...context, changed: edited(uses()) };
+  for (const step of SKILL_STEPS) {
+    if (!step.need(c)) continue;
+    const u = map.get(step.skill) ?? { due: 0, traced: 0, checked: 0 };
+    u.due++;
+    const seen = uses();
+    if (seen) {
+      u.checked++;
+      if (seen.some((x) => traced(x, step))) u.traced++;
+    }
+    map.set(step.skill, u);
+  }
+}
+
 function listsEveryStep(tasks: Task[], steps: number): boolean {
   const numbers = new Set(tasks.map((t) => Number(NUMBERED.exec(t.subject)?.[1])));
   return Array.from({ length: steps }, (_, i) => i + 1).every((n) => numbers.has(n));
 }
 
 export function summarize(runs: StepRun[], tasksRoot: string): StepSummary {
-  const s: StepSummary = { runs: runs.length, listed: 0, checkTurns: 0, untraced: 0, complete: { known: 0, short: [] }, steps: new Map(), deslop: finish(), noComments: finish() };
+  const s: StepSummary = { runs: runs.length, listed: 0, checkTurns: 0, untraced: 0, complete: { known: 0, short: [] }, steps: new Map(), deslop: finish(), noComments: finish(), skills: new Map() };
   for (const run of runs) {
     s.checkTurns += run.checkTurns;
     const tasks = readTasks(tasksRoot, run.session);
@@ -130,6 +231,7 @@ export function summarize(runs: StepRun[], tasksRoot: string): StepSummary {
     };
     tally(s.deslop, tasks, FINISHERS.deslop, run.id, lazyUses);
     tally(s.noComments, tasks, FINISHERS.noComments, run.id, lazyUses);
+    if (run.context) usage(s.skills, run.context, lazyUses);
     for (const t of tasks.filter((x) => NUMBERED.test(x.subject))) {
       const name = stepName(t.subject);
       if (!name) continue;
@@ -167,7 +269,8 @@ export function stepLines(s: StepSummary, w: StepWindow, top = 5): string[] {
     ...examples(s.complete.short),
     `- ติ๊กเสร็จแต่ไม่มีร่องรอยใน transcript: deslop ${pct(s.deslop.bare.length, s.deslop.checked)} · no-comments ${pct(s.noComments.bare.length, s.noComments.checked)}${s.untraced ? ` · ไม่มี transcript ให้ตรวจ ${s.untraced} งาน` : ""}`,
     ...examples([...s.deslop.bare, ...s.noComments.bare]),
-    `- check turn เพราะ task ค้างหรือไม่มี task list: ${s.checkTurns}`,
+    ...(s.skills.size ? [`- skill ที่ contract สั่ง (เรียกจริง/งานที่เข้าเงื่อนไข รวมที่ข้ามพร้อมเหตุผล): ${[...s.skills.entries()].map(([k, u]) => `${k} ${u.traced}/${u.checked}${u.due > u.checked ? ` (ไม่มี transcript ${u.due - u.checked})` : ""}`).join(" · ")}`] : []),
+    `- check turn เพราะ task ค้าง ไม่มี task list หรือไม่ได้เรียก skill: ${s.checkTurns}`,
     ...notes,
     ...(skipped.length ? ["- ขั้นที่ข้ามบ่อย (ข้าม/เจอ):", ...skipped.map(([name, r]) => `  - ${name}: ${r.skipped}/${r.seen}${r.reasons.length ? ` · ${r.reasons.slice(0, 2).join(" | ")}` : ""}`)] : []),
     "",

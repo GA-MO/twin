@@ -13,7 +13,7 @@ import { buildDays, corrections, type Day, dateOf, followed, groups, type Handed
 import { crowded, longestSections, MODE_CROWDED_SHARE, MODE_MAX_CHARS, renderMode } from "../lib/mode.ts";
 import { clip, CONTEXT_CHARS, type Miss, MISS_CHARS, MISS_DAYS, MISSES_FILE } from "../lib/misses.ts";
 import { inside } from "../lib/paths.ts";
-import { PLAYBOOK_NAMED, type StepRun, stepLines, summarize, TASK_NONE, TASK_OPEN, TASK_RULE } from "../lib/steps.ts";
+import { PLAYBOOK_NAMED, promptContext, SKILL_MISSING, type StepRun, stepLines, summarize, TASK_NONE, TASK_OPEN, TASK_RULE } from "../lib/steps.ts";
 import { HOME, ROOT } from "../lib/profile.ts";
 
 const TRANSCRIPTS = join(HOME, ".claude/projects", ROOT.replace(/[^A-Za-z0-9]/g, "-"));
@@ -245,8 +245,8 @@ function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number }
       before++;
       return [];
     }
-    const checkTurns = readdirSync(dir).filter((t) => t.startsWith("turn-") && existsSync(join(dir, t, "check")) && [TASK_OPEN, TASK_NONE].some((m) => read(join(dir, t, "prompt.md")).includes(m))).length;
-    return [{ id, session: run.session, checkTurns, steps: stepsOf(prompt), transcript: transcript(run.session) }];
+    const checkTurns = readdirSync(dir).filter((t) => t.startsWith("turn-") && existsSync(join(dir, t, "check")) && [TASK_OPEN, TASK_NONE, SKILL_MISSING].some((m) => read(join(dir, t, "prompt.md")).includes(m))).length;
+    return [{ id, session: run.session, checkTurns, steps: stepsOf(prompt), transcript: transcript(run.session), context: promptContext(prompt, run.kind, []) }];
   });
   return { runs, before };
 }

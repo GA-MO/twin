@@ -5,10 +5,9 @@ import { DESIGN_KINDS, type Method } from "./contract.ts";
 import { inside } from "./paths.ts";
 import { ROOT } from "./profile.ts";
 import { SECRET_NAME, secretEnv } from "./secrets.ts";
-import { PLAYBOOK_NAMED } from "./steps.ts";
+import { PLAYBOOK_NAMED, SIZES } from "./steps.ts";
 
 const CORE = ["ชนิด", "ขนาด", "เป้าหมาย", "อ้างอิง", "ห้าม", "เสร็จเมื่อ", "ลงที่"] as const;
-const SIZES = ["เล็ก", "กลาง", "ใหญ่"] as const;
 
 type KindSpec = { what: string; lines: string[]; done: string; playbook: string | null; note: string };
 

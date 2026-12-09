@@ -35,7 +35,7 @@ beforeAll(() => {
       STUB_NO_VERIFIER,
       STUB_LEDGER,
       'sid=""; prev=""; for a in "$@"; do [ "$prev" = --session-id ] || [ "$prev" = --resume ] && sid="$a"; prev="$a"; done',
-      'n=0; for st in $STUB_TASKS; do n=$((n+1)); mkdir -p "$HOME/.claude/tasks/$sid"; printf \'{"id":"%s","subject":"step %s","status":"%s"}\' $n $n $st > "$HOME/.claude/tasks/$sid/$n.json"; done',
+      'n=0; for st in $STUB_TASKS; do n=$((n+1)); mkdir -p "$HOME/.claude/tasks/$sid"; skill="${st#*:}"; st="${st%%:*}"; if [ "$skill" = "$st" ]; then printf \'{"id":"%s","subject":"step %s","status":"%s"}\' $n $n $st; else printf \'{"id":"%s","subject":"%s","status":"%s","description":"skip: stub"}\' $n "$skill" $st; fi > "$HOME/.claude/tasks/$sid/$n.json"; done',
       'mkdir -p docs && date +%s%N > docs/parse.md && git add -A && git -c user.email=t@t -c user.name=t commit -qm stub >/dev/null 2>&1',
       `printf '%s' '${withLedger(json)}'`,
       "",
@@ -72,14 +72,27 @@ test("a done turn with a playbook step still open gets one check turn naming tha
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
 
-test("a done turn with no task list at all is asked to lay out the playbook's steps", () => {
-  const r = run("tasks-none", "");
-  expect(readFileSync(join(r.dir, "turn-2/prompt.md"), "utf8")).toContain("ไม่มี task list");
+test("a done turn that leaves out the items of the skills its playbook and Size call for is asked to add them", () => {
+  const r = run("tasks-skills", "completed completed completed:how");
+  const prompt = readFileSync(join(r.dir, "turn-2/prompt.md"), "utf8");
+  for (const k of ["why", "tdd", "deslop", "no-comments"]) expect(prompt).toContain(`ไม่มี item ของ ${k}`);
+  expect(prompt).not.toContain("ไม่มี item ของ how");
+  expect(prompt).not.toContain("architect");
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
 
-test("a done turn whose every step is completed gets no check turn", () => {
-  const r = run("tasks-done", "completed completed");
+test("a done turn with no task list at all is asked to lay out the playbook's steps", () => {
+  const r = run("tasks-none", "");
+  const prompt = readFileSync(join(r.dir, "turn-2/prompt.md"), "utf8");
+  expect(prompt).toContain("ไม่มี task list");
+  expect(prompt).toContain("ไม่มี item ของ deslop");
+  expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
+}, 120_000);
+
+const SKILLS = ["how", "why", "tdd", "deslop", "no-comments"].map((k) => `completed:${k}`).join(" ");
+
+test("a done turn whose every step is completed and every skill item skipped with a reason gets no check turn", () => {
+  const r = run("tasks-done", `completed completed ${SKILLS}`);
   expect(existsSync(join(r.dir, "turn-2"))).toBe(false);
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type StepRun, stepLines, stepName, summarize } from "../lib/steps.ts";
+import { promptContext, readUses, skillAsks, type StepContext, type StepRun, stepLines, stepName, summarize, type Task } from "../lib/steps.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
 
 let root = "";
@@ -58,7 +58,7 @@ test("the summary counts listed runs, finishes of deslop and no-comments, and th
   expect(text).toContain("task list: 2/4 (50%)");
   expect(text).toContain("deslop: ทำ 1 · ข้ามพร้อมเหตุผล 0 · ค้าง 1 · ไม่มีในลิสต์ 0");
   expect(text).toContain("no-comments: ทำ 0 · ข้ามพร้อมเหตุผล 1 · ค้าง 0 · ไม่มีในลิสต์ 1");
-  expect(text).toContain("check turn เพราะ task ค้างหรือไม่มี task list: 2");
+  expect(text).toContain("check turn เพราะ task ค้าง ไม่มี task list หรือไม่ได้เรียก skill: 2");
   expect(text).toContain("architect for parallel design exploration: 2/2 · Size (one agent) | design settled");
   expect(text).not.toContain("how over");
 });
@@ -141,4 +141,51 @@ test("audit steps refuses a date that is not real, in the future, or an unknown 
   const ok = s.twin(["audit", "steps", "--since", "2026-11-01"]);
   expect(ok.code).toBe(0);
   expect(ok.out).toContain("ขั้นของ playbook (worker ตั้งแต่ 2026-11-01)");
+});
+
+const ctx = (over: Partial<StepContext>): StepContext => ({ playbook: "feature", kind: "feature", size: "กลาง", changed: [], ...over });
+const t = (id: number, subject: string, status = "completed", description = ""): Task => ({ id: String(id), subject, status, description });
+const asked = (c: StepContext, tasks: Task[], uses: string[] | null) => skillAsks(c, tasks, uses ? (readUses(transcript(`asks-${Math.random()}`, uses)) ?? []) : null).join("\n");
+
+test("the brief's prompt gives the playbook and Size a skill step is judged by, and a lean prompt gives none", () => {
+  expect(promptContext("งานชนิด bug. Run poteto-mode's bug-fix playbook for it. Size ใหญ่. Precedence", "bug", ["a.ts"])).toEqual({ playbook: "bug-fix", kind: "bug", size: "ใหญ่", changed: ["a.ts"] });
+  expect(promptContext("Work by the contract's method rules. Size huge.", undefined, [])).toEqual({ playbook: null, kind: undefined, size: null, changed: [] });
+});
+
+test("a required skill that never ran gets a check turn whatever its task says, and one that ran or has no transcript to read does not", () => {
+  const how = [t(1, "1. `how` over the affected subsystem.", "completed", "read the files directly")];
+  expect(asked(ctx({}), how, [use("Read", { file_path: "/src/a.ts" })])).toContain("how ยังไม่ได้เรียก");
+  expect(asked(ctx({}), how, [use("Skill", { skill: "pstack:how" })])).not.toContain("how ยังไม่ได้เรียก");
+  expect(asked(ctx({}), how, [use("Read", { file_path: "/p/skills/how/SKILL.md" })])).not.toContain("how ยังไม่ได้เรียก");
+  expect(asked(ctx({}), how, null)).not.toContain("ยังไม่ได้เรียก");
+  expect(asked(ctx({ playbook: "bug-fix", kind: "bug" }), [], [use("Skill", { skill: "how" })])).toContain("why ยังไม่ได้เรียก");
+  expect(asked(ctx({ playbook: "bug-fix", kind: "ci" }), [t(2, "why: regression history", "completed", "skip: not a regression")], [use("Skill", { skill: "how" })])).not.toMatch(/why ยังไม่ได้เรียก|item ของ why/);
+  expect(asked(ctx({ size: "ใหญ่" }), [t(2, "2. `architect` for parallel design exploration.", "completed", "skip: one agent")], [use("Skill", { skill: "how" })])).toContain("architect ยังไม่ได้เรียก");
+  expect(asked(ctx({ changed: ["src/a.tsx", "src/b.d.ts"] }), [], [])).toContain("typescript-best-practices ยังไม่ได้เรียก");
+  expect(asked(ctx({ changed: ["src/b.d.ts", ".twin-scratch/x.ts", "a.css"] }), [], [])).not.toContain("typescript-best-practices");
+});
+
+test("a listed skill needs its item, done with a trace or skipped with a reason; ticked done with no trace gets a check turn", () => {
+  const base = [use("Skill", { skill: "how" })];
+  const items = (architect: Task) => [architect, t(3, "blast-radius", "completed", "skip: nothing imports it"), t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")];
+  expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "completed", "skip: one function, nothing crosses")), base)).toBe("");
+  expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "completed", "sketched two shapes")), base)).toContain("#2 architect ติ๊กเสร็จแต่ไม่มีร่องรอย");
+  expect(asked(ctx({}), [...items(t(2, "2. `architect` for parallel design exploration.", "completed", "skip: nothing crosses a boundary")), t(5, "Document how architect output is stored", "completed")], base)).toBe("");
+  expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "pending")), base)).toBe("");
+  expect(asked(ctx({}), [], base)).toContain("ไม่มี item ของ architect");
+  expect(asked(ctx({ size: "เล็ก" }), [t(1, "1. `how` over the affected subsystem.", "completed", "skip: one CSS line"), t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")], [])).toBe("");
+  expect(asked(ctx({ playbook: "prototype", kind: "design" }), [t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")], [])).toBe("");
+  expect(asked(ctx({ playbook: null }), [], [])).toBe("");
+});
+
+test("audit counts, per skill, the runs it was due in and the ones with a trace", () => {
+  session("use-a", [...steps3, ...finishers]);
+  session("use-b", [...steps3, ...finishers]);
+  const runs = [
+    run("use-a", { context: ctx({}), transcript: transcript("use-a", [use("Skill", { skill: "pstack:how" }), use("Skill", { skill: "deslop" })]) }),
+    run("use-b", { context: ctx({ size: "เล็ก" }), transcript: transcript("use-b", [use("Edit", { file_path: "/x/a.ts", old_string: "a", new_string: "b" })]) }),
+    run("use-c", { context: ctx({}) }),
+  ];
+  const text = stepLines(summarize(runs, root), W).join("\n");
+  expect(text).toContain("(เรียกจริง/งานที่เข้าเงื่อนไข รวมที่ข้ามพร้อมเหตุผล): how 1/2 · architect 0/1 · blast-radius 0/1 · deslop 1/2 · no-comments 0/2 · typescript-best-practices 0/1");
 });

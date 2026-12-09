@@ -33,7 +33,9 @@ test("with pstack the worker copies the playbook's steps into its task list and 
   const text = contract("nok", { kind: "poteto", dir: "/p/skills/poteto-mode" });
   expect(text).toContain("one TaskCreate item per playbook step");
   expect(text).toContain("skip: <reason>");
-  expect(text).toMatch(/deslop skill before the last commit and the no-comments skill/);
+  for (const skill of ["how", "why", "architect", "tdd", "blast-radius", "typescript-best-practices", "deslop", "no-comments"]) expect(text).toContain(`- ${skill}: `);
+  expect(text).toContain("still required: benchmark-checklist");
+  expect(text).toContain("never a description of reading code yourself");
   for (const [kind, spec] of Object.entries(KINDS)) {
     const brief = [`ชนิด: ${kind}`, "ขนาด: กลาง", ...["เป้าหมาย", "อ้างอิง", "ห้าม", "เสร็จเมื่อ", "ลงที่", ...spec.lines].map((k) => `${k}: ${k === "แบบ" ? "https://x.test/mock" : "x"}`)].join("\n");
     expect(parseBrief(brief, "nok", { kind: "poteto", dir: "/p" }).prompt).not.toMatch(/often fit|blast-radius|swarm|arena|fix-ci/);

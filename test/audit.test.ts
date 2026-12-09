@@ -331,7 +331,7 @@ test("worker runs that named a playbook show in the audit with their task lists;
   expect(index).toContain("- ติ๊กเสร็จแต่ไม่มีร่องรอยใน transcript: deslop 1/1 (100%) · no-comments -\n");
   expect(index).toContain("## ขั้นของ playbook (worker ใน 7 วัน)\n- worker ที่ลงขั้นของ playbook ใน task list: 1/2 (50%)");
   expect(index).toContain("- deslop: ทำ 1 · ข้ามพร้อมเหตุผล 0 · ค้าง 0 · ไม่มีในลิสต์ 0");
-  expect(index).toContain("- check turn เพราะ task ค้างหรือไม่มี task list: 1");
+  expect(index).toContain("- check turn เพราะ task ค้าง ไม่มี task list หรือไม่ได้เรียก skill: 1");
   expect(index).toContain("  - Plan the fix: 1/1 · Size");
   expect(index).toContain("- ไม่นับ 1 งานที่ส่งก่อนมีกฎ task list");
 });
