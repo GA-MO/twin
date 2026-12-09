@@ -2,7 +2,7 @@
 
 ค้าง: Phase 1 ยืนยันกับ run จริงงาน feature และ bug ครั้งถัดไปว่ามีร่องรอยของ how/why (โค้ดลงแล้ว 10 ธ.ค.)
 ค้าง: Phase 2 รับผล run 1210-0222-sol-backoffice-ui-verify-skill และให้เจ้าของตัดสินว่าจะเข้า develop ไหม (โค้ด engine ลงแล้ว 10 ธ.ค.)
-ค้าง: Phase 3 วัด effort medium เทียบกับ xhigh
+ค้าง: Phase 3 จดไว้ ไม่วัด (เจ้าของสั่ง 10 ธ.ค.: "ไม่ต้องวัด effort มันเปลือง token แค่จดไว้")
 
 ที่มา:
 - เจ้าของอ่าน pstack guide (cursor/plugins pstack/docs/guide ครบ 10 หน้า) แล้วสั่ง "ใส่ plan" เมื่อ 10 ธ.ค. 2026
@@ -104,7 +104,13 @@ audit:
 - ดูว่า miss "own-component-instead-of-project-shared" และ "fix-applied-to-one-instance-not-all" ใน reflect ลดลงไหม
 - [เดา] ว่าสองเรื่องนี้เกิดเพราะไม่ได้ร่างแบบ
 
-## Phase 3: วัด effort medium เทียบกับ xhigh
+## Phase 3: วัด effort medium เทียบกับ xhigh (จดไว้ ไม่วัด)
+
+เจ้าของสั่งไม่วัด 10 ธ.ค. เพราะเปลือง token arm `xhigh` อยู่ใน `evals/arms.ts` แล้ว (8127d70) ถ้าจะวัดวันหลังให้รัน `bun evals/arms.ts --fixtures evals/fixtures-hard --arms now,xhigh --reps 2 --slots 3`
+
+สิ่งที่รู้แล้ว:
+- `default effort: medium` ใน pstack-models ไม่ได้คุม worker เอง worker ใช้ `effortLevel` ใน settings ของเครื่อง (high)
+- ค่านี้คุม subagent ที่ skill ของ pstack เรียก (how explainer, why investigator, architect runner) ซึ่งก่อน Phase 1 แทบไม่เคยถูกเรียก
 
 - ตั้งค่าปัจจุบันไว้ที่ `default effort: medium` ใน pstack-models ส่วนค่าเริ่มต้นของ guide คือ xhigh และ panel ใช้ high
 - รัน `evals/arms.ts` ด้วย fixture ชุดเดิม 2 arm คือ medium และ xhigh แล้วเทียบ:
