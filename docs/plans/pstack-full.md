@@ -43,7 +43,16 @@
 `lib/contract.ts`: ระบุชื่อ skill ที่แต่ละขั้นต้องใช้ ให้ worker เรียกด้วย Skill tool หรือเปิด SKILL.md ของมัน และทำในเธรดของตัวเอง ส่วน one agent คงไว้:
 - `how`: งาน feature, bug, refactor, perf ต้องได้ output ตามรูปแบบของ how คือ Overview, Key Concepts, How It Works, Where Things Live, Gotchas
 - `why`: งาน bug ใช้ดูประวัติของ regression
-- `architect` แบบร่างเดียว: เมื่อการแก้ข้ามขอบเขต function ให้ร่าง types และ signatures ก่อนเขียนโค้ด แต่ไม่ทำ panel
+- `architect` แยกตาม Size (เจ้าของตัดสิน 10 ธ.ค.: ไม่ข้าม architect):
+  - เล็ก หรือ spec ชัดแล้วและไม่มีโค้ดที่ข้ามขอบเขต function: ข้ามได้ แต่ต้องเขียนเหตุผล
+  - กลาง และงานข้ามขอบเขต function หรือ module: ทำในเธรดของตัวเอง ไม่เรียก arena
+    - Phase A ของ architect ทำตาม how และ why
+    - ร่าง types และ signatures อย่างน้อยสองแบบที่โครงต่างกันจริง
+    - กรองทุกแบบด้วย `architect/references/design-red-flags.md`
+    - เลือกแบบที่ interface เล็กที่สุดแต่ซ่อนความซับซ้อนได้มากที่สุด แล้วเขียนเหตุผลที่เลือก
+  - ใหญ่: architect เต็มรูปแบบรวม arena (runners ตาม `architect runners` ใน pstack-models) เป็นข้อยกเว้นของกฎ one agent
+  - แก้ช่องโหว่: gamo-mode บอกว่างานใหญ่ต้อง "architect before code that crosses modules" แต่ส่วนงานใหญ่ใน contract มีแค่ "arena is allowed" ต้องเพิ่มบรรทัดนี้ลงไป
+  - `steps.ts` ตรวจว่างานกลางที่ข้ามขอบเขตมีแบบร่างสองแบบพร้อมเหตุผลที่เลือก และงานใหญ่มีร่องรอยของ architect
 - `tdd`: งาน bug ที่มี test ราคาถูก ให้ commit test ที่ fail อยู่ก่อน commit ที่แก้
 - `typescript-best-practices`: เมื่อ diff แตะ .ts หรือ .tsx
 - `benchmark-checklist`: งาน perf ใช้กับทุกตัวเลขที่รายงาน
@@ -60,6 +69,7 @@ audit:
 - `bunx tsc --noEmit -p .` ผ่าน
 - `bun test` ผ่านเฉพาะไฟล์ test ที่แตะ
 - run จริงงาน feature หนึ่ง run และงาน bug หนึ่ง run มีร่องรอยของ how และ why ใน transcript
+- run กลางที่ข้ามขอบเขตหนึ่ง run มีแบบร่างสองแบบพร้อมเหตุผลที่เลือก
 - `audit steps` แสดงร่องรอยนั้น
 
 ## Phase 2: verification skill ต่อโปรเจกต์
@@ -78,6 +88,11 @@ audit:
 - run ถัดไปของ sol-backoffice-ui ใช้ verify skill และ verifier อ่านหลักฐานจากมัน
 - daily รอบหนึ่งรายงานผล clean, changed หรือ blocked
 
+วัดผลหลังลงงาน 14 วัน:
+- เทียบอัตราการถูกส่งงานกลับระหว่าง run ที่ร่างแบบกับ run ที่ไม่ได้ร่าง
+- ดูว่า miss "own-component-instead-of-project-shared" และ "fix-applied-to-one-instance-not-all" ใน reflect ลดลงไหม
+- [เดา] ว่าสองเรื่องนี้เกิดเพราะไม่ได้ร่างแบบ
+
 ## Phase 3: วัด effort medium เทียบกับ xhigh
 
 - ตั้งค่าปัจจุบันไว้ที่ `default effort: medium` ใน pstack-models ส่วนค่าเริ่มต้นของ guide คือ xhigh และ panel ใช้ high
@@ -92,4 +107,4 @@ audit:
 - ผู้ตรวจจาก model ของบริษัทอื่น: เจ้าของตัดออก 10 ธ.ค.
 - decision log ของ `/show-me-your-work`: ledger และรายงานของ worker ทำหน้าที่เดียวกัน
 - `/correct`: reflect และ improve ใช้ลำดับเดียวกันอยู่แล้ว (design.md 24 พ.ย.)
-- arena, swarm และ autopilot ใน worker: Size วัดไว้แล้ว
+- arena นอก architect ของงานใหญ่, swarm และ autopilot ใน worker: Size วัดไว้แล้ว
