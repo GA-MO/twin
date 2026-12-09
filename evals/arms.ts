@@ -8,7 +8,7 @@ import { close, listRuns, readRun, start } from "../lib/dispatch.ts";
 import { HOME, ROOT, loadProfile } from "../lib/profile.ts";
 import { uiCheck } from "./ui-check.ts";
 
-const USAGE = "bun evals/arms.ts [--fixtures evals/fixtures-hard] [--tasks a,b] [--arms now,review,pstack] [--reps 2] [--isolated] [--out <results.json>] [--slots 3] [--cap-minutes 45]  (--isolated: worker โหลดแค่ settings ของ twin นี้ ไม่เอา hook หรือ plugin อื่นของเครื่อง)";
+const USAGE = "bun evals/arms.ts [--fixtures evals/fixtures-hard] [--tasks a,b] [--arms now,xhigh,review,pstack] [--reps 2] [--isolated] [--out <results.json>] [--slots 3] [--cap-minutes 45]  (--isolated: worker โหลดแค่ settings ของ twin นี้ ไม่เอา hook หรือ plugin อื่นของเครื่อง)";
 const OUT = join(ROOT, "evals/results");
 const WORK = join(tmpdir(), `work-${process.pid}`);
 
@@ -31,8 +31,13 @@ function pstackFull(name: string): string {
   return `${lines.join("\n")}\nBase directory for poteto-mode: ${method.dir}\n\n${readFileSync(join(method.dir, "SKILL.md"), "utf8")}`;
 }
 
+const XHIGH = `
+- For this run only, read the pstack-models sheet's \`default effort\` line as \`xhigh\`: every pstack role without its own @level (how explainer, why investigators, architect runners, judgment and prose, and the rest) runs at xhigh.
+`;
+
 const ARMS = {
   now: (_name: string): string | undefined => undefined,
+  xhigh: (name: string): string | undefined => contract(name, currentMethod()) + XHIGH,
   review: (name: string): string | undefined => contract(name, currentMethod()) + REVIEW,
   pstack: (name: string): string | undefined => pstackFull(name),
 };
