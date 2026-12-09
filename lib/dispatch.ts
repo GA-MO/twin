@@ -8,7 +8,7 @@ import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
 import { notify } from "./os.ts";
-import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, TASK_NONE, TASK_OPEN } from "./steps.ts";
+import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, TASK_NONE, TASK_OPEN, VERIFY_SKILL } from "./steps.ts";
 import { NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
 import { renderMode } from "./mode.ts";
@@ -756,7 +756,7 @@ function taskAsks(run: Run): string[] {
   if (!prompt.includes(PLAYBOOK_NAMED)) return [];
   const tasks = readTasks(join(HOME, ".claude/tasks"), run.session);
   const uses = readUses(transcript(run));
-  const context = promptContext(prompt, run.kind, changedSinceBase(run));
+  const context = promptContext(prompt, run.kind, changedSinceBase(run), existsSync(join(run.worktree, VERIFY_SKILL, "SKILL.md")));
   if (!tasks.length) return [`turn นี้${TASK_NONE}: สร้าง TaskCreate หนึ่ง item ต่อหนึ่งขั้นของ playbook ตามกฎใน contract ขั้นที่ทำแล้ว set completed ขั้นที่ไม่ได้ทำ set completed พร้อม "skip: <เหตุผล>" ใน description แล้วทำขั้นที่ยังขาดให้ครบ`, ...skillAsks(context, tasks, uses)];
   const open = tasks.filter((t) => t.status !== "completed").map((t) => `#${t.id} ${t.subject}`);
   return [...(open.length ? [`${TASK_OPEN}: ${open.join(" | ")} ทำให้เสร็จ หรือ set completed พร้อม "skip: <เหตุผล>" ใน description`] : []), ...skillAsks(context, tasks, uses)];

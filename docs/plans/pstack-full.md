@@ -1,7 +1,7 @@
 # ให้ worker ใช้ pstack ครบตาม playbook
 
 ค้าง: Phase 1 ยืนยันกับ run จริงงาน feature และ bug ครั้งถัดไปว่ามีร่องรอยของ how/why (โค้ดลงแล้ว 10 ธ.ค.)
-ค้าง: Phase 2 verification skill ต่อโปรเจกต์
+ค้าง: Phase 2 รับผล run 1210-0222-sol-backoffice-ui-verify-skill และให้เจ้าของตัดสินว่าจะเข้า develop ไหม (โค้ด engine ลงแล้ว 10 ธ.ค.)
 ค้าง: Phase 3 วัด effort medium เทียบกับ xhigh
 
 ที่มา:
@@ -77,6 +77,13 @@ audit:
 - `audit steps` แสดงร่องรอยนั้น
 
 ## Phase 2: verification skill ต่อโปรเจกต์
+
+ทำต่างจากแผน 10 ธ.ค.:
+- ชื่อ skill คือ `.claude/skills/verify/` ตามที่ create-verification-skill ของ port นี้กำหนด ไม่ใช่ `verify-<app>`
+- ข้อ 3 ย้ายจาก verifier (`lib/verify.ts`) ไปเป็นแถว `verify` ใน SKILL_STEPS ให้ check turn ตรวจจาก transcript เพราะร่องรอยใน transcript เป็นข้อเท็จจริง ส่วนการอ่านหลักฐานของ verifier เป็นการตีความ
+- ข้อ 4 ไม่รัน maintain เองทุกวัน แต่ให้ collector `verify` ขึ้น item ใน brief วันละครั้ง แล้ว gamo ส่ง run เมื่อเห็น maintain ขับทุก feature ของทุกโปรเจกต์บนเครื่องเจ้าของ ซึ่ง CPU คืองบ
+- ข้อ 5 ทำใน collector เดียวกัน: 3 run ขึ้นไปใน 30 วันแล้วยังไม่มี skill
+- พบว่า baton, rov-draft และ sandstudio มี verify skill อยู่แล้ว baton ตามหลังโค้ด 54 commit
 
 1. ส่งงานด้วย dispatch ไป sol-backoffice-ui (งานลูกค้า: push และการลงงานต้องถามก่อน)
    - สร้าง `verify-sol-backoffice` ด้วย `/create-verification-skill`

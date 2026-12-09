@@ -36,7 +36,10 @@ export type StepSummary = { runs: number; listed: number; checkTurns: number; un
 export const SIZES = ["เล็ก", "กลาง", "ใหญ่"] as const;
 export type Size = (typeof SIZES)[number];
 type Need = "required" | "listed";
-export type StepContext = { playbook: string | null; kind: string | undefined; size: Size | null; changed: string[] };
+export type StepContext = { playbook: string | null; kind: string | undefined; size: Size | null; changed: string[]; verify: boolean };
+export const VERIFY_SKILL = ".claude/skills/verify";
+export const DRIVEN_KIND = /^(ui|bug|feature|feel|ci)/;
+export const verifySkillAt = (repo: string, ref: string) => Bun.spawnSync(["git", "-C", repo, "cat-file", "-e", `${ref}:${VERIFY_SKILL}/SKILL.md`]).exitCode === 0;
 type Finisher = { task: RegExp; skill: string; agents: string[] };
 type SkillStep = Finisher & { rule: string; need: (c: StepContext) => Need | null };
 
@@ -93,6 +96,13 @@ export const SKILL_STEPS: readonly SkillStep[] = [
     rule: "typescript-best-practices: whenever the diff changes a .ts or .tsx file, before writing it (required; it does not load by itself)",
     need: (c) => (c.changed.some((f) => TS_SOURCE.test(f) && !TS_SKIP.test(f)) ? "required" : null),
   },
+  {
+    skill: "verify",
+    task: named("verify"),
+    agents: [],
+    rule: `verify: the project's own verification skill (${VERIFY_SKILL}/), when the project has one and the brief is a ui, bug, feature, feel or ci kind: launch, drive and capture evidence through it, and take the ledger's evidence from its Evidence step; fix its feature map in this change when it sent you the wrong way (required)`,
+    need: (c) => (c.verify && DRIVEN_KIND.test(c.kind ?? "") ? "required" : null),
+  },
   FINISHERS.deslop,
   FINISHERS.noComments,
 ];
@@ -100,9 +110,9 @@ export const SKILL_STEPS: readonly SkillStep[] = [
 const PLAYBOOK_IN = /Run poteto-mode's (\S+) playbook for it\./;
 const SIZE_IN = /\bSize (เล็ก|กลาง|ใหญ่)\./;
 const isSize = (v: string | undefined): v is Size => SIZES.some((z) => z === v);
-export function promptContext(prompt: string, kind: string | undefined, changed: string[]): StepContext {
+export function promptContext(prompt: string, kind: string | undefined, changed: string[], verify: boolean): StepContext {
   const size = SIZE_IN.exec(prompt)?.[1];
-  return { playbook: PLAYBOOK_IN.exec(prompt)?.[1] ?? null, kind, size: isSize(size) ? size : null, changed };
+  return { playbook: PLAYBOOK_IN.exec(prompt)?.[1] ?? null, kind, size: isSize(size) ? size : null, changed, verify };
 }
 
 const ToolUse = z.object({ type: z.literal("tool_use"), name: z.string(), input: z.record(z.string(), z.unknown()) });

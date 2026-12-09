@@ -13,7 +13,7 @@ import { buildDays, corrections, type Day, dateOf, followed, groups, type Handed
 import { crowded, longestSections, MODE_CROWDED_SHARE, MODE_MAX_CHARS, renderMode } from "../lib/mode.ts";
 import { clip, CONTEXT_CHARS, type Miss, MISS_CHARS, MISS_DAYS, MISSES_FILE } from "../lib/misses.ts";
 import { inside } from "../lib/paths.ts";
-import { PLAYBOOK_NAMED, promptContext, SKILL_MISSING, type StepRun, stepLines, summarize, TASK_NONE, TASK_OPEN, TASK_RULE } from "../lib/steps.ts";
+import { PLAYBOOK_NAMED, promptContext, SKILL_MISSING, verifySkillAt, type StepRun, stepLines, summarize, TASK_NONE, TASK_OPEN, TASK_RULE } from "../lib/steps.ts";
 import { HOME, ROOT } from "../lib/profile.ts";
 
 const TRANSCRIPTS = join(HOME, ".claude/projects", ROOT.replace(/[^A-Za-z0-9]/g, "-"));
@@ -228,6 +228,11 @@ function transcriptOf(): (session: string) => string | null {
   return (session) => dirs.map((d) => join(root, d, `${session}.jsonl`)).find((f) => existsSync(f)) ?? null;
 }
 
+function hadVerify(run: RunFile, first: string): boolean {
+  const head = read(join(first, "head")).trim();
+  return run.repo !== undefined && head !== "" && verifySkillAt(run.repo, head);
+}
+
 function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number } {
   let before = 0;
   if (!existsSync(RUNS)) return { runs: [], before };
@@ -246,7 +251,7 @@ function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number }
       return [];
     }
     const checkTurns = readdirSync(dir).filter((t) => t.startsWith("turn-") && existsSync(join(dir, t, "check")) && [TASK_OPEN, TASK_NONE, SKILL_MISSING].some((m) => read(join(dir, t, "prompt.md")).includes(m))).length;
-    return [{ id, session: run.session, checkTurns, steps: stepsOf(prompt), transcript: transcript(run.session), context: promptContext(prompt, run.kind, []) }];
+    return [{ id, session: run.session, checkTurns, steps: stepsOf(prompt), transcript: transcript(run.session), context: promptContext(prompt, run.kind, [], hadVerify(run, first)) }];
   });
   return { runs, before };
 }
