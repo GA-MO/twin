@@ -2,6 +2,13 @@
 
 แต่ละรุ่นของ twin เปลี่ยนอะไรสำหรับคุณ รุ่นใหม่อยู่บนสุด `bun twin.ts update` แสดงบรรทัดระหว่างรุ่นของคุณกับรุ่นใหม่
 
+## 0.3.0 · 2026-12-10
+
+- เครื่องที่ลง pstack: worker เรียก skill ที่ playbook และ Size กำหนดจริง (how, why, architect, tdd, blast-radius, typescript-best-practices) ถ้าไม่มีร่องรอยใน transcript จะถูกส่งกลับหนึ่งรอบ เครื่องที่ไม่มี pstack ไม่มีอะไรเปลี่ยน
+- โปรเจกต์ที่มี verification skill ของตัวเอง (`.claude/skills/verify/`) worker ที่ต้องเปิดแอปใช้มันทุกครั้ง และ brief บอกเมื่อ skill ตามโค้ดไม่ทันหรือโปรเจกต์ไหนควรมี
+- `bun twin.ts audit steps` บอกว่าแต่ละ skill ถูกเรียกจริงกี่ครั้ง
+- radar อ่าน feed frontend 26 แห่งในกลุ่ม Web ใหม่ และแสดงสรุป 40 เรื่อง
+
 ## 0.2.0 · 2026-12-09
 
 - `bun twin.ts audit steps` บอกว่า worker ลงครบทุกขั้นของ playbook กี่งาน

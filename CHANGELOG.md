@@ -2,6 +2,13 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.3.0 · 2026-12-10
+
+- With pstack installed, workers run the skills their playbook and Size call for (how, why, architect, tdd, blast-radius, typescript-best-practices); a required skill with no trace in the transcript gets one more turn. Without pstack nothing changes.
+- A project with its own verification skill (`.claude/skills/verify/`) has every worker that runs the app use it, and the brief flags skills that fall behind the code or projects that should have one.
+- `bun twin.ts audit steps` shows how often each skill really ran.
+- The radar reads 26 frontend feeds in a new Web group and shows 40 summaries.
+
 ## 0.2.0 · 2026-12-09
 
 - `bun twin.ts audit steps` shows how many workers listed every step of their playbook.
