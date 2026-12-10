@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { KINDS, designRefs, parseBrief } from "../lib/briefs.ts";
 import { ROOT } from "../lib/profile.ts";
+import { PLAYBOOK_NAMED, promptContext, skillAsks } from "../lib/steps.ts";
 import { FINDING_TAGS, RESOLUTIONS, REVIEW_ROUNDS, contract, tasteSection } from "../lib/contract.ts";
 
 const BRIEF = `ชนิด: bug
@@ -21,6 +22,11 @@ test("without pstack the worker gets the lean method and no poteto pointers", ()
   expect(text).toContain("No method plugin is installed");
   expect(text).not.toContain("poteto");
   expect(parseBrief(BRIEF, "nok", { kind: "lean" }).prompt).not.toContain("poteto");
+  expect(text).not.toContain("Skills the engine checks");
+  expect(text).not.toContain("the verify item below");
+  const prompt = parseBrief(BRIEF.replace("ขนาด: เล็ก", "ขนาด: กลาง"), "nok", { kind: "lean" }).prompt;
+  expect(prompt).not.toContain(PLAYBOOK_NAMED);
+  expect(skillAsks(promptContext(prompt, "bug", ["src/save.ts"], true), [], [])).toEqual([]);
 });
 
 test("with pstack the worker is pointed at poteto-mode's playbook", () => {
