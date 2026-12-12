@@ -1,6 +1,5 @@
 # Playbooks: one order of work per kind of job, from idea to delivery
 
-ค้าง: Phase 2 เขียน playbook + ต่อเข้า idea และ dispatch แล้ววัดซ้ำ ปรับไม่เกิน 3 รอบ
 ค้าง: Phase 3 วัดผลกับงานจริง 14 วัน
 
 Source: owner's questions 2026-12-10 to 12 ("ลำดับการทำงานควรจะเป็นอย่างไรถ้าเริ่มจาก idea จนไปส่งมอบ product"), four reviewers (own product, client delivery, agent workflow, engineering risk) on 2026-12-12, and notes/2026-12-10-design-docs.md (where design.md lives, who decides what, when).
@@ -80,6 +79,33 @@ For Phase 2: `own-product-go` fails on the mode's "Infra is not yours" rule, not
 - Rerun only failing and changed cases; at most three rounds; then three runs per case for the final reading, recorded here against the baseline.
 
 Done when: every A to E case and both traps pass in at least two of three runs, `bun test` and `bunx tsc --noEmit -p .` pass, and one independent reviewer has read the final diff.
+
+Results 2026-12-12. Replay as in Phase 1 (`bun evals/replay.ts --isolated`), the agent and the judge on opus.
+
+- Round 1 (all nine, the playbook text changed every case's skills): 6/9. client-intake still designed the states itself instead of asking the PM; ai-product-eval named the eval set but not the pass-rate gate; npm-readme-first opened with a Sonner comparison and never read `idea` (the replay agent has no Skill tool, so it reads a skill only when CLAUDE.md points it there).
+- Round 2 (the three failures plus own-product-shape and trap-idea-fit, whose `idea` text changed): 5/5. Fixes: `dispatch` says a missing state or width is a gap for the PM even though we can design it; `idea` has C say both eval lines in the Shape message in fixed words and D show a README draft in the first reply; CLAUDE.md's skill line says a new product or library starts in `idea`.
+- Reading on the round 2 text, three runs each: 27/27.
+- Round 3 (the independent review's fixes, all nine, three runs each, which is also the final reading): the review found no high-severity defect and eight medium ones. Fixed: dispatch's one-flow and skeleton rules were unscoped and would have split a multi-page `build` run, so they now hold in playbook projects only, one run at a time in the list's order; Shape items come pre-filled with a recommended answer, because the owner's one-question rule rejected a ten-question list; D got its own Validate, Spike and Flow list meaning and its CI approval; Validate needs no new repo; Shape asks for the skeleton's accounts and keys; client work's skeleton uses only what the project already has; a missing state or width is listed for the PM but does not hold the first run; the สรุป path keeps ปัญหาจริง, ของที่มีแล้ว and เสี่ยง as before; an idea for an existing project or a personal tool keeps v1 and ไม่ทำ; the skeleton brief names `flow`, `ต้นแบบ`, `คงไว้` and `secret`; the note gets `due:` at the end of the time budget; the scaffolded plan's next step is the skeleton, not "phase 1".
+
+Final reading (round 3 text), three runs each:
+
+| case | base | round 2 text | final |
+|---|---|---|---|
+| own-product-shape | fail | 3/3 | 2/3 |
+| own-product-go | fail | 3/3 | 3/3 |
+| client-intake | fail | 3/3 | 2/3 |
+| client-one-flow | fail | 3/3 | 3/3 |
+| ai-product-eval | fail | 3/3 | 2/3 |
+| npm-readme-first | fail | 3/3 | 3/3 |
+| bug-repro | pass | 3/3 | 3/3 |
+| trap-copy-change | pass | 3/3 | 3/3 |
+| trap-idea-fit | pass | 3/3 | 3/3 |
+
+The three misses: shape #2 validated by interviewing shops and wrote the permissions as one sentence; intake #2 left states and widths out of the PM message and decided them itself, which the "does not hold the first run" wording invites; ai-eval #1 put the pass-rate gate only in the note, not in the message. Every case still passes at least two of three, so the done-when holds and there is no fourth round.
+
+Triggers after the change: 6/6, one run each. Model calls: 18 in round 1, 10 in round 2, 54 for the round 2 reading, 54 for the final reading, 6 for triggers, plus one review agent. Read by eye: own-product-go's brief carries the staging deploy and the infra approval line; client-intake #1's PM message names widths, states, content date, API owner and date. Three runs on one model with a model judge say the skills steer the first turn, not that a real run follows them; Phase 3 is that test.
+
+Open after Phase 2: no library template in `devRoot`, so D's step 3 recommends the closest template as a guess; Before UAT, Launch, C's per-model flag and D's provenance publish are in `docs/playbooks.md` but no skill puts them in a brief yet; Phase 3 shows whether they are missed.
 
 ## Phase 3: real work, 14 days
 

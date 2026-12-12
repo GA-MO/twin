@@ -20,7 +20,7 @@ function planFrom(name: string, template: string, ideaFile: string | null): stri
     "ทำแล้ว: สร้าง project จาก template",
     "ค้าง: -",
     "ค้นพบ: -",
-    `ถัดไป: phase 1 ตาม docs/plans/${name}.md`,
+    "ถัดไป: walking skeleton ด้วย flow แรกของ Flow list แล้วทีละ flow ตามลำดับ",
     "",
   ].join("\n");
 }

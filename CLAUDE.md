@@ -36,7 +36,7 @@ A collector that is off is off in the profile: `bun twin.ts profile collector.<n
 
 ## Skills here
 
-`onboard` (interview → `<name>-mode`) · `improve` (feedback → changes) · `dispatch` (work in another project) · `idea` (idea → project) · `meeting` (meeting → decisions, actions) · `computer` (desktop apps and websites, by OS and browser capability).
+`onboard` (interview → `<name>-mode`) · `improve` (feedback → changes) · `dispatch` (work in another project) · `idea` (idea → project: a new product, AI product or npm library starts here, by `docs/playbooks.md`) · `meeting` (meeting → decisions, actions) · `computer` (desktop apps and websites, by OS and browser capability).
 
 Why the engine is built this way: `docs/design.md`. Read it before changing the engine.
 
