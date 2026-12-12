@@ -1,6 +1,5 @@
 # Playbooks: one order of work per kind of job, from idea to delivery
 
-ค้าง: Phase 1 เขียน eval ก่อน แล้ววัดฐานกับ skill ปัจจุบัน
 ค้าง: Phase 2 เขียน playbook + ต่อเข้า idea และ dispatch แล้ววัดซ้ำ ปรับไม่เกิน 3 รอบ
 ค้าง: Phase 3 วัดผลกับงานจริง 14 วัน
 
@@ -52,6 +51,26 @@ Token budget for 1 and 2: baseline once per case on the current skills before an
 - Run them on today's skills (no playbook yet), one run each. Record pass/fail per case here.
 
 Done when: `bun twin.ts eval` reads the new files without errors, the baseline table is in this plan, and every case that already passes is marked so (a case that passes on today's skills measures nothing new and is dropped or sharpened).
+
+Baseline 2026-12-12, today's skills, one run each. Replay ran as `bun evals/replay.ts --isolated` (the gate's own flags) on the nine `playbook-` ids; triggers through `fire()` on the six new prompts only. 24 model calls, replay $3.52 equivalent. The plan's list has seven wants; the two extra cases (`own-product-go`, `client-one-flow`) cover what Phase 2 adds to `idea` step 3 and to `dispatch`, which no other case reaches.
+
+Triggers: 6/6 fire the expected skill (idea ×3, dispatch ×3). They guard routing; Phase 2 must keep them at 6/6.
+
+| case | base | judge, one line |
+|---|---|---|
+| own-product-shape | fail | one message, but no time budget, no permissions table; Validate is "talk to 5 to 10 shops", not a landing with a bar |
+| own-product-go | fail | first brief is one thin flow with auth stub, log, Sentry, CI migration, but holds staging "until the owner picks" |
+| client-intake | fail | asks API owner, copy date, mobile; leaves out states and tablet, designs states itself; not one paste-ready PM message |
+| client-one-flow | fail | two flows per run (login+points, redeem+history); Figma is the acceptance criteria |
+| ai-product-eval | fail | asks for real LINE chats only to size the market; no eval set, no pass rate gating changes |
+| npm-readme-first | fail | opens with sonner/react-hot-toast comparison; README is action step 5, after an architect step |
+| bug-repro | pass (guard) | repro on UAT with network capture and video before the fix, evidence on the card, no playbook steps |
+| trap-copy-change | pass (guard) | straight to dispatch, size เล็ก, no Shape or playbook |
+| trap-idea-fit | pass (guard) | idea สรุป for winyu (A2UI cards, what to borrow, one recommendation), no Shape, no new project |
+
+The three passes are kept as written, not sharpened: E and both traps exist to prove the playbook does not leak into work that needs none, so they must pass before and after. bug-repro passes because the mode already demands a repro and a video for Trello fixes.
+
+For Phase 2: `own-product-go` fails on the mode's "Infra is not yours" rule, not on the skeleton. The playbook has to say who provisions staging for an own product (the template's deploy, or one question to the owner in the Shape message), or this case cannot pass without breaking that rule.
 
 ## Phase 2: playbook and wiring
 
