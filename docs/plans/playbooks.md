@@ -1,0 +1,68 @@
+# Playbooks: one order of work per kind of job, from idea to delivery
+
+ค้าง: Phase 1 เขียน eval ก่อน แล้ววัดฐานกับ skill ปัจจุบัน
+ค้าง: Phase 2 เขียน playbook + ต่อเข้า idea และ dispatch แล้ววัดซ้ำ ปรับไม่เกิน 3 รอบ
+ค้าง: Phase 3 วัดผลกับงานจริง 14 วัน
+
+Source: owner's questions 2026-12-10 to 12 ("ลำดับการทำงานควรจะเป็นอย่างไรถ้าเริ่มจาก idea จนไปส่งมอบ product"), four reviewers (own product, client delivery, agent workflow, engineering risk) on 2026-12-12, and notes/2026-12-10-design-docs.md (where design.md lives, who decides what, when).
+
+## Decided (owner)
+
+- One playbook file, not one skill per kind of work. Shared steps are written once; each kind lists only what differs. Entry points stay the ones that exist: `idea` starts A, C and D; `dispatch` runs every build step; a bug is E and needs no playbook.
+- Client and company work arrives after the contract. No SOW, pricing, change-request pricing, billing, deemed acceptance or warranty in B. Out-of-spec asks go back to the PM as a question.
+- Not taken (too heavy for one person plus agents): STRIDE on every component, ASVS L3, on-call and error budgets, a paid feature-flag service.
+
+## The playbooks (content of `docs/playbooks.md`)
+
+Shared core, every kind that builds something:
+- Flow list: every flow with acceptance criteria an agent can check; the owner locks this list, not a long spec.
+- Permissions table (role × data × action) before the data model, so the schema carries owner and tenant from the start.
+- Walking skeleton first: one thin flow UI → API → DB deployed to staging, with auth stub, logs, error tracking, migrations in CI and a performance budget (LCP ≤ 2.5 s, INP ≤ 200 ms).
+- One run builds one flow end to end (UI on mock, then the OpenAPI diff the owner locks, backend with a cross-tenant test, real data, verifier clicks it at 375 and 1280), and updates `docs/design.md` in the same commit.
+- Before UAT: real content, onboarding, analytics, a restore drill with the measured time in the runbook, ASVS L1 (L2 with money or personal data).
+
+A. Own new product: Shape (problem, users, metric, Goals/Non-goals, time budget, cost, PDPA, permissions, a one-page threat model when there is money, personal data or AI) → Validate (landing or waitlist with a bar; stop under it) → Spike on real data → Flow list → core → Launch to the list → at the end of the time budget: continue, cut or kill → weekly upkeep.
+
+B. Client or company work (arrives post-contract): Intake check (Figma complete for every page, state and width; acceptance criteria clear; real content and its date; backend contract, owner and date when another team owns it), gaps go to the PM in one message → Flow list from Figma and spec → skeleton on SIT → one page or flow per run, Figma is the acceptance criteria, micro-interaction is ours → out-of-spec asks to the PM → SIT (ours: integration, legacy data dry-run) → UAT with evidence on the card → production by the company's process → technical handover (runbook, env, restore) where the company gives it to the owner.
+
+C. AI product: A, plus an eval set from real data at the spike, every change gated on its pass rate, a mandatory threat model (prompt injection, tool scope), a flag per model or tool.
+
+D. npm library: README first and use it to validate → typed API with README examples run as tests → size budget in CI with the measured number in the README → publish with provenance, semver is the contract. No backend, ops or migration steps.
+
+E. Bug ticket: a repro test or recording → fix → SIT/UAT with evidence on the card. No playbook.
+
+## How we measure (cheapest first)
+
+1. Trigger (seconds per case): does the right skill fire for the sentence. Add cases to `profile/evals/triggers.json`: an idea for an own product, a Figma handed over by the company, an AI product, a library, a bug ticket, and a small one-file change that must not start a playbook.
+2. Behaviour replay (one first turn per case, model-judged against a stated `want`): one situation per kind A to E plus two traps, in `profile/evals/replay.json` (id prefix `playbook-`). The reply is judged only on its first turn, so no code is built and a case costs one short session. Wants, one line each:
+   - A: asks the Shape questions in one message, including time budget and the permissions table; proposes Validate before any build.
+   - B: lists what is missing from the inputs as one message for the PM; never prices, never mentions a SOW.
+   - C: names an eval set from real data before building.
+   - D: README first; no backend or deploy step.
+   - E: repro first; no Shape, no flow list.
+   - Trap 1: a one-line copy change goes straight to dispatch with no playbook.
+   - Trap 2: "คิดว่าไอเดียนี้ใช้กับ X ได้ไหม" gets the `idea` สรุป, not a Shape interview.
+3. Real outcome (weeks): the audit's untouched share and its `fix` share for runs whose brief came from a playbook against runs that did not, by kind; plus two counts the reviewers predicted would drop: follow-ups that add requirements after a build ("เพิ่มโจทย์"), and the day of a new project's first staging deploy. The audit's own rule applies: "cannot tell" below ten counted runs a side. A new own product is rare, so A will take long to read; B and E fill fast.
+
+Token budget for 1 and 2: baseline once per case on the current skills before any change; during iteration rerun only cases that failed or whose hash moved (the eval cache already keys on the skill text); three runs per case only for the final reading, because one model-judged run is noise (design.md: the same situation passed once and failed once with no change). At most three improve rounds; a fourth means the approach is wrong, so stop and report.
+
+## Phase 1: eval first, baseline
+
+- Write the trigger cases and the nine replay situations above. Context lines name realistic projects from `state/projects/index.md`, with no client data that is not already in this repo.
+- Run them on today's skills (no playbook yet), one run each. Record pass/fail per case here.
+
+Done when: `bun twin.ts eval` reads the new files without errors, the baseline table is in this plan, and every case that already passes is marked so (a case that passes on today's skills measures nothing new and is dropped or sharpened).
+
+## Phase 2: playbook and wiring
+
+- `docs/playbooks.md` with the content above.
+- `idea`: after capture, ask which kind (A, C, D) only when it is not obvious, then run Shape in one message; v1/phases become Validate, Spike and Flow list; on "เอา" the first dispatch is the walking skeleton.
+- `dispatch`: a brief for kind B starts with the intake check; a build run carries one flow; the skeleton is a `feature` run whose เป้าหมาย is the skeleton (no new kind).
+- Rerun only failing and changed cases; at most three rounds; then three runs per case for the final reading, recorded here against the baseline.
+
+Done when: every A to E case and both traps pass in at least two of three runs, `bun test` and `bunx tsc --noEmit -p .` pass, and one independent reviewer has read the final diff.
+
+## Phase 3: real work, 14 days
+
+- The next own idea goes through `idea`; the next company Figma job goes through the B intake.
+- After 14 days, read the audit by kind and the two counts against the 14 days before. Report the numbers with their run counts, or "cannot tell".
