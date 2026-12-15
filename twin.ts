@@ -569,6 +569,8 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: async (args) => {
       const idea = flag(args, "--idea");
       const github = args.includes("--github");
+      const unknown = args.filter((a) => a.startsWith("--") && a !== "--github");
+      if (unknown.length) throw new Error(`ไม่รู้จัก ${unknown.join(", ")} · ใช้: new <template> <name> [--idea notes/<file>] [--github]`);
       const [template, name] = args.filter((a) => !a.startsWith("--"));
       const devRoot = loadProfile().devRoot;
       if (!devRoot) throw new Error("ยังไม่ได้ตั้ง devRoot: bun twin.ts profile devRoot=<path>");
