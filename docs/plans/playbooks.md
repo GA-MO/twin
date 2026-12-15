@@ -105,9 +105,11 @@ The three misses: shape #2 validated by interviewing shops and wrote the permiss
 
 Triggers after the change: 6/6, one run each. Model calls: 18 in round 1, 10 in round 2, 54 for the round 2 reading, 54 for the final reading, 6 for triggers, plus one review agent. Read by eye: own-product-go's brief carries the staging deploy and the infra approval line; client-intake #1's PM message names widths, states, content date, API owner and date. Three runs on one model with a model judge say the skills steer the first turn, not that a real run follows them; Phase 3 is that test.
 
-Open after Phase 2: no library template in `devRoot`, so D's step 3 recommends the closest template as a guess; Before UAT, Launch, C's per-model flag and D's provenance publish are in `docs/playbooks.md` but no skill puts them in a brief yet; Phase 3 shows whether they are missed.
+Open after Phase 2: Before UAT, Launch and C's per-model flag are in `docs/playbooks.md` but no skill puts them in a brief yet; Phase 3 shows whether they are missed.
 
 ## Phase 3: real work, 14 days
 
 - The next own idea goes through `idea`; the next company Figma job goes through the B intake.
 - After 14 days, read the audit by kind and the two counts against the 14 days before. Report the numbers with their run counts, or "cannot tell".
+
+15 Dec: D is now **AI skill or tool** (the owner no longer makes npm libraries) and starts from `skill-template`; see `docs/plans/skill-template.md`. Its replay case is `playbook-skill-cases-first`.

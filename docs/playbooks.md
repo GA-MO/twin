@@ -7,7 +7,7 @@ The order of work from idea to delivery, by kind of job. `idea` starts A, C and 
 | A | the owner's own new product | `idea` |
 | B | client or company work, after the contract | `dispatch` |
 | C | the owner's own AI product | `idea` |
-| D | an npm library | `idea` |
+| D | an AI skill or AI tool others install | `idea` |
 | E | a bug ticket | `dispatch`, no playbook |
 
 A small change to something that exists (copy, a style, one screen) is a normal `dispatch` run: no playbook, no Shape, no flow list. A post shared with "use this in X?" is the `idea` สรุป, not a Shape.
@@ -25,7 +25,7 @@ A small change to something that exists (copy, a style, one screen) is a normal 
 The mode says infra is not ours unless asked. For the skeleton:
 
 - **Own product (A, C).** The owner's go on the Flow list is the ask: it approves the skeleton's CI and staging for that new project only. Hosting and the accounts it needs are asked once in the Shape message; a paid account is the owner's call. Nothing outside that project's repo and its staging changes.
-- **npm library (D).** The owner's go on the README approves the library's CI (tests, size budget). There is no staging.
+- **AI skill or tool (D).** The owner's go on the cases approves the repo's CI (tests, evals). There is no staging.
 - **Client or company work (B).** Never touch infra. The skeleton deploys through the existing SIT pipeline and uses only the logging, error tracking and migration steps the project already has. What is missing is a gap for the PM in the intake message.
 
 ## A. Own new product
@@ -67,12 +67,14 @@ A, plus:
 - The threat model is mandatory: prompt injection, tool scope, what the model can read and write.
 - A flag per model and per tool, so either can be switched off.
 
-## D. npm library
+## D. AI skill or AI tool
 
-1. **README first**: the API and usage examples, written before any code. Use it to validate the idea (does the usage read right, does something already do it). Its examples are the flow list.
-2. Typed API. The README examples run as tests.
-3. A size budget in CI, with the measured number in the README.
-4. Publish with provenance. Semver is the contract.
+A skill, plugin or CLI that other people install into their agent. Starts from `skill-template`. An npm package follows the same steps, its README examples as the cases.
+
+1. **Cases first**, before SKILL.md: trigger prompts (should fire, should not, traps included) and behaviour cases with one pass criterion each. They are the flow list; the owner locks them. Validate here: does an existing skill or tool already do it.
+2. **Spike**: a draft SKILL.md, every case run once, the baseline recorded.
+3. Build until every behaviour case passes at least 2 of 3 runs and every trigger case passes. Rerun only the cases a change touched.
+4. README with measured numbers (size, runtime, pass rates, and how each was measured), released with the template's `bun run release`. Anything published outside the machine (a public repo, a marketplace, a GitHub release, Pages) is asked first.
 
 No backend, database, staging, server deploy or migration steps.
 
