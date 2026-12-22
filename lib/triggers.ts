@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { tr } from "./lang.ts";
+import { claudeBin } from "./os.ts";
 import { ROOT } from "./profile.ts";
 
 const TIMEOUT_MS = 120_000;
@@ -41,7 +42,7 @@ export function firstSkill(line: string): Fired | null {
 
 export async function fire(prompt: string, model: string): Promise<Fired> {
   const child = Bun.spawn(
-    ["claude", "-p", "--model", model, "--tools", "Skill", "--strict-mcp-config", "--permission-mode", "dontAsk", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--max-turns", "2"],
+    [claudeBin(), "-p", "--model", model, "--tools", "Skill", "--strict-mcp-config", "--permission-mode", "dontAsk", "--no-session-persistence", "--output-format", "stream-json", "--verbose", "--max-turns", "2"],
     { cwd: ROOT, stdin: new Blob([prompt]), stdout: "pipe", stderr: "pipe", env: { ...process.env, TWIN_EVAL: "1" } },
   );
   const timer = setTimeout(() => child.kill("SIGKILL"), TIMEOUT_MS);
