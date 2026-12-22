@@ -168,7 +168,7 @@ Read [Your data](https://ga-mo.github.io/twin/docs/concepts/your-data) for movin
 
 ## Docs site
 
-The site lives in [`site/`](site): Fumadocs on React Router and Vite, English and Thai, built to static files and deployed to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml). The README images are screenshots of its home page, in [`.github/readme/`](.github/readme).
+The site lives in [`site/`](site): Fumadocs on React Router and Vite, English and Thai, built to static files and deployed to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml). Most README images are screenshots of its home page, in [`.github/readme/`](.github/readme). The pictures of the web page are in [`site/public/web/`](site/public/web), and `bun scripts/shots/shoot.ts` retakes them from sample data.
 
 ```bash
 cd site

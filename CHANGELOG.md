@@ -2,6 +2,12 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.4.1 · 2026-12-23
+
+- The web page has its own guide on the docs site, with a picture of all five parts and what you can press in each.
+- The README and the website's home page now show the web page, with Live moving.
+- On Projects, a project with nothing written down lines up with the others.
+
 ## 0.4.0 · 2026-12-22
 
 - twin has a web page on your own computer: press Web on the band, type `/twin-web`, or run `bun twin.ts web --open`. Live shows every chat, its workers and their agents, and you can answer a waiting job there.
