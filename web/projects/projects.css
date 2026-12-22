@@ -26,7 +26,7 @@
 .next span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:24px}
 .next em{font-style:normal;color:var(--mut);flex:none}
 .next .late{color:var(--late)}
-.next.none{color:var(--mut);opacity:.7}
+.next.none{padding:0;color:var(--mut);opacity:.7}
 @media (hover:hover){a.next:hover{color:var(--fore)}a.next:hover span{text-decoration:underline;text-decoration-color:rgb(255 255 255 / .3);text-underline-offset:4px}}
 .btn.all{margin-top:26px}
 .repos{margin-top:16px;border-radius:16px;background:var(--panel);padding:6px 20px;animation:in .3s var(--out)}
