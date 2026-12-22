@@ -3,17 +3,17 @@
 @property --own{syntax:"<number>";inherits:true;initial-value:1}
 
 .face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
-.face svg{display:block;width:100%;height:100%;overflow:visible}
+.face svg,.face .body{display:block;width:100%;height:100%;overflow:visible;-webkit-user-drag:none;user-select:none}
 .face .bob{position:absolute;inset:0;transform-origin:50% 87%}
-.face .body{fill:var(--face);stroke:var(--live)}
 .face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%;--ex:calc(var(--gx)*var(--gaze-x));--ey:calc(var(--gy)*var(--gaze-y));translate:var(--ex) var(--ey)}
 .face.twin{--dx:3.1%;--dy:1.6%;--gaze-x:4%;--gaze-y:4%}
 .face.twin .eyes{transform-origin:50% 61%}
-.face.agent .body{stroke:var(--agent)}
-.face.done .body{stroke:var(--asleep)}
 .face.done .eyes{fill:none;stroke:var(--asleep-eye);stroke-width:3;stroke-linecap:round}
-.face.quiet .body{stroke:rgb(79 179 255 / .5)}
+.face.quiet .body{filter:brightness(.62) saturate(.7)}
 .face.quiet .eyes{fill:var(--body)}
+.face.candy .eyes{fill:#0b0d14}
+.face.candy .eyes circle{fill:#fff}
+.face.candy.done .eyes{fill:none;stroke:#14171f}
 .face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - 6.2%*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}
 
@@ -23,7 +23,7 @@
 .face.ask .bob,.face.stuck .bob{animation:hop 2.4s infinite}
 .face.ask .eyes{animation:blink 4.3s var(--at) infinite}
 .face>i{animation:pop 2.4s infinite}
-.face[data-away=yes] *,.dim .face *{animation-play-state:paused}
+.face[data-away=yes] *,.dim .face *{animation-play-state:paused!important}
 
 @keyframes blink{0%,94%,100%{scale:1}97%{scale:1 .12}}
 @keyframes bob{to{transform:translateY(-4%)}}

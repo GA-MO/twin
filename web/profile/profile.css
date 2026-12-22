@@ -1,7 +1,6 @@
 .self{display:grid;grid-template-columns:392px minmax(0,1fr);gap:16px;min-height:calc(100vh - 108px)}
 .self aside{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:28px;border-radius:24px;background:radial-gradient(90% 380px at 50% 200px,rgb(138 108 255 / .17),transparent),linear-gradient(#171a22,#101218);min-width:0}
 .self aside .bone+.bone{margin-top:18px}
-.self .face .body>*{vector-effect:non-scaling-stroke;stroke-width:6px}
 .self aside h1{font-size:34px;line-height:42px;font-weight:600;letter-spacing:-.03em;margin-top:10px;overflow-wrap:anywhere}
 .self aside>p{color:var(--mut);font-size:15px;line-height:23px}
 .self aside h2{font-size:15px;line-height:24px;font-weight:600}
@@ -10,6 +9,15 @@
 .rest:has(>.why){grid-template-rows:none}
 
 .self aside>.btn{margin-top:14px}
+.self aside>.face{animation:swap .42s var(--out)}
+.looks{display:flex;gap:8px;margin-top:16px}
+.looks button{display:flex;align-items:center;gap:8px;min-height:46px;padding:4px 14px 4px 8px;border-radius:14px;color:var(--mut);font-size:14px;font-weight:500;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .09);transition:background .15s,color .15s,box-shadow .15s,scale .12s}
+.looks button[aria-pressed=true]{color:var(--fore);background:rgb(79 179 255 / .13);box-shadow:inset 0 0 0 1.5px var(--live)}
+.looks button:active{scale:.97}
+.looks .face .bob,.looks .face .eyes{animation:none}
+.looks button:disabled{cursor:default;opacity:.45;scale:none}
+@media (hover:hover){.looks button:not([aria-pressed=true],:disabled):hover{background:var(--fill-soft);color:var(--fore)}}
+@keyframes swap{0%{transform:scale(.9)}55%{transform:scale(1.035)}}
 .git{width:100%;margin:26px 0 30px;padding:14px 16px 12px;border-radius:16px;background:rgb(255 255 255 / .05);text-align:left}
 .git h2{margin-bottom:4px}
 .git>p:not(.why){display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;min-height:32px;font-size:15px;color:var(--mut)}
@@ -76,7 +84,7 @@
 }
 @media (max-width:980px){
   .self{grid-template-columns:minmax(0,1fr);min-height:0}
-  .self aside .face{--s:132px!important}
+  .self aside>.face{--s:132px!important}
   .skills{gap:0 24px}
 }
 @media (max-width:720px){

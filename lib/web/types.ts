@@ -1,11 +1,12 @@
 import type { Action } from "../decisions.ts";
 import type { ROUTES } from "../fixes.ts";
 import type { Word } from "../ledger.ts";
+import type { FaceLook } from "../profile.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; folder: string; canAct: boolean; build: string };
+export type Me = { name: string; folder: string; canAct: boolean; build: string; look: FaceLook };
 
 export type JobState = "working" | "asking" | "stuck" | "ship" | "done";
 
@@ -126,6 +127,7 @@ export type FixBody = { keys: string[]; act: "decline" | "restore" };
 
 export type PushBody = { head: string };
 
+export type LookBody = { look: FaceLook };
 export type UpdateBody = Record<string, never>;
 
 export type ActResult = { ok: true } | { ok: false; why: string; moved: boolean };

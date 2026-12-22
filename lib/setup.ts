@@ -8,7 +8,7 @@ import { FILES, starterCoverage } from "./identity.ts";
 import { installSchedule, removeSchedule } from "./os.ts";
 import { MODE_FILE, MODE_HOOK_FILE, MODE_HOOKS, engineSkills, modeImported, modeReadRule, placeImport, writeMode } from "./mode.ts";
 import { inside } from "./paths.ts";
-import { AgentName, DEFAULT_MAX_RUNS, HOME, MODE_DIR, ROOT, defaultSources, isSandboxedHome, potetoDir, readProfile, writeProfile, type Browser, type Profile } from "./profile.ts";
+import { AgentName, DEFAULT_LOOK, DEFAULT_MAX_RUNS, HOME, MODE_DIR, ROOT, defaultSources, isSandboxedHome, potetoDir, readProfile, writeProfile, type Browser, type Profile } from "./profile.ts";
 import { tr } from "./lang.ts";
 
 const CLAUDE_IN_CHROME = "fcoeoabgfenejglbffodgkkbkcdhcgfn";
@@ -357,6 +357,7 @@ export async function setup(opts: SetupOptions): Promise<{ profile: Profile; log
     secretService: prev?.secretService ?? name,
     maxRuns: prev?.maxRuns ?? DEFAULT_MAX_RUNS,
     schedule: opts.schedule,
+    look: prev?.look ?? DEFAULT_LOOK,
   };
   const scope = profile.scope;
   checkModeLink(name, scope);

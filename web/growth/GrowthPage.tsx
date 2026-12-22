@@ -71,7 +71,7 @@ function Weakest({ kinds }: { kinds: WorkKind[] }) {
         <ul className="weak">
           {kinds.map(({ kind, right, runs }) => (
             <li key={kind} className={right / runs < LOW ? "low" : ""}>
-              <Face who="worker" mood={right / runs < LOW ? "quiet" : "look"} size={38} id={kind} />
+              <Face who="worker" mood={right / runs < LOW ? "quiet" : "look"} size={38} id={kind} isLow />
               <b>{kindName(kind)}</b>
               <span className="track">
                 <i style={{ width: `${(100 * right) / runs}%` }} />

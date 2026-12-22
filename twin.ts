@@ -17,7 +17,7 @@ import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoade
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
-import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
+import { LOOKS, MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
 import { exportFile } from "./lib/transcript.ts";
@@ -294,7 +294,7 @@ async function bandHook() {
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context } }));
 }
 
-const PROFILE_KEYS = `devRoot=<path|none> · radar=<ใครและสนใจอะไร|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`;
+const PROFILE_KEYS = `devRoot=<path|none> · radar=<ใครและสนใจอะไร|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · look=${LOOKS.join("|")} · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`;
 
 type HistoryRefresh = "cleared" | "rebuilt" | "skipped" | "failed";
 
@@ -336,6 +336,10 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
     } else if (key === "autoClean") {
       if (value !== "on" && value !== "off") throw new Error("autoClean ต้องเป็น on หรือ off");
       next.autoClean = value === "on";
+    } else if (key === "look") {
+      const look = LOOKS.find((l) => l === value);
+      if (!look) throw new Error(`look ต้องเป็น ${LOOKS.join(" หรือ ")} (ได้ "${value}")`);
+      next.look = look;
     } else if (key.startsWith("collector.")) {
       const name = key.slice("collector.".length);
       if (!collectorNames().includes(name)) throw new Error(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`);

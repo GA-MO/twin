@@ -1,9 +1,10 @@
 import { useState } from "react";
+import type { FaceLook } from "../../lib/profile.ts";
 import type { Connection, MayColumn, ProfileData, SkillRow } from "../../lib/web/types.ts";
 import { collectorAct, useFeed, useNow } from "../feed.ts";
 import { dayName, daysAgo, localDay } from "../format.ts";
 import { Face } from "../live/Face.tsx";
-import { claudeLink, useMe } from "../me.ts";
+import { claudeLink, useChooseLook, useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Saved } from "./Saved.tsx";
@@ -184,16 +185,43 @@ function Known({ known }: Pick<ProfileData, "known">) {
   );
 }
 
+const LOOK_NAMES: Record<FaceLook, string> = { glass: "Glass", candy: "Candy" };
+
+function Looks() {
+  const { look, canAct } = useMe();
+  const choose = useChooseLook();
+  const [why, setWhy] = useState<string | null>(null);
+  const pick = async (next: FaceLook) => setWhy(await choose(next));
+  return (
+    <>
+      <div className="looks" role="group" aria-label="How the characters look">
+        {(["glass", "candy"] as const).map((l) => (
+          <button key={l} aria-pressed={l === look} disabled={!canAct} onClick={() => void (l !== look && pick(l))}>
+            <Face who="twin" mood="look" size={36} id={l} look={l} />
+            {LOOK_NAMES[l]}
+          </button>
+        ))}
+      </div>
+      {why && (
+        <p className="why" role="alert">
+          {why}
+        </p>
+      )}
+    </>
+  );
+}
+
 function View({ data }: { data: ProfileData }) {
   const now = useNow();
-  const { name } = useMe();
+  const { name, look } = useMe();
   const go = useGo();
   return (
     <div className="self">
       <aside>
-        <Face who="twin" mood="look" size={190} id={name} />
+        <Face key={look} who="twin" mood="look" size={190} id={name} />
         <h1>{name}</h1>
         {data.since && <p>Working for you since {dayName(localDay(data.since), now)}</p>}
+        <Looks />
         <button className="btn" onClick={() => go("profile", { read: "all" })}>
           Read who {name} is
         </button>

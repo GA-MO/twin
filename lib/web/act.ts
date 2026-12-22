@@ -5,9 +5,9 @@ import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { setDeclined } from "../fixes.ts";
 import { tr } from "../lang.ts";
 import { NOTE_STATUSES, NotesMoved, setNoteStatus } from "../notes.ts";
-import { CODE_ROOT } from "../profile.ts";
+import { CODE_ROOT, LOOKS } from "../profile.ts";
 import { pushCode } from "./git.ts";
-import type { ActResult, AnswerBody, CollectorBody, FixBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
+import type { ActResult, AnswerBody, CollectorBody, FixBody, LookBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
 
 const TEXT_MAX = 20_000;
 const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).max(200);
@@ -30,6 +30,7 @@ export const NotesAct = z.object({ changes: z.array(z.object({ file: z.string().
 
 export const FixAct = z.object({ keys: z.array(z.string().min(1).max(300)).min(1).max(100), act: z.enum(["decline", "restore"]) }) satisfies z.ZodType<FixBody>;
 export const PushAct = z.object({ head: z.string().regex(/^[0-9a-f]{40,64}$/) }) satisfies z.ZodType<PushBody>;
+export const LookAct = z.object({ look: z.enum(LOOKS) }) satisfies z.ZodType<LookBody>;
 export const UpdateAct = z.strictObject({}) satisfies z.ZodType<UpdateBody>;
 
 const moved = (why: string): ActResult => ({ ok: false, why, moved: true });
@@ -109,9 +110,19 @@ async function twin(...args: string[]): Promise<ActResult> {
   return code === 0 ? { ok: true } : { ok: false, why: (err || out).trim().split("\n").at(-1) ?? "", moved: false };
 }
 
+let lastSetting: Promise<unknown> = Promise.resolve();
+
+function saveSetting(setting: string): Promise<ActResult> {
+  const saved = lastSetting.then(() => twin("profile", setting));
+  lastSetting = saved.catch(() => {});
+  return saved;
+}
+
+export const changeLook = ({ look }: LookBody): Promise<ActResult> => saveSetting(`look=${look}`);
+
 export async function runCollectorAct({ name, act }: CollectorBody): Promise<ActResult> {
   if (act === "on") {
-    const on = await twin("profile", `collector.${name}=on`);
+    const on = await saveSetting(`collector.${name}=on`);
     if (!on.ok) return on;
   }
   const ran = await twin("sync", name);

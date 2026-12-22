@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
-import { Answer, answer, changeFix, changeNotes, CollectorAct, FixAct, NotesAct, push, PushAct, runCollectorAct, stopCollectors, UpdateAct } from "./act.ts";
+import { Answer, answer, changeFix, changeLook, changeNotes, CollectorAct, FixAct, LookAct, NotesAct, push, PushAct, runCollectorAct, stopCollectors, UpdateAct } from "./act.ts";
 import { decidedData } from "./decided.ts";
 import { selfParts } from "./self.ts";
 import { jobDetail, stillFile } from "./detail.ts";
@@ -38,11 +38,15 @@ async function bundle(): Promise<{ assets: Map<string, Asset>; build: string }> 
     define: { "process.env.NODE_ENV": '"production"' },
   });
   if (!out.success) throw new Error(out.logs.map(String).join("\n"));
-  const fonts = readdirSync(join(CLIENT, "fonts")).filter((f) => f.endsWith(".woff2"));
+  const folder = (dir: string, at: string, end: string, type: string) =>
+    readdirSync(join(CLIENT, dir))
+      .filter((f) => f.endsWith(end))
+      .map((f): [string, Asset] => [`/${at}/${f}`, { body: Bun.file(join(CLIENT, dir, f)), type }]);
   const code = await Promise.all(out.outputs.map((o) => o.text()));
   const assets = new Map<string, Asset>([
     ...out.outputs.map((o): [string, Asset] => [`/${basename(o.path)}`, { body: o, type: o.type }]),
-    ...fonts.map((f): [string, Asset] => [`/fonts/${f}`, { body: Bun.file(join(CLIENT, "fonts", f)), type: "font/woff2" }]),
+    ...folder("fonts", "fonts", ".woff2", "font/woff2"),
+    ...folder("live/faces", "faces", ".webp", "image/webp"),
     ["/icon.svg", { body: Bun.file(join(CLIENT, "icon.svg")), type: "image/svg+xml" }],
   ]);
   return { assets, build: Bun.hash(code.join("\n")).toString(36) };
@@ -103,7 +107,7 @@ export type Web = { url: string; port: number; done: Promise<"stop" | "restart">
 
 export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null): Promise<Web | { already: string }> {
   const { assets, build } = await bundle();
-  const me: Me = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
+  const me: Omit<Me, "look"> = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const feeds: Record<Page, Feed> = {
@@ -168,6 +172,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       });
       if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
       if (kind === "notes") return act(req, NotesAct, changeNotes);
+      if (kind === "look") return act(req, LookAct, changeLook);
       if (kind === "fix") return act(req, FixAct, changeFix);
       if (kind === "push") return act(req, PushAct, push);
       if (kind === "update") {
@@ -187,7 +192,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "here") return json({ ok: true });
     if (kind === "me") {
       if (loadProfile().sources.claudeCode) void usage.scan(Date.now());
-      return json(me);
+      return json({ ...me, look: loadProfile().look } satisfies Me);
     }
     if (kind === "feed") {
       const page = PAGES.find((p) => p === rest[0]);

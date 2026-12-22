@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
-import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, Me, NotesBody, Page, PageData, PushBody, UpdateBody } from "../lib/web/types.ts";
+import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, LookBody, Me, NotesBody, Page, PageData, PushBody, UpdateBody } from "../lib/web/types.ts";
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
@@ -13,10 +13,16 @@ let build: string | null = null;
 let restartingUntil = 0;
 let isUpdated = false;
 let recheck: Timer | null = null;
+let hearMe: ((me: Me) => void) | null = null;
+
+export const onMe = (hear: typeof hearMe) => {
+  hearMe = hear;
+};
 
 async function reloadIfNew() {
   const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
   if (!me) return;
+  hearMe?.(me);
   build ??= me.build;
   if (me.build === build && !isUpdated) return;
   if (![...document.querySelectorAll("textarea")].some((t) => t.value)) return location.reload();
@@ -98,7 +104,7 @@ export function useGet<T>(path: string | null, stamp: unknown = null): Loaded<T>
   return why === null ? { state: "loading" } : { state: "failed", why, retry };
 }
 
-async function post(path: string, body: AnswerBody | CollectorBody | FixBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
+async function post(path: string, body: AnswerBody | CollectorBody | FixBody | LookBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
   try {
     const r = await fetch(path, { method: "POST", keepalive: true, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as ActResult;
@@ -109,6 +115,7 @@ async function post(path: string, body: AnswerBody | CollectorBody | FixBody | N
 
 export const collectorAct = (body: CollectorBody) => post("/api/collector", body);
 export const fixAct = (body: FixBody) => post("/api/fix", body);
+export const lookAct = (body: LookBody) => post("/api/look", body);
 export const pushAct = (body: PushBody) => post("/api/push", body);
 export async function updateAct(): Promise<ActResult> {
   const result = await post("/api/update", {});

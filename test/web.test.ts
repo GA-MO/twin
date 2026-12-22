@@ -390,6 +390,27 @@ export default defineCollector({ title: "Tides", order: 1, everyMinutes: 60, kee
 const daysBack = (n: number) => new Date(Date.now() - n * 86_400_000);
 const localDate = (d: Date) => d.toLocaleDateString("sv-SE");
 
+test("the look chosen on Profile is kept for every page, and a look that does not exist changes nothing", async () => {
+  const look = async () => (await (await fetch(`${web.url}/api/me`)).json()).look;
+  expect(await look()).toBe("glass");
+  expect(await (await post("/api/look", { look: "candy" })).json()).toEqual({ ok: true });
+  expect(await look()).toBe("candy");
+  await Promise.all([post("/api/look", { look: "glass" }), Bun.sleep(5).then(() => post("/api/look", { look: "candy" }))]);
+  expect(await look()).toBe("candy");
+  expect((await post("/api/look", { look: "../x" })).status).toBe(400);
+  expect(s.twin(["profile", "look=stone"]).code).toBe(1);
+  expect(await look()).toBe("candy");
+  expect(s.twin(["profile", "look=glass"]).code).toBe(0);
+});
+
+test("every character has its picture in both looks", async () => {
+  for (const look of ["glass", "candy"])
+    for (const body of ["twin-rain", "twin-grey", "worker-live", "worker-rain", "worker-amber", "worker-grey", "agent-live", "agent-grey"]) {
+      const r = await fetch(`${web.url}/faces/${look}-${body}.webp`);
+      expect([r.status, r.headers.get("content-type")]).toEqual([200, "image/webp"]);
+    }
+});
+
 test("Growth counts the week, shows each drafted fix with the owner's words, and Not this one is kept until it is undone", async () => {
   const run = (id: string, touch: "none" | "more" | "fix", kind: string) => ({ id, project: "harbor", kind, touch, settled: true, dropped: false });
   const day = (ago: number, runs: unknown[], decisions: unknown[] = []) => JSON.stringify({ date: localDate(daysBack(ago)), prompts: 1, goAheads: 0, corrections: 0, chases: 0, asks: 0, model: null, version: null, decisions, recommended: [], runs });

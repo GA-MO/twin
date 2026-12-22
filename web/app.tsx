@@ -6,14 +6,15 @@ import "./projects/projects.css";
 import "./profile/profile.css";
 import "./notes/notes.css";
 import "./growth/growth.css";
-import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import type { FaceLook } from "../lib/profile.ts";
 import { type Me, type Page, PAGES } from "../lib/web/types.ts";
-import { useGet, useNow } from "./feed.ts";
+import { lookAct, onMe, useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
 import { GrowthPage } from "./growth/GrowthPage.tsx";
 import { LivePage } from "./live/LivePage.tsx";
-import { MeContext } from "./me.ts";
+import { type ChooseLook, ChooseLookContext, MeContext } from "./me.ts";
 import { NotesPage } from "./notes/NotesPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { ProjectsPage } from "./projects/ProjectsPage.tsx";
@@ -72,13 +73,35 @@ function Header({ name, children }: { name: string; children: ReactNode }) {
 }
 
 function App() {
-  const me = useGet<Me>("/api/me");
+  const got = useGet<Me>("/api/me");
+  const [picked, setPicked] = useState<FaceLook | null>(null);
+  const saving = useRef<{ open: number; saved: FaceLook | null }>({ open: 0, saved: null });
+  const me = got.state === "ready" && picked ? { ...got, data: { ...got.data, look: picked } } : got;
   const [page, query, go] = useRoute();
   const name = me.state === "ready" ? me.data.name : "";
 
   useEffect(() => {
+    onMe((now) => {
+      if (!saving.current.open) setPicked(now.look);
+    });
+    return () => onMe(null);
+  }, []);
+
+  useEffect(() => {
     document.title = name ? `${TITLES[page]}, ${name}` : TITLES[page];
   }, [page, name]);
+
+  const chooseLook: ChooseLook = async (look) => {
+    const s = saving.current;
+    if (!s.open) s.saved = me.state === "ready" ? me.data.look : null;
+    s.open++;
+    setPicked(look);
+    const result = await lookAct({ look });
+    s.open--;
+    if (result.ok) s.saved = look;
+    if (!s.open) setPicked(s.saved);
+    return result.ok ? null : result.why;
+  };
 
   return (
     <GoContext value={go}>
@@ -97,7 +120,11 @@ function App() {
           {page === "projects" && <ProjectsPage />}
           {page === "notes" && <NotesPage note={query.get("note")} />}
           {page === "growth" && <GrowthPage fix={query.get("fix")} did={query.get("did")} at={query.get("at")} />}
-          {page === "profile" && <ProfilePage read={query.get("read")} />}
+          {page === "profile" && (
+            <ChooseLookContext value={chooseLook}>
+              <ProfilePage read={query.get("read")} />
+            </ChooseLookContext>
+          )}
         </MeContext>
       )}
     </GoContext>

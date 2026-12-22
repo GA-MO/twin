@@ -161,15 +161,16 @@ A finished turn of a run that a session owns stays off the band for ten minutes 
   |---|---|
   | Eyes scan, body bobs a little | A worker or an agent is working |
   | Eyes look around calmly | The twin, in a chat that is open |
-  | Rainbow outline, a hop, an orange "!" | The job needs the owner |
+  | Rainbow, a hop, an orange "!" | The job needs the owner |
   | The same, with half-shut eyes | The job stopped without a report |
   | Eyes up, no motion | It is listening: the job just started, or an answer is on its way |
-  | Dim outline, half-shut eyes, no motion | Nothing was heard from the run for a while |
+  | Dim, half-shut eyes, no motion | Nothing was heard from the run for a while |
   | Grey, eyes closed, no motion | Finished. On the triangle: the chat is closed, or the job started without one |
 
   A working card also has one light going round its edge and a sheen on what it does now. Moving eyes alone looked still. Both stop when nothing has been heard for a while, so the light never claims work that is not happening.
 
   Only faces that work or wait move, by transform alone, and a face stops while it is off screen or dimmed. With reduced motion none moves, and the shapes, eyes and words still say everything.
+- **The characters are pictures of 3D shapes with live eyes on top.** The owner wanted them 3D and glossy and liked two looks, so Profile offers both: Glass, a glossy ring round a dark face, and Candy, one solid glossy body. Each body is rendered once per colour (`web/live/faces/`, 16 files, 159 kB together) and the eyes stay SVG, so they still blink, scan and follow the mouse and the page loads no 3D library. What it costs: a body cannot turn. The choice is `look` in the profile, one for every page and browser.
 - **What an agent does now is read from its newest step, never written by a model.** Most agents write no text while they work, so their last sentence is usually missing. `lib/web/doing.ts` takes the newest tool call: the description the agent gave its own command, else a fixed phrase for that kind of tool and the file it touches. A command with no description gets a phrase only when the phrase covers all of it; otherwise the card says "Running a command". Secrets are masked before any of it leaves the server. A card shows three working agents in full, then counts; finished ones are up to five sleeping faces and a number. Opening the card shows the newest agents one by one.
 
 `TWIN_READ_ROOT=<another twin>` shows that twin's data read-only while developing in a worktree; every action and every other command refuses.

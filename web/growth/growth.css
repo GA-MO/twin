@@ -53,8 +53,8 @@
 @media (hover:hover){.four button:not(:disabled):hover{background:var(--fill-soft)}.four button:not(:disabled):hover span{text-decoration-color:rgb(255 255 255 / .4)}}
 .weak{margin-top:14px;display:grid;gap:14px}
 .weak li{display:grid;grid-template-columns:40px 104px minmax(0,1fr) 58px;align-items:center;gap:0 12px;min-height:40px}
-.weak .face .body{stroke:#c9b98d}
-.weak .low .face .body{stroke:var(--late)}
+.weak .face .body{filter:saturate(.55)}
+.weak .low .face .body{filter:none}
 .weak b{font-weight:500;font-size:15px;overflow-wrap:anywhere}
 .weak em{font-style:normal;color:var(--mut);white-space:nowrap;text-align:right}
 .track{height:6px;border-radius:3px;background:rgb(255 255 255 / .08);overflow:hidden}

@@ -7,7 +7,7 @@
   --ink:#0b0c10; --panel:#111318; --raised:#15171d; --selected:#1a1d25;
   --fore:#eceef3; --body:#c3c8d3; --mut:#9196a3;
   --live:#4fb3ff; --late:#ffb347;
-  --agent:#a9d8ff; --face:#12141a; --asleep:#4a4f5c; --asleep-eye:#8b91a0;
+  --asleep:#4a4f5c; --asleep-eye:#8b91a0;
   --rain:linear-gradient(90deg,#ff5f6d,#ffb347,#f9e45b,#54d68a,#4fb3ff,#8a6cff,#e66bd6);
   --line:rgb(255 255 255 / .1); --line-live:rgb(79 179 255 / .32);
   --fill:rgb(255 255 255 / .07); --fill-hover:rgb(255 255 255 / .13); --fill-soft:rgb(255 255 255 / .055);
