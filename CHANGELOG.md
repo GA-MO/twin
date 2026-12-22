@@ -2,6 +2,14 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.4.0 · 2026-12-22
+
+- twin has a web page on your own computer: press Web on the band, type `/twin-web`, or run `bun twin.ts web --open`. Live shows every chat, its workers and their agents, and you can answer a waiting job there.
+- Projects shows what waits in each project; Notes searches every note, shows its pictures and video, and marks notes done or dropped with undo.
+- Growth shows whether the agent is getting better, what to fix next and every answer it gave for you; Profile shows its connections, skills, permissions and who it thinks you are.
+- The version is at the top right of every page, and becomes an Update button when a newer one is out.
+- Open on the band brings the side panel back when it was hidden or folded, and a new idea follows a playbook for its kind of work.
+
 ## 0.3.0 · 2026-12-10
 
 - With pstack installed, workers run the skills their playbook and Size call for (how, why, architect, tdd, blast-radius, typescript-best-practices); a required skill with no trace in the transcript gets one more turn. Without pstack nothing changes.
