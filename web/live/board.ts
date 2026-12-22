@@ -155,10 +155,14 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     const { x, y, k } = camera.view;
     const s = `translate(${x}px,${y}px) scale(${k})`;
     if (s !== shown) {
-      if (shown.split("scale")[1] !== s.split("scale")[1]) events.onZoom(Math.round(k * 100));
+      if (shown.split("scale")[1] !== s.split("scale")[1]) {
+        events.onZoom(Math.round(k * 100));
+        if (camera.isMoving) world.style.willChange = "transform";
+      }
       shown = s;
       world.style.transform = s;
     }
+    if (!camera.isMoving && world.style.willChange) world.style.willChange = "";
     const put = (key: string, px: number, py: number) => {
       const e = nodes.get(key);
       const to = `translate(${px}px,${py}px)`;

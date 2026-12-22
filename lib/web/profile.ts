@@ -43,7 +43,7 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
   });
   const sources = collectors.flatMap((c): Connection[] => {
     const known = COLLECTORS[c.id];
-    const base = { id: `collector-${c.id}`, name: known?.name ?? titleOf(c.id), what: known?.what ?? c.title, lastUsed: timeOf(c.row?.okAt) };
+    const base = { id: `collector-${c.id}`, name: known?.name ?? titleOf(c.id), what: known?.what ?? (c.isOwner ? c.title : "Works in the background"), lastUsed: timeOf(c.row?.okAt) };
     const failed = failureOf(c);
     if (failed) return shownAsSkill.has(c.id) ? [] : [{ ...base, state: "failed", failed }];
     if ((!known && !c.isOwner) || services.some((s) => s.name === base.name)) return [];

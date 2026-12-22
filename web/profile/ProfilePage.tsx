@@ -48,6 +48,7 @@ function Fixable({ collector, act, name, what, why }: { collector: string; act: 
 }
 
 function ConnectionRow({ c, now, usage }: { c: Connection; now: number; usage: ProfileData["usage"] }) {
+  const { name } = useMe();
   if (c.state === "failed") return <Fixable collector={c.failed.collector} act="retry" name={c.name} what={c.what} why={c.failed.why} />;
   if (c.state === "off" && !c.blocked) return <Fixable collector={c.collector} act="on" name={c.name} what={c.what} why={null} />;
   const last = c.lastUsed ? dayName(c.lastUsed, now) : usage === "ready" ? "Not used" : "";
@@ -56,7 +57,7 @@ function ConnectionRow({ c, now, usage }: { c: Connection; now: number; usage: P
       <b>{c.name}</b>
       <span>{c.what}</span>
       {c.state === "off" ? <em>Off</em> : !last && usage === "counting" ? <Bone w={48} /> : <em>{last}</em>}
-      {c.state === "off" && c.blocked && <p>{c.blocked}</p>}
+      {c.state === "off" && c.blocked && <p title={c.blocked}>Ask {name} in Claude to set this up.</p>}
     </li>
   );
 }
