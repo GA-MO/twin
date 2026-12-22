@@ -45,41 +45,36 @@ From then on, the snapshot is pushed to that remote as the branch `twin-backup`.
 An imported `conversations.json` stays out of the backup, wherever it sits under `profile/`. If git has no user identity configured, the snapshot commits as `twin`, so the backup never stops `sync`.
 </Callout>
 
+## Using twin on two computers
+
+Computers that share one `backup` remote share one identity, one set of notes, and one journal. macOS, Windows, and Linux can be mixed.
+
+On the first computer, add the `backup` remote as above and run `bun twin.ts machines` once. On the second, install twin, then run:
+
+```bash
+bun twin.ts machines join <url of your private repository>
+```
+
+From then on, every hour each computer takes in what the others changed and sends its own changes. `bun twin.ts machines` does it now.
+
+- Edits to different files, or to different parts of one file, are merged.
+- When both computers changed the same lines, the version that reached the remote first stays in place, and the other is kept in `profile/conflicts/`. The brief says so until you pick one and the copy is deleted.
+- A file edited on one computer and deleted on the other is kept.
+- Each computer writes its own journal. Days from a joined computer are named `journal/YYYY-MM-DD@<computer>.md`.
+- Settings in `profile/twin.json`, the Growth figures, dispatched runs, secrets, and images and video in `notes/` stay on each computer. Consent to read history is asked again on each one.
+- Only the main computer, the first one, drafts plans for due todos, so the work is not done twice.
+
+Update twin on every computer before you join them. A version without `machines` cannot take in changes from another computer.
+
 ## Moving to a new machine
 
-<Steps>
-<Step>
-
-Clone twin on the new machine and install its dependencies:
+Install twin on the new computer, then join with `--main`, so it takes the old one's place:
 
 ```bash
-git clone https://github.com/GA-MO/twin my-twin
-cd my-twin
-bun install
+bun twin.ts machines join <url of your private repository> --main
 ```
 
-</Step>
-<Step>
-
-Restore your data from the backup remote, before you run setup:
-
-```bash
-git remote add backup <url> && git fetch backup twin-backup && git checkout FETCH_HEAD -- profile notes journal && git reset -q
-```
-
-</Step>
-<Step>
-
-Run setup:
-
-```bash
-bun twin.ts setup
-```
-
-</Step>
-</Steps>
-
-Secrets are not part of the backup. Store them again on the new machine.
+Run `bun twin.ts uninstall` on the old computer first, so two computers do not both act as the main one. Secrets are not part of the backup. Store them again on the new machine.
 
 ## Secrets
 

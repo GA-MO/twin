@@ -2,7 +2,7 @@ import { $ } from "bun";
 import { z } from "zod";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { BACKUP_LOG, backupRemote, logBackup, snapshot, type Snapshot } from "./lib/backup.ts";
+import { BACKUP_LOG, backupRemote, conflictFiles, joinBackup, logBackup, otherMachines, snapshot, type Snapshot } from "./lib/backup.ts";
 import { renderBrief, renderTodo, type Viewer } from "./lib/brief.ts";
 import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
@@ -13,11 +13,12 @@ import { claim, close, claudeProblem, describe, drain, followup, handle, listRun
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
 import { ownerFiles } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
+import { isMainMachine, readMachine } from "./lib/machine.ts";
 import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoaded, outsideNotice, oversize, refreshMode, writeMode } from "./lib/mode.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
-import { LOOKS, MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
+import { LOOKS, MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
 import { exportFile } from "./lib/transcript.ts";
@@ -30,7 +31,7 @@ import { tr } from "./lib/lang.ts";
 import { checkSkills, renderFindings } from "./lib/skills.ts";
 import { evalTriggers } from "./evals/triggers.ts";
 import { decline } from "./lib/patterns.ts";
-import { healMods, isScope, setup, skillNotices, uninstall } from "./lib/setup.ts";
+import { dropModeLinks, healMods, isScope, setup, skillNotices, uninstall } from "./lib/setup.ts";
 import { BROWSER_REASON, BROWSER_TOOLS, bashDenial } from "./lib/guard-bash.ts";
 
 function flag(args: string[], name: string): string | null {
@@ -202,7 +203,7 @@ async function daily() {
   console.log(await clean(false, profile.devRoot, profile.autoClean ? "all" : "runs"));
   console.log((await backup()).line);
   trimLogs();
-  const plans = await draftDuePlans(new Date());
+  const plans = isMainMachine() ? await draftDuePlans(new Date()) : { started: [], failed: [] };
   for (const id of plans.started) console.log(`ร่าง plan: ${id}`);
   for (const f of plans.failed) console.log(`ร่าง plan ไม่ได้: ${f}`);
   const fragments = readFragments(enabled);
@@ -212,6 +213,45 @@ async function daily() {
   const headline = `ต้องดู ${items.length} · รออนุมัติ ${waiting}${plans.started.length ? ` · ร่าง plan ${plans.started.length}` : ""}${disk ? ` · disk ว่าง ${disk}` : ""}`;
   await notify(`${profile.name} เช้านี้`, headline);
   console.log(headline);
+}
+
+function conflictAlert(): string | null {
+  const files = conflictFiles();
+  return files.length ? `แก้ไฟล์เดียวกันจาก 2 เครื่อง ${files.length} ไฟล์ ฉบับที่ไม่ได้ใช้อยู่ใน profile/conflicts/: ${files.slice(0, 3).join(", ")} · ถามเจ้าของว่าเอาฉบับไหน รวมลงไฟล์จริง แล้วลบสำเนานั้น` : null;
+}
+
+async function joinMachine(url: string, isMain: boolean) {
+  const prev = readProfile();
+  const { snapshot: result, mainProfile } = await joinBackup(url, isMain);
+  logBackup(result);
+  console.log(`- ${result.line}`);
+  if (result.offsite !== "pushed") throw new Error("ยังเชื่อมไม่สำเร็จ รันคำสั่งเดิมซ้ำได้");
+  const main = Profile.safeParse(mainProfile);
+  if (!main.success) throw new Error("อ่าน profile ของเครื่องหลักไม่ได้: อัปเดต twin ทั้ง 2 เครื่องให้เป็นรุ่นเดียวกันแล้วรันซ้ำ");
+  const { name, radar, onboarded, look, collectors } = main.data;
+  const here = prev ?? { ...main.data, devRoot: null, sources: defaultSources(), autoClean: false, secretService: name, schedule: true, scope: "global" as const };
+  if (prev && prev.name !== name) dropModeLinks(prev.name);
+  writeProfile({ ...here, name, radar, onboarded, look, collectors: { ...collectors, ...prev?.collectors }, secretService: prev?.secretService ?? prev?.name ?? name });
+  const { log } = await setup({ name, devRoot: null, schedule: here.schedule ?? true, scope: null });
+  for (const l of log) console.log(`- ${l}`);
+  console.log(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`);
+}
+
+async function machines(args: string[]) {
+  const usage = "ใช้: machines · machines join <url ของ repo สำรอง> [--main]";
+  const isMain = args.includes("--main");
+  const [sub, url, ...rest] = args.filter((a) => a !== "--main");
+  if (sub === "join" && url && !url.startsWith("-") && !rest.length) return joinMachine(url, isMain);
+  if (sub || isMain) throw new Error(usage);
+  const result = await backup();
+  const m = readMachine();
+  const others = await otherMachines();
+  console.log(`เครื่องนี้: ${m?.id ?? "-"} · ${isMainMachine() ? "เครื่องหลัก" : "เครื่องเสริม"}`);
+  console.log(isMainMachine() ? `เครื่องเสริม: ${others.join(", ") || "ยังไม่มี"}` : `เครื่องเสริมอื่น: ${others.join(", ") || "ไม่มี"}`);
+  console.log(result.line);
+  const alert = conflictAlert();
+  if (alert) console.log(`⚠ ${alert}`);
+  if (result.offsite === "failed") process.exit(1);
 }
 
 function canonical(p: string): string {
@@ -628,6 +668,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     help: "clean [--dry]  ลบของที่สร้างใหม่ได้ (node_modules ฯลฯ ใน repo ที่ไม่แตะ 14 วัน, cache, run เก่า)",
     run: async (args) => console.log(await clean(args.includes("--dry"), loadProfile().devRoot, "all")),
   },
+  machines: { help: "machines [join <url> [--main]]  sync ตัวตน โน้ต และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม)", run: machines },
   sync: { help: "sync [collector...]  รัน collector ที่เปิดและถึงรอบ (หรือที่ระบุชื่อ)", run: sync },
   brief: {
     help: "brief  สรุปสถานะสั้นสำหรับเริ่ม session",
@@ -638,7 +679,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       for (const name of enabled) if ((await loadCollector(name)).refreshOnBrief) await runCollector(name, profile);
       const fragments = readFragments(enabled);
       const notices = [...mine().problems, ...ownerCollectors().problems, ...skillNotices(profile.name, profile.scope)];
-      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date())].filter((a) => a !== null)));
+      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date()), conflictAlert()].filter((a) => a !== null)));
       process.exit(0);
     },
   },

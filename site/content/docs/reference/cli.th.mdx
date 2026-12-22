@@ -113,6 +113,14 @@ bun twin.ts clean [--dry]
 
 ลบของที่สร้างใหม่ได้ เช่น `node_modules` ใน repo ที่ไม่ได้แตะ 14 วัน cache และงานเก่า `--dry` แสดงว่าจะลบอะไรโดยยังไม่ลบ
 
+### `bun twin.ts machines`
+
+```bash
+bun twin.ts machines [join <url> [--main]]
+```
+
+ไม่ใส่อะไรคือ sync `journal/`, `notes/` และ `profile/` กับเครื่องอื่นเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง `join` เชื่อมเครื่องนี้เข้ากับข้อมูลใน repo ส่วนตัว `--main` ใช้เมื่อเครื่องนี้มาแทนเครื่องหลัก
+
 ### `bun twin.ts web`
 
 ```bash

@@ -43,17 +43,36 @@ git remote add backup <url ของ repo ส่วนตัว>
 
 ไฟล์ `conversations.json` ที่ import มาไว้ใต้ `profile/` ไม่ถูกรวมใน backup
 
-## ย้ายไปเครื่องใหม่
+## ใช้ twin 2 เครื่อง
 
-clone repo ใหม่ ดึง backup กลับมา แล้วค่อยรัน setup
+เครื่องที่ใช้ remote `backup` เดียวกัน ใช้ตัวตน โน้ต และ journal ชุดเดียวกัน ผสม macOS, Windows และ Linux ได้
+
+เครื่องแรกเพิ่ม remote `backup` ตามด้านบน แล้วรัน `bun twin.ts machines` หนึ่งครั้ง เครื่องที่สองติดตั้ง twin แล้วรัน
 
 ```bash
-git clone https://github.com/GA-MO/twin.git my-twin
-cd my-twin
-bun install
-git remote add backup <url> && git fetch backup twin-backup && git checkout FETCH_HEAD -- profile notes journal && git reset -q
-bun twin.ts setup
+bun twin.ts machines join <url ของ repo ส่วนตัว>
 ```
+
+จากนั้นทุกชั่วโมงแต่ละเครื่องรับสิ่งที่เครื่องอื่นแก้ แล้วส่งของตัวเองขึ้นไป ถ้าอยากให้ทำเดี๋ยวนี้ รัน `bun twin.ts machines`
+
+- แก้คนละไฟล์ หรือคนละส่วนของไฟล์เดียวกัน รวมให้เอง
+- แก้บรรทัดเดียวกันทั้งสองเครื่อง ฉบับที่ขึ้นไปก่อนอยู่ที่เดิม อีกฉบับเก็บไว้ใน `profile/conflicts/` และ brief จะเตือนจนกว่าคุณจะเลือกแล้วลบสำเนานั้น
+- ไฟล์ที่เครื่องหนึ่งแก้แต่อีกเครื่องลบ จะยังอยู่
+- แต่ละเครื่องเขียน journal ของตัวเอง ของเครื่องที่มาเชื่อมชื่อ `journal/YYYY-MM-DD@<เครื่อง>.md`
+- ค่าใน `profile/twin.json` ตัวเลขหน้า Growth งานที่ส่งไป secret รูปและวิดีโอใน `notes/` แยกกันแต่ละเครื่อง และแต่ละเครื่องถามความยินยอมอ่านประวัติใหม่
+- เครื่องหลัก (เครื่องแรก) เท่านั้นที่ร่าง plan ให้ todo ที่ถึงกำหนด งานจึงไม่ซ้ำ
+
+อัปเดต twin ทุกเครื่องก่อนเชื่อม รุ่นที่ไม่มีคำสั่ง `machines` รับของจากเครื่องอื่นไม่ได้
+
+## ย้ายไปเครื่องใหม่
+
+ติดตั้ง twin ในเครื่องใหม่ แล้วเชื่อมด้วย `--main` เพื่อแทนเครื่องเดิม
+
+```bash
+bun twin.ts machines join <url ของ repo ส่วนตัว> --main
+```
+
+รัน `bun twin.ts uninstall` ในเครื่องเดิมก่อน จะได้ไม่มีเครื่องหลักสองเครื่อง secret ไม่อยู่ใน backup ต้องใส่ใหม่ในเครื่องใหม่
 
 ## Secret
 

@@ -177,7 +177,7 @@ bun twin.ts --version    # รุ่นที่ใช้อยู่
 
 `profile/`, `notes/`, `journal/` เป็นของคุณ อยู่ในเครื่องคุณ ไม่ถูก commit ลง branch ที่คุณ `git pull` จาก repo ต้นทาง และไม่ถูก push ไปที่นั่น ทุกชั่วโมง `sync` เก็บ snapshot ไว้ใน ref `refs/twin/backup` ในเครื่อง (ไม่ใช่ branch) ถ้าอยากสำรองนอกเครื่อง: สร้าง repo private แล้ว `git remote add backup <url>` ระบบจะ push ไปเป็น branch `twin-backup` ที่นั่นเอง รูปและวิดีโอใน `notes/` (ภาพหน้าจอ คลิปทดสอบ) ไม่ถูกเก็บใน snapshot ถ้าต้องใช้ในเครื่องใหม่ให้ copy ไปเอง ส่วนรูปใน `profile/` ยังเก็บอยู่
 
-ย้ายเครื่อง: clone repo นี้ใหม่ แล้ว `git remote add backup <url> && git fetch backup twin-backup && git checkout FETCH_HEAD -- profile notes journal && git reset -q` ก่อน `bun twin.ts setup`
+ใช้ 2 เครื่อง (Mac หรือ Windows): ติดตั้ง twin ในเครื่องที่สอง แล้วรัน `bun twin.ts machines join <url ของ repo สำรอง>` จากนั้นตัวตนและโน้ต sync กันทุกชั่วโมง ย้ายเครื่อง: คำสั่งเดียวกันเติม `--main`
 
 ลบ node_modules ใน repo ที่ไม่แตะ 14 วันและ cache เครื่องมืออัตโนมัติทุกเช้า: เปิดเองด้วย `bun twin.ts profile autoClean=on` (ปิดไว้ก่อน)
 

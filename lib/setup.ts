@@ -74,6 +74,10 @@ function installMode(name: string, previous: string | null, scope: Scope): strin
   return `skill ${name}-mode → ${MODE_DIR} (${at})`;
 }
 
+export function dropModeLinks(name: string) {
+  for (const p of SCOPES.map((scope) => skillLink(name, scope)).filter(pointsHere)) rmSync(p);
+}
+
 const isLink = (p: string) => {
   try {
     return lstatSync(p).isSymbolicLink();

@@ -132,6 +132,18 @@ bun twin.ts daily
 
 Runs every collector, closes runs whose branch is merged, deletes closed runs older than 30 days, backs up `journal/`, `notes/`, and `profile/`, starts plan workers for open todos that name a project and are due, and sends a morning notification. With `autoClean=on`, it also removes regenerable build output and tool caches. The schedule runs `daily` at 08:30.
 
+### `machines`
+
+```bash
+bun twin.ts machines [join <url> [--main]]
+```
+
+With no arguments, syncs `journal/`, `notes/`, and `profile/` with your other computers now, and lists them. `join` connects this computer to the data in your private repository. See [Your data](/docs/concepts/your-data#using-twin-on-two-computers).
+
+| Flag | Effect |
+|---|---|
+| `--main` | This computer replaces the main one. |
+
 ### `clean`
 
 ```bash

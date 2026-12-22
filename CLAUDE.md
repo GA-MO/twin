@@ -19,7 +19,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | The agent's name, OS, devRoot, tools it has, collectors on | `bun twin.ts profile` |
 | Everything pending, ranked (same ranking as the brief) | `bun twin.ts todo` |
 | One project's branch, dirty files, worktrees, plan ค้าง | `state/projects/<name>.md` (all repos: `state/projects/index.md`) |
-| What the owner did on a day (their prompts + commits per project) | `journal/YYYY-MM-DD.md`, grep `journal/` for older history |
+| What the owner did on a day (their prompts + commits per project) | `journal/YYYY-MM-DD.md` (`@<computer>` = done on a joined computer), grep `journal/` for older history |
 | Work sent to other projects | `bun twin.ts runs` (`state/runs/index.md`); a run is the dispatching session's: `take <id>` or `--take` moves it here |
 | Everything at once in a browser (Live, Projects, Notes, Growth, Profile), when the owner asks for the web page | `bun twin.ts web` prints its address and runs until stopped |
 | Meetings and events, 7 days (macOS Calendar) | `state/calendar/index.md` |
@@ -30,6 +30,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | Security advisories and major versions behind, active repos | `state/deps/index.md` |
 | Disk usage | `state/disk/index.md` |
 | The owner's notes, todos, ideas, meeting notes | `notes/*.md` (open ones: `state/notes/index.md`) |
+| The owner's other computers: sync identity, notes and journal now, or join one (`machines join <url>`) | `bun twin.ts machines`; the version not in use after both changed the same lines: `profile/conflicts/` (merge what the owner picks, then delete the copy) |
 | Fresh data now | `bun twin.ts sync <collector>` (names = files in `collectors/` and `profile/collectors/`) |
 | The owner's own commands, collectors, skills and instructions | `profile/commands/`, `profile/collectors/`, `profile/skills/`, `profile/CLAUDE.md` (see "The owner's own additions") |
 
