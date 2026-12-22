@@ -28,6 +28,7 @@ export const COPY = {
   hide: 'Hide',
   open: 'Open',
   openFailed: 'The pane could not open here',
+  panelHidden: 'The side panel is hidden. Show it with the panel button at the top right',
   web: 'Web',
   webOpening: 'Opening the web page',
   answeredOnWeb: 'You answered this on the web page',

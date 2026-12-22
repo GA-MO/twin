@@ -11,12 +11,23 @@ const PANE = 'twin'
 const BUSY_POLL_MS = 8_000
 const IDLE_POLL_MS = 30_000
 const FLOW_MS = 120
+const DRAW_LOOKS = 10
+const DRAW_LOOK_MS = 100
 
 const snapshot = atom({ plugin: 'twin', key: 'snapshot' } as const, null)
 const dashboardAtom = atom({ plugin: 'twin', key: 'dashboard' } as const, null)
 const expandedAtom = atom({ plugin: 'twin', key: 'expanded' } as const, [] as string[])
 const theirsAtom = atom({ plugin: 'twin', key: 'showTheirs' } as const, false)
+const nudgeAtom = atom({ plugin: 'twin', key: 'nudge' } as const, 0)
 const sentAtom = atom({ plugin: 'twin', key: 'sent' } as const, {} as Record<string, Sent>)
+
+type Showing = 'shown' | 'hidden' | 'refused'
+
+const draws = new Map<string, number>()
+let surface: string | undefined
+
+const drawsOf = (id: string) => draws.get(id) ?? 0
+const sayShown = (showing: Showing, title: string) => ({ shown: `Opened the ${title}`, hidden: COPY.panelHidden, refused: COPY.openFailed })[showing]
 
 let frame: { site: string; width: number; rows: number } | undefined
 let flowStep = 0
@@ -88,20 +99,33 @@ async function loadDashboard($: EngineInterface) {
   await update($, dashboardAtom, () => parseDashboard(text))
 }
 
-async function showPane($: EngineInterface, id: string, title: string): Promise<boolean> {
+async function isDrawn($: EngineInterface, id: string, before: number): Promise<boolean> {
+  for (let look = 0; look < DRAW_LOOKS && drawsOf(id) === before; look++) {
+    await $.clock.sleep(DRAW_LOOK_MS)
+    await update($, nudgeAtom, n => n + 1)
+  }
+  return drawsOf(id) !== before
+}
+
+async function showPane($: EngineInterface, id: string, title: string): Promise<Showing> {
+  const before = drawsOf(id)
   try {
-    void $.ui.close({ id }).catch(() => undefined)
+    for (const own of [PANE, DASHBOARD_PANE]) void $.ui.close({ id: own }).catch(() => undefined)
     const opened = await $.ui.open({ id, title })
-    if (!opened.isPlaced) $.ui.log(`${id}: ${opened.reason}`)
-    return opened.isPlaced
+    if (!opened.isPlaced) {
+      $.ui.log(`${id}: ${opened.reason}`)
+      return 'refused'
+    }
+    return surface !== 'desktop' || (await isDrawn($, id, before)) ? 'shown' : 'hidden'
   } catch (error) {
     $.ui.log(`${id}: ${error instanceof Error ? error.message : String(error)}`)
-    return false
+    return 'refused'
   }
 }
 
 async function pressOpen($: EngineInterface) {
-  if (!(await showPane($, PANE, name))) $.ui.toast(COPY.openFailed)
+  const showing = await showPane($, PANE, name)
+  if (showing !== 'shown') $.ui.toast(sayShown(showing, name))
 }
 
 async function openWeb($: EngineInterface): Promise<string> {
@@ -186,18 +210,19 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'twin' }, async $ => {
-    const [isShown] = await Promise.all([showPane($, PANE, name), refresh($)])
-    return { text: isShown ? `Opened the ${name} pane` : COPY.openFailed }
+    const [showing] = await Promise.all([showPane($, PANE, name), refresh($)])
+    return { text: sayShown(showing, `${name} pane`) }
   })
 
   on('command.run', { command: 'twin-web' }, async $ => ({ text: await openWeb($) }))
 
   on('command.run', { command: 'twin-dashboard' }, async $ => {
-    const [isShown] = await Promise.all([showPane($, DASHBOARD_PANE, `${name} dashboard`), loadDashboard($)])
-    return { text: isShown ? `Opened the ${name} dashboard` : COPY.openFailed }
+    const [showing] = await Promise.all([showPane($, DASHBOARD_PANE, `${name} dashboard`), loadDashboard($)])
+    return { text: sayShown(showing, `${name} dashboard`) }
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    surface = e.surface
     const now = await $.clock.now()
     const view = band(await read($, snapshot), now)
     if (!root || !view || e.props.hasSurvey) {
@@ -219,6 +244,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    draws.set(PANE, drawsOf(PANE) + 1)
+    await read($, nudgeAtom)
     const ui = $.ui.resolve(e)
     const now = await $.clock.now()
     const ctl = await controls($, e.surface)
@@ -235,6 +262,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: DASHBOARD_PANE }, async ($, e) => {
+    draws.set(DASHBOARD_PANE, drawsOf(DASHBOARD_PANE) + 1)
+    await read($, nudgeAtom)
     const ui = $.ui.resolve(e)
     const view = dashboardView(await read($, dashboardAtom), await $.clock.now())
     if (!view) return <ui.Text dimColor>{DASH_COPY.empty}</ui.Text>

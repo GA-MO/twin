@@ -56,6 +56,6 @@ export type Dashboard = {
 
 declare module 'claude-code' {
   interface PluginState {
-    twin: { snapshot: Snapshot | null; dashboard: Dashboard | null; expanded: string[]; showTheirs: boolean; sent: Record<string, { label: string; at: number; turn: number; status: RunStatus }> }
+    twin: { snapshot: Snapshot | null; dashboard: Dashboard | null; expanded: string[]; showTheirs: boolean; nudge: number; sent: Record<string, { label: string; at: number; turn: number; status: RunStatus }> }
   }
 }

@@ -381,6 +381,42 @@ for (const surface of SURFACES) {
   })
 }
 
+test('Open says the side panel is hidden when the app never draws the pane, and stays quiet when it does', async ($, on) => {
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  let look = async () => {}
+  on('clock.sleep', async () => {
+    await look()
+    return { value: undefined }
+  })
+  await start($, on, '/dev/nok')
+  const band = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface: 'desktop', props: BAND_PROPS })
+  await band.press({ key: 'open' })
+  const hidden = 'The side panel is hidden. Show it with the panel button at the top right'
+  expect(toasts).toEqual([hidden])
+  const typed = { command: 'twin', args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 80 } }
+  expect(await $.command.run(typed)).toMatchObject({ text: hidden })
+  look = async () => {
+    look = async () => {}
+    await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface: 'desktop', props: PANE_PROPS })
+  }
+  expect(await $.command.run(typed)).toMatchObject({ text: 'Opened the nok pane' })
+  expect(toasts).toEqual([hidden])
+  await band.unmount()
+})
+
+test('Open closes the dashboard of the same twin, which would keep a hidden side panel hidden', async ($, on) => {
+  on('clock.sleep', () => ({ value: undefined }))
+  const calls = await start($, on, '/dev/nok')
+  const typed = { args: '', origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 80 } }
+  await $.command.run({ ...typed, command: 'twin-dashboard' })
+  await $.command.run({ ...typed, command: 'twin' })
+  expect(calls).toEqual(['open twin-dashboard', 'close twin-dashboard', 'open twin'])
+})
+
 test('Open asks for the pane within the press itself, so a narrow terminal still places it', async ($, on) => {
   const closing = Promise.withResolvers<void>()
   const calls = await start($, on, '/dev/nok', RUNS, undefined, undefined, undefined, undefined, closing.promise)
