@@ -1,4 +1,4 @@
-import type { NoteKind, NoteRow, NotesBody, NoteStatus } from "../../lib/web/types.ts";
+import { MEDIA_KINDS, type Media, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStatus } from "../../lib/web/types.ts";
 import { dayName, daysAgo, localDay, plural } from "../format.ts";
 
 const KIND: Record<NoteKind, string> = { todo: "To do", decision: "Decision", idea: "Idea", fact: "Fact", feedback: "Feedback", meeting: "Meeting", seed: "Seed" };
@@ -33,6 +33,17 @@ export type Tab = { kind: NoteKind; name: string; count: number };
 
 export const tabsOf = (notes: NoteRow[]): Tab[] =>
   ORDER.map((kind) => ({ kind, name: TAB[kind], count: notes.filter((n) => stateOf(n) !== "closed" && n.kind === kind).length })).filter((t, i) => i < ALWAYS || t.count);
+
+const ATTACHED: Record<MediaKind, string> = { image: "image", video: "video", audio: "sound" };
+
+export function attachedOf({ media }: NoteRow): string {
+  const kinds = MEDIA_KINDS.filter((k) => media[k] > 0);
+  const count = kinds.reduce((n, k) => n + media[k], 0);
+  return count ? plural(count, kinds.length === 1 ? ATTACHED[kinds[0]!] : "file") : "";
+}
+
+export const mediaUrl = (note: string, { name, at }: Media, isSmall = false) =>
+  `/api/media/${[note, ...name.split("/")].map(encodeURIComponent).join("/")}?v=${at}${isSmall ? "&small" : ""}`;
 
 export type When = { text: string; tone: "late" | "today" | "soon" | "written" };
 

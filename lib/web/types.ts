@@ -54,11 +54,17 @@ export type NoteKind = "idea" | "todo" | "decision" | "fact" | "meeting" | "seed
 
 export type NoteStatus = "open" | "thinking" | "started" | "done" | "dropped";
 
-export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; changedAt: number };
+export const MEDIA_KINDS = ["image", "video", "audio"] as const;
+
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+
+export type Media = { name: string; kind: MediaKind; at: number };
+
+export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
 
 export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 
-export type NoteDetail = { note: NoteRow; source: string | null; html: string };
+export type NoteDetail = { note: NoteRow; source: string | null; html: string; media: Media[]; more: number };
 
 export type SearchHit = { file: string; line: string };
 

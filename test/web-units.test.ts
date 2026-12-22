@@ -19,7 +19,7 @@ import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
-import { changesFor, datedOf, groups, heading, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
+import { attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, moodOf, tally, visible } from "../web/live/scene.ts";
 
@@ -49,6 +49,16 @@ test("markdown cannot run code, load a picture or link anywhere but the web and 
   expect(html).not.toMatch(/<script|<img|javascript:|href="\/api/i);
   expect(html).toContain('href="https://example.com"');
   expect(html).toContain("<table>");
+});
+
+test("a file name in a note opens that attachment, and nothing else becomes a button", () => {
+  const names = ["a.png", "big a.png", "shots/a.png", "<b>&.png"];
+  const opened = (markdown: string) => [...toHtml(markdown, { note: "2026-01-01-n.md", names }).matchAll(/data-media="(\d+)">([^<]*)<\/button>/g)].map((m) => [Number(m[1]), m[2]]);
+  expect(opened("See `a.png`, big a.png (shots/a.png) and notes/2026-01-01-n/a.png.")).toEqual([[0, "a.png"], [1, "big a.png"], [2, "shots/a.png"], [0, "notes/2026-01-01-n/a.png"]]);
+  expect(opened("`<b>&.png`")).toEqual([[3, "&lt;b&gt;&amp;.png"]]);
+  expect(opened("[a.png](a.png) [the big one](big%20a.png)")).toEqual([[0, "a.png"], [1, "the big one"]]);
+  expect(opened("other/a.png aa.png a.png.bak a.pngs ../a.png https://example.com/a.png [a.png](https://example.com)")).toEqual([]);
+  expect(toHtml("a.png")).not.toContain("<button");
 });
 
 test("a transcript is read from its end, whole lines only, however long one line is", () => {
@@ -304,7 +314,13 @@ test("a job lands on the day it started, the oldest and today's included, and a 
   expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
 
-const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, changedAt: 0, ...over });
+const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
+
+test("a row says what is attached in one short word", () => {
+  const said = (image: number, video: number, audio: number) => attachedOf(row({ media: { image, video, audio } }));
+  expect([said(0, 0, 0), said(1, 0, 0), said(3, 0, 0), said(0, 2, 0), said(0, 0, 1), said(2, 1, 0)]).toEqual(["", "1 image", "3 images", "2 videos", "1 sound", "3 files"]);
+  expect(mediaUrl("2026-01-01-n.md", { name: "shots/50% #1?.png", kind: "image", at: 7 }, true)).toBe("/api/media/2026-01-01-n.md/shots/50%25%20%231%3F.png?v=7&small");
+});
 
 test("a note is late only after its day has passed and only while it is open", () => {
   const when = (over: Partial<NoteRow>) => whenOf(row(over), NOON);

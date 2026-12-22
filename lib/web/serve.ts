@@ -7,6 +7,7 @@ import { jobDetail, stillFile } from "./detail.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import { ACT_HEADER, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
+import { mediaResponse } from "./media.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
@@ -188,6 +189,10 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "note") {
       const note = noteDetail(rest[0] ?? "");
       return note ? json(note) : notFound();
+    }
+    if (kind === "media") {
+      const [note = "", ...file] = rest;
+      return (await mediaResponse(note, file, new URL(req.url).searchParams.has("small"))) ?? notFound();
     }
     if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {

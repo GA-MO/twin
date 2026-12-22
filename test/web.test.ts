@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { isWebNews, webNewsText } from "../lib/webnews.ts";
 import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
@@ -266,6 +266,58 @@ test("notes are listed, searched in full and read, and no path reaches a file th
   expect(tea.html).toContain("<strong>jasmine</strong>");
   expect(tea.html).not.toContain("<script");
   for (const path of ["..%2Fsecret.md", "%2Fetc%2Fhosts", "2026-01-04-broken.md", ""]) expect((await fetch(`${web.url}/api/note/${path}`)).status).toBe(404);
+});
+
+test("a note shows the pictures, videos and sounds in its own folder, and no path reaches anything else", async () => {
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const put = (path: string, body: string | Buffer) => {
+    mkdirSync(dirname(join(s.repo, path)), { recursive: true });
+    writeFileSync(join(s.repo, path), body);
+  };
+  s.write("notes/2026-03-01-boat.md", "---\nkind: fact\n---\n# Boat\n\nThe hull: `shots/hull.png`, the sea: sea 2.mp4");
+  s.write("notes/2026-03-02-dry.md", "---\nkind: fact\n---\n# Dry\n\nnothing");
+  for (const f of ["10.png", "2.png", "shots/hull.png", "shots/spare.png", "node_modules/x/logo.png", ".hidden.png", "broken.png"]) put(`notes/2026-03-01-boat/${f}`, f === "broken.png" ? "not a picture" : PNG);
+  put("notes/2026-03-01-boat/sea 2.mp4", "0123456789");
+  for (const f of ["page.html", "run.js", "plan.md"]) put(`notes/2026-03-01-boat/${f}`, "x");
+  put("notes/2026-03-01-boat/art.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  put("secret.png", PNG);
+  symlinkSync(join(s.repo, "secret.png"), join(s.repo, "notes/2026-03-01-boat/link.png"));
+  symlinkSync(s.repo, join(s.repo, "notes/2026-03-01-boat/up"));
+  symlinkSync(".hidden.png", join(s.repo, "notes/2026-03-01-boat/seen.png"));
+  s.write("notes/2026-03-03-linked.md", "---\nkind: fact\n---\n# Linked\n\nx");
+  symlinkSync(join(s.repo, "notes/2026-03-01-boat"), join(s.repo, "notes/2026-03-03-linked"));
+
+  const boat = await (await fetch(`${web.url}/api/note/2026-03-01-boat.md`)).json();
+  expect(boat.media.map((m: { name: string }) => m.name)).toEqual(["2.png", "10.png", "art.svg", "broken.png", "sea 2.mp4", "shots/hull.png"]);
+  expect(boat.more).toBe(1);
+  expect(boat.note.media).toEqual({ image: 4, video: 1, audio: 0 });
+  expect(boat.html).toContain('data-media="5">shots/hull.png</button>');
+  expect(boat.html).toContain('data-media="4">sea 2.mp4</button>');
+  expect(await (await fetch(`${web.url}/api/note/2026-03-02-dry.md`)).json()).toMatchObject({ media: [], more: 0 });
+  expect(await (await fetch(`${web.url}/api/note/2026-03-03-linked.md`)).json()).toMatchObject({ media: [], more: 0 });
+
+  const get = (path: string, headers: Record<string, string> = {}) => fetch(`${web.url}/api/media/${path}`, { headers });
+  const picture = await get("2026-03-01-boat.md/2.png");
+  expect([picture.status, picture.headers.get("content-type"), (await picture.arrayBuffer()).byteLength]).toEqual([200, "image/png", PNG.length]);
+  expect((await get("2026-03-01-boat.md/2.png?small")).headers.get("content-type")).toBe(typeof Bun.Image === "undefined" ? "image/png" : "image/webp");
+  expect(await (await get("2026-03-01-boat.md/broken.png?small")).text()).toBe("not a picture");
+  const part = await get("2026-03-01-boat.md/sea%202.mp4", { range: "bytes=3-5" });
+  expect([part.status, part.headers.get("content-range"), await part.text()]).toEqual([206, "bytes 3-5/10", "345"]);
+  expect((await get("2026-03-01-boat.md/art.svg")).headers.get("content-security-policy")).toMatch(/default-src 'none'.*sandbox/);
+  const refused = ["", "/", "/page.html", "/run.js", "/plan.md", "/.hidden.png", "/seen.png", "/node_modules/x/logo.png", "/link.png", "/up/secret.png", "/gone.png", "/shots", "/..%2F..%2Fsecret.png", "/%2E%2E/%2E%2E/secret.png", "/shots%5Chull.png", "/2.png%00"];
+  for (const path of refused) expect([path, (await get(`2026-03-01-boat.md${path}`)).status]).toEqual([path, 404]);
+  for (const note of ["..%2F2026-03-01-boat.md/2.png", "2026-03-01-boat/2.png", "2026-03-03-linked.md/2.png", "gone.md/2.png", "%2E%2E/secret.png"]) expect([note, (await get(note)).status]).toEqual([note, 404]);
+  expect((await get("2026-03-01-boat.md/2.png", { "sec-fetch-site": "cross-site" })).status).toBe(403);
+
+  const stamp = async () => (await (await fetch(`${web.url}/api/note/2026-03-01-boat.md`)).json()).note.mediaStamp;
+  const stamps = [await stamp()];
+  utimesSync(join(s.repo, "notes/2026-03-01-boat/2.png"), 1, 1);
+  stamps.push(await stamp());
+  renameSync(join(s.repo, "notes/2026-03-01-boat/2.png"), join(s.repo, "notes/2026-03-01-boat/3.png"));
+  stamps.push(await stamp());
+  put("notes/2026-03-01-boat/shots/new.png", PNG);
+  stamps.push(await stamp(), await stamp());
+  expect(new Set(stamps).size).toBe(4);
 });
 
 test("the page closes, drops, reopens and puts back notes, touching only the status line, all of them or none", async () => {
