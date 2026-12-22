@@ -1,5 +1,5 @@
 import { createCamera, type View } from "./camera.ts";
-import { CHAT_H, type ChatBox, type JobPlace, jobPath, layout, type Layout, type Path, SUB_W, subPlaces, type SubPlace, subsHeight, subsWidth, YOU_R } from "./geometry.ts";
+import { type ChatBox, FACE, type JobPlace, jobPath, layout, type Layout, type Path, SUB_W, subPlaces, type SubPlace, subsHeight, subsWidth, YOU_R } from "./geometry.ts";
 import { advance, changeKind, type Edge, goalLit, isMoving, type Kind, type Lanes, newEdge, nextLight } from "./lights.ts";
 import { createPainter, isRippling } from "./paint.ts";
 
@@ -79,7 +79,7 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     if (!p) return fit();
     const job = allJobs().find((j) => j.key === key);
     const count = key === model.opened ? (job?.subs.length ?? 0) : 0;
-    const h = p.job.h + subsHeight(count, subH);
+    const h = p.job.h + p.job.crewH + subsHeight(count, subH);
     const k = Math.min(1, (size.w - 80) / Math.max(p.job.w, subsWidth(count)), (size.h - 230) / h);
     const y = Math.max(150, Math.min(264, (size.h - h * k) / 2));
     return { k, x: size.w / 2 - p.job.x * k, y: y - p.job.y * k };
@@ -91,7 +91,9 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
       w: nodes.get(`chat:${c.key}`)?.offsetWidth ?? 200,
       jobs: c.jobs.map((j) => {
         const e = nodes.get(j.key);
-        return { key: j.key, w: e?.offsetWidth ?? 244, h: e?.offsetHeight ?? 160, subs: j.subs.map((s) => s.key), subH };
+        const card = e?.querySelector<HTMLElement>(".card");
+        const h = card?.offsetHeight ?? 160;
+        return { key: j.key, w: card?.offsetWidth ?? 244, h, crewH: e ? e.offsetHeight - h : 0, subs: j.subs.map((s) => s.key), subH };
       }),
     }));
   };
@@ -137,12 +139,11 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
 
   const trace = () => {
     paths = new Map();
-    plan.jobs.forEach((j, i) => {
-      const chat = plan.chats[j.chat]!;
-      const at = chats.get(chat.key)!;
+    plan.jobs.forEach((j) => {
+      const at = chats.get(plan.chats[j.chat]!.key)!;
       const body = jobs.get(j.key)!.body;
       const shift = j.gutter === null ? null : j.gutter + body.x - body.tx;
-      paths.set(j.key, jobPath(i, plan.jobs.length, { x: at.x, y: at.y, w: chat.w }, { x: body.x, y: body.y, index: j.index, count: j.count, gutter: shift }));
+      paths.set(j.key, jobPath({ x: at.x, y: at.y }, { x: body.x, y: body.y, port: j.port, gutter: shift }));
     });
     const job = openedJob();
     const place = job ? jobs.get(job.key) : undefined;
@@ -172,7 +173,7 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     };
     for (const c of plan.chats) {
       const b = chats.get(c.key)!;
-      put(`chat:${c.key}`, b.x - c.w / 2, b.y - CHAT_H / 2);
+      put(`chat:${c.key}`, b.x - FACE / 2, b.y - FACE / 2);
     }
     for (const { job, body } of jobs.values()) put(job.key, body.x - job.w / 2, body.y);
     const opened = openedJob();
@@ -189,9 +190,9 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
       return a < right && a + w * k > 14 && b < bottom && b + h * k > HEAD_TOP;
     };
     const crowded =
-      isUnder(-39, -39, 78, 78) ||
-      plan.chats.some((c) => isUnder(chats.get(c.key)!.x - c.w / 2, c.y - CHAT_H / 2, c.w, CHAT_H)) ||
-      [...jobs.values()].some((p) => isUnder(p.body.x - p.job.w / 2, p.body.y, p.job.w, p.job.h)) ||
+      isUnder(-34, -34, 68, 68) ||
+      plan.chats.some((c) => isUnder(chats.get(c.key)!.x - FACE / 2, c.y - FACE / 2, c.w, FACE)) ||
+      [...jobs.values()].some((p) => isUnder(p.body.x - p.job.w / 2, p.body.y, p.job.w, p.job.h + p.job.crewH)) ||
       subs.some((s) => isUnder(s.x, s.y, SUB_W, subH));
     if (crowded !== isCrowded) events.onCrowded((isCrowded = crowded));
     const away = hidden() !== null;
@@ -224,12 +225,18 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
   const isAwake = () =>
     camera.isMoving || ripples.length > 0 || [...chats.values(), ...[...jobs.values()].map((p) => p.body)].some((b) => !settled(b)) || (!still && isMoving(edges, { opened: model.opened, hover }));
 
+  const hitSpan = (e: Edge): [number, number] => {
+    const job = e.isSub ? undefined : jobs.get(e.key)?.job;
+    const half = (job?.w ?? SUB_W) / 2 - 14;
+    return [-half - (job?.port ?? 0), half - (job?.port ?? 0)];
+  };
+
   const paint = () => {
     trace();
     place();
     watchHead();
     if (still) for (const e of edges) e.lit = goalLit(e, model.opened, hover);
-    painter.draw(camera.view, { edges, paths, ripples, clock, isStill: still, hitWidth: (e) => (e.isSub ? SUB_W : (jobs.get(e.key)?.job.w ?? SUB_W)) / 2 - 14 });
+    painter.draw(camera.view, { edges, paths, ripples, clock, isStill: still, hitSpan });
   };
 
   const tick = (ms: number) => {

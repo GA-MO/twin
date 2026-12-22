@@ -97,7 +97,7 @@ bun twin.ts web
 
 It prints an address such as `http://127.0.0.1:4700`. Open it on this computer. Press Ctrl+C to stop it.
 
-- **Live**: you, your chats, their jobs and subagents on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card
+- **Live**: you, one face per chat, the workers it sent and the agents each worker sent, on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card
 - **Projects**: what waits in each project, its jobs over 30 days and what is next
 - **Notes**: what is due, what is recent, and search over every note
 - **Profile**: what is connected, how often each skill was used, and what the agent may do

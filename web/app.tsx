@@ -1,6 +1,7 @@
 import "./tokens.css";
 import "./ui/ui.css";
 import "./live/live.css";
+import "./live/face.css";
 import "./projects/projects.css";
 import "./profile/profile.css";
 import "./notes/notes.css";

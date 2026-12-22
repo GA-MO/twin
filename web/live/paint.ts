@@ -11,7 +11,7 @@ const LIGHT_R = 115;
 const RIPPLE_S = 0.9;
 
 type Beam = { e: Edge; path: Path; s: number; isUp: boolean; rgb: string; a: number; big: number };
-export type Scene = { edges: Edge[]; paths: Map<string, Path>; ripples: number[]; clock: number; isStill: boolean; hitWidth(e: Edge): number };
+export type Scene = { edges: Edge[]; paths: Map<string, Path>; ripples: number[]; clock: number; isStill: boolean; hitSpan(e: Edge): [number, number] };
 
 function sprite(rgb: string): HTMLCanvasElement {
   const e = document.createElement("canvas");
@@ -44,8 +44,8 @@ export function createPainter(canvas: HTMLCanvasElement) {
     c.stroke();
   };
 
-  const rain = (p: Path, a: number): CanvasGradient => {
-    const g = c.createLinearGradient(...pointAt(p, p.len), ...pointAt(p, 0));
+  const rain = (p: Path, from: number, to: number, a: number): CanvasGradient => {
+    const g = c.createLinearGradient(...pointAt(p, to), ...pointAt(p, from));
     RAIN.forEach((v, i) => g.addColorStop(i / (RAIN.length - 1), `rgb(${v} / ${Math.min(1, a)})`));
     return g;
   };
@@ -89,21 +89,21 @@ export function createPainter(canvas: HTMLCanvasElement) {
     }
   };
 
-  const wire = (e: Edge, p: Path, z: number) => {
-    if (!e.grow) return;
-    const end = e.grow * p.len;
+  const wire = (e: Edge, p: Path, from: number, to: number, z: number) => {
+    const end = Math.min(to, e.grow * p.len);
+    if (end <= from) return;
     if (isQuietLine(e)) {
       c.strokeStyle = `rgb(${GREY} / ${0.3 * Math.min(1.4, e.lit)})`;
       c.lineWidth = 1.3 * z;
-      return line(p, 0, end);
+      return line(p, from, end);
     }
     const isAsk = e.kind === "ask";
-    c.strokeStyle = isAsk ? rain(p, 0.1 * e.lit) : `rgb(${BLUE} / ${0.06 * e.lit})`;
+    c.strokeStyle = isAsk ? rain(p, from, to, 0.1 * e.lit) : `rgb(${BLUE} / ${0.06 * e.lit})`;
     c.lineWidth = 8 * z;
-    line(p, 0, end);
-    c.strokeStyle = isAsk ? rain(p, 0.85 * e.lit) : `rgb(${BLUE} / ${0.42 * e.lit})`;
+    line(p, from, end);
+    c.strokeStyle = isAsk ? rain(p, from, to, 0.85 * e.lit) : `rgb(${BLUE} / ${0.42 * e.lit})`;
     c.lineWidth = (isAsk ? 1.9 : 1.5) * z;
-    line(p, 0, end);
+    line(p, from, end);
   };
 
   const beam = (b: Beam, z: number) => {
@@ -126,28 +126,22 @@ export function createPainter(canvas: HTMLCanvasElement) {
     c.globalAlpha = 1;
   };
 
-  const socket = (e: Edge, p: Path, z: number, half: number) => {
-    if (e.grow < 1 || isQuietLine(e)) return;
+  const socket = (e: Edge, p: Path, z: number, [left, right]: [number, number]) => {
+    if (e.hit <= 0.02 || e.grow < 1 || isQuietLine(e)) return;
     const rgb = colour(e);
     const [px, py] = pointAt(p, p.len);
     const m = Math.min(1, e.lit);
-    if (e.hit > 0.02) {
-      const q = half * (1 - e.hit ** 2);
-      const g = c.createLinearGradient(px - q, 0, px + q, 0);
-      g.addColorStop(0, `rgb(${rgb} / 0)`);
-      g.addColorStop(0.5, `rgb(${rgb} / ${e.hit * m})`);
-      g.addColorStop(1, `rgb(${rgb} / 0)`);
-      c.fillStyle = g;
-      c.fillRect(px - q, py - 1.6 * z, q * 2, 2.4 * z);
-      const r = 20 * z * (1 + e.hit);
-      c.globalAlpha = e.hit * m * 0.7;
-      c.drawImage(glow[rgb]!, px - r, py - r, r * 2, r * 2);
-      c.globalAlpha = 1;
-    }
-    c.fillStyle = `rgb(${rgb} / ${m})`;
-    c.beginPath();
-    c.arc(px, py - 1, 3.6, 0, 7);
-    c.fill();
+    const q = Math.max(-left, right) * (1 - e.hit ** 2) + 1;
+    const g = c.createLinearGradient(px - q, 0, px + q, 0);
+    g.addColorStop(0, `rgb(${rgb} / 0)`);
+    g.addColorStop(0.5, `rgb(${rgb} / ${e.hit * m})`);
+    g.addColorStop(1, `rgb(${rgb} / 0)`);
+    c.fillStyle = g;
+    c.fillRect(px + Math.max(-q, left), py - 1.6 * z, Math.min(q, right) + Math.min(q, -left), 2.4 * z);
+    const r = 20 * z * (1 + e.hit);
+    c.globalAlpha = e.hit * m * 0.7;
+    c.drawImage(glow[rgb]!, px - r, py - r, r * 2, r * 2);
+    c.globalAlpha = 1;
   };
 
   return {
@@ -175,19 +169,33 @@ export function createPainter(canvas: HTMLCanvasElement) {
         const path = s.paths.get(e.key);
         return path ? [{ e, path }] : [];
       });
-      for (const { e, path } of wires) wire(e, path, z);
+      for (const { e, path } of trunks(wires)) wire(e, path, 0, path.trunk, z);
+      for (const { e, path } of wires) wire(e, path, path.trunk, path.len, z);
       for (const b of beams) beam(b, z);
-      for (const { e, path } of wires) socket(e, path, z, s.hitWidth(e));
+      for (const { e, path } of wires) socket(e, path, z, s.hitSpan(e));
       for (const at of s.ripples) {
         const q = (s.clock - at) / RIPPLE_S;
         c.strokeStyle = `rgb(255 255 255 / ${0.5 * (1 - q) ** 1.5})`;
         c.lineWidth = 1.6 * z;
         c.beginPath();
-        c.arc(0, 0, 38 + (1 - (1 - q) ** 3) * 34, 0, 7);
+        c.arc(0, 0, 34 + (1 - (1 - q) ** 3) * 34, 0, 7);
         c.stroke();
       }
     },
   };
+}
+
+const RANK = { ask: 3, live: 2, held: 1, done: 0 };
+
+export function trunks(wires: { e: Edge; path: Path }[]): { e: Edge; path: Path }[] {
+  const best = new Map<string, { e: Edge; path: Path }>();
+  for (const { e, path } of wires) {
+    if (e.isSub) continue;
+    const top = best.get(e.chat);
+    const [strong, weak] = !top || RANK[e.kind] > RANK[top.e.kind] ? [{ e, path }, top] : [top, { e, path }];
+    best.set(e.chat, { path: strong.path, e: { ...strong.e, lit: Math.max(strong.e.lit, weak?.e.lit ?? 0), grow: Math.max(strong.e.grow, weak?.e.grow ?? 0) } });
+  }
+  return [...best.values()];
 }
 
 export const isRippling = (at: number, clock: number) => clock - at < RIPPLE_S;

@@ -37,7 +37,7 @@ const freePort = () => {
 };
 
 export type NextReport = { commits?: number; crash?: boolean; [field: string]: unknown };
-export type FakeSub = { id: string; title: string; isRunning: boolean; calls: number };
+export type FakeSub = { id: string; title: string; isRunning: boolean; calls: number; type?: string; now?: string };
 export type WebServer = { url: string; stop(): Promise<number> };
 
 export type WebFixture = Sandbox & {
@@ -100,8 +100,8 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       const dir = join(transcripts, session, "subagents");
       mkdirSync(dir, { recursive: true });
       for (const a of subs) {
-        writeFileSync(join(dir, `${a.id}.meta.json`), JSON.stringify({ agentType: "general-purpose", description: a.title, finished: !a.isRunning }));
-        writeFileSync(join(dir, `${a.id}.jsonl`), line([{ type: "text", text: "Reading" }]) + Array.from({ length: a.calls }, () => line([{ type: "tool_use", name: "Read" }])).join(""));
+        writeFileSync(join(dir, `${a.id}.meta.json`), JSON.stringify({ agentType: a.type ?? "general-purpose", description: a.title, finished: !a.isRunning }));
+        writeFileSync(join(dir, `${a.id}.jsonl`), line([{ type: "text", text: "Reading" }]) + Array.from({ length: a.calls }, (_, i) => line([{ type: "tool_use", name: "Bash", input: a.now && i === a.calls - 1 ? { command: "true", description: a.now } : { command: "true" } }])).join(""));
       }
     },
     chats: (open) => {

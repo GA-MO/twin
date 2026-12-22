@@ -58,10 +58,10 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   expect(first).toEqual({ ok: true, data: { chats: [] } satisfies LiveData });
 
   const id = s.dispatch(project, "save-button", s.brief("The save button works"), "chat-one");
-  s.say(id, "Reading the form", [{ id: "agent-a", title: "Check the tests", isRunning: true, calls: 3 }]);
+  s.say(id, "Reading the form", [{ id: "agent-a", title: "Check the tests", isRunning: true, calls: 3, type: "pstack:thermo-nuclear-review-subagent", now: "Read the changed form" }]);
   const started = await live.until((m) => (jobIn(m, id)?.subs.length ?? 0) > 0);
   expect(started.ok && started.data.chats.map((c) => [c.name, c.isOpen])).toEqual([["Fix the harbor app", true]]);
-  expect(jobIn(started, id)).toMatchObject({ project: "harbor", title: "The save button works", state: "working", now: "Reading the form", need: null, subs: [{ title: "Check the tests", isRunning: true, calls: 3 }] });
+  expect(jobIn(started, id)).toMatchObject({ project: "harbor", title: "The save button works", state: "working", now: "Reading the form", need: null, subs: [{ role: "Reviewer", title: "Check the tests", now: "Read the changed form", isRunning: true, calls: 3 }] });
 
   s.finish("save-button", { outcome: "needs-input", question: "Save on blur or on click?", answers: ["On click", "On blur"] });
   const reviewing = await live.until((m) => jobIn(m, id)?.now.includes("reviewing") === true);

@@ -6,18 +6,21 @@ import { tailLines } from "../lib/dispatch.ts";
 import type { Note } from "../lib/notes.ts";
 import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
+import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
 import { goalOf, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
 import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
-import type { Job, LiveData, NoteRow } from "../lib/web/types.ts";
-import { type ChatBox, jobPath, layout, pointAt, subPlaces } from "../web/live/geometry.ts";
+import type { Sent } from "../web/feed.ts";
+import type { Job, LiveData, NoteRow, Sub } from "../lib/web/types.ts";
+import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
 import { heading, tabsOf, whenOf } from "../web/notes/list.ts";
-import { headline, tally, visible } from "../web/live/scene.ts";
+import { trunks } from "../web/live/paint.ts";
+import { chatNote, crewOf, headline, moodOf, tally, visible } from "../web/live/scene.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "twin-web-units-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -62,7 +65,7 @@ test("tool calls are counted once each while a transcript grows, and only the la
   const call = (at: number) => `{"timestamp":"${new Date(at).toISOString()}","content":[{"type":"tool_use"}]}\n`;
   writeFileSync(file, call(now - 2 * PACE_MS) + call(now - 1_000));
   const read = readPulses(null);
-  expect(read(file, now)).toEqual({ calls: 2, recent: 1, startedAt: now - 2 * PACE_MS });
+  expect(read(file, now)).toEqual({ calls: 2, recent: 1, startedAt: now - 2 * PACE_MS, doing: null });
   const next = call(now);
   appendFileSync(file, next.slice(0, 20));
   expect(read(file, now).calls).toBe(2);
@@ -127,27 +130,91 @@ test("a chat never has two lights on its lines at once, and every working or ask
   expect(nextLight([edge("d", "d", "done")], new Map())).toBeNull();
 });
 
-const chats = (sizes: number[]): ChatBox[] => sizes.map((n, i) => ({ key: `c${i}`, w: 160, jobs: Array.from({ length: n }, (_, k) => ({ key: `c${i}j${k}`, w: k ? 244 : 304, h: 180, subs: Array.from({ length: 9 }, (_, s) => `s${s}`), subH: 60 })) }));
+const chats = (sizes: number[], text = 300): ChatBox[] =>
+  sizes.map((n, i) => ({ key: `c${i}`, w: text, jobs: Array.from({ length: n }, (_, k) => ({ key: `c${i}j${k}`, w: k % 3 ? 244 : 292, h: 180 + (k % 4) * 30, crewH: (k % 5) * 70, subs: Array.from({ length: 9 }, (_, s) => `s${s}`), subH: 60 })) }));
 
-test("no two cards overlap, with one job or forty, on a narrow or a wide window, open or closed", () => {
-  for (const sizes of [[1], [3, 2], [12, 9, 1, 18]])
+test("no card, crew or name overlaps another, and no line runs through one, with one job or forty, narrow or wide, open or closed", () => {
+  for (const sizes of [[1], [1, 1, 1], [3, 2], [12, 9, 1, 18]])
     for (const width of [760, 1440])
-      for (const opened of [null, "c0j0"]) {
-        const plan = layout(chats(sizes), opened, width);
-        const boxes = plan.jobs.map((j) => ({ l: j.x - j.w / 2, r: j.x + j.w / 2, t: j.y, b: j.y + j.h }));
-        const first = plan.jobs[0]!;
-        if (opened) for (const p of subPlaces(first, 9, 60)) boxes.push({ l: p.x, r: p.x + 244, t: p.y, b: p.y + 60 });
-        boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b).toBe(false)));
-        for (const j of plan.jobs) {
-          const path = jobPath(0, 1, plan.chats[j.chat]!, j);
-          const [x, y] = pointAt(path, path.len);
-          expect([Math.round(x), Math.round(y)]).toEqual([Math.round(j.x), Math.round(j.y)]);
+      for (const text of [90, 300])
+        for (const opened of [null, "c0j0"]) {
+          const plan = layout(chats(sizes, text), opened, width);
+          const boxes = [
+            ...plan.jobs.map((j) => ({ l: j.x - j.w / 2, r: j.x + j.w / 2, t: j.y, b: j.y + j.h + j.crewH })),
+            ...plan.chats.map((c) => ({ l: c.x - FACE / 2, r: c.x - FACE / 2 + c.w, t: c.y - FACE / 2, b: c.y + FACE / 2 })),
+          ];
+          const first = plan.jobs[0]!;
+          if (opened) for (const p of subPlaces(first, 9, 60)) boxes.push({ l: p.x, r: p.x + 244, t: p.y, b: p.y + 60 });
+          boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b).toBe(false)));
+          expect(Math.min(...boxes.map((b) => b.l))).toBeGreaterThanOrEqual(plan.bounds.left - (opened ? 500 : 0));
+          for (const j of plan.jobs) {
+            const chat = plan.chats[j.chat]!;
+            const path = jobPath(chat, j);
+            const [x, y] = pointAt(path, path.len);
+            expect([Math.round(x), Math.round(y)]).toEqual([Math.round(j.x - j.w / 2 + PORT), Math.round(j.y)]);
+            for (let at = path.trunk + 40; at < path.len - 1; at += 12) {
+              const [px, py] = pointAt(path, at);
+              expect(plan.jobs.some((o) => px > o.x - o.w / 2 && px < o.x + o.w / 2 && py > o.y && py < o.y + o.h + o.crewH)).toBe(false);
+            }
+          }
         }
-      }
   expect(layout([], null, 1440).jobs).toEqual([]);
 });
 
+test("one line runs from you to a chat however many jobs it sent, in the colour of the job that needs you", () => {
+  const path = jobPath({ x: 100, y: 130 }, { x: 200, y: 240, port: -84, gutter: null });
+  const at = (key: string, kind: Edge["kind"], lit: number) => ({ path, e: { ...edge(key, "a", kind), lit } });
+  const [only, ...more] = trunks([at("a1", "live", 1.5), at("a2", "ask", 1), at("a3", "done", 1)]);
+  expect(more).toEqual([]);
+  expect(only?.e).toMatchObject({ kind: "ask", lit: 1.5 });
+});
+
 const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], commits: 0 });
+const sub = (id: string, isRunning: boolean): Sub => ({ id, role: "Reviewer", title: id, now: "", isRunning, calls: 1, startedAt: 0, activeAt: 0 });
+
+test("a worker's face says its state, and an answer on its way makes it listen", () => {
+  const sent = (state: Sent["state"]): Sent => ({ turn: 1, label: "", body: { run: "a", turn: 1, reply: { kind: "approve" } }, ...(state === "held" ? { state, until: 0 } : state === "failed" ? { state, why: "", moved: false } : { state }) });
+  expect(moodOf({ ...job("a", "working"), now: "Reading" }, null)).toBe("work");
+  expect(moodOf(job("a", "working"), null)).toBe("listen");
+  expect(moodOf({ ...job("a", "working"), now: "Reading", isQuiet: true }, null)).toBe("quiet");
+  expect(moodOf(job("a", "asking"), null)).toBe("ask");
+  expect(moodOf(job("a", "stuck"), null)).toBe("stuck");
+  expect(moodOf(job("a", "asking"), sent("held"))).toBe("listen");
+  expect(moodOf(job("a", "asking"), sent("failed"))).toBe("ask");
+  expect(moodOf(job("a", "ship"), null)).toBe("done");
+});
+
+test("a crew of any size stays short: three working agents in full, the rest counted", () => {
+  const crew = (on: number, off: number) => crewOf({ ...job("a", "working"), subs: [...Array.from({ length: on }, (_, i) => sub(`on${i}`, true)), ...Array.from({ length: off }, (_, i) => sub(`off${i}`, false))] });
+  expect(crew(1, 7)).toMatchObject({ working: [{ id: "on0" }], moreWorking: { count: 0 }, done: { count: 7 } });
+  const big = crew(12, 33);
+  expect([big.working.length, big.moreWorking.count, big.moreWorking.faces.length, big.done.count, big.done.faces.length]).toEqual([3, 9, 6, 33, 6]);
+  const chat = { id: "c", name: "c", isOpen: true, jobs: [job("a", "working")] };
+  expect([chatNote(chat, 1), chatNote(chat, 4)]).toEqual(["Sent 1 worker", "Sent 4 workers, 3 finished"]);
+});
+
+test("what an agent does now comes from its newest step, in its own words where it wrote some", () => {
+  const line = (...tools: [string, object][]) => JSON.stringify({ type: "assistant", message: { content: tools.map(([name, input]) => ({ type: "tool_use", name, input })) } });
+  expect(doingIn(line(["Read", { file_path: "/a/b/save_form.ts" }], ["Bash", { command: "x", description: "Typecheck the project." }]))).toBe("Typecheck the project");
+  expect(doingIn(line(["Read", { file_path: "/a/b/save_form.ts" }], ["TaskUpdate", {}]))).toBe("Reading save_form.ts");
+  expect(doingIn(line(["WebFetch", { url: "not a url" }]))).toBe("Reading a web page");
+  expect(doingIn(line(["mcp__chrome-devtools__click", {}]))).toBe("Checking in the browser");
+  expect(doingIn(line(["Bash", { command: 7 }]))).toBe("Running a command");
+  for (const nothing of ["{ half", "null", "{}", '{"message":{"content":"text"}}', line(["TaskUpdate", {}])]) expect(doingIn(nothing)).toBeNull();
+  expect(["cd app && CI=1 bun test a.ts", "bunx tsc --noEmit", "git -C x diff main", "cat <<E\nbun test\nE", "git push", "./run.sh"].map(commandWords)).toEqual(["Running the tests", "Checking types", "Reading the changes", "Reading files", "Working with git", "Running a command"]);
+});
+
+test("a long step is cut between words, Thai too, and a role is named in plain words", () => {
+  expect(shorten("Fixed. Rechecking it in the browser now")).toBe("Fixed. Rechecking it in the browser now");
+  expect(shorten("Checking the calendar first. Then the month view.")).toBe("Checking the calendar first");
+  const thai = shorten("กำลังตรวจหน้าปฏิทินทั้งเดือน".repeat(9));
+  expect(thai.length).toBeLessThanOrEqual(90);
+  expect(thai).toEndWith("…");
+  expect(shorten("x".repeat(400))).toHaveLength(90);
+  expect(shorten("  \n ")).toBe("");
+  expect([roleOf("thermo-nuclear-review-subagent", "Round 2"), roleOf("general-purpose", "Design review round 3"), roleOf("general-purpose", ""), roleOf("db-migration-agent", "x")]).toEqual(["Reviewer", "Design review round 3", "Agent", "Db migration"]);
+});
+
 const data = (...jobs: Job[]): LiveData => ({ chats: [{ id: "c", name: "c", isOpen: true, jobs }] });
 
 test("the headline counts who waits, who works and who is finished, in plain grammar", () => {

@@ -13,7 +13,7 @@ export type Need =
   | { kind: "pick"; text: string; locks: LockPick[] }
   | { kind: "stuck"; text: string; canReply: boolean };
 
-export type Sub = { id: string; title: string; isRunning: boolean; calls: number; startedAt: number; activeAt: number };
+export type Sub = { id: string; role: string; title: string; now: string; isRunning: boolean; calls: number; startedAt: number; activeAt: number };
 
 export type Job = {
   id: string;

@@ -1,12 +1,14 @@
 import { type PointerEvent as ReactPointer, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { Chat, Job, LiveData, Sub } from "../../lib/web/types.ts";
+import type { Chat, Job, LiveData } from "../../lib/web/types.ts";
 import { useFeed, useNow, useSent } from "../feed.ts";
 import { useMe } from "../me.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { type Board, createBoard } from "./board.ts";
-import { JobCard, subNote } from "./JobCard.tsx";
-import { headline, isOver, isWaiting, MAX_SUBS, type SentOf, shownSubs, tally, toModel, visible } from "./scene.ts";
+import { Face } from "./Face.tsx";
+import { FACE } from "./geometry.ts";
+import { JobCard, SubCard } from "./JobCard.tsx";
+import { chatNote, headline, isOver, isWaiting, MAX_SUBS, type SentOf, shownSubs, tally, toModel, visible } from "./scene.ts";
 
 const PHONE = "(max-width:720px)";
 const phone = matchMedia(PHONE);
@@ -21,19 +23,27 @@ const useIsPhone = () =>
     () => phone.matches,
   );
 
-const Pill = ({ chat }: { chat: Chat }) => (
-  <div className={`chat ${chat.isOpen ? "" : "shut"}`}>
-    <b>{chat.name}</b>
-    {chat.id !== "none" && <span>{chat.isOpen ? "Chat" : "Closed chat"}</span>}
-  </div>
-);
+function Boss({ chat, sent, size }: { chat: Chat; sent: number; size: number }) {
+  const { name } = useMe();
+  const isShut = !chat.isOpen && chat.id !== "none" && chat.name !== "Closed chat";
+  return (
+    <div className="boss">
+      <Face who="gamo" mood={chat.isOpen ? "look" : "done"} size={size} id={chat.id} />
+      <div>
+        <b>{name}</b>
+        <span className="chat" title={chat.name}>
+          {chat.name}
+        </span>
+        <span>
+          {isShut && "Closed chat. "}
+          {chatNote(chat, sent)}
+        </span>
+      </div>
+    </div>
+  );
+}
 
-const SubCard = ({ sub }: { sub: Sub }) => (
-  <div className={`sub ${sub.isRunning ? "on" : ""}`} data-sub>
-    <b>{sub.title}</b>
-    <span>{subNote(sub)}</span>
-  </div>
-);
+const sentBy = (data: LiveData, chat: Chat) => data.chats.find((c) => c.id === chat.id)?.jobs.length ?? 0;
 
 function Head({ data, sentOf, showsOver, onShowOver, children }: { data: LiveData; sentOf: SentOf; showsOver: boolean; onShowOver(): void; children?: React.ReactNode }) {
   const h = headline(tally(data, sentOf));
@@ -195,7 +205,7 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
           {chats.map((c) => (
             <div key={c.id} className={`node dimmer ${opened && c !== openedChat ? "dim" : ""}`} data-node={`chat:${c.id}`}>
               <div className="in d1">
-                <Pill chat={c} />
+                <Boss chat={c} sent={sentBy(data, c)} size={FACE} />
               </div>
             </div>
           ))}
@@ -239,7 +249,7 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
           )}
         </Head>
       </div>
-      <div className={`hint ${(isUsed && !older) || !chats.length ? "gone" : ""}`}>{older ? `The newest ${MAX_SUBS} subagents. ${older} older ones finished before these.` : "Drag to move around, scroll to zoom, click a card to open it"}</div>
+      <div className={`hint ${(isUsed && !older) || !chats.length ? "gone" : ""}`}>{older ? `The newest ${MAX_SUBS} agents. ${older} older ones finished before these.` : "Drag to move around, scroll to zoom, click a card to open it"}</div>
       <div className="zoom">
         <button aria-label="Zoom out" onClick={() => board.current?.zoomBy(0.8)}>
           −
@@ -265,7 +275,7 @@ function ListView({ data, chats, opened, setOpened, onDetails, sentOf, showsOver
       </div>
       {chats.map((c) => (
         <section key={c.id}>
-          <Pill chat={c} />
+          <Boss chat={c} sent={sentBy(data, c)} size={44} />
           <ul className="branch">
             {c.jobs
               .toSorted((a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || Number(isOver(a)) - Number(isOver(b)))

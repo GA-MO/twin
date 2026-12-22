@@ -1,11 +1,14 @@
-import type { Chat, Job, LiveData } from "../../lib/web/types.ts";
+import type { Chat, Job, LiveData, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
 import { plural } from "../format.ts";
 import type { BoardModel } from "./board.ts";
+import type { Mood } from "./Face.tsx";
 import type { Kind } from "./lights.ts";
 
 const RECENT_MS = 10 * 60_000;
 export const MAX_SUBS = 16;
+const MAX_WORKING = 3;
+const MAX_FACES = 6;
 
 export type SentOf = (job: Job) => Sent | null;
 
@@ -40,6 +43,27 @@ export function kindOf(job: Job, sent: Sent | null): Kind {
   if (sent?.state === "held") return "held";
   if (sent && sent.state !== "failed") return "live";
   return isWaiting(job) ? "ask" : "live";
+}
+
+export function moodOf(job: Job, sent: Sent | null): Mood {
+  if (isOver(job)) return "done";
+  if (sent && sent.state !== "failed") return "listen";
+  if (isWaiting(job)) return job.state === "stuck" ? "stuck" : "ask";
+  if (job.isQuiet) return "quiet";
+  return job.now ? "work" : "listen";
+}
+
+export type Faces = { count: number; faces: Sub[] };
+
+export function crewOf(job: Job): { working: Sub[]; moreWorking: Faces; done: Faces } {
+  const group = (subs: Sub[]): Faces => ({ count: subs.length, faces: subs.slice(0, MAX_FACES) });
+  const working = job.subs.filter((s) => s.isRunning);
+  return { working: working.slice(0, MAX_WORKING), moreWorking: group(working.slice(MAX_WORKING)), done: group(job.subs.filter((s) => !s.isRunning)) };
+}
+
+export function chatNote(chat: Chat, sent: number): string {
+  const hidden = sent - chat.jobs.length;
+  return `Sent ${plural(sent, "worker")}${hidden ? `, ${hidden} finished` : ""}`;
 }
 
 export const shownSubs = (job: Job) => job.subs.slice(0, MAX_SUBS);

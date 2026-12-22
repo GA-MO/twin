@@ -2,15 +2,17 @@ import type { Job, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
 import { duration, plural } from "../format.ts";
 import { QuickAnswers, Said } from "../ui/Need.tsx";
-import { isOver, isWaiting } from "./scene.ts";
+import { Face } from "./Face.tsx";
+import { crewOf, isOver, isWaiting, moodOf } from "./scene.ts";
 
-export const subNote = (s: Sub) => (s.isRunning ? "Working now" : `${plural(s.calls, "tool call")}, ${duration(s.activeAt - s.startedAt)}`);
+const doing = (s: Sub) => s.now || (s.role === s.title ? "Just started" : s.title);
+const waited = (ms: number) => (ms < 60_000 ? "Just now" : `Waiting ${duration(ms)}`);
 
-const waited = (ms: number) => (ms < 60_000 ? "Asked just now" : `Waiting ${duration(ms)}`);
-
-function subsLabel(subs: Sub[]): string {
-  const working = subs.filter((s) => s.isRunning).length;
-  return working ? `${plural(working, "subagent")} working` : `${plural(subs.length, "subagent")} done`;
+function timeOf(job: Job, now: number): string {
+  if (isOver(job)) return "Finished";
+  if (isWaiting(job) && job.finishedAt !== null) return waited(now - job.finishedAt);
+  if (job.isQuiet) return `Quiet ${duration(now - job.activeAt)}`;
+  return now - job.startedAt < 60_000 ? "Just now" : duration(now - job.startedAt);
 }
 
 function nowText(job: Job): string {
@@ -18,30 +20,84 @@ function nowText(job: Job): string {
   return job.need?.text || job.now;
 }
 
+export const SubCard = ({ sub }: { sub: Sub }) => (
+  <div className={`sub ${sub.isRunning ? "on" : ""}`} data-sub>
+    <Face who="agent" mood={sub.isRunning ? "work" : "done"} size={30} id={sub.id} />
+    <div>
+      <b>{sub.title}</b>
+      <span>{sub.isRunning ? sub.now || "Just started" : `${plural(sub.calls, "tool call")}, ${duration(sub.activeAt - sub.startedAt)}`}</span>
+    </div>
+  </div>
+);
+
+function Crew({ job }: { job: Job }) {
+  const { working, moreWorking, done } = crewOf(job);
+  return (
+    <div className={`crew ${working.length ? "on" : ""}`}>
+      <em>Sent {plural(job.subs.length, "agent")}</em>
+      {working.map((s) => (
+        <div key={s.id} className="mate">
+          <Face who="agent" mood="work" size={38} id={s.id} />
+          <div>
+            <b>{s.role}</b>
+            <span>{doing(s)}</span>
+          </div>
+        </div>
+      ))}
+      {[
+        { of: moreWorking, mood: "listen" as const, text: "more working" },
+        { of: done, mood: "done" as const, text: "done" },
+      ].map(
+        ({ of, mood, text }) =>
+          of.count > 0 && (
+            <div key={text} className="heap">
+              {of.faces.map((s) => (
+                <Face key={s.id} who="agent" mood={mood} size={22} id={s.id} />
+              ))}
+              <span>
+                {of.count} {text}
+              </span>
+            </div>
+          ),
+      )}
+    </div>
+  );
+}
+
 export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job: Job; sent: Sent | null; isOpened: boolean; now: number; onToggle(): void; onDetails(): void }) {
   const isAsking = isWaiting(job) && !sent;
-  const time = isOver(job) ? "Finished" : isWaiting(job) && job.finishedAt !== null ? waited(now - job.finishedAt) : job.isQuiet ? `Quiet for ${duration(now - job.activeAt)}` : now - job.startedAt < 60_000 ? "Just now" : duration(now - job.startedAt);
-  const isWorking = job.subs.some((s) => s.isRunning);
+  const hasCrew = job.subs.length > 0;
   return (
-    <article className={["card", isAsking ? "ask" : "", isOver(job) ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
-      <div className="pj">{job.project}</div>
-      <h2>{job.title}</h2>
-      <p>{nowText(job) || "Starting"}</p>
-      {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={onDetails} />}
-      {sent && <Said job={job} sent={sent} />}
-      <footer>
-        <span>{time}</span>
-        {!isAsking && (isOpened || !job.subs.length) && (
-          <button className={`chip ${isOpened ? "on" : ""}`} onClick={onDetails}>
-            Details
+    <>
+      <article className={["card", isAsking ? "ask" : "", isOver(job) ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
+        <header>
+          <Face who="worker" mood={moodOf(job, sent)} size={46} id={job.id} />
+          <div>
+            <b>Worker</b>
+            <time>{timeOf(job, now)}</time>
+            <span>{job.project}</span>
+          </div>
+        </header>
+        <h2>
+          <button aria-expanded={hasCrew ? isOpened : undefined} onClick={hasCrew ? onToggle : onDetails}>
+            <span>{job.title}</span>
           </button>
+        </h2>
+        <p>{nowText(job) || "Starting"}</p>
+        {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={onDetails} />}
+        {sent && <Said job={job} sent={sent} />}
+        {isOpened && (
+          <footer>
+            <button className="chip on" onClick={onDetails}>
+              Details
+            </button>
+            <button className="chip on" onClick={onToggle}>
+              Close
+            </button>
+          </footer>
         )}
-        {job.subs.length > 0 && (
-          <button className={`chip ${isWorking || isOpened ? "on" : ""}`} aria-expanded={isOpened} onClick={onToggle}>
-            {isOpened ? "Close" : subsLabel(job.subs)}
-          </button>
-        )}
-      </footer>
-    </article>
+      </article>
+      {hasCrew && !isOpened && <Crew job={job} />}
+    </>
   );
 }

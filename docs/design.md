@@ -147,6 +147,20 @@ A finished turn of a run that a session owns stays off the band for ten minutes 
 - **Buttons come from data.** Approval gates, lock options and the report's `answers` (short replies the worker offers) become buttons. Prose is never parsed into buttons, only into numbered questions with a text box each.
 - **No source, no number.** Skill uses and last-used dates are counted from the owner's transcripts only with the `claudeCode` consent, once per server start and then only new lines. Permissions are shown and not edited there: `onboard` and `improve` own the identity files.
 - **Live is one imperative loop over a canvas and plain DOM cards**, with layout, light timing and camera as pure functions under test. React draws the cards' content, never a frame.
+- **In Live, shape says who and eyes say the state.** The owner could not tell where the twin was, which worker it sent, or which agents a worker sent. You are the ring. The twin is the triangle of its own logo, one per chat, with the name from the profile. A worker is a rounded square. An agent is a small circle under the card of the worker that sent it.
+
+  | Eyes and body | State |
+  |---|---|
+  | Eyes scan, body bobs a little | A worker or an agent is working |
+  | Eyes look around calmly | The twin, in a chat that is open |
+  | Rainbow outline, a hop, an orange "!" | The job needs the owner |
+  | The same, with half-shut eyes | The job stopped without a report |
+  | Eyes up, no motion | It is listening: the job just started, or an answer is on its way |
+  | Dim outline, half-shut eyes, no motion | Nothing was heard from the run for a while |
+  | Grey, eyes closed, no motion | Finished. On the triangle: the chat is closed, or the job started without one |
+
+  Only faces that work or wait move, by transform alone, and a face stops while it is off screen or dimmed. With reduced motion none moves, and the shapes, eyes and words still say everything.
+- **What an agent does now is read from its newest step, never written by a model.** Most agents write no text while they work, so their last sentence is usually missing. `lib/web/doing.ts` takes the newest tool call: the description the agent gave its own command, else a fixed phrase for that kind of tool and the file it touches. A card shows three working agents in full, then counts; finished ones are up to six sleeping faces and a number. Opening the card shows the newest agents one by one.
 
 `TWIN_READ_ROOT=<another twin>` shows that twin's data read-only while developing in a worktree; every action and every other command refuses.
 
