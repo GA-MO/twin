@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
@@ -167,8 +167,177 @@ test("a replacement computer takes the main one's place", () => {
     expect(sync(c).out).toContain("เครื่องหลัก");
     expect(has(c, "state/audit/ledger.jsonl")).toBe(true);
     expect(files(c).filter((f) => f.endsWith("twin.json"))).toHaveLength(2);
-    expect(dirname(files(c).find((f) => f.startsWith("machines/")) ?? "")).toMatch(/^machines\/.+\/profile$/);
+    expect(dirname(files(c).find((f) => /^machines\/.+\//.test(f)) ?? "")).toMatch(/^machines\/.+\/profile$/);
   } finally {
     c.remove();
   }
+}, 120_000);
+
+const note = (text: string) => `---\nkind: fact\n---\n# ${text}\n`;
+const everything = (s: Sandbox) => readdirSync(s.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\/(notes|profile|journal)(\/|$)/.test(f.parentPath)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join("\n");
+
+function pair(work: (x: Sandbox, y: Sandbox, url: string) => void) {
+  const [x, y] = [boot("twin-x-", "nok"), boot("twin-y-", "nok")];
+  try {
+    const url = join(x.work, "backup.git");
+    Bun.spawnSync(["git", "init", "-q", "--bare", url]);
+    x.git(x.repo, "remote", "add", "backup", url);
+    x.twin(["profile", "onboarded=today"]);
+    x.write("notes/base.md", note("base"));
+    x.write("notes/sub/one.md", note("one"));
+    x.write("profile/taste.md", "taste\n");
+    expect(sync(x).code).toBe(0);
+    expect(y.twin(["machines", "join", url]).code).toBe(0);
+    expect(sync(x).code).toBe(0);
+    work(x, y, url);
+  } finally {
+    for (const s of [x, y]) {
+      Bun.spawnSync(["chmod", "-R", "u+rwX", s.work]);
+      s.remove();
+    }
+  }
+}
+
+const settles = (x: Sandbox, y: Sandbox) => {
+  for (const s of [x, y, x, y]) expect(sync(s).code).toBe(0);
+  const at = head(x);
+  for (const s of [y, x]) expect(sync(s).code).toBe(0);
+  expect([head(x), head(y)]).toEqual([at, at]);
+};
+
+test("an edit made while a sync is writing is never overwritten", () =>
+  pair((x, y) => {
+    x.write("notes/base.md", note("from x"));
+    expect(sync(x).code).toBe(0);
+    y.write("notes/other.md", note("other"));
+    const target = join(y.repo, "notes/base.md");
+    writeFileSync(join(y.bin, "git"), `#!/bin/sh\ncase "$*" in *commit-tree*-p*-p*) printf 'typed during sync' > '${target}';; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+    const r = sync(y);
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("ถูกแก้ระหว่าง sync");
+    expect(read(y, "notes/base.md")).toBe("typed during sync");
+    rmSync(join(y.bin, "git"));
+    settles(x, y);
+    for (const s of [x, y]) for (const text of ["from x", "typed during sync"]) expect(everything(s)).toContain(text);
+  }), 120_000);
+
+test("files that cannot be read, a folder that went missing and a repo inside notes stop the sync instead of deleting elsewhere", () =>
+  pair((x, y) => {
+    const refused = (undo: () => void) => {
+      expect(sync(y).code).toBe(1);
+      expect(sync(x).code).toBe(0);
+      expect(has(x, "notes/sub/one.md")).toBe(true);
+      undo();
+      expect(sync(y).code).toBe(0);
+    };
+    chmodSync(join(y.repo, "notes/sub"), 0);
+    refused(() => chmodSync(join(y.repo, "notes/sub"), 0o755));
+    renameSync(join(y.repo, "notes"), join(y.work, "notes"));
+    refused(() => renameSync(join(y.work, "notes"), join(y.repo, "notes")));
+    y.git(join(y.repo, "notes/sub"), "init", "-q");
+    y.git(join(y.repo, "notes/sub"), "commit", "-q", "--allow-empty", "-m", "x");
+    refused(() => rmSync(join(y.repo, "notes/sub/.git"), { recursive: true }));
+    expect(has(y, "notes/sub/one.md")).toBe(true);
+  }), 120_000);
+
+test("names that differ only by case, and a file named like a folder, keep every version and settle", () =>
+  pair((x, y) => {
+    x.write("notes/Todo.md", note("todo x"));
+    y.write("notes/todo.md", note("todo y"));
+    x.write("notes/Dir/a.md", note("dir x"));
+    y.write("notes/dir/b.md", note("dir y"));
+    x.write("notes/plan/x.md", note("plan folder"));
+    y.write("notes/plan", "plan file");
+    y.write("notes/swap/y.md", note("swap folder"));
+    x.write("notes/swap", "swap file");
+    settles(x, y);
+    for (const s of [x, y]) for (const text of ["todo x", "todo y", "dir x", "dir y", "plan folder", "plan file", "swap folder", "swap file"]) expect(everything(s)).toContain(text);
+  }), 120_000);
+
+test("a sync that stops half way still leaves the conflict copy", () =>
+  pair((x, y) => {
+    x.write("notes/base.md", note("x wins"));
+    x.write("notes/sub/one.md", note("one from x"));
+    expect(sync(x).code).toBe(0);
+    y.write("notes/base.md", note("y version"));
+    chmodSync(join(y.repo, "notes/sub"), 0o555);
+    expect(sync(y).code).toBe(1);
+    chmodSync(join(y.repo, "notes/sub"), 0o755);
+    settles(x, y);
+    for (const s of [x, y]) for (const text of ["x wins", "y version", "one from x"]) expect(everything(s)).toContain(text);
+  }), 120_000);
+
+test("a file turned into a link stays a link there and a file here", () =>
+  pair((x, y) => {
+    x.write("notes/target.md", note("target"));
+    rmSync(join(x.repo, "profile/taste.md"));
+    symlinkSync("../notes/target.md", join(x.repo, "profile/taste.md"));
+    settles(x, y);
+    expect(read(x, "profile/taste.md")).toContain("target");
+    expect(read(y, "profile/taste.md")).toBe("taste\n");
+    expect(sync(y).out).toContain("เครื่องนี้เก็บไม่ได้ 1 ไฟล์");
+  }), 120_000);
+
+test("Windows line endings on one side do not turn an edit into a conflict", () =>
+  pair((x, y) => {
+    x.write("notes/base.md", "a\n\nb\n\nc\n");
+    for (const s of [x, y]) expect(sync(s).code).toBe(0);
+    x.write("notes/base.md", "a from x\n\nb\n\nc\n");
+    y.write("notes/base.md", "a\r\n\r\nb\r\n\r\nc from y\r\n");
+    settles(x, y);
+    expect(read(x, "notes/base.md")).toBe("a from x\n\nb\n\nc from y\n");
+    expect(has(x, "profile/conflicts")).toBe(false);
+  }), 120_000);
+
+test("a computer restored by the old steps is not joined on its own, and --main keeps its current files", () =>
+  pair((x, _y, url) => {
+    const z = boot("twin-z-", "nok");
+    try {
+      z.git(z.repo, "remote", "add", "backup", url);
+      z.twin(["profile", "onboarded=today"]);
+      z.write("profile/taste.md", "newer taste\n");
+      const before = sync(z);
+      expect(before.code).toBe(1);
+      expect(before.out).toContain("machines join");
+      expect(before.out).toContain("เครื่องหลัก");
+      expect(read(z, "profile/taste.md")).toBe("newer taste\n");
+      expect(z.twin(["machines", "join", url, "--main"]).code).toBe(0);
+      expect(read(z, "profile/taste.md")).toBe("newer taste\n");
+      expect(sync(x).out).toContain("เครื่องเสริม");
+      settles(x, z);
+    } finally {
+      z.remove();
+    }
+  }), 120_000);
+
+test("a joined computer can become the main one, and the old main steps down", () =>
+  pair((x, y, url) => {
+    x.write("journal/2026-12-01.md", "old main day\n");
+    x.write(`journal/${today}.md`, "old main today\n");
+    x.write("state/audit/ledger.jsonl", '{"date":"2026-12-01"}\n');
+    for (const s of [x, y]) expect(sync(s).code).toBe(0);
+    y.write("state/audit/ledger.jsonl", '{"date":"2026-12-02"}\n');
+    expect(y.twin(["machines", "join", url, "--main"]).code).toBe(0);
+    prompt(y, "asked on new main");
+    y.twin(["consent", "claudeCode", "on"]);
+    expect(y.twin(["sync", "journal"]).out).toContain("journal: ok");
+    expect(sync(y).out).toContain("เครื่องหลัก");
+    expect(sync(x).out).toContain("เครื่องเสริม");
+    settles(x, y);
+    for (const s of [x, y]) {
+      expect(read(s, `journal/${today}.md`)).toBe("old main today\n");
+      expect(everything(s)).toContain("asked on new main");
+    }
+    expect(read(y, "state/audit/ledger.jsonl")).toBe('{"date":"2026-12-01"}\n{"date":"2026-12-02"}\n');
+    rmSync(join(x.repo, "profile/machine.json"));
+    expect(sync(x).code).toBe(1);
+    expect(x.twin(["machines", "join", url]).code).toBe(0);
+    expect(sync(x).out).toContain("เครื่องเสริม");
+  }), 120_000);
+
+test("syncs started together take turns", async () => {
+  a.write("notes/together.md", note("together"));
+  const env = { ...process.env, HOME: a.home, PATH: "/usr/bin:/bin", TWIN_LANG: "th" };
+  const runs = [1, 2, 3].map(() => Bun.spawn([process.execPath, join(a.repo, "twin.ts"), "machines"], { cwd: a.repo, env, stdout: "ignore", stderr: "ignore" }).exited);
+  expect(await Promise.all(runs)).toEqual([0, 0, 0]);
 }, 120_000);

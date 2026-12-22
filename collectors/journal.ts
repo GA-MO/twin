@@ -3,7 +3,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
-import { journalName, readMachine } from "../lib/machine.ts";
+import { joinedDate, journalName, readMachine } from "../lib/machine.ts";
 import { firstSegment, inside } from "../lib/paths.ts";
 import { SKIP_PREFIX, redact } from "../lib/transcript.ts";
 import { ROOT } from "../lib/profile.ts";
@@ -135,7 +135,7 @@ export default defineCollector({
     });
     const [today, yesterday] = dates as [string, string];
     const machine = readMachine();
-    const joined = machine?.isMain === false && machine.joinedAt ? localDate(new Date(machine.joinedAt)) : "";
+    const joined = joinedDate(machine);
     const wanted = dates.filter((d) => d === today || (d >= joined && (d === yesterday || !existsSync(join(JOURNAL_DIR, journalName(d, machine))))));
     const since = new Date(`${wanted[wanted.length - 1]}T00:00:00`);
     const days = new Map<string, Day>();

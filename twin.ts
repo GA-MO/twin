@@ -249,6 +249,8 @@ async function machines(args: string[]) {
   console.log(`เครื่องนี้: ${m?.id ?? "-"} · ${isMainMachine() ? "เครื่องหลัก" : "เครื่องเสริม"}`);
   console.log(isMainMachine() ? `เครื่องเสริม: ${others.join(", ") || "ยังไม่มี"}` : `เครื่องเสริมอื่น: ${others.join(", ") || "ไม่มี"}`);
   console.log(result.line);
+  const unwritable = Object.keys(m?.unwritable ?? {});
+  if (unwritable.length) console.log(`⚠ เครื่องนี้เก็บไม่ได้ ${unwritable.length} ไฟล์ (ชื่อหรือชนิดไฟล์ใช้กับเครื่องนี้ไม่ได้ ยังอยู่ครบในเครื่องอื่น): ${unwritable.slice(0, 3).join(", ")}`);
   const alert = conflictAlert();
   if (alert) console.log(`⚠ ${alert}`);
   if (result.offsite === "failed") process.exit(1);

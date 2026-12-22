@@ -64,6 +64,9 @@ From then on, every hour each computer takes in what the others changed and send
 - Settings in `profile/twin.json`, the Growth figures, dispatched runs, secrets, and images and video in `notes/` stay on each computer. Consent to read history is asked again on each one.
 - Only the main computer, the first one, drafts plans for due todos, so the work is not done twice.
 
+- The remote also gets each computer's name, in the journal file names and under `machines/`.
+- twin refuses to sync, and says why, when a file cannot be read or a whole folder is missing, so a fault on one computer never deletes files on another.
+
 Update twin on every computer before you join them. A version without `machines` cannot take in changes from another computer.
 
 ## Moving to a new machine
@@ -74,7 +77,7 @@ Install twin on the new computer, then join with `--main`, so it takes the old o
 bun twin.ts machines join <url of your private repository> --main
 ```
 
-Run `bun twin.ts uninstall` on the old computer first, so two computers do not both act as the main one. Secrets are not part of the backup. Store them again on the new machine.
+The old computer, if it still runs, steps down to a joined one at its next sync. The same command promotes a computer that is already joined. Secrets are not part of the backup. Store them again on the new machine.
 
 ## Secrets
 
