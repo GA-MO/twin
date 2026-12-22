@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { readFragments } from "../collector.ts";
 import { approvedNote } from "../contract.ts";
-import { followup, hasQueued, readRun, SKIP_PICK } from "../dispatch.ts";
+import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { CODE_ROOT } from "../profile.ts";
 import type { ActResult, AnswerBody, CollectorBody } from "./types.ts";
 
@@ -37,21 +37,36 @@ export async function answer({ run, turn, reply }: AnswerBody): Promise<ActResul
     if (reply.kind === "approve") {
       const gates = view.report?.gates_requested ?? [];
       if (!gates.length) return moved("This job no longer asks for approval.");
-      await followup(run, gates, approvedNote("หน้าเว็บ"));
+      await followup(run, gates, approvedNote("หน้าเว็บ"), { answers: turn });
     } else if (reply.kind === "pick") {
-      await followup(run, [], reply.text, { picks: Object.entries(reply.picks).map(([lock, option]) => `${lock}=${option || SKIP_PICK}`) });
-    } else await followup(run, [], reply.text);
+      await followup(run, [], reply.text, { answers: turn, picks: Object.entries(reply.picks).map(([lock, option]) => ({ lock, names: [option] })) });
+    } else await followup(run, [], reply.text, { answers: turn });
     return { ok: true };
   } catch (e) {
-    return failed(e);
+    return e instanceof MovedOn ? moved("This job has moved on since you opened it.") : failed(e);
   } finally {
     sending.delete(run);
   }
 }
 
+const running = new Set<Bun.Subprocess>();
+let isStopping = false;
+
+export function stopCollectors() {
+  isStopping = true;
+  for (const p of running) {
+    try {
+      process.kill(process.platform === "win32" ? p.pid : -p.pid);
+    } catch {}
+  }
+}
+
 async function twin(...args: string[]): Promise<ActResult> {
-  const p = Bun.spawn([process.execPath, "twin.ts", ...args], { cwd: CODE_ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  if (isStopping) return { ok: false, why: "twin is stopping.", moved: false };
+  const p = Bun.spawn([process.execPath, "twin.ts", ...args], { cwd: CODE_ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
+  running.add(p);
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  running.delete(p);
   return code === 0 ? { ok: true } : { ok: false, why: (err || out).trim().split("\n").at(-1) ?? "", moved: false };
 }
 

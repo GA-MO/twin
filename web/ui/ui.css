@@ -31,6 +31,7 @@
 .said p{color:var(--fore);font-size:14px;line-height:21px;overflow-wrap:anywhere;white-space:pre-line}
 .said .why{color:var(--late);margin-top:4px}
 .said .link{margin-top:6px;padding:4px 0}
+.said .row{margin-top:0;gap:18px}
 
 .state{position:fixed;inset:0;z-index:1;display:grid;align-content:center;justify-items:center;gap:8px;padding:90px var(--edge);text-align:center;pointer-events:none}
 .state>*{pointer-events:auto}

@@ -23,7 +23,7 @@ export function createFeed(read: () => unknown, everyMs: number): Feed {
     const next = await message();
     isReading = false;
     if (next !== last) for (const send of watching) send(next);
-    last = next;
+    last = watching.size ? next : null;
     if (!watching.size) return;
     if (isPoked) {
       isPoked = false;

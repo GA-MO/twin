@@ -13,16 +13,28 @@ export function useFeed<P extends Page>(page: P): Loaded<PageData[P]> {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const source = new EventSource(`/api/feed/${page}`);
-    source.onmessage = (e: MessageEvent<string>) => {
-      const message = JSON.parse(e.data) as FeedMessage<P>;
-      if (!message.ok) return setProblem(message.why);
-      last.set(page, message.data);
-      setData(message.data);
-      setProblem(null);
+    let source: EventSource | null = null;
+    const open = () => {
+      source = new EventSource(`/api/feed/${page}`);
+      source.onmessage = (e: MessageEvent<string>) => {
+        const message = JSON.parse(e.data) as FeedMessage<P>;
+        if (!message.ok) return setProblem(message.why);
+        last.set(page, message.data);
+        setData(message.data);
+        setProblem(null);
+      };
+      source.onerror = () => setProblem(LOST);
     };
-    source.onerror = () => setProblem(LOST);
-    return () => source.close();
+    const follow = () => {
+      source?.close();
+      if (!document.hidden) open();
+    };
+    follow();
+    document.addEventListener("visibilitychange", follow);
+    return () => {
+      document.removeEventListener("visibilitychange", follow);
+      source?.close();
+    };
   }, [page, attempt]);
 
   const retry = () => {

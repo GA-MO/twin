@@ -24,7 +24,7 @@ else if (args.includes("--json-schema") && !args.includes("dontAsk")) {
   rmSync(next);
   if (crash) process.exit(1);
   for (let i = 0; i < commits; i++) Bun.spawnSync(["git", "commit", "-q", "--allow-empty", "-m", "step " + (i + 1)], { env: { ...process.env, ...${JSON.stringify(GIT_ID)} } });
-  const ledger = [...prompt.matchAll(/^- ([dsrkcm]\\d+): /gm)].map((m) => ({ ask: m[1], where: "stub", how: "stub", evidence: "measured", result: "pass" }));
+  const ledger = [...prompt.matchAll(/^- ([dsrkcml]\\d+): /gm)].map((m) => ({ ask: m[1], where: "stub", how: "stub", evidence: "measured", result: "pass" }));
   print({ subtype: "success", is_error: false, result: "ok", structured_output: { outcome: "done", did: "Done", pending: "-", discovered: "-", verified: "-", clicked: [], removed: [], ideas: [], gates_requested: [], ledger, ...report } });
 }
 `;

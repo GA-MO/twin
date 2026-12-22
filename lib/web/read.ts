@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailLines, transcriptOf } from "../dispatch.ts";
 import { NOTES_DIR } from "../notes.ts";
-import { ROOT } from "../profile.ts";
+import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions } from "../sessions.ts";
 import { goalOf, noteOf, planOf, type RunFacts, toJob } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
@@ -115,7 +115,7 @@ export function createReader() {
   const chatName = (session: string, now: number): ChatName => {
     const known = names.get(session);
     const isOpen = (live(now) ?? []).find((s) => s.sessionId === session);
-    const name = known && now - known.at < NAME_MAX_AGE ? known.name : customTitle(session);
+    const name = known && now - known.at < NAME_MAX_AGE ? known.name : loadProfile().sources.claudeCode ? customTitle(session) : null;
     if (!known || known.name !== name || now - known.at >= NAME_MAX_AGE) names.set(session, { at: now, name });
     return { name: name ?? isOpen?.name ?? "Closed chat", isOpen: isOpen !== undefined };
   };

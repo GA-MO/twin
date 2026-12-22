@@ -9,7 +9,7 @@ import { clean, trimLogs } from "./lib/clean.ts";
 import { loadOwnerCommand, runOwnerCommand } from "./lib/command.ts";
 import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, unmetRequirement } from "./lib/collector.ts";
 import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
-import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, notifyDone, markVerify, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
+import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, notifyDone, markVerify, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
 import { ownerFiles } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
@@ -129,7 +129,7 @@ async function followupCmd(args: string[]) {
   if (!id) throw new Error("ใช้: followup <id> [--fix] [--approve push,shared-write,delete] [--secret <name>[,<name>]] [--pick l1=B] [--take] <ข้อความ | < stdin>");
   const text = message.join(" ").trim() || (process.stdin.isTTY || picks.length ? "" : (await Bun.stdin.text()).trim());
   if (!text && !picks.length) throw new Error("ต้องมีข้อความ ทาง argument หรือ stdin");
-  const { queued, view } = await followup(id, approve, text, { take, secrets, fix: fixAt >= 0, picks });
+  const { queued, view } = await followup(id, approve, text, { take, secrets, fix: fixAt >= 0, picks: picks.map(parsePick) });
   console.log(queued ? `เข้าคิวแล้ว จะส่งต่อทันทีที่ turn ${view.turn} จบ · รอผล: bun twin.ts wait ${id}` : `ส่ง turn ${view.turn} แล้ว · รอผล: bun twin.ts wait ${id}`);
 }
 

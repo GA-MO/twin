@@ -647,23 +647,30 @@ function lockOptions(id: string, lock: string): Report["locks"][number]["options
   return [];
 }
 
-function pickLocks(id: string, picks: string[]): string[] {
+export type LockChoice = { lock: string; names: string[] | "skip" };
+
+export function parsePick(p: string): LockChoice {
+  const m = p.match(/^(l\d+)=(.+)$/i);
+  if (!m) throw new Error(`--pick ต้องเป็น <lock>=<แบบ> เช่น l1=B, l1=A+C หรือ l1=${SKIP_PICK} (ได้ "${p}")`);
+  if (m[2]!.trim().toLowerCase() === SKIP_PICK) return { lock: m[1]!, names: SKIP_PICK };
+  const names = m[2]!.split("+").map((x) => x.trim()).filter(Boolean);
+  if (!names.length) throw new Error(`--pick ${p}: ต้องบอกแบบอย่างน้อยหนึ่งแบบ`);
+  return { lock: m[1]!, names };
+}
+
+function pickLocks(id: string, picks: LockChoice[]): string[] {
   if (!picks.length) return [];
   if (readRun(id).status === "running") throw new Error("turn นี้ยังรันอยู่: รอให้จบแล้วค่อยเลือกแบบ (bun twin.ts wait " + id + ")");
   const path = join(runDir(id), "run.json");
   const raw: Record<string, unknown> = JSON.parse(readFileSync(path, "utf8"));
   const run = RunFile.parse(raw);
   const chosen = picks.map((p) => {
-    const m = p.match(/^(l\d+)=(.+)$/i);
-    if (!m) throw new Error(`--pick ต้องเป็น <lock>=<แบบ> เช่น l1=B, l1=A+C หรือ l1=${SKIP_PICK} (ได้ "${p}")`);
-    const lock = run.locks.find((l) => l.id === m[1]!.toLowerCase());
-    if (!lock) throw new Error(`งานนี้ไม่มีล็อก ${m[1]} (มี: ${run.locks.map((l) => l.id).join(", ") || "ไม่มี"})`);
+    const lock = run.locks.find((l) => l.id === p.lock.toLowerCase());
+    if (!lock) throw new Error(`งานนี้ไม่มีล็อก ${p.lock} (มี: ${run.locks.map((l) => l.id).join(", ") || "ไม่มี"})`);
     if (!isOpen(lock)) throw new Error(`${lock.id} ตัดสินไปแล้ว: ${lock.waived ? "เจ้าของให้ข้าม" : lock.approved.join(", ")}`);
-    if (m[2]!.trim().toLowerCase() === SKIP_PICK) return { lock, files: [] };
+    if (p.names === SKIP_PICK) return { lock, files: [] };
     const options = lockOptions(id, lock.id);
-    const names = m[2]!.split("+").map((x) => x.trim().toLowerCase()).filter(Boolean);
-    if (!names.length) throw new Error(`--pick ${p}: ต้องบอกแบบอย่างน้อยหนึ่งแบบ`);
-    const files = [...new Set(names)].map((name) => {
+    const files = [...new Set(p.names.map((x) => x.trim().toLowerCase()))].map((name) => {
       const i = options.findIndex((x) => x.name.trim().toLowerCase() === name);
       const o = options[i];
       if (!o) throw new Error(`${lock.id} ไม่มีแบบ "${name}" ใน report (มี: ${options.map((x) => x.name).join(", ") || "ไม่มี"})`);
@@ -699,15 +706,29 @@ function pickLocks(id: string, picks: string[]): string[] {
   );
 }
 
-export async function followup(id: string, approve: Gate[], message: string, opts: { take?: boolean; secrets?: string[]; fix?: boolean; picks?: string[] } = {}): Promise<{ queued: boolean; view: RunView }> {
+export class MovedOn extends Error {}
+
+export async function followup(id: string, approve: Gate[], message: string, opts: { take?: boolean; secrets?: string[]; fix?: boolean; picks?: LockChoice[]; answers?: number } = {}): Promise<{ queued: boolean; view: RunView }> {
   if (readRun(id).status === "closed") throw new Error("งานนี้ปิดแล้ว");
   for (const name of opts.secrets ?? []) if (!(await getSecret(name))) throw new Error(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`);
   claim(id, opts.take === true);
-  const pickedIds = new Set((opts.picks ?? []).map((p) => p.split("=")[0]!.trim().toLowerCase()));
+  const pickedIds = new Set((opts.picks ?? []).map((p) => p.lock.toLowerCase()));
   const unpicked = readRunFile(id).locks.filter((l) => isOpen(l) && !pickedIds.has(l.id));
   if (approve.includes("push") && unpicked.length) throw new Error(`ยังมีล็อกที่เจ้าของยังไม่เลือกแบบ (${unpicked.map((l) => l.id).join(", ")}): เลือกด้วย --pick ก่อน push`);
   const noClaude = claudeProblem();
   if (noClaude) throw new Error(noClaude);
+  if (opts.answers === undefined) return send(id, approve, message, opts, false);
+  const next = turnDir(id, opts.answers + 1);
+  if (lastTurn(id) !== opts.answers || readRun(id).status === "running" || !claimTurn(id, opts.answers + 1)) throw new MovedOn(`งานนี้ไปต่อจาก turn ${opts.answers} แล้ว`);
+  try {
+    return await send(id, approve, message, opts, true);
+  } catch (e) {
+    if (!existsSync(join(next, "pid"))) rmSync(next, { recursive: true, force: true });
+    throw e;
+  }
+}
+
+async function send(id: string, approve: Gate[], message: string, opts: { secrets?: string[]; fix?: boolean; picks?: LockChoice[] }, isClaimed: boolean): Promise<{ queued: boolean; view: RunView }> {
   const picked = pickLocks(id, opts.picks ?? []);
   const added = addSecrets(id, opts.secrets ?? []);
   const run = readRunFile(id);
@@ -716,7 +737,7 @@ export async function followup(id: string, approve: Gate[], message: string, opt
   mkdirSync(queueDir(id), { recursive: true });
   writeFileSync(join(queueDir(id), `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.json`), JSON.stringify({ message: text, approve, fix: opts.fix === true, pick: picked.length > 0 && !message.trim() }));
   const queued = readRun(id).status === "running";
-  if (!queued) await drain(id);
+  if (!queued) await drain(id, undefined, isClaimed);
   return { queued, view: readRun(id) };
 }
 
@@ -855,12 +876,12 @@ function claimTurn(id: string, n: number): boolean {
   }
 }
 
-export async function drain(id: string, endedTurn?: number) {
+export async function drain(id: string, endedTurn?: number, isClaimed = false) {
   const dir = queueDir(id);
   if (existsSync(join(runDir(id), "closed.md")) || !existsSync(dir)) return;
   const n = lastTurn(id) + 1;
   if (endedTurn !== undefined && n !== endedTurn + 1) return;
-  if (!claimTurn(id, n)) return;
+  if (!isClaimed && !claimTurn(id, n)) return;
   const claimed = readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => {
     const to = join(dir, `${f}.${process.pid}`);
     try {

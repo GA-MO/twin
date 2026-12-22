@@ -18,7 +18,8 @@ const approve = (job: Job, gates: string[]) => reply({ run: job.id, turn: job.tu
 export function openLabel(need: Need): string {
   if (need.kind === "question") return need.list.length ? `Answer ${plural(need.list.length, "question")}` : "Write an answer";
   if (need.kind === "pick") return need.locks.length > 1 ? `Pick ${need.locks.length} designs` : "Pick a design";
-  return need.kind === "approve" ? "See what it asks" : "Reply";
+  if (need.kind === "approve") return "See what it asks";
+  return need.canReply ? "Reply" : "See what happened";
 }
 
 export function QuickAnswers({ job, need, onOpen }: { job: Job; need: Need; onOpen(): void }) {
@@ -57,9 +58,16 @@ export function Said({ job, sent }: { job: Job; sent: Sent }) {
         </button>
       )}
       {sent.state === "failed" && (
-        <button className="link" onClick={() => (sent.moved ? undo(job.id) : reply(sent.body, sent.label))}>
-          {sent.moved ? "OK" : "Send again"}
-        </button>
+        <div className="row">
+          {!sent.moved && (
+            <button className="link" onClick={() => reply(sent.body, sent.label)}>
+              Send again
+            </button>
+          )}
+          <button className="link" onClick={() => undo(job.id)}>
+            {sent.moved ? "OK" : "Change it"}
+          </button>
+        </div>
       )}
     </div>
   );
@@ -164,7 +172,7 @@ function Pick({ job, locks }: { job: Job; locks: LockPick[] }) {
 
 export function FullAnswer({ job, need, sent }: { job: Job; need: Need; sent: Sent | null }) {
   const { canAct } = useMe();
-  const hasQuick = need.kind === "approve" || (need.kind === "question" && !need.list.length && need.answers.length > 0);
+  const hasQuick = need.kind === "approve" || need.kind === "pick" || (need.kind === "question" && !need.list.length && need.answers.length > 0);
   return (
     <section className="need">
       {need.text && <p className="ask-text">{need.text}</p>}
@@ -189,7 +197,7 @@ export function FullAnswer({ job, need, sent }: { job: Job; need: Need; sent: Se
                 ))}
             </div>
           )}
-          {!(need.kind === "question" && need.list.length > 0) && need.kind !== "pick" && <FreeText job={job} label={need.kind === "stuck" ? "Tell the worker what to do next" : "Your answer"} isAlone={!hasQuick} />}
+          {!(need.kind === "question" && need.list.length > 0) && !(need.kind === "stuck" && !need.canReply) && <FreeText job={job} label={need.kind === "stuck" ? "Tell the worker what to do next" : "Your answer"} isAlone={!hasQuick} />}
         </>
       )}
     </section>

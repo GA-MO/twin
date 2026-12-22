@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -107,14 +107,25 @@ function linesWith(chunk: Buffer): string[] {
   });
 }
 
+const entriesOf = (dir: string): string[] => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
+
 function transcripts(dir: string, since: number): { path: string; size: number }[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && !TEMP_PROJECT.test(d.name))
-    .flatMap((d) => readdirSync(join(dir, d.name)).flatMap((f) => (f.endsWith(".jsonl") ? [join(dir, d.name, f)] : [])))
+  return entriesOf(dir)
+    .filter((project) => !TEMP_PROJECT.test(project))
+    .flatMap((project) => entriesOf(join(dir, project)).flatMap((f) => (f.endsWith(".jsonl") ? [join(dir, project, f)] : [])))
     .flatMap((path) => {
-      const s = statSync(path, { throwIfNoEntry: false });
-      return s && s.mtimeMs >= since ? [{ path, size: s.size }] : [];
+      try {
+        const s = statSync(path);
+        return s.mtimeMs >= since ? [{ path, size: s.size }] : [];
+      } catch {
+        return [];
+      }
     });
 }
 
@@ -157,7 +168,7 @@ export function createUsage(dir: string): Usage {
     const since = now - WINDOW_MS;
     const grown = transcripts(dir, since).filter((t) => t.size !== read.get(t.path));
     const readers = Array.from({ length: READERS }, async () => {
-      for (let t = grown.pop(); t; t = grown.pop()) await readNew(t.path, t.size, since);
+      for (let t = grown.pop(); t; t = grown.pop()) await readNew(t.path, t.size, since).catch(() => {});
     });
     await Promise.all(readers);
     isReady = true;

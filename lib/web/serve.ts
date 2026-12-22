@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
-import { Answer, answer, CollectorAct, runCollectorAct } from "./act.ts";
+import { Answer, answer, CollectorAct, runCollectorAct, stopCollectors } from "./act.ts";
 import { jobDetail, stillFile } from "./detail.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import { refuse, SECURITY_HEADERS } from "./guard.ts";
@@ -85,6 +85,7 @@ async function readBody<T>(req: Request, shape: z.ZodType<T>): Promise<T | null>
 }
 
 const READ_ONLY: ActResult = { ok: false, why: "This page is showing another twin's data, so it cannot change anything.", moved: false };
+const STOPPING: ActResult = { ok: false, why: "twin is stopping, so nothing was sent.", moved: false };
 const BAD_BODY: ActResult = { ok: false, why: "The page sent something this server does not understand. Reload the page.", moved: false };
 
 export type Web = { url: string; stop(): Promise<void> };
@@ -109,13 +110,18 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
     }, 5_000),
     profile: createFeed(() => profileData(usage, Date.now(), () => feeds.profile.poke()), 10_000),
   };
+  const acting = new Set<Promise<ActResult>>();
+  let isStopping = false;
   const poke = () => PAGES.forEach((p) => feeds[p].poke());
 
   const act = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<ActResult>): Promise<Response> => {
     if (!me.canAct) return json(READ_ONLY, 403);
     const body = await readBody(req, shape);
     if (body === null) return json(BAD_BODY, 400);
-    const result = await run(body);
+    if (isStopping) return json(STOPPING, 503);
+    const doing = run(body);
+    acting.add(doing);
+    const result = await doing.finally(() => acting.delete(doing));
     poke();
     return json(result, result.ok ? 200 : 409);
   };
@@ -178,7 +184,13 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
         maxRequestBodySize: BODY_MAX,
         fetch: (req, s) => handle(req, s).catch((e: unknown) => json({ ok: false, why: e instanceof Error ? e.message : String(e) }, 500)),
       });
-      return { url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
+      const stop = async () => {
+        isStopping = true;
+        stopCollectors();
+        await Promise.allSettled(acting);
+        await server.stop(true);
+      };
+      return { url: `http://127.0.0.1:${server.port}`, stop };
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EADDRINUSE")) throw e;
       if (await isMine(p)) return { already: `http://127.0.0.1:${p}` };

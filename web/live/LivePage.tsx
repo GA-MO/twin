@@ -176,7 +176,8 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
         onPointerCancel={up}
         onScroll={(e) => e.currentTarget.scrollTo(0, 0)}
         onClickCapture={(e) => {
-          if (press.current?.isDrag) e.stopPropagation();
+          if (e.detail === 0) press.current = null;
+          else if (press.current?.isDrag) e.stopPropagation();
         }}
         onClick={(e) => {
           if (opened && e.target instanceof Element && !e.target.closest(".node")) setOpened(null);

@@ -11,7 +11,7 @@ export type Need =
   | { kind: "question"; text: string; list: string[]; answers: string[] }
   | { kind: "approve"; text: string; gates: string[] }
   | { kind: "pick"; text: string; locks: LockPick[] }
-  | { kind: "stuck"; text: string };
+  | { kind: "stuck"; text: string; canReply: boolean };
 
 export type Sub = { id: string; title: string; isRunning: boolean; calls: number; startedAt: number; activeAt: number };
 

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
@@ -26,6 +26,8 @@ test("numbered questions become one question each, and a numbered list of finish
   expect(questionsIn("ต้องตอบก่อน: 1. ย้ายคืนนี้ไหม 2) เก็บกี่วัน หรือลบเลย (3) ใครกดปุ่ม?")).toEqual({ text: "ต้องตอบก่อน:", list: ["ย้ายคืนนี้ไหม", "เก็บกี่วัน หรือลบเลย", "ใครกดปุ่ม?"] });
   expect(questionsIn("1. moved the files 2. ran the tests 3. pushed").list).toEqual([]);
   expect(questionsIn("Use version 2. or stay?")).toEqual({ text: "Use version 2. or stay?", list: [] });
+  for (const whole of ["Should the timeout be 1.5 or 2.5 seconds?", "Should we support React 1.x or 2.x?", "ใช้ระยะ 1.5 หรือ 2.5 วินาที?"]) expect(questionsIn(whole)).toEqual({ text: whole, list: [] });
+  expect(questionsIn("1.ย้ายคืนนี้ไหม 2.เก็บกี่วันหรือลบ").list).toHaveLength(2);
   expect(questionsIn("")).toEqual({ text: "", list: [] });
 });
 
@@ -87,6 +89,23 @@ test("a feed sends the latest state to a new page, stays silent when nothing cha
   value = "b";
   await Bun.sleep(30);
   expect(got).toHaveLength(count);
+});
+
+test("a page opened after everyone left never gets the state from before", async () => {
+  let value = "old";
+  const feed = createFeed(async () => {
+    const now = value;
+    await Bun.sleep(20);
+    return now;
+  }, 5);
+  feed.subscribe(() => {})();
+  await Bun.sleep(40);
+  value = "new";
+  const got: string[] = [];
+  const leave = feed.subscribe((m) => got.push(m));
+  await Bun.sleep(40);
+  leave();
+  expect(got).toEqual(['{"ok":true,"data":"new"}']);
 });
 
 const edge = (key: string, chat: string, kind: Edge["kind"]): Edge => ({ ...newEdge({ key, chat, job: key, isSub: false, kind, calls: 40 }, 0, 0.1, false), length: 500 });
@@ -224,6 +243,14 @@ test("skills are counted once per use inside 30 days, and only new lines are rea
   await usage.scan(now);
   expect(usage.uses("paint", now)).toBe(3);
   await createUsage(join(dir, "nowhere")).scan(now);
+  const locked = join(dir, "locked");
+  mkdirSync(locked);
+  chmodSync(locked, 0o000);
+  chmodSync(file, 0o000);
+  const careful = createUsage(dir);
+  await careful.scan(now);
+  expect(careful.isReady()).toBe(true);
+  chmodSync(locked, 0o755);
   rmSync(dir, { recursive: true });
 });
 

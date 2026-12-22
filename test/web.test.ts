@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
 import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
@@ -96,6 +98,67 @@ test("answering from the page leaves the run with the chat that sent it", async 
   const after = await live.until((m) => jobIn(m, id)?.state === "working");
   expect(after.ok && after.data.chats.find((c) => c.jobs.some((j) => j.id === id))?.id).toBe("chat-one");
   s.finish("owner-stays", {});
+  await s.reviewed(id);
+  await live.close();
+}, 60_000);
+
+test("an answer never lands on a later question when the chat answers the same job first", async () => {
+  const id = s.dispatch(project, "two-answers", s.brief("Two answers"), "chat-one");
+  s.finish("two-answers", { outcome: "needs-input", question: "First question?" });
+  await s.reviewed(id);
+  const claimedByChat = join(s.repo, "runs", id, "turn-2");
+  mkdirSync(claimedByChat);
+  expect(await answer({ run: id, turn: 1, reply: { kind: "text", text: "FROM THE PAGE" } })).toMatchObject({ ok: false, moved: true });
+  rmSync(claimedByChat, { recursive: true });
+  expect(s.twin(["followup", id], "FROM THE CHAT", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  s.finish("two-answers", { outcome: "needs-input", question: "Second question?" });
+  await s.reviewed(id);
+  await Bun.sleep(500);
+  expect(s.prompts("two-answers")).toContain("FROM THE CHAT");
+  expect(s.prompts("two-answers")).not.toContain("FROM THE PAGE");
+  expect(await answer({ run: id, turn: 2, reply: { kind: "text", text: "To the second" } })).toEqual({ ok: true });
+  s.finish("two-answers", {});
+  await s.reviewed(id);
+}, 60_000);
+
+test("an answer sent just before the page's server stops still reaches the worker", async () => {
+  const own = await s.serve();
+  const id = s.dispatch(project, "last-word", s.brief("Last word"), "chat-one");
+  s.finish("last-word", { outcome: "needs-approval", question: "Carry on?", gates_requested: [] });
+  await s.reviewed(id);
+  expect((await (await fetch(`${own.url}/api/job/${id}`)).json()).job.need).toMatchObject({ kind: "question", text: "Carry on?" });
+  const sending = fetch(`${own.url}/api/answer`, { method: "POST", body: JSON.stringify({ run: id, turn: 1, reply: { kind: "text", text: "KEEP ME" } }), headers: { origin: own.url, "content-type": "application/json", "x-twin-act": "1" } }).catch(() => null);
+  await Bun.sleep(120);
+  expect(await own.stop()).toBe(0);
+  await sending;
+  await Bun.sleep(400);
+  expect(s.prompts("last-word")).toContain("KEEP ME");
+  s.finish("last-word", {});
+  await s.reviewed(id);
+}, 60_000);
+
+test("a design whose name holds a plus sign can be picked, and a refused pick leaves the job free to answer", async () => {
+  const id = s.dispatch(project, "pick-one", s.brief("Pick one"), "chat-one");
+  const file = join(s.repo, "runs", id, "run.json");
+  const image = join(s.work, "still.png");
+  writeFileSync(image, "x");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), locks: [{ id: "l1", part: "Header", approved: [], waived: false }] }));
+  s.finish("pick-one", { outcome: "needs-input", question: "Pick", locks: [{ lock: "l1", options: [{ name: "Tabs + list", file: image, why: "w" }, { name: "B", file: image, why: "w" }] }] });
+  await s.reviewed(id);
+  expect(await answer({ run: id, turn: 1, reply: { kind: "pick", picks: { l1: "Nope" }, text: "" } })).toMatchObject({ ok: false, moved: false });
+  expect(await answer({ run: id, turn: 1, reply: { kind: "pick", picks: { l1: "Tabs + list" }, text: "" } })).toEqual({ ok: true });
+  s.finish("pick-one", {});
+  await s.reviewed(id);
+}, 60_000);
+
+test("a closed chat's title is read only after the owner agreed to share past chats", async () => {
+  mkdirSync(join(s.home, ".claude/projects/fixture"), { recursive: true });
+  writeFileSync(join(s.home, ".claude/projects/fixture/closed-chat.jsonl"), `${JSON.stringify({ type: "custom-title", customTitle: "Private title" })}\n`);
+  const id = s.dispatch(project, "quiet-chat", s.brief("Quiet chat"), "closed-chat");
+  const live = watch("live");
+  const seen = await live.until((m) => jobIn(m, id) !== undefined);
+  expect(seen.ok && seen.data.chats.find((c) => c.jobs.some((j) => j.id === id))?.name).toBe("Closed chat");
+  s.finish("quiet-chat", {});
   await s.reviewed(id);
   await live.close();
 }, 60_000);

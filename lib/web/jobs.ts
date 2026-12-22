@@ -4,7 +4,7 @@ import { isQuiet, lane } from "../../mods/twin/hooks/lanes.ts";
 import type { Job, JobState, Need, ReportRow, Sub } from "./types.ts";
 
 const RECENT_MS = 10 * 60_000;
-const ITEM = /(?:^|\s)[([]?([1-9])[.)\]]\s*(?=\S)/g;
+const ITEM = /(?:^|\s)[([]?([1-9])(?:\.(?=[\sก-๙])|[)\]])\s*(?=\S)/g;
 const ASKS = /[?？]|ไหม|มั้ย|หรือ|อะไร|ไหน|เท่าไ|เมื่อไ|อย่างไร|ยังไง|\b(which|what|should|shall|do you|does|when|how|or)\b/i;
 
 const blank = (text: string | null | undefined) => ["", "-", "ไม่มี", "none"].includes((text ?? "").trim().toLowerCase());
@@ -38,9 +38,10 @@ export type RunFacts = { view: RunView; summary: RunSummary; title: string; star
 
 function needOf(v: RunView, image: (lock: string, option: number) => string | null): Need | null {
   if (v.status === "running" || v.status === "closed") return null;
-  if (v.status === "crashed") return { kind: "stuck", text: "The worker stopped before it could report. Send it a message to carry on." };
+  if (v.turn === 0) return { kind: "stuck", text: `It never started. Ask ${v.agent} in Claude to send it again.`, canReply: false };
+  if (v.status === "crashed") return { kind: "stuck", canReply: true, text: "The worker stopped before it could report. Send it a message to carry on." };
   const report = v.report;
-  if (!report) return { kind: "stuck", text: v.answer ?? v.rawResult ?? "The worker finished without a report." };
+  if (!report) return { kind: "stuck", canReply: true, text: v.answer ?? v.rawResult ?? "The worker finished without a report." };
   const waiting = v.locks.filter(isOpen);
   const picks = waiting.flatMap((l) => {
     const options = report.locks.find((r) => r.lock.trim().toLowerCase() === l.id)?.options ?? [];
@@ -49,9 +50,9 @@ function needOf(v: RunView, image: (lock: string, option: number) => string | nu
   if (picks.length) return { kind: "pick", text: blank(report.question) ? "Pick one to build from." : report.question!, locks: picks };
   if (report.outcome === "needs-approval") {
     const why = !blank(report.question) ? report.question! : !blank(report.pending) ? report.pending : report.did;
-    return { kind: "approve", text: why, gates: report.gates_requested };
+    return report.gates_requested.length ? { kind: "approve", text: why, gates: report.gates_requested } : { kind: "question", ...questionsIn(why), answers: report.answers };
   }
-  if (report.outcome === "blocked") return { kind: "stuck", text: [report.question, report.pending, report.did].find((t) => !blank(t)) ?? "The worker is blocked." };
+  if (report.outcome === "blocked") return { kind: "stuck", canReply: true, text: [report.question, report.pending, report.did].find((t) => !blank(t)) ?? "The worker is blocked." };
   const text = !blank(report.question) ? report.question! : report.pending;
   if (report.outcome === "needs-input") return { kind: "question", ...questionsIn(blank(text) ? report.did : text), answers: report.answers };
   const asked = questionsIn(text);
