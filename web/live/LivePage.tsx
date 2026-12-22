@@ -23,12 +23,12 @@ const useIsPhone = () =>
     () => phone.matches,
   );
 
-function Boss({ chat, sent, size }: { chat: Chat; sent: number; size: number }) {
+function Boss({ chat, sent, size }: { chat: Chat; sent: Job[]; size: number }) {
   const { name } = useMe();
   const isShut = !chat.isOpen && chat.id !== "none" && chat.name !== "Closed chat";
   return (
     <div className="boss">
-      <Face who="gamo" mood={chat.isOpen ? "look" : "done"} size={size} id={chat.id} />
+      <Face who="twin" mood={chat.isOpen ? "look" : "done"} size={size} id={chat.id} />
       <div>
         <b>{name}</b>
         <span className="chat" title={chat.name}>
@@ -36,14 +36,16 @@ function Boss({ chat, sent, size }: { chat: Chat; sent: number; size: number }) 
         </span>
         <span>
           {isShut && "Closed chat. "}
-          {chatNote(chat, sent)}
+          {chatNote(sent)}
         </span>
       </div>
     </div>
   );
 }
 
-const sentBy = (data: LiveData, chat: Chat) => data.chats.find((c) => c.id === chat.id)?.jobs.length ?? 0;
+const isControl = (target: EventTarget) => target instanceof Element && target.closest("button,a,textarea,.subs") !== null;
+
+const sentBy = (data: LiveData, chat: Chat) => data.chats.find((c) => c.id === chat.id)?.jobs ?? [];
 
 function Head({ data, sentOf, showsOver, onShowOver, children }: { data: LiveData; sentOf: SentOf; showsOver: boolean; onShowOver(): void; children?: React.ReactNode }) {
   const h = headline(tally(data, sentOf));
@@ -168,7 +170,7 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
   };
 
   const pressJob = (job: Job) => (e: { target: EventTarget }) => {
-    if (press.current?.isDrag || (e.target instanceof Element && e.target.closest("button,a,textarea"))) return;
+    if (press.current?.isDrag || isControl(e.target)) return;
     if (job.subs.length) setOpened(opened === job.id ? null : job.id);
     else onDetails(job.id);
   };
@@ -280,7 +282,16 @@ function ListView({ data, chats, opened, setOpened, onDetails, sentOf, showsOver
             {c.jobs
               .toSorted((a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || Number(isOver(a)) - Number(isOver(b)))
               .map((j) => (
-                <li key={j.id} data-job={j.id} className={isWaiting(j) && !sentOf(j) ? "ask" : isOver(j) ? "over" : "live"}>
+                <li
+                  key={j.id}
+                  data-job={j.id}
+                  className={isWaiting(j) && !sentOf(j) ? "ask" : isOver(j) ? "over" : "live"}
+                  onClick={(e) => {
+                    if (isControl(e.target)) return;
+                    if (j.subs.length) setOpened(opened === j.id ? null : j.id);
+                    else onDetails(j.id);
+                  }}
+                >
                   <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={() => onDetails(j.id)} />
                   {opened === j.id && (
                     <div className="subs">

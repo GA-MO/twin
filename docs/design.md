@@ -160,7 +160,7 @@ A finished turn of a run that a session owns stays off the band for ten minutes 
   | Grey, eyes closed, no motion | Finished. On the triangle: the chat is closed, or the job started without one |
 
   Only faces that work or wait move, by transform alone, and a face stops while it is off screen or dimmed. With reduced motion none moves, and the shapes, eyes and words still say everything.
-- **What an agent does now is read from its newest step, never written by a model.** Most agents write no text while they work, so their last sentence is usually missing. `lib/web/doing.ts` takes the newest tool call: the description the agent gave its own command, else a fixed phrase for that kind of tool and the file it touches. A card shows three working agents in full, then counts; finished ones are up to six sleeping faces and a number. Opening the card shows the newest agents one by one.
+- **What an agent does now is read from its newest step, never written by a model.** Most agents write no text while they work, so their last sentence is usually missing. `lib/web/doing.ts` takes the newest tool call: the description the agent gave its own command, else a fixed phrase for that kind of tool and the file it touches. A command with no description gets a phrase only when the phrase covers all of it; otherwise the card says "Running a command". Secrets are masked before any of it leaves the server. A card shows three working agents in full, then counts; finished ones are up to five sleeping faces and a number. Opening the card shows the newest agents one by one.
 
 `TWIN_READ_ROOT=<another twin>` shows that twin's data read-only while developing in a worktree; every action and every other command refuses.
 

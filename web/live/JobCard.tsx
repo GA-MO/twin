@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import type { Job, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
 import { duration, plural } from "../format.ts";
@@ -64,6 +65,26 @@ function Crew({ job }: { job: Job }) {
   );
 }
 
+function Actions({ onDetails, onClose }: { onDetails(): void; onClose(): void }) {
+  const el = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const bar = el.current;
+    return () => {
+      if (bar?.contains(document.activeElement)) bar.closest(".card")?.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
+    };
+  }, []);
+  return (
+    <footer ref={el}>
+      <button className="chip" onClick={onDetails}>
+        Details
+      </button>
+      <button className="chip" onClick={onClose}>
+        Close
+      </button>
+    </footer>
+  );
+}
+
 export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job: Job; sent: Sent | null; isOpened: boolean; now: number; onToggle(): void; onDetails(): void }) {
   const isAsking = isWaiting(job) && !sent;
   const hasCrew = job.subs.length > 0;
@@ -86,16 +107,7 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
         <p>{nowText(job) || "Starting"}</p>
         {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={onDetails} />}
         {sent && <Said job={job} sent={sent} />}
-        {isOpened && (
-          <footer>
-            <button className="chip on" onClick={onDetails}>
-              Details
-            </button>
-            <button className="chip on" onClick={onToggle}>
-              Close
-            </button>
-          </footer>
-        )}
+        {isOpened && <Actions onDetails={onDetails} onClose={onToggle} />}
       </article>
       {hasCrew && !isOpened && <Crew job={job} />}
     </>

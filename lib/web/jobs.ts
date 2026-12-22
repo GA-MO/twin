@@ -1,5 +1,6 @@
 import { isOpen } from "../briefs.ts";
 import type { RunSummary, RunView } from "../dispatch.ts";
+import { redact } from "../transcript.ts";
 import { isQuiet, lane } from "../../mods/twin/hooks/lanes.ts";
 import type { Job, JobState, Need, ReportRow, Sub } from "./types.ts";
 
@@ -67,7 +68,7 @@ function stateOf(f: RunFacts, need: Need | null): JobState {
   return lane(f.summary) === "ship" ? "ship" : "done";
 }
 
-const tidy = (text: string) => text.replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
+const tidy = (text: string) => redact(text).replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
 
 export function toJob(f: RunFacts, now: number, image: (run: string, lock: string, option: number) => string | null): Job {
   const v = f.view;

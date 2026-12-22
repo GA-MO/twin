@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { redact } from "../transcript.ts";
 
 const MAX = 90;
 const words = new Intl.Segmenter("th", { granularity: "word" });
 
 export function shorten(text: string, max = MAX): string {
-  const plain = text.replace(/[*`]+|^#+\s*/g, "").replace(/\s+/g, " ").trim();
-  const [first = ""] = plain.split(/(?<=[.!?])\s/);
+  const plain = redact(text).replace(/[*`]+|^#+\s*/g, "").replace(/\s+/g, " ").trim();
+  const [first = ""] = plain.split(/(?<=[.!?])(?<!\b[a-z]\.[a-z]\.)\s/i);
   const line = first.length > 12 ? first : plain;
   if (line.length <= max) return line.replace(/[.:]$/, "");
   let cut = 0;
@@ -19,22 +20,34 @@ export function shorten(text: string, max = MAX): string {
 const Tool = z.looseObject({ type: z.literal("tool_use"), name: z.string(), input: z.record(z.string(), z.unknown()) });
 const Line = z.looseObject({ message: z.looseObject({ content: z.array(z.unknown()) }) });
 
-const host = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : "a web page");
+const host = (url: string) => (URL.canParse(url) && new URL(url).hostname.replace(/^www\./, "")) || "a web page";
 
+const TEST = /^((bun|npm|pnpm|yarn)( run)? test|(bunx |npx |pnpm )?(vitest|jest|playwright test|pytest)|go test|cargo test)\b/;
 const COMMANDS: [RegExp, string][] = [
-  [/^((bun|npm|pnpm|yarn)( run)? test|(bunx |npx |pnpm )?(vitest|jest|playwright test|pytest)|go test|cargo test)\b/, "Running the tests"],
   [/^((bunx |npx |pnpm )?(tsc|vue-tsc|mypy)|(bun|npm|pnpm|yarn) run (typecheck|types))\b/, "Checking types"],
   [/^baton run\b/, "Checking in the browser"],
-  [/^git .*\b(diff|show|log|blame)\b/, "Reading the changes"],
-  [/^(rg|grep|ag|find|fd)\b/, "Searching the code"],
-  [/^(cat|sed|head|tail|less|ls|wc|awk|jq)\b/, "Reading files"],
+  [/^git( -[cC] \S+| --\S+)* (diff|show|log|blame|status)\b/, "Reading the changes"],
   [/^git\b/, "Working with git"],
+  [/^(rg|grep|ag)\b[^>]*$/, "Searching the code"],
+  [/^(find|fd)\b(?!.*\s-+(delete|exec|x|ok|fprint))[^>]*$/, "Searching the code"],
+  [/^(cat|head|tail|less|ls|wc|jq)\b[^>]*$/, "Reading files"],
+  [/^sed\s+-n\b(?!.*\s-i)[^>]*$/, "Reading files"],
   [/^(node|bun|bunx|npx|python3?|deno|ruby)\b/, "Running a script"],
 ];
+const ASIDE = /^(cd|echo|export|set|sleep|true|source|wait)\b|^$/;
+const SAY_NOTHING = "Running a command";
 
 export function commandWords(command: string): string {
-  const steps = (command.split("<<")[0] ?? "").split(/[\n;|]+|&&/).map((s) => s.trim().replace(/^(\w+=\S*\s+)+/, ""));
-  return COMMANDS.find(([is]) => steps.some((s) => is.test(s)))?.[1] ?? "Running a command";
+  const [head = "", ...heredoc] = command.replace(/'[^']*'|"(\\.|[^"\\])*"/g, "Q").split("<<");
+  const steps = head
+    .replace(/[&\d]?>+\s*(\/dev\/null|&\d)/g, "")
+    .split(/[\n;]+|&&|\|\|/)
+    .map((s) => (s.split("|")[0] ?? "").trim().replace(/^(\w+=\S*\s+)+/, ""))
+    .filter((s) => !ASIDE.test(s));
+  if (steps.some((s) => TEST.test(s))) return "Running the tests";
+  const said = new Set(steps.map((s) => COMMANDS.find(([is]) => is.test(s))?.[1] ?? SAY_NOTHING));
+  const [only = SAY_NOTHING, ...others] = said;
+  return others.length || (heredoc.length && only === "Reading files") ? SAY_NOTHING : only;
 }
 
 export function toolWords(name: string, input: Record<string, unknown>): string | null {
@@ -49,7 +62,9 @@ export function toolWords(name: string, input: Record<string, unknown>): string 
   if (name === "WebSearch") return text("query") ? `Searching the web for ${text("query")}` : "Searching the web";
   if (name === "Skill") return text("skill") ? `Following ${text("skill").split(":").at(-1)}` : null;
   if (name === "SubagentHandback" || name === "StructuredOutput") return "Reporting back";
+  if (name === "Agent" || name === "Task") return "Sending another agent";
   if (/^mcp__.*(chrome|browser|playwright)/i.test(name)) return "Checking in the browser";
+  if (name.startsWith("mcp__")) return "Using a connected tool";
   return null;
 }
 

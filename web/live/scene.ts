@@ -8,7 +8,8 @@ import type { Kind } from "./lights.ts";
 const RECENT_MS = 10 * 60_000;
 export const MAX_SUBS = 16;
 const MAX_WORKING = 3;
-const MAX_FACES = 6;
+const MAX_ALSO_WORKING = 3;
+const MAX_ASLEEP = 5;
 
 export type SentOf = (job: Job) => Sent | null;
 
@@ -56,14 +57,14 @@ export function moodOf(job: Job, sent: Sent | null): Mood {
 export type Faces = { count: number; faces: Sub[] };
 
 export function crewOf(job: Job): { working: Sub[]; moreWorking: Faces; done: Faces } {
-  const group = (subs: Sub[]): Faces => ({ count: subs.length, faces: subs.slice(0, MAX_FACES) });
+  const group = (subs: Sub[], max: number): Faces => ({ count: subs.length, faces: subs.slice(0, max) });
   const working = job.subs.filter((s) => s.isRunning);
-  return { working: working.slice(0, MAX_WORKING), moreWorking: group(working.slice(MAX_WORKING)), done: group(job.subs.filter((s) => !s.isRunning)) };
+  return { working: working.slice(0, MAX_WORKING), moreWorking: group(working.slice(MAX_WORKING), MAX_ALSO_WORKING), done: group(job.subs.filter((s) => !s.isRunning), MAX_ASLEEP) };
 }
 
-export function chatNote(chat: Chat, sent: number): string {
-  const hidden = sent - chat.jobs.length;
-  return `Sent ${plural(sent, "worker")}${hidden ? `, ${hidden} finished` : ""}`;
+export function chatNote(jobs: Job[]): string {
+  const over = jobs.filter(isOver).length;
+  return `Sent ${plural(jobs.length, "worker")}${over ? `, ${over} finished` : ""}`;
 }
 
 export const shownSubs = (job: Job) => job.subs.slice(0, MAX_SUBS);

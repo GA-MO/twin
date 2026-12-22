@@ -89,6 +89,7 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     boxes = model.chats.map((c) => ({
       key: c.key,
       w: nodes.get(`chat:${c.key}`)?.offsetWidth ?? 200,
+      h: nodes.get(`chat:${c.key}`)?.offsetHeight ?? FACE,
       jobs: c.jobs.map((j) => {
         const e = nodes.get(j.key);
         const card = e?.querySelector<HTMLElement>(".card");
@@ -140,10 +141,11 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
   const trace = () => {
     paths = new Map();
     plan.jobs.forEach((j) => {
-      const at = chats.get(plan.chats[j.chat]!.key)!;
+      const chat = plan.chats[j.chat]!;
+      const at = chats.get(chat.key)!;
       const body = jobs.get(j.key)!.body;
       const shift = j.gutter === null ? null : j.gutter + body.x - body.tx;
-      paths.set(j.key, jobPath({ x: at.x, y: at.y }, { x: body.x, y: body.y, port: j.port, gutter: shift }));
+      paths.set(j.key, jobPath({ ...chat, x: at.x, y: at.y }, { x: body.x, y: body.y, port: j.port, gutter: shift }));
     });
     const job = openedJob();
     const place = job ? jobs.get(job.key) : undefined;
@@ -191,7 +193,7 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     };
     const crowded =
       isUnder(-34, -34, 68, 68) ||
-      plan.chats.some((c) => isUnder(chats.get(c.key)!.x - FACE / 2, c.y - FACE / 2, c.w, FACE)) ||
+      plan.chats.some((c) => isUnder(chats.get(c.key)!.x - FACE / 2, c.y - FACE / 2, c.w, c.h)) ||
       [...jobs.values()].some((p) => isUnder(p.body.x - p.job.w / 2, p.body.y, p.job.w, p.job.h + p.job.crewH)) ||
       subs.some((s) => isUnder(s.x, s.y, SUB_W, subH));
     if (crowded !== isCrowded) events.onCrowded((isCrowded = crowded));

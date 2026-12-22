@@ -3,8 +3,8 @@
 .face .bob{position:absolute;inset:0;transform-origin:50% 87%}
 .face .body{fill:var(--face);stroke:var(--live)}
 .face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%}
-.face.gamo{--dx:3.1%;--dy:1.6%}
-.face.gamo .eyes{transform-origin:50% 61%}
+.face.twin{--dx:3.1%;--dy:1.6%}
+.face.twin .eyes{transform-origin:50% 61%}
 .face.agent .body{stroke:var(--agent)}
 .face.done .body{stroke:var(--asleep)}
 .face.done .eyes{fill:none;stroke:var(--asleep-eye);stroke-width:3;stroke-linecap:round}

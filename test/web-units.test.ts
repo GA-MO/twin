@@ -130,19 +130,18 @@ test("a chat never has two lights on its lines at once, and every working or ask
   expect(nextLight([edge("d", "d", "done")], new Map())).toBeNull();
 });
 
-const chats = (sizes: number[], text = 300): ChatBox[] =>
-  sizes.map((n, i) => ({ key: `c${i}`, w: text, jobs: Array.from({ length: n }, (_, k) => ({ key: `c${i}j${k}`, w: k % 3 ? 244 : 292, h: 180 + (k % 4) * 30, crewH: (k % 5) * 70, subs: Array.from({ length: 9 }, (_, s) => `s${s}`), subH: 60 })) }));
+const chats = (sizes: number[], text = 300, tall = 64): ChatBox[] =>
+  sizes.map((n, i) => ({ key: `c${i}`, w: text, h: i % 2 ? 64 : tall, jobs: Array.from({ length: n }, (_, k) => ({ key: `c${i}j${k}`, w: k % 3 ? 244 : 292, h: 180 + (k % 4) * 30, crewH: (k % 5) * 70, subs: Array.from({ length: 9 }, (_, s) => `s${s}`), subH: 60 })) }));
 
 test("no card, crew or name overlaps another, and no line runs through one, with one job or forty, narrow or wide, open or closed", () => {
-  for (const sizes of [[1], [1, 1, 1], [3, 2], [12, 9, 1, 18]])
-    for (const width of [760, 1440])
-      for (const text of [90, 300])
+  for (const sizes of [[1], [1, 1, 1], [3, 2], [5], [12, 9, 1, 18]])
+    for (const width of [760, 1440, 2400])
+      for (const [text, tall] of [[90, 64], [300, 82], [300, 100]] as const)
         for (const opened of [null, "c0j0"]) {
-          const plan = layout(chats(sizes, text), opened, width);
-          const boxes = [
-            ...plan.jobs.map((j) => ({ l: j.x - j.w / 2, r: j.x + j.w / 2, t: j.y, b: j.y + j.h + j.crewH })),
-            ...plan.chats.map((c) => ({ l: c.x - FACE / 2, r: c.x - FACE / 2 + c.w, t: c.y - FACE / 2, b: c.y + FACE / 2 })),
-          ];
+          const plan = layout(chats(sizes, text, tall), opened, width);
+          const names = plan.chats.map((c) => ({ l: c.x + FACE / 2, r: c.x - FACE / 2 + c.w, t: c.y - FACE / 2, b: c.y - FACE / 2 + c.h }));
+          const cards = plan.jobs.map((j) => ({ l: j.x - j.w / 2, r: j.x + j.w / 2, t: j.y, b: j.y + j.h + j.crewH }));
+          const boxes = [...cards, ...plan.chats.map((c, i) => ({ ...names[i]!, l: c.x - FACE / 2 }))];
           const first = plan.jobs[0]!;
           if (opened) for (const p of subPlaces(first, 9, 60)) boxes.push({ l: p.x, r: p.x + 244, t: p.y, b: p.y + 60 });
           boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b).toBe(false)));
@@ -152,9 +151,9 @@ test("no card, crew or name overlaps another, and no line runs through one, with
             const path = jobPath(chat, j);
             const [x, y] = pointAt(path, path.len);
             expect([Math.round(x), Math.round(y)]).toEqual([Math.round(j.x - j.w / 2 + PORT), Math.round(j.y)]);
-            for (let at = path.trunk + 40; at < path.len - 1; at += 12) {
+            for (let at = path.trunk; at < path.len - 1; at += 6) {
               const [px, py] = pointAt(path, at);
-              expect(plan.jobs.some((o) => px > o.x - o.w / 2 && px < o.x + o.w / 2 && py > o.y && py < o.y + o.h + o.crewH)).toBe(false);
+              expect([...cards, ...names].some((o) => px > o.l && px < o.r && py > o.t && py < o.b)).toBe(false);
             }
           }
         }
@@ -162,7 +161,7 @@ test("no card, crew or name overlaps another, and no line runs through one, with
 });
 
 test("one line runs from you to a chat however many jobs it sent, in the colour of the job that needs you", () => {
-  const path = jobPath({ x: 100, y: 130 }, { x: 200, y: 240, port: -84, gutter: null });
+  const path = jobPath({ x: 100, y: 130, h: 64, rowY: 240 }, { x: 200, y: 240, port: -84, gutter: null });
   const at = (key: string, kind: Edge["kind"], lit: number) => ({ path, e: { ...edge(key, "a", kind), lit } });
   const [only, ...more] = trunks([at("a1", "live", 1.5), at("a2", "ask", 1), at("a3", "done", 1)]);
   expect(more).toEqual([]);
@@ -188,9 +187,8 @@ test("a crew of any size stays short: three working agents in full, the rest cou
   const crew = (on: number, off: number) => crewOf({ ...job("a", "working"), subs: [...Array.from({ length: on }, (_, i) => sub(`on${i}`, true)), ...Array.from({ length: off }, (_, i) => sub(`off${i}`, false))] });
   expect(crew(1, 7)).toMatchObject({ working: [{ id: "on0" }], moreWorking: { count: 0 }, done: { count: 7 } });
   const big = crew(12, 33);
-  expect([big.working.length, big.moreWorking.count, big.moreWorking.faces.length, big.done.count, big.done.faces.length]).toEqual([3, 9, 6, 33, 6]);
-  const chat = { id: "c", name: "c", isOpen: true, jobs: [job("a", "working")] };
-  expect([chatNote(chat, 1), chatNote(chat, 4)]).toEqual(["Sent 1 worker", "Sent 4 workers, 3 finished"]);
+  expect([big.working.length, big.moreWorking.count, big.moreWorking.faces.length, big.done.count, big.done.faces.length]).toEqual([3, 9, 3, 33, 5]);
+  expect([chatNote([job("a", "working")]), chatNote([job("a", "working"), job("b", "done"), job("c", "ship")])]).toEqual(["Sent 1 worker", "Sent 3 workers, 2 finished"]);
 });
 
 test("what an agent does now comes from its newest step, in its own words where it wrote some", () => {
@@ -201,12 +199,41 @@ test("what an agent does now comes from its newest step, in its own words where 
   expect(doingIn(line(["mcp__chrome-devtools__click", {}]))).toBe("Checking in the browser");
   expect(doingIn(line(["Bash", { command: 7 }]))).toBe("Running a command");
   for (const nothing of ["{ half", "null", "{}", '{"message":{"content":"text"}}', line(["TaskUpdate", {}])]) expect(doingIn(nothing)).toBeNull();
-  expect(["cd app && CI=1 bun test a.ts", "bunx tsc --noEmit", "git -C x diff main", "cat <<E\nbun test\nE", "git push", "./run.sh"].map(commandWords)).toEqual(["Running the tests", "Checking types", "Reading the changes", "Reading files", "Working with git", "Running a command"]);
+  expect(doingIn(line(["Read", { file_path: "/a.ts" }], ["mcp__design-tool__get_frame", {}]))).toBe("Using a connected tool");
+  expect(doingIn(line(["WebFetch", { url: "file:///etc/x" }]))).toBe("Reading a web page");
+  expect(doingIn(line(["Bash", { description: `Log in with ghp_${"a1".repeat(15)}` }]))).toBe("Log in with [ซ่อน]");
+});
+
+test("a command nobody described gets a phrase only when the phrase is true", () => {
+  const cases: [string, string][] = [
+    ["cd app && CI=1 bun test a.ts 2>&1 | tail -5", "Running the tests"],
+    ["bunx tsc --noEmit", "Checking types"],
+    ["git -C '/a b' diff main | head", "Reading the changes"],
+    ["cat a.ts; ls 2>/dev/null", "Reading files"],
+    ["sed -n 1,20p a.ts", "Reading files"],
+    ["rg 'a > b; rm x' src", "Searching the code"],
+    ["git commit -m 'fix login log'", "Working with git"],
+    ["git push origin nova/activity-log", "Working with git"],
+    ["git checkout -b show-hidden", "Working with git"],
+    ["cat > src/a.ts <<'EOF'\nbun test\nEOF", "Running a command"],
+    ["cat <<E\nbun test\nE", "Running a command"],
+    ["sed -i '' s/a/b/ x.ts", "Running a command"],
+    ["cd x && rm -rf y | head", "Running a command"],
+    ["ls && rm -rf y", "Running a command"],
+    ["curl https://example.com | jq .", "Running a command"],
+    ["npm run dev | tail", "Running a command"],
+    ["find . -name x -delete", "Running a command"],
+    ["find . -name x -exec rm {} +", "Running a command"],
+    ["./run.sh", "Running a command"],
+    ["", "Running a command"],
+  ];
+  expect(cases.map(([command]) => [command, commandWords(command)])).toEqual(cases);
 });
 
 test("a long step is cut between words, Thai too, and a role is named in plain words", () => {
   expect(shorten("Fixed. Rechecking it in the browser now")).toBe("Fixed. Rechecking it in the browser now");
   expect(shorten("Checking the calendar first. Then the month view.")).toBe("Checking the calendar first");
+  expect(shorten("Compare the files, e.g. the save form")).toBe("Compare the files, e.g. the save form");
   const thai = shorten("กำลังตรวจหน้าปฏิทินทั้งเดือน".repeat(9));
   expect(thai.length).toBeLessThanOrEqual(90);
   expect(thai).toEndWith("…");

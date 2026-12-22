@@ -3,8 +3,8 @@ export const WIDE = 56;
 export const FACE = 64;
 export const PORT = 38;
 export const CHAT_Y = 130;
-export const CHAT_OUT = 25;
 export const JOB_Y = 240;
+const UNDER_NAME = 7;
 export const YOU_R = 28;
 export const SUB_W = 244;
 export const SUB_GAP = 16;
@@ -17,9 +17,9 @@ const READABLE = 0.62;
 export type Size = { w: number; h: number };
 export type SubBox = { key: string };
 export type JobBox = Size & { key: string; crewH: number; subs: string[]; subH: number };
-export type ChatBox = { key: string; w: number; jobs: JobBox[] };
+export type ChatBox = Size & { key: string; jobs: JobBox[] };
 export type Point = { x: number; y: number };
-export type ChatPlace = Point & { key: string; w: number };
+export type ChatPlace = Point & Size & { key: string; rowY: number };
 export type JobPlace = Point & Size & { key: string; chat: number; crewH: number; port: number; gutter: number | null };
 export type Layout = { chats: ChatPlace[]; jobs: JobPlace[]; bounds: { left: number; right: number; bottom: number } };
 
@@ -66,13 +66,15 @@ export function layout(chats: ChatBox[], opened: string | null, width: number): 
   const cols = columnsFor(chats, width);
   const grids = chats.map((c, i) => gridOf(c, cols[i]!, opened));
   let left = -span(grids) / 2;
-  const out: Layout = { chats: [], jobs: [], bounds: { left: 0, right: 0, bottom: CHAT_Y + FACE / 2 } };
+  const tallest = Math.max(FACE, ...chats.map((c) => c.h));
+  const rowY = JOB_Y + tallest - FACE;
+  const out: Layout = { chats: [], jobs: [], bounds: { left: 0, right: 0, bottom: CHAT_Y - FACE / 2 + tallest } };
   chats.forEach((chat, i) => {
     const grid = grids[i]!;
     const x = left + grid.left;
     const start = x - grid.face;
-    out.chats.push({ key: chat.key, x, y: CHAT_Y, w: chat.w });
-    let y = JOB_Y;
+    out.chats.push({ key: chat.key, x, y: CHAT_Y, w: chat.w, h: chat.h, rowY });
+    let y = rowY;
     grid.rows.forEach((row, r) => {
       row.forEach((job, k) => {
         const column = grid.columns[k]!;
@@ -111,14 +113,14 @@ function curve(p: Path, x0: number, y0: number, x1: number, y1: number, n = 36):
 
 const spread = (i: number, n: number, step: number, room: number) => (i - (n - 1) / 2) * (n > 1 ? Math.min(step, room / (n - 1)) : 0);
 
-export function jobPath(chat: Point, job: Point & { port: number; gutter: number | null }): Path {
+export function jobPath(chat: Point & { h: number; rowY: number }, job: Point & { port: number; gutter: number | null }): Path {
   const top = chat.y - FACE / 2 + 2;
-  const out = chat.y + CHAT_OUT;
+  const out = chat.y - FACE / 2 + Math.max(FACE, chat.h) - UNDER_NAME;
   const end = job.x + job.port;
   const p = curve(curve(newPath(), 0, YOU_R - 2, chat.x, top), chat.x, top, chat.x, out, 4);
   p.trunk = p.len;
   if (job.gutter === null) return curve(p, chat.x, out, end, job.y);
-  const enter = JOB_Y - 6;
+  const enter = chat.rowY - 6;
   const leave = job.y - ROW_GAP + 10;
   return curve(curve(curve(p, chat.x, out, job.gutter, enter), job.gutter, enter, job.gutter, leave, 8), job.gutter, leave, end, job.y);
 }

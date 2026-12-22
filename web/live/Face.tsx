@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useId, useRef } from "react";
 
-export type Who = "gamo" | "worker" | "agent";
+export type Who = "twin" | "worker" | "agent";
 export type Mood = "look" | "work" | "ask" | "stuck" | "listen" | "quiet" | "done";
 
 const RAIN = [
@@ -14,11 +14,11 @@ const RAIN = [
 ] as const;
 
 const SHAPE = {
-  gamo: <path d="M32 11 56 51 8 51Z" strokeWidth={6} strokeLinejoin="round" />,
+  twin: <path d="M32 11 56 51 8 51Z" strokeWidth={6} strokeLinejoin="round" />,
   worker: <rect x={8} y={10} width={48} height={46} rx={15} strokeWidth={5} />,
   agent: <circle cx={32} cy={33} r={24} strokeWidth={5} />,
 };
-const EYES = { gamo: { y: 39, gap: 5.5, lid: 3 }, worker: { y: 33, gap: 9, lid: 4.5 }, agent: { y: 33, gap: 9, lid: 4.5 } };
+const EYES = { twin: { y: 39, gap: 5.5, lid: 3 }, worker: { y: 33, gap: 9, lid: 4.5 }, agent: { y: 33, gap: 9, lid: 4.5 } };
 const MOVING: Mood[] = ["look", "work", "ask", "stuck"];
 
 const seen = new IntersectionObserver((entries) => {
@@ -40,7 +40,7 @@ export function Face({ who, mood, size, id }: { who: Who; mood: Mood; size: numb
   const el = useRef<HTMLSpanElement>(null);
   const rain = useId();
   const isMoving = MOVING.includes(mood);
-  const isRain = mood === "ask" || mood === "stuck" || (who === "gamo" && mood !== "done");
+  const isRain = mood === "ask" || mood === "stuck" || (who === "twin" && mood !== "done");
   useEffect(() => {
     const e = el.current;
     if (!isMoving || !e) return;

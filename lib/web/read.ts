@@ -4,6 +4,7 @@ import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailL
 import { NOTES_DIR } from "../notes.ts";
 import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions } from "../sessions.ts";
+import { redact } from "../transcript.ts";
 import { roleOf, shorten } from "./doing.ts";
 import { goalOf, noteOf, planOf, type RunFacts, toJob } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
@@ -93,7 +94,7 @@ export function createReader() {
       queued: !isRunning && hasQueued(v.id),
       subs: summary.agents.map((a) => {
         const p = file ? subPulse(join(file.replace(/\.jsonl$/, "/subagents"), `${a.id}.jsonl`), now) : { calls: 0, startedAt: null, doing: null };
-        return { id: a.id, role: shorten(roleOf(a.type, a.description), 60), title: a.description, now: p.doing ?? shorten(a.doing), isRunning: isRunning && a.isRunning, calls: p.calls, startedAt: p.startedAt ?? a.activeAt, activeAt: a.activeAt };
+        return { id: a.id, role: shorten(roleOf(a.type, a.description), 60), title: redact(a.description), now: p.doing ?? shorten(a.doing), isRunning: isRunning && a.isRunning, calls: p.calls, startedAt: p.startedAt ?? a.activeAt, activeAt: a.activeAt };
       }),
     };
   };
