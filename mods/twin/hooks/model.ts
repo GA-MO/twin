@@ -27,6 +27,9 @@ export const COPY = {
   show: 'Show',
   hide: 'Hide',
   open: 'Open',
+  web: 'Web',
+  webOpening: 'Opening the web page',
+  webFailed: 'The web page did not open',
   hideReport: 'Hide report',
   noReport: 'No report yet: the worker has not finished a turn.',
 }
@@ -60,6 +63,7 @@ export type Ctl = {
   toggle: (id: string) => void
   showTheirs: boolean
   setShowTheirs: (v: boolean) => void
+  openWeb: (() => void) | null
   name: string
 }
 

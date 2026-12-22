@@ -4,8 +4,13 @@ import type { ActResult, AnswerBody, CollectorBody, FeedMessage, Page, PageData 
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
-const LOST = "The page lost its connection to twin. Start it again with: bun twin.ts web";
+const LOST = "The page lost its connection to twin. Press Web on the band in Claude, or type /twin-web there, to start it again.";
+const STILL_HERE_MS = 5 * 60_000;
 const last = new Map<Page, unknown>();
+
+setInterval(() => {
+  if (document.hidden) void fetch("/api/here").catch(() => {});
+}, STILL_HERE_MS);
 
 export function useFeed<P extends Page>(page: P): Loaded<PageData[P]> {
   const [data, setData] = useState<PageData[P] | null>((last.get(page) as PageData[P] | undefined) ?? null);

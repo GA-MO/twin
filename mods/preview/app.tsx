@@ -74,6 +74,7 @@ function App() {
     toggle: (id) => setExpanded((x) => (x.includes(id) ? x.filter((i) => i !== id) : [...x, id])),
     showTheirs,
     setShowTheirs,
+    openWeb: () => setSent((x) => [...x, "bun twin.ts web --open"]),
     name: snap.name,
   };
   const bandView = band(snap, now);

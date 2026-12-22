@@ -440,17 +440,34 @@ async function readHidden(label: string): Promise<string> {
 const SETUP_TIERS: Tier[] = [1, 2];
 
 async function web(args: string[]) {
+  for (const key of ["NO_PROXY", "no_proxy"]) process.env[key] = [process.env[key], "127.0.0.1"].filter(Boolean).join(",");
+  const [only] = args.length === 1 ? args : [];
+  if (only === "--stop") {
+    const { findWeb, stopWeb } = await import("./lib/web/serve.ts");
+    const url = await findWeb();
+    if (url && !(await stopWeb(url))) throw new Error(tr(`ปิด ${url} ไม่ได้`, `${url} did not stop`));
+    return console.log(url ? tr(`ปิดแล้ว: ${url}`, `Stopped: ${url}`) : tr("ไม่มีหน้าเว็บเปิดอยู่", "No web page is running"));
+  }
+  if (only === "--open") {
+    if (READ_ROOT !== null) throw new Error("--open ใช้กับ TWIN_READ_ROOT ไม่ได้ · ใช้ bun twin.ts web");
+    const { openWeb } = await import("./lib/web/open.ts");
+    const url = await openWeb();
+    return console.log(tr(`เปิดแล้ว: ${url}`, `Opened: ${url}`));
+  }
   const given = flag(args, "--port");
-  if (args.length) throw new Error(`web ไม่รู้จัก ${args.join(" ")} · ใช้ web [--port <n>]`);
+  const idle = flag(args, "--idle");
+  if (args.length) throw new Error(`web ไม่รู้จัก ${args.join(" ")} · ใช้ web [--open | --stop | --port <n>]`);
+  if (idle !== null && !/^[1-9]\d{0,8}$/.test(idle)) throw new Error(`--idle ต้องเป็นจำนวน ms (ได้ "${idle}")`);
   if (given !== null && !(/^\d+$/.test(given) && Number(given) >= 1024 && Number(given) <= 65535)) throw new Error(`--port ต้องเป็นเลข 1024-65535 (ได้ "${given}")`);
   delete process.env["CLAUDE_CODE_SESSION_ID"];
   const { serveWeb, WEB_PORT } = await import("./lib/web/serve.ts");
-  const started = await serveWeb(given === null ? WEB_PORT : Number(given), given !== null);
+  const started = await serveWeb(given === null ? WEB_PORT : Number(given), given !== null, idle === null ? null : Number(idle));
   const url = "already" in started ? started.already : started.url;
   console.log("already" in started ? tr(`เปิดอยู่แล้ว: ${url}`, `Already open: ${url}`) : tr(`${url}\nกด Ctrl+C เพื่อปิด`, `${url}\nPress Ctrl+C to stop`));
   if ("already" in started) return;
   await new Promise<void>((done) => {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => done());
+    void started.idle.then(done);
   });
   await started.stop();
   process.exit(0);
@@ -710,7 +727,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   web: {
-    help: "web [--port <n>]  เปิดหน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Profile) บอก address แล้วรันจนกด Ctrl+C",
+    help: "web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C",
     run: web,
   },
   guard: { help: "guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", run: guard },

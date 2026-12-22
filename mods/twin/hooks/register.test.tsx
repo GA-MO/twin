@@ -17,12 +17,16 @@ const SURFACES = ['terminal', 'desktop'] as const
 
 const BAND_PROPS = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 4 }, view: {} }
 
-async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], root: string, data: { runs: unknown[] } = RUNS) {
+async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], root: string, data: { runs: unknown[] } = RUNS, web = { exitCode: 0, stdout: 'Opened: http://127.0.0.1:4700\n', stderr: '' }) {
   on('session.root', () => ({ value: root }))
   on('session.id', () => ({ value: 'me' }))
   on('fs.stat', (_, e) => (e.path === '/dev/nok/twin.ts' ? { value: { kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false } } : { deny: 'missing' }))
   on('fs.read', (_, e) => (e.path === '/dev/nok/profile/twin.json' ? { value: JSON.stringify({ name: 'nok', bun: '/opt/bun' }) } : { deny: 'missing' }))
-  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(data), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('process.run', (_, e) => {
+    const isWeb = e.argv.includes('web')
+    if (isWeb) expect(e.argv).toEqual(['/opt/bun', 'twin.ts', 'web', '--open'])
+    return { value: { ...(isWeb ? web : { exitCode: 0, stdout: JSON.stringify(data), stderr: '' }), isStdoutTruncated: false, isStderrTruncated: false } }
+  })
   on('clock.now', () => ({ value: NOW }))
   on('clock.after', () => ({ deny: 'no timers in tests' }))
   on('command.register', () => ({ value: { command: 'twin' } }))
@@ -328,5 +332,45 @@ test('a refresh that fails leaves the mod quiet instead of breaking the session'
   await $.session.start({ cwd: '/dev/nok', surface: 'desktop', isInteractive: true })
   const ui = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface: 'desktop', props: PANE_PROPS })
   expect(await ui.find({ type: 'Text', text: /Nothing open/ })).toBeDefined()
+  await ui.unmount()
+})
+
+for (const surface of SURFACES) {
+  test(`Web on the ${surface} band and pane opens the page in the browser and says where`, async ($, on) => {
+    const toasts: string[] = []
+    on('ui.toast', (_, e) => {
+      toasts.push(e.text)
+      return { value: undefined }
+    })
+    await start($, on, '/dev/nok')
+    const band = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    await band.press({ key: 'web' })
+    const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
+    await pane.press({ key: 'web' })
+    const pressed = ['Opening the web page', 'Opened: http://127.0.0.1:4700']
+    expect(toasts).toEqual([...pressed, ...pressed])
+    await band.unmount()
+    await pane.unmount()
+  })
+}
+
+test('a page that cannot open says why instead of staying quiet', async ($, on) => {
+  await start($, on, '/dev/nok', RUNS, { exitCode: 1, stdout: '', stderr: 'port 4700 is taken\n' })
+  const answer = await $.command.run({ command: 'twin-web', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+  expect(answer).toMatchObject({ text: 'port 4700 is taken' })
+})
+
+test('a phone gets no Web button, because the page opens on the computer', async ($, on) => {
+  await start($, on, '/dev/nok')
+  const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface: 'mobile', props: BAND_PROPS })
+  expect(await ui.find({ type: 'Button', key: 'open' })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'web' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('with no runs the pane still leads to the page', async ($, on) => {
+  await start($, on, '/dev/nok', { runs: [] })
+  const ui = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface: 'desktop', props: PANE_PROPS })
+  expect(await ui.find({ type: 'Button', key: 'web' })).toBeDefined()
   await ui.unmount()
 })

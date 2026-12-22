@@ -137,14 +137,17 @@ function Facts({ ui, facts }: { ui: Ui; facts: Fact[] }) {
   )
 }
 
-function Status({ ui, band, name, open }: { ui: Ui; band: Band; name: string; open: () => void }) {
+function Status({ ui, band, ctl, name, open }: { ui: Ui; band: Band; ctl: Ctl; name: string; open: () => void }) {
   const { Box, Button, Text } = ui
   return (
     <Box justifyContent="space-between" flexGrow={1} gap={2}>
       <Button key="open" plain label={`${COPY.open} ${name}`} onPress={open}>
         <Text color={band.isLive ? DOT.live : DOT.idle}>●</Text> <Text bold>{name}</Text>
       </Button>
-      <Facts ui={ui} facts={band.facts} />
+      <Box gap={2}>
+        <Facts ui={ui} facts={band.facts} />
+        {ctl.openWeb && <Button key="web" label={COPY.web} onPress={ctl.openWeb} />}
+      </Box>
     </Box>
   )
 }
@@ -173,7 +176,7 @@ function BandRow({ ui, card, ctl, now }: { ui: Ui; card: Card; ctl: Ctl; now: nu
 
 export function TerminalBand({ ui, band, ctl, now, name, width, step, open }: { ui: Ui; band: Band; ctl: Ctl; now: number; name: string; width: number; step: number; open: () => void }) {
   const { Box } = ui
-  const status = <Status ui={ui} band={band} name={name} open={open} />
+  const status = <Status ui={ui} band={band} ctl={ctl} name={name} open={open} />
   if (band.cards.length === 0) return <Frame ui={ui} width={width} step={step} rows={[{ key: 'status', body: status }]} />
   return (
     <Box flexDirection="column" width={width}>
@@ -267,7 +270,10 @@ export function TerminalBoard({ ui, board, now, ctl }: { ui: Ui; board: Board; n
   const { Box, Text, Button } = ui
   return (
     <Box flexDirection="column">
-      <Text bold>{board.title}</Text>
+      <Box justifyContent="space-between" gap={2}>
+        <Text bold>{board.title}</Text>
+        {ctl.openWeb && <Button key="web" label={COPY.web} onPress={ctl.openWeb} />}
+      </Box>
       <Text dimColor>{board.summary}</Text>
       {board.decide.map(card => (
         <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} />

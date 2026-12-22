@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
-import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
+import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 let s: WebFixture;
 let web: WebServer;
@@ -250,6 +250,68 @@ test("stopping it leaves the port free, and a second start on the same port says
   expect(second.out).toContain(own.url);
   expect(await own.stop()).toBe(0);
   await expect(fetch(own.url)).rejects.toThrow();
+});
+
+const press = () => {
+  const p = Bun.spawn([process.execPath, "twin.ts", "web", "--open"], { cwd: s.repo, env: { ...process.env, HOME: s.home, PATH: `${s.bin}:/usr/bin:/bin`, TWIN_LANG: "en" }, stdout: "pipe", stderr: "pipe" });
+  return Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]).then(([out, err, code]) => ({ code, err, url: out.match(/http:\S+/)?.[0] ?? "" }));
+};
+const openers = (body: string) => ["open", "xdg-open"].forEach((name) => writeFileSync(join(s.bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }));
+
+test("--open pressed twice at once starts one server, opens the browser on it each time, and --stop closes it", async () => {
+  const log = join(s.work, "opened");
+  openers(`echo "$1" >> '${log}'`);
+  const [a, b] = await Promise.all([press(), press()]);
+  expect([a.code, b.code, a.err]).toEqual([0, 0, ""]);
+  expect(b.url).toBe(a.url);
+  expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([a.url, a.url]);
+  expect(await (await fetch(`${a.url}/api/me`)).json()).toMatchObject({ canAct: true });
+  expect(s.twin(["web", "--stop"]).out).toContain(a.url);
+  await Bun.sleep(300);
+  await expect(fetch(a.url)).rejects.toThrow();
+  expect(s.twin(["web", "--stop"]).code).toBe(0);
+}, 40_000);
+
+test("a browser that will not open says where the page is", async () => {
+  openers("exit 3");
+  const r = await press();
+  expect(r.code).toBe(1);
+  expect(r.err).toMatch(/Open it yourself: http:\/\/127\.0\.0\.1:\d+/);
+  s.twin(["web", "--stop"]);
+}, 40_000);
+
+test("--open passes over a read-only page on the same folder and refuses to open one", async () => {
+  openers("exit 0");
+  const readOnly = Bun.spawn([process.execPath, "twin.ts", "web"], { cwd: s.repo, env: { ...process.env, HOME: s.home, TWIN_READ_ROOT: s.repo }, stdout: "pipe" });
+  const first = new TextDecoder().decode((await readOnly.stdout.getReader().read()).value).match(/http:\S+/)?.[0];
+  const r = await press();
+  expect([r.code, r.err]).toEqual([0, ""]);
+  expect(r.url).not.toBe(first!);
+  expect(s.twin(["web", "--open"], "", { TWIN_READ_ROOT: s.repo }).code).toBe(1);
+  s.twin(["web", "--stop"]);
+  readOnly.kill();
+  await readOnly.exited;
+}, 40_000);
+
+test("a server started by --open closes itself once nobody is there, never under an open page or a hidden one that says it is", async () => {
+  const idle = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(freePort()), "--idle", "1500"], { cwd: s.repo, env: { ...process.env, HOME: s.home }, stdout: "pipe" });
+  const url = new TextDecoder().decode((await idle.stdout.getReader().read()).value).match(/http:\S+/)?.[0];
+  const page = new AbortController();
+  const feed = await fetch(`${url}/api/feed/live`, { signal: page.signal });
+  await feed.body!.getReader().read();
+  await Bun.sleep(2_500);
+  expect(idle.exitCode).toBeNull();
+  page.abort();
+  for (let i = 0; i < 5; i++) {
+    await Bun.sleep(500);
+    expect((await fetch(`${url}/api/here`)).status).toBe(200);
+  }
+  expect(idle.exitCode).toBeNull();
+  expect(await idle.exited).toBe(0);
+}, 20_000);
+
+test("a wrong --idle or an unknown flag is refused", () => {
+  for (const args of [["--idle", "0"], ["--idle", "-5"], ["--idle", "soon"], ["--idle"], ["--opne"], ["--open", "--port", "4800"], ["--stop", "--open"]]) expect(s.twin(["web", ...args]).code).toBe(1);
 });
 
 test("reading another twin's folder is for the web page only", () => {

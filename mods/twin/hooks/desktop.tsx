@@ -200,13 +200,20 @@ export function DesktopBoard({ ui, board, now, ctl }: { ui: Ui; board: Board; no
   const { Box, Text, Button } = ui
   return (
     <Box flexDirection="column" gap="lg" padding="md" minWidth={0}>
-      <Box flexDirection="column" gap="xs">
-        <Text size="title" weight="semibold">
-          {board.title}
-        </Text>
-        <Text size="footnote" color="subtle">
-          {board.summary}
-        </Text>
+      <Box alignItems="flex-start" justifyContent="space-between" gap="md" minWidth={0}>
+        <Box flexDirection="column" gap="xs" flexShrink={1} minWidth={0}>
+          <Text size="title" weight="semibold">
+            {board.title}
+          </Text>
+          <Text size="footnote" color="subtle">
+            {board.summary}
+          </Text>
+        </Box>
+        {ctl.openWeb && (
+          <Box flexShrink={0}>
+            <Button key="web" variant="secondary" label={COPY.web} onPress={ctl.openWeb} />
+          </Box>
+        )}
       </Box>
       {board.decide.length > 0 && (
         <Box flexDirection="column" gap="sm">
@@ -354,7 +361,7 @@ function Facts({ ui, facts }: { ui: Ui; facts: Fact[] }) {
   )
 }
 
-function Status({ ui, band, name, open }: { ui: Ui; band: Band; name: string; open: () => void }) {
+function Status({ ui, band, ctl, name, open }: { ui: Ui; band: Band; ctl: Ctl; name: string; open: () => void }) {
   const { Box, Text, Button } = ui
   return (
     <Box alignItems="center" justifyContent="space-between" gap="md" paddingX="sm" paddingY="xs" minWidth={0}>
@@ -366,7 +373,10 @@ function Status({ ui, band, name, open }: { ui: Ui; band: Band; name: string; op
       </Box>
       <Box alignItems="center" gap="md" flexShrink={1} minWidth={0}>
         <Facts ui={ui} facts={band.facts} />
-        <Button key="open" variant="secondary" label={COPY.open} onPress={open} />
+        <Box gap="xs" flexShrink={0}>
+          {ctl.openWeb && <Button key="web" variant="secondary" label={COPY.web} onPress={ctl.openWeb} />}
+          <Button key="open" variant="secondary" label={COPY.open} onPress={open} />
+        </Box>
       </Box>
     </Box>
   )
@@ -393,7 +403,7 @@ function BandCard({ ui, card, ctl, now }: { ui: Ui; card: Card; ctl: Ctl; now: n
 
 export function DesktopBand({ ui, band, ctl, now, name, open }: { ui: Ui; band: Band; ctl: Ctl; now: number; name: string; open: () => void }) {
   const { Box } = ui
-  const status = <Status ui={ui} band={band} name={name} open={open} />
+  const status = <Status ui={ui} band={band} ctl={ctl} name={name} open={open} />
   if (band.cards.length === 0) return <RainbowFrame ui={ui}>{status}</RainbowFrame>
   return (
     <Box flexDirection="column" gap="xs" minWidth={0}>

@@ -29,7 +29,7 @@ else if (args.includes("--json-schema") && !args.includes("dontAsk")) {
 }
 `;
 
-const freePort = () => {
+export const freePort = () => {
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const { port } = probe;
   void probe.stop(true);

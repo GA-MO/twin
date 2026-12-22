@@ -66,7 +66,19 @@ async function loadDashboard($: EngineInterface) {
   await update($, dashboardAtom, () => parseDashboard(text))
 }
 
-async function controls($: EngineInterface, toggleReport?: (key: string) => void): Promise<Ctl> {
+async function openWeb($: EngineInterface): Promise<string> {
+  if (!root) return COPY.webFailed
+  const result = await $.process.run([bun, 'twin.ts', 'web', '--open'], { cwd: root, timeoutMs: 20_000 }).catch(() => null)
+  if (result?.exitCode === 0) return result.stdout.trim()
+  return result?.stderr.trim().split('\n').at(-1) || COPY.webFailed
+}
+
+async function pressWeb($: EngineInterface) {
+  $.ui.toast(COPY.webOpening)
+  $.ui.toast(await openWeb($))
+}
+
+async function controls($: EngineInterface, surface: string, toggleReport?: (key: string) => void): Promise<Ctl> {
   const [expanded, showTheirs, sent] = await Promise.all([read($, expandedAtom), read($, theirsAtom), read($, sentAtom)])
   const toggle = (id: string) => void update($, expandedAtom, list => (list.includes(id) ? list.filter(i => i !== id) : [...list, id]))
   return {
@@ -78,6 +90,7 @@ async function controls($: EngineInterface, toggleReport?: (key: string) => void
     toggle: id => (toggleReport && id.startsWith('report:') ? toggleReport(id) : toggle(id)),
     showTheirs,
     setShowTheirs: next => void update($, theirsAtom, () => next),
+    openWeb: surface === 'mobile' ? null : () => void pressWeb($),
     name,
   }
 }
@@ -114,6 +127,7 @@ export const register: Register = on => {
       name: 'twin',
       description: `Open a pane of every run ${name} has sent to other projects`,
     })
+    await $.command.register({ name: 'twin-web', description: `Open ${name} in your browser: who works on what, projects, notes and profile` })
     await $.command.register({ name: 'twin-dashboard', description: `Open how much ${name} works for you` })
     await Promise.all([refresh($), loadDashboard($)])
 
@@ -137,6 +151,8 @@ export const register: Register = on => {
     return { text: `Opened the ${name} pane` }
   })
 
+  on('command.run', { command: 'twin-web' }, async $ => ({ text: await openWeb($) }))
+
   on('command.run', { command: 'twin-dashboard' }, async $ => {
     await loadDashboard($)
     await $.ui.open({ id: DASHBOARD_PANE, title: `${name} dashboard` })
@@ -153,7 +169,7 @@ export const register: Register = on => {
     }
     const ui = $.ui.resolve(e)
     const openPane = () => void $.ui.open({ id: PANE, title: name })
-    const ctl = await controls($, key => void update($, expandedAtom, list => (list.includes(key) ? list : [...list, key])).then(openPane))
+    const ctl = await controls($, e.surface, key => void update($, expandedAtom, list => (list.includes(key) ? list : [...list, key])).then(openPane))
     if (e.surface !== 'terminal') return <DesktopBand ui={ui} band={view} ctl={ctl} now={now} name={name} open={openPane} />
     const width = e.props.bodyColumns
     frame = { site: e.requestId, width, rows: frameRows(view) }
@@ -164,9 +180,16 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const now = await $.clock.now()
-    const ctl = await controls($)
+    const ctl = await controls($, e.surface)
     const view = board(await read($, snapshot), now, ctl.expanded)
-    if (!view) return <ui.Text dimColor>{COPY.empty}</ui.Text>
+    if (!view) {
+      return (
+        <ui.Box flexDirection="column" gap={1} alignItems="flex-start">
+          <ui.Text dimColor>{COPY.empty}</ui.Text>
+          {ctl.openWeb && <ui.Button key="web" label={COPY.web} onPress={ctl.openWeb} />}
+        </ui.Box>
+      )
+    }
     return e.surface === 'terminal' ? <TerminalBoard ui={ui} board={view} now={now} ctl={ctl} /> : <DesktopBoard ui={ui} board={view} now={now} ctl={ctl} />
   })
 

@@ -1,11 +1,11 @@
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
 import { Answer, answer, CollectorAct, runCollectorAct, stopCollectors } from "./act.ts";
 import { jobDetail, stillFile } from "./detail.ts";
 import { createFeed, type Feed } from "./feed.ts";
-import { refuse, SECURITY_HEADERS } from "./guard.ts";
+import { ACT_HEADER, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
@@ -50,9 +50,11 @@ const decoded = (path: string): string[] | null => {
 };
 const notFound = () => json({ ok: false, why: "Not found" }, 404);
 
-function stream(feed: Feed): Response {
+function stream(feed: Feed, onClose: () => void): Response {
   const text = new TextEncoder();
   let stop = () => {};
+  const closed = Promise.withResolvers<void>();
+  void closed.promise.then(onClose);
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       const send = (chunk: string) => {
@@ -67,6 +69,7 @@ function stream(feed: Feed): Response {
       stop = () => {
         clearInterval(beat);
         leave();
+        closed.resolve();
       };
     },
     cancel: () => stop(),
@@ -88,9 +91,9 @@ const READ_ONLY: ActResult = { ok: false, why: "This page is showing another twi
 const STOPPING: ActResult = { ok: false, why: "twin is stopping, so nothing was sent.", moved: false };
 const BAD_BODY: ActResult = { ok: false, why: "The page sent something this server does not understand. Reload the page.", moved: false };
 
-export type Web = { url: string; stop(): Promise<void> };
+export type Web = { url: string; idle: Promise<void>; stop(): Promise<void> };
 
-export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { already: string }> {
+export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null): Promise<Web | { already: string }> {
   const me: Me = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null };
   const assets = await bundle();
   const reader = createReader();
@@ -112,6 +115,13 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
   };
   const acting = new Set<Promise<ActResult>>();
   let isStopping = false;
+  const idle = Promise.withResolvers<void>();
+  let openPages = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const watchIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = idleMs === null || openPages ? null : setTimeout(idle.resolve, idleMs);
+  };
   const poke = () => PAGES.forEach((p) => feeds[p].poke());
 
   const act = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<ActResult>): Promise<Response> => {
@@ -129,6 +139,7 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
   async function handle(req: Request, server: Bun.Server<undefined>): Promise<Response> {
     const no = refuse(req, server.port ?? port);
     if (no) return json({ ok: false, why: no.why }, no.status);
+    watchIdle();
     const path = new URL(req.url).pathname;
     const parts = decoded(path);
     if (!parts) return notFound();
@@ -147,8 +158,13 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
         return result;
       });
       if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
+      if (kind === "stop") {
+        setTimeout(idle.resolve, 50);
+        return json({ ok: true });
+      }
       return notFound();
     }
+    if (kind === "here") return json({ ok: true });
     if (kind === "me") {
       if (loadProfile().sources.claudeCode) void usage.scan(Date.now());
       return json(me);
@@ -157,7 +173,12 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
       const page = PAGES.find((p) => p === rest[0]);
       if (!page) return notFound();
       server.timeout(req, 0);
-      return stream(feeds[page]);
+      openPages++;
+      watchIdle();
+      return stream(feeds[page], () => {
+        openPages--;
+        watchIdle();
+      });
     }
     if (kind === "job") {
       const open = reader.one(rest[0] ?? "", Date.now());
@@ -190,23 +211,34 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
         await Promise.allSettled(acting);
         await server.stop(true);
       };
-      return { url: `http://127.0.0.1:${server.port}`, stop };
+      watchIdle();
+      return { url: `http://127.0.0.1:${server.port}`, idle: idle.promise, stop };
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EADDRINUSE")) throw e;
-      if (await isMine(p)) return { already: `http://127.0.0.1:${p}` };
+      if ((await whoIs(p))?.canAct === me.canAct) return { already: `http://127.0.0.1:${p}` };
     }
   }
   throw new Error(isFixed ? `port ${port} ถูกใช้อยู่ · ใส่ --port อื่น` : `ไม่มี port ว่างใน ${port}-${port + PORT_TRIES - 1} · ใส่ --port`);
 }
 
-const Who = z.object({ folder: z.string() });
+const Who = z.object({ folder: z.string(), canAct: z.boolean() });
 
-async function isMine(port: number): Promise<boolean> {
+async function whoIs(port: number): Promise<z.infer<typeof Who> | null> {
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/me`, { signal: AbortSignal.timeout(1_000) });
-    const who = Who.safeParse(await r.json());
-    return who.success && who.data.folder === ROOT && existsSync(ROOT);
+    const who = Who.safeParse(await r.json()).data;
+    return who?.folder === ROOT ? who : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export const stopWeb = async (url: string): Promise<boolean> =>
+  fetch(`${url}/api/stop`, { method: "POST", headers: { origin: url, [ACT_HEADER]: "1", "content-type": "application/json" }, body: "{}" }).then((r) => r.ok, () => false);
+
+export async function findWeb(): Promise<string | null> {
+  const ports = Array.from({ length: PORT_TRIES }, (_, i) => WEB_PORT + i);
+  const answers = await Promise.all(ports.map(whoIs));
+  const at = answers.findIndex((who) => who?.canAct);
+  return at < 0 ? null : `http://127.0.0.1:${WEB_PORT + at}`;
 }
