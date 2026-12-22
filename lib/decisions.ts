@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { isWebNews } from "./webnews.ts";
 
 export const ACTIONS = ["answer", "approve", "close", "dispatch"] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -74,7 +75,7 @@ const textOf = (c: string | z.infer<typeof Part>[]) => rawText(c).replace(/\s+/g
 const linesOf = (c: string | z.infer<typeof Part>[]) => rawText(c).split("\n").map((line) => line.trim()).filter(Boolean);
 
 function causeOf(text: string): Cause | "same" | "owner-silent" {
-  if (text.startsWith("<task-notification") || text.startsWith("Update on pull request")) return "notification";
+  if (text.startsWith("<task-notification") || text.startsWith("Update on pull request") || isWebNews(text)) return "notification";
   if (text.startsWith("<scheduled-task")) return "schedule";
   if (text.startsWith("This session is being continued") || text.startsWith("<system-reminder")) return "same";
   if (text.startsWith("<")) return "owner-silent";

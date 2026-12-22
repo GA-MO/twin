@@ -13,6 +13,7 @@ import { NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
 import { renderMode } from "./mode.ts";
 import { tr } from "./lang.ts";
+import { webNewsText } from "./webnews.ts";
 import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
 import { getSecret, workerEnv } from "./secrets.ts";
 import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSession } from "./sessions.ts";
@@ -122,6 +123,9 @@ const turnDir = (id: string, n: number) => join(runDir(id), `turn-${n}`);
 const queueDir = (id: string) => join(runDir(id), "queue");
 const ownerFile = (id: string) => join(runDir(id), "owner");
 const handlingFile = (id: string) => join(runDir(id), "handling");
+const webFile = (id: string, n: number) => join(turnDir(id, n), "web.json");
+const toldFile = (id: string, n: number) => join(turnDir(id, n), "told");
+const WebAnswer = z.object({ said: z.string() });
 const Handling = z.object({ turn: z.number(), at: z.number(), note: z.string() });
 export const HANDLING_MS = 2 * 60 * 60_000;
 export const REVIEW_MS = 10 * 60_000;
@@ -487,6 +491,7 @@ export type RunSummary = {
   gates: Gate[];
   turn: number;
   doing: string;
+  news: string | null;
   agents: SubagentSummary[];
   commits: number;
   pushed: boolean;
@@ -528,6 +533,7 @@ export function summarize(v: RunView, live: LiveSession[] | null = null): RunSum
     gates: v.report?.gates_requested ?? [],
     turn: v.turn,
     doing: (doing ?? "").replace(/\s+/g, " ").slice(0, 200),
+    news: webNews(v.id, v.turn),
     agents: p ? subagents(p.replace(/\.jsonl$/, "/subagents")) : [],
     commits: v.commits.length,
     pushed: v.pushed,
@@ -708,7 +714,7 @@ function pickLocks(id: string, picks: LockChoice[]): string[] {
 
 export class MovedOn extends Error {}
 
-export async function followup(id: string, approve: Gate[], message: string, opts: { take?: boolean; secrets?: string[]; fix?: boolean; picks?: LockChoice[]; answers?: number } = {}): Promise<{ queued: boolean; view: RunView }> {
+export async function followup(id: string, approve: Gate[], message: string, opts: { take?: boolean; secrets?: string[]; fix?: boolean; picks?: LockChoice[]; web?: { answers: number; said: string } } = {}): Promise<{ queued: boolean; view: RunView }> {
   if (readRun(id).status === "closed") throw new Error("งานนี้ปิดแล้ว");
   for (const name of opts.secrets ?? []) if (!(await getSecret(name))) throw new Error(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`);
   claim(id, opts.take === true);
@@ -717,15 +723,38 @@ export async function followup(id: string, approve: Gate[], message: string, opt
   if (approve.includes("push") && unpicked.length) throw new Error(`ยังมีล็อกที่เจ้าของยังไม่เลือกแบบ (${unpicked.map((l) => l.id).join(", ")}): เลือกด้วย --pick ก่อน push`);
   const noClaude = claudeProblem();
   if (noClaude) throw new Error(noClaude);
-  if (opts.answers === undefined) return send(id, approve, message, opts, false);
-  const next = turnDir(id, opts.answers + 1);
-  if (lastTurn(id) !== opts.answers || readRun(id).status === "running" || !claimTurn(id, opts.answers + 1)) throw new MovedOn(`งานนี้ไปต่อจาก turn ${opts.answers} แล้ว`);
+  if (opts.web === undefined) return send(id, approve, message, opts, false);
+  const { answers, said } = opts.web;
+  const next = turnDir(id, answers + 1);
+  if (lastTurn(id) !== answers || readRun(id).status === "running" || !claimTurn(id, answers + 1)) throw new MovedOn(`งานนี้ไปต่อจาก turn ${answers} แล้ว`);
   try {
+    writeFileSync(webFile(id, answers + 1), JSON.stringify({ said } satisfies z.infer<typeof WebAnswer>));
     return await send(id, approve, message, opts, true);
   } catch (e) {
     if (!existsSync(join(next, "pid"))) rmSync(next, { recursive: true, force: true });
     throw e;
   }
+}
+
+function answeredTurn(id: string, turn: number): number {
+  const has = (name: string) => existsSync(join(turnDir(id, turn), name));
+  return turn > 1 && CHECK_MARKS.some(has) && !has("touch") ? answeredTurn(id, turn - 1) : turn;
+}
+
+export function webNews(id: string, latest: number): string | null {
+  const turn = answeredTurn(id, latest);
+  if (!existsSync(webFile(id, turn)) || existsSync(toldFile(id, turn))) return null;
+  try {
+    return webNewsText(id, turn, WebAnswer.parse(JSON.parse(readFileSync(webFile(id, turn), "utf8"))).said);
+  } catch {
+    return null;
+  }
+}
+
+export function markTold(id: string, latest: number): void {
+  const turn = answeredTurn(id, latest);
+  if (!existsSync(webFile(id, turn))) throw new Error(tr(`turn ${turn} ของ ${id} ไม่ได้ตอบจากหน้าเว็บ`, `turn ${turn} of ${id} was not answered on the web page`));
+  writeFileSync(toldFile(id, turn), "");
 }
 
 async function send(id: string, approve: Gate[], message: string, opts: { secrets?: string[]; fix?: boolean; picks?: LockChoice[] }, isClaimed: boolean): Promise<{ queued: boolean; view: RunView }> {

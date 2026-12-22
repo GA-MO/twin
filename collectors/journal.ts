@@ -6,6 +6,7 @@ import { defineCollector } from "../lib/collector.ts";
 import { firstSegment, inside } from "../lib/paths.ts";
 import { SKIP_PREFIX, redact } from "../lib/transcript.ts";
 import { ROOT } from "../lib/profile.ts";
+import { isWebNews } from "../lib/webnews.ts";
 
 const JOURNAL_DIR = join(ROOT, "journal");
 const BACKFILL_DAYS = 30;
@@ -38,7 +39,7 @@ function projectOf(cwd: string, devRoot: string | null): string | null {
 function humanText(content: z.infer<typeof Line>["message"]["content"]): string | null {
   const text = typeof content === "string" ? content : content.filter((c) => c.type === "text").map((c) => c.text ?? "").join(" ");
   const t = text.trim();
-  return t && !SKIP_PREFIX.test(t) ? t : null;
+  return t && !SKIP_PREFIX.test(t) && !isWebNews(t) ? t : null;
 }
 
 function bucket(days: Map<string, Day>, date: string, project: string) {

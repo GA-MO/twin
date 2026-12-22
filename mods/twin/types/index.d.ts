@@ -29,6 +29,7 @@ export type Run = {
   gates: string[]
   turn: number
   doing: string
+  news?: string | null
   agents: Subagent[]
   commits: number
   pushed: boolean

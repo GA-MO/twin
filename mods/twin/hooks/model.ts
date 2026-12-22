@@ -29,6 +29,7 @@ export const COPY = {
   open: 'Open',
   web: 'Web',
   webOpening: 'Opening the web page',
+  answeredOnWeb: 'You answered this on the web page',
   webFailed: 'The web page did not open',
   hideReport: 'Hide report',
   noReport: 'No report yet: the worker has not finished a turn.',

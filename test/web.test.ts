@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isWebNews, webNewsText } from "../lib/webnews.ts";
 import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
@@ -97,10 +98,68 @@ test("answering from the page leaves the run with the chat that sent it", async 
   expect(await answer({ run: id, turn: 1, reply: { kind: "approve" } })).toEqual({ ok: true });
   const after = await live.until((m) => jobIn(m, id)?.state === "working");
   expect(after.ok && after.data.chats.find((c) => c.jobs.some((j) => j.id === id))?.id).toBe("chat-one");
+  expect(news(id)).toMatch(/answered run \S+ on the web page: "[^"]+ push"/);
   s.finish("owner-stays", {});
   await s.reviewed(id);
   await live.close();
 }, 60_000);
+
+const news = (id: string): string | null => JSON.parse(s.twin(["runs", "--json"], "", { TWIN_LANG: "en" }).out).runs.find((r: { id: string }) => r.id === id).news;
+
+test("the chat that sent a job hears what was answered on the page until it is marked as told, and never about its own answers", async () => {
+  const id = s.dispatch(project, "hear-me", s.brief("Hear me"), "chat-one");
+  s.finish("hear-me", { outcome: "needs-input", question: "Ship it?" });
+  await s.reviewed(id);
+  expect(news(id)).toBeNull();
+  expect(s.twin(["told", id, "1"]).code).toBe(1);
+  expect(await answer({ run: id, turn: 1, reply: { kind: "text", text: `Yes ${"x".repeat(5000)}` } })).toEqual({ ok: true });
+  expect(news(id)).toContain('"Yes xxx');
+  expect(news(id)!.length).toBeLessThan(1200);
+  s.finish("hear-me", { outcome: "needs-input", question: "And now?" });
+  await s.reviewed(id);
+  expect(news(id)).toContain("as turn 2");
+  for (const bad of [["told"], ["told", id], ["told", id, "0"], ["told", id, "x"], ["told", "nope", "2"]]) expect(s.twin(bad).code).toBe(1);
+  expect(s.twin(["told", id, "2"]).code).toBe(0);
+  expect(news(id)).toBeNull();
+  expect(s.twin(["followup", id], "from the chat", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  expect(news(id)).toBeNull();
+  s.finish("hear-me", {});
+  await s.reviewed(id);
+}, 60_000);
+
+test("the chat still hears an answer after the worker was sent back to check its own work, and a damaged answer hides no other job", async () => {
+  const id = s.dispatch(project, "sent-back", s.brief("Sent back"), "chat-one");
+  s.finish("sent-back", { outcome: "needs-input", question: "Ship it?" });
+  await s.reviewed(id);
+  expect(await answer({ run: id, turn: 1, reply: { kind: "text", text: "ลุยเลย" } })).toEqual({ ok: true });
+  s.finish("sent-back", { ledger: [] });
+  const run = join(s.repo, "runs", id);
+  for (const end = Date.now() + 10_000; !existsSync(join(run, "turn-3", "pid")) && Date.now() < end; ) await Bun.sleep(50);
+  expect(existsSync(join(run, "turn-3", "check"))).toBe(true);
+  expect(news(id)).toContain("as turn 2");
+  const kept = readFileSync(join(run, "turn-2", "web.json"), "utf8");
+  writeFileSync(join(run, "turn-2", "web.json"), "");
+  expect(news(id)).toBeNull();
+  writeFileSync(join(run, "turn-2", "web.json"), kept);
+  expect(s.twin(["told", id, "3"]).code).toBe(0);
+  expect(news(id)).toBeNull();
+  s.finish("sent-back", {});
+  await s.reviewed(id);
+}, 60_000);
+
+test("what the band says about a web answer is never taken for the owner's own words", () => {
+  const before = process.env["TWIN_LANG"];
+  for (const lang of ["th", "en"]) {
+    process.env["TWIN_LANG"] = lang;
+    const text = webNewsText("1222-1407-harbor-x", 2, "ลุยเลย");
+    expect(isWebNews(text)).toBe(true);
+    expect(isWebNews(`The twin plugin sent a message: ${text.replace(/\s+/g, " ")}`)).toBe(true);
+  }
+  if (before === undefined) delete process.env["TWIN_LANG"];
+  else process.env["TWIN_LANG"] = before;
+  expect(isWebNews("ลุยเลย")).toBe(false);
+  expect(isWebNews("The twin plugin sent a message: ok push 1222-1407-harbor-x")).toBe(false);
+});
 
 test("an answer never lands on a later question when the chat answers the same job first", async () => {
   const id = s.dispatch(project, "two-answers", s.brief("Two answers"), "chat-one");

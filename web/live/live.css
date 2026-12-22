@@ -85,14 +85,14 @@
 .list .boss>div{max-width:none;min-width:0;padding:0 6px}
 .list .boss{position:relative}
 .list .boss::after{content:"";position:absolute;left:22px;top:42px;bottom:0;border-left:1.6px solid rgb(79 179 255 / .42)}
-.list .boss:has(+ .branch>.ask:first-child)::after{border-color:#e66bd6}
+.list .boss:has(+ .branch>.ask:first-child)::after{border-color:var(--late)}
 .list .boss:has(+ .branch>.over:first-child)::after{border-color:rgb(190 197 212 / .28)}
 .branch{display:grid;gap:12px;padding:14px 0 0 34px}
 .branch li{position:relative;min-width:0}
 .branch li::before{content:"";position:absolute;left:-12px;bottom:calc(100% - 34px);top:-14px;width:12px;border:1.6px solid var(--wire);border-width:0 0 1.6px 1.6px;border-radius:0 0 0 12px;--wire:rgb(79 179 255 / .42)}
 .branch li:not(:last-child)::after{content:"";position:absolute;left:-12px;top:22px;bottom:2px;border-left:1.6px solid rgb(79 179 255 / .42)}
 .branch li.over::before,.branch li.over::after{--wire:rgb(190 197 212 / .28);border-color:rgb(190 197 212 / .28)}
-.branch li.ask::before{border-image:linear-gradient(#e66bd6,#8a6cff,#4fb3ff) 1}
+.branch li.ask::before{border-color:var(--late)}
 .list .card{width:100%;font-size:14px}
 .list .card h2 span{-webkit-line-clamp:3}
 .list .chip{padding:8px 12px}

@@ -17,18 +17,25 @@ const SURFACES = ['terminal', 'desktop'] as const
 
 const BAND_PROPS = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 4 }, view: {} }
 
-async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], root: string, data: { runs: unknown[] } = RUNS, web = { exitCode: 0, stdout: 'Opened: http://127.0.0.1:4700\n', stderr: '' }) {
+async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], root: string, data: { runs: unknown[] } = RUNS, web = { exitCode: 0, stdout: 'Opened: http://127.0.0.1:4700\n', stderr: '' }, tick: Promise<void>[] = [], told: string[] = []) {
   on('session.root', () => ({ value: root }))
   on('session.id', () => ({ value: 'me' }))
   on('fs.stat', (_, e) => (e.path === '/dev/nok/twin.ts' ? { value: { kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false } } : { deny: 'missing' }))
   on('fs.read', (_, e) => (e.path === '/dev/nok/profile/twin.json' ? { value: JSON.stringify({ name: 'nok', bun: '/opt/bun' }) } : { deny: 'missing' }))
   on('process.run', (_, e) => {
     const isWeb = e.argv.includes('web')
+    if (e.argv.includes('told')) told.push(e.argv.slice(2).join(' '))
     if (isWeb) expect(e.argv).toEqual(['/opt/bun', 'twin.ts', 'web', '--open'])
     return { value: { ...(isWeb ? web : { exitCode: 0, stdout: JSON.stringify(data), stderr: '' }), isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('clock.now', () => ({ value: NOW }))
-  on('clock.after', () => ({ deny: 'no timers in tests' }))
+  let polls = 0
+  on('clock.after', async () => {
+    const due = tick[polls++]
+    if (!due) return { deny: 'no timers in tests' }
+    await due
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'twin' } }))
   const opened: string[] = []
   on('ui.open', (_, e) => {
@@ -374,3 +381,64 @@ test('with no runs the pane still leads to the page', async ($, on) => {
   expect(await ui.find({ type: 'Button', key: 'web' })).toBeDefined()
   await ui.unmount()
 })
+
+const answered = (over: object) => ({ id: 'w', owner: 'me', project: 'ops', slug: 'clip', status: 'running', outcome: null, answered: false, gates: [], turn: 2, doing: '', news: 'The owner answered run w: "yes"', agents: [], commits: 0, pushed: false, activeAt: NOW, ...over })
+
+async function polled($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], runs: object[], { drops = 0, states = [] as ('busy' | 'waiting' | 'idle')[] } = {}) {
+  const toasts: string[] = []
+  let looks = 0
+  on('session.info', () => ({ value: { transcriptPath: '', state: { status: states[looks++] ?? 'idle' } } }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  const sent: string[] = []
+  const told: string[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+    return sent.length <= drops ? { drop: 'stopped' } : { text: e.text }
+  })
+  const gates = [0, 1].map(() => Promise.withResolvers<void>())
+  await start($, on, '/dev/nok', { runs }, undefined, gates.map(g => g.promise), told)
+  const atStart = [...sent]
+  for (const gate of gates) {
+    gate.resolve()
+    for (let i = 0; i < 5_000; i++) await Promise.resolve()
+  }
+  return { atStart, sent, told, toasts }
+}
+
+test('an answer given on the web page is told once to the chat that sent the run, then marked as told', async ($, on) => {
+  const { atStart, sent, told } = await polled($, on, [answered({})])
+  expect(atStart).toEqual([])
+  expect(sent).toEqual(['The owner answered run w: "yes"'])
+  expect(told).toEqual(['told w 2'])
+})
+
+test("a chat hears nothing about a run that is not its own, or one nobody answered on the web page", async ($, on) => {
+  const { sent, told } = await polled($, on, [answered({ id: 'x', owner: 'other' }), answered({ id: 'y', owner: 'gone', ownerSession: { state: 'closed' } }), answered({ id: 'n', owner: null }), answered({ id: 'z', news: null })])
+  expect(sent).toEqual([])
+  expect(told).toEqual([])
+})
+
+test('news the chat did not take is told again at the next look', async ($, on) => {
+  const { sent, told } = await polled($, on, [answered({})], { drops: 1 })
+  expect(sent.length).toBe(2)
+  expect(told).toEqual(['told w 2'])
+})
+
+for (const status of ['busy', 'waiting'] as const) {
+  test(`a ${status} chat is told only once it is idle`, async ($, on) => {
+    const { sent, told, toasts } = await polled($, on, [answered({})], { states: [status, 'idle'] })
+    expect(sent.length).toBe(1)
+    expect(told).toEqual(['told w 2'])
+    expect(toasts).toEqual(status === 'waiting' ? ['You answered this on the web page: clip'] : [])
+  })
+
+  test(`a chat that stays ${status} is not marked as told`, async ($, on) => {
+    const { sent, told, toasts } = await polled($, on, [answered({})], { states: [status, status] })
+    expect(sent).toEqual([])
+    expect(told).toEqual([])
+    expect(toasts.length).toBe(status === 'waiting' ? 1 : 0)
+  })
+}

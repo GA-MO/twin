@@ -9,7 +9,7 @@ import { clean, trimLogs } from "./lib/clean.ts";
 import { loadOwnerCommand, runOwnerCommand } from "./lib/command.ts";
 import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, unmetRequirement } from "./lib/collector.ts";
 import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
-import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, notifyDone, markVerify, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
+import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, markTold, markVerify, notifyDone, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
 import { ownerFiles } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
@@ -651,6 +651,13 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   followup: { help: "followup <id> [--fix] [--approve gates] [--secret names] [--pick l1=B] [--take] <ข้อความ>  ส่ง turn ถัดไป (--fix เมื่อเจ้าของส่งงานกลับไปแก้เพราะผลผิด; อนุมัติ gate เฉพาะ turn นั้น; --secret เพิ่ม secret ให้งานตั้งแต่ turn นี้; --pick แบบที่เจ้าของเลือกให้ส่วนที่ ล็อก ไว้ ซ้ำได้ ผสมได้ด้วย + เช่น l1=A+C; --take รับงานของ session อื่น)", run: followupCmd },
+  told: {
+    help: "told <id> <turn>  จดว่าแชทที่ส่งงานรู้แล้วว่าเจ้าของตอบ turn นี้จากหน้าเว็บ (แถบใช้เอง)",
+    run: async ([id, turn]) => {
+      if (!id || !/^[1-9]\d{0,5}$/.test(turn ?? "")) throw new Error("ใช้: told <id> <turn>");
+      markTold(id, Number(turn));
+    },
+  },
   close: { help: "close <id> [--discard] [--stop] [--take]  ลบ worktree + branch local ของงาน", run: closeCmd },
   take: {
     help: "take <id>  ย้ายงานของ session อื่นมาเป็นของ session นี้",

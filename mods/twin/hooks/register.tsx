@@ -39,6 +39,7 @@ async function flow($: EngineInterface) {
 
 async function refresh($: EngineInterface) {
   if (!root) return
+  session = await $.session.id()
   const result = await $.process.run([bun, 'twin.ts', 'runs', '--json'], { cwd: root, timeoutMs: 20_000 }).catch(() => null)
   if (!result || result.exitCode !== 0) return
   const parsed = (() => {
@@ -58,6 +59,27 @@ async function refresh($: EngineInterface) {
     readAt: await $.clock.now(),
   }
   await update($, snapshot, () => next)
+}
+
+async function tellNews($: EngineInterface) {
+  const runs = (await read($, snapshot))?.runs.filter(run => run.news && run.owner === session) ?? []
+  if (!root || !runs.length) return
+  const state = (await $.session.info().catch(() => null))?.state
+  for (const { id, slug, turn, news } of runs) {
+    if (!news || telling.has(news)) continue
+    if (state?.status === 'waiting' && !shown.has(news)) {
+      shown.add(news)
+      $.ui.toast(`${COPY.answeredOnWeb}: ${slug}`)
+    }
+    if (state && state.status !== 'idle') continue
+    telling.add(news)
+    const cwd = root
+    void $.prompt
+      .submit({ text: news })
+      .then(sent => sent.drop === undefined, () => false)
+      .then(isIn => (isIn ? $.process.run([bun, 'twin.ts', 'told', id, String(turn)], { cwd, timeoutMs: 20_000 }) : telling.delete(news)))
+      .catch(() => {})
+  }
 }
 
 async function loadDashboard($: EngineInterface) {
@@ -98,6 +120,8 @@ async function controls($: EngineInterface, surface: string, toggleReport?: (key
 let root: string | null = null
 let session: string | null = null
 let name = 'twin'
+const telling = new Set<string>()
+const shown = new Set<string>()
 let bun = 'bun'
 
 const Profile = (text: string): { name?: unknown; bun?: unknown } => {
@@ -118,7 +142,6 @@ export const register: Register = on => {
     )
     if (!isTwin) return next(e)
     root = dir
-    session = await $.session.id()
     const profile = Profile(await $.fs.read(`${dir}/profile/twin.json`).catch(() => ''))
     if (typeof profile.name === 'string') name = profile.name
     if (typeof profile.bun === 'string') bun = profile.bun
@@ -133,6 +156,7 @@ export const register: Register = on => {
 
     const poll = async () => {
       await refresh($)
+      await tellNews($)
       $.clock.after(isBusy(await read($, snapshot)) ? BUSY_POLL_MS : IDLE_POLL_MS, poll)
     }
     $.clock.after(BUSY_POLL_MS, poll)

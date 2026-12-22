@@ -3,9 +3,8 @@ import { type Path, pointAt } from "./geometry.ts";
 import type { Edge } from "./lights.ts";
 
 const BLUE = "79 179 255";
-const WHITE = "255 255 255";
+const AMBER = "255 179 71";
 const GREY = "190 197 212";
-const RAIN = ["255 95 109", "255 179 71", "249 228 91", "84 214 138", "79 179 255", "138 108 255", "230 107 214"];
 const DOTS = 28;
 const LIGHT_R = 115;
 const RIPPLE_S = 0.9;
@@ -24,12 +23,12 @@ function sprite(rgb: string): HTMLCanvasElement {
   return e;
 }
 
-const colour = (e: Edge) => (e.kind === "ask" ? WHITE : BLUE);
+const colour = (e: Edge) => (e.kind === "ask" ? AMBER : BLUE);
 const isQuietLine = (e: Edge) => e.kind === "done" || e.kind === "held";
 
 export function createPainter(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
-  const glow: Record<string, HTMLCanvasElement> = { [BLUE]: sprite(BLUE), [WHITE]: sprite(WHITE) };
+  const glow: Record<string, HTMLCanvasElement> = { [BLUE]: sprite(BLUE), [AMBER]: sprite(AMBER) };
   let w = 0;
   let h = 0;
   let dpr = 1;
@@ -42,12 +41,6 @@ export function createPainter(canvas: HTMLCanvasElement) {
     for (let i = 0; i < p.s.length; i++) if (p.s[i]! > s0 && p.s[i]! < s1) c.lineTo(p.x[i]!, p.y[i]!);
     c.lineTo(...pointAt(p, s1));
     c.stroke();
-  };
-
-  const rain = (p: Path, from: number, to: number, a: number): CanvasGradient => {
-    const g = c.createLinearGradient(...pointAt(p, to), ...pointAt(p, from));
-    RAIN.forEach((v, i) => g.addColorStop(i / (RAIN.length - 1), `rgb(${v} / ${Math.min(1, a)})`));
-    return g;
   };
 
   const grid = ({ x, y, k }: View) => {
@@ -98,10 +91,10 @@ export function createPainter(canvas: HTMLCanvasElement) {
       return line(p, from, end);
     }
     const isAsk = e.kind === "ask";
-    c.strokeStyle = isAsk ? rain(p, from, to, 0.1 * e.lit) : `rgb(${BLUE} / ${0.06 * e.lit})`;
+    c.strokeStyle = `rgb(${colour(e)} / ${(isAsk ? 0.08 : 0.06) * e.lit})`;
     c.lineWidth = 8 * z;
     line(p, from, end);
-    c.strokeStyle = isAsk ? rain(p, from, to, 0.85 * e.lit) : `rgb(${BLUE} / ${0.42 * e.lit})`;
+    c.strokeStyle = `rgb(${colour(e)} / ${Math.min(1, (isAsk ? 0.75 : 0.42) * e.lit)})`;
     c.lineWidth = (isAsk ? 1.9 : 1.5) * z;
     line(p, from, end);
   };
@@ -119,7 +112,7 @@ export function createPainter(canvas: HTMLCanvasElement) {
     const r = 24 * z * b.big;
     c.globalAlpha = b.a;
     c.drawImage(glow[b.rgb]!, px - r, py - r, r * 2, r * 2);
-    c.fillStyle = b.rgb === WHITE ? "#fff" : "#dff1ff";
+    c.fillStyle = b.rgb === AMBER ? "#fff3dc" : "#dff1ff";
     c.beginPath();
     c.arc(px, py, 2.4 * z, 0, 7);
     c.fill();
