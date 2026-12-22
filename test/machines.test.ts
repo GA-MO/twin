@@ -314,9 +314,9 @@ test("a joined computer can become the main one, and the old main steps down", (
   pair((x, y, url) => {
     x.write("journal/2026-12-01.md", "old main day\n");
     x.write(`journal/${today}.md`, "old main today\n");
-    x.write("state/audit/ledger.jsonl", '{"date":"2026-12-01"}\n');
+    x.write("state/audit/ledger.jsonl", '{"date":"2026-12-01","prompts":5,"runs":[{"id":"x1"}]}\n');
     for (const s of [x, y]) expect(sync(s).code).toBe(0);
-    y.write("state/audit/ledger.jsonl", '{"date":"2026-12-02"}\n');
+    y.write("state/audit/ledger.jsonl", '{"date":"2026-12-01","prompts":3,"runs":[{"id":"y1"}]}\n{"date":"2026-12-02"}\n');
     expect(y.twin(["machines", "join", url, "--main"]).code).toBe(0);
     prompt(y, "asked on new main");
     y.twin(["consent", "claudeCode", "on"]);
@@ -328,7 +328,7 @@ test("a joined computer can become the main one, and the old main steps down", (
       expect(read(s, `journal/${today}.md`)).toBe("old main today\n");
       expect(everything(s)).toContain("asked on new main");
     }
-    expect(read(y, "state/audit/ledger.jsonl")).toBe('{"date":"2026-12-01"}\n{"date":"2026-12-02"}\n');
+    expect(read(y, "state/audit/ledger.jsonl").trim().split("\n").map((l) => JSON.parse(l))).toEqual([{ date: "2026-12-01", prompts: 5, runs: [{ id: "x1" }, { id: "y1" }] }, { date: "2026-12-02" }]);
     rmSync(join(x.repo, "profile/machine.json"));
     expect(sync(x).code).toBe(1);
     expect(x.twin(["machines", "join", url]).code).toBe(0);
@@ -341,3 +341,105 @@ test("syncs started together take turns", async () => {
   const runs = [1, 2, 3].map(() => Bun.spawn([process.execPath, join(a.repo, "twin.ts"), "machines"], { cwd: a.repo, env, stdout: "ignore", stderr: "ignore" }).exited);
   expect(await Promise.all(runs)).toEqual([0, 0, 0]);
 }, 120_000);
+
+const stubGit = (s: Sandbox, body: string) => writeFileSync(join(s.bin, "git"), `#!/bin/sh\n${body}\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+const unstubGit = (s: Sandbox) => rmSync(join(s.bin, "git"));
+
+test("a promotion whose push fails is finished by the next sync, and one main is left", () =>
+  pair((x, y, url) => {
+    stubGit(y, 'case "$*" in *" push "*) echo "fatal: network down" >&2; exit 1;; esac');
+    expect(y.twin(["machines", "join", url, "--main"]).code).toBe(1);
+    unstubGit(y);
+    x.write("notes/more.md", note("more"));
+    expect(sync(x).code).toBe(0);
+    settles(y, x);
+    expect(sync(y).out).toContain("เครื่องหลัก");
+    expect(sync(x).out).toContain("เครื่องเสริม");
+    expect(y.twin(["machines", "join", url, "--main"]).code).toBe(0);
+    expect(x.twin(["machines", "join", url, "--main"]).code).toBe(0);
+    expect(sync(y).out).toContain("เครื่องเสริม");
+    expect(sync(x).out).toContain("เครื่องหลัก");
+    settles(x, y);
+  }), 120_000);
+
+test("a file that was a link elsewhere can be edited here and there without blocking the sync", () =>
+  pair((x, y) => {
+    rmSync(join(x.repo, "profile/taste.md"));
+    symlinkSync("../notes/base.md", join(x.repo, "profile/taste.md"));
+    settles(x, y);
+    y.write("profile/taste.md", "taste from y\n");
+    settles(y, x);
+    rmSync(join(x.repo, "profile/taste.md"), { force: true });
+    x.write("profile/taste.md", "taste from x\n");
+    x.write("notes/new.md", note("new"));
+    settles(x, y);
+    expect(read(y, "profile/taste.md")).toBe("taste from x\n");
+    expect(has(y, "notes/new.md")).toBe(true);
+  }), 120_000);
+
+test("files put where another computer has its own git repo stay here and do not block the sync, also after the repo is gone", () =>
+  pair((x, y) => {
+    const skill = join(x.repo, "profile/skills/foo");
+    mkdirSync(skill, { recursive: true });
+    x.git(skill, "init", "-q");
+    x.write("profile/skills/foo/SKILL.md", "from x\n");
+    x.git(skill, "add", "-A");
+    x.git(skill, "commit", "-q", "-m", "x");
+    settles(x, y);
+    y.write("profile/skills/foo/SKILL.md", "from y\n");
+    x.write("notes/new.md", note("new"));
+    settles(x, y);
+    expect(has(y, "notes/new.md")).toBe(true);
+    expect(read(y, "profile/skills/foo/SKILL.md")).toBe("from y\n");
+    rmSync(join(skill, ".git"), { recursive: true });
+    for (const s of [x, y, y]) sync(s);
+    settles(x, y);
+    for (const s of [x, y]) for (const text of ["from x", "from y"]) expect(everything(s)).toContain(text);
+  }), 120_000);
+
+test("a sync stopped while a folder is respelled loses nothing", () =>
+  pair((x, y) => {
+    x.write("notes/proj/a.md", note("a"));
+    x.write("notes/sub/one.md", note("one changed"));
+    expect(sync(x).code).toBe(0);
+    y.write("notes/Proj/only.md", note("only copy"));
+    chmodSync(join(y.repo, "notes/sub"), 0o555);
+    expect(sync(y).code).toBe(1);
+    chmodSync(join(y.repo, "notes/sub"), 0o755);
+    settles(y, x);
+    for (const s of [x, y]) for (const text of ["only copy", "one changed"]) expect(everything(s)).toContain(text);
+  }), 120_000);
+
+test("on a single computer, a repo inside a skill, a missing folder or an unreadable one does not stop the backup of the rest", () => {
+  const s = boot("twin-one-", "nok");
+  try {
+    s.write("profile/skills/foo/SKILL.md", "skill\n");
+    s.write("journal/2026-12-01.md", "day\n");
+    s.write("notes/locked/a.md", note("locked"));
+    s.write("notes/a.md", note("a"));
+    s.twin(["machines"]);
+    s.git(join(s.repo, "profile/skills/foo"), "init", "-q");
+    s.git(join(s.repo, "profile/skills/foo"), "commit", "-q", "--allow-empty", "-m", "x");
+    rmSync(join(s.repo, "journal"), { recursive: true });
+    chmodSync(join(s.repo, "notes/locked"), 0);
+    s.write("notes/b.md", note("b"));
+    const r = sync(s);
+    chmodSync(join(s.repo, "notes/locked"), 0o755);
+    expect(r.code).toBe(0);
+    expect(files(s)).toContain("notes/b.md");
+  } finally {
+    s.remove();
+  }
+}, 120_000);
+
+test("a file named like an empty folder, or like a folder of pictures, does not block the sync", () =>
+  pair((x, y) => {
+    mkdirSync(join(y.repo, "notes/empty/deep"), { recursive: true });
+    y.write("notes/pictures/shot.png", "png");
+    x.write("notes/empty", "a file\n");
+    x.write("notes/pictures", "another file\n");
+    settles(x, y);
+    expect(read(y, "notes/empty")).toBe("a file\n");
+    expect(read(y, "notes/pictures/shot.png")).toBe("png");
+    expect(read(x, "notes/pictures")).toBe("another file\n");
+  }), 120_000);

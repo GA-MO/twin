@@ -77,7 +77,7 @@ Install twin on the new computer, then join with `--main`, so it takes the old o
 bun twin.ts machines join <url of your private repository> --main
 ```
 
-The old computer, if it still runs, steps down to a joined one at its next sync. The same command promotes a computer that is already joined. Secrets are not part of the backup. Store them again on the new machine.
+The old computer, if it still runs, steps down to a joined one at its next sync. Data restored by hand before joining has no shared history, so a note deleted since then can come back. The same command promotes a computer that is already joined. Secrets are not part of the backup. Store them again on the new machine.
 
 ## Secrets
 

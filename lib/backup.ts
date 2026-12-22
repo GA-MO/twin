@@ -115,18 +115,21 @@ function speller(tree: Tree) {
 
 const UNREADABLE = /could not open|unable to|permission denied|cannot |failed to|error:/i;
 
-async function onDisk(m: Machine, parent: Tree): Promise<Tree> {
+const hasMachines = (tree: Tree) => [...tree.keys()].some((path) => path.startsWith(MACHINES));
+
+async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tree> {
   const had = [...parent.keys()];
-  const gone = SHARED.find((dir) => !existsSync(join(ROOT, dir)) && had.some((path) => isShared(path) && path.startsWith(`${dir}/`)));
+  const gone = isWatched && SHARED.find((dir) => !existsSync(join(ROOT, dir)) && had.some((path) => isShared(path) && path.startsWith(`${dir}/`)));
   if (gone) throw new Error(`ไม่พบโฟลเดอร์ ${gone}/ ทั้งที่เคยมีไฟล์ จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ถ้าตั้งใจลบทั้งหมด ให้สร้างโฟลเดอร์เปล่าไว้`);
   const paths = PATHS.filter((p) => existsSync(join(ROOT, p)));
   const tree: Tree = new Map([...parent].filter(([path]) => isOthers(path, m)));
   if (m.isMain && m.joinedAt) tree.set(MAIN_MARK, { mode: "100644", blob: (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin: m.id })).text.trim() });
   const spell = speller(parent);
+  const links = Object.entries(m.unwritable).flatMap(([path, e]) => (e.mode === "160000" ? [path] : []));
   if (paths.length) {
     const listed = await withIndex(async (env) => {
       const added = await must("add", ["add", "-f", "--", ...paths, ...SKIPPED], { env });
-      const problem = added.err.split("\n").find((l) => UNREADABLE.test(l));
+      const problem = isWatched && added.err.split("\n").find((l) => UNREADABLE.test(l));
       if (problem) throw new Error(`อ่านบางไฟล์ไม่ได้ จึงยังไม่ sync: ${problem}`);
       return (await must("ls-files", ["ls-files", "-s", "-z"], { env })).text;
     });
@@ -134,7 +137,8 @@ async function onDisk(m: Machine, parent: Tree): Promise<Tree> {
       const at = line.indexOf("\t");
       const [mode = "", blob = ""] = line.slice(0, at).split(" ");
       const file = line.slice(at + 1);
-      if (mode === "160000" && had.some((path) => path.startsWith(`${file}/`))) throw new Error(`${file} กลายเป็น git repo ซ้อนอยู่ข้างใน จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ลบโฟลเดอร์ .git ในนั้นออก`);
+      if (links.some((link) => file.startsWith(`${link}/`))) continue;
+      if (isWatched && mode === "160000" && had.some((path) => path.startsWith(`${file}/`))) throw new Error(`${file} กลายเป็น git repo ซ้อนอยู่ข้างใน จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ลบโฟลเดอร์ .git ในนั้นออก`);
       const spelled = parent.has(file) ? file : spell(file);
       const path = OWN.includes(file) ? ownPath(file, m) : spelled !== file && isPresent(spelled) ? spelled : file;
       tree.set(path, { mode: process.platform === "win32" ? (parent.get(path)?.mode ?? mode) : mode, blob });
@@ -263,11 +267,24 @@ async function isUntouched(path: string, expected: string | null): Promise<boole
 
 function removeFile(path: string) {
   rmSync(join(ROOT, path), { force: true });
+  removeEmptyFolders(path);
+}
+
+function removeEmptyFolders(path: string) {
   for (let dir = dirname(path); dir.includes("/"); dir = dirname(dir)) {
     if (!existsSync(join(ROOT, dir))) continue;
     if (readdirSync(join(ROOT, dir)).length) return;
     rmdirSync(join(ROOT, dir));
   }
+}
+
+function isFolderInUse(path: string): boolean {
+  const dir = join(ROOT, path);
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const inside = readdirSync(dir, { withFileTypes: true });
+  if (inside.some((f) => !f.isDirectory()) || inside.filter((f) => isFolderInUse(`${path}/${f.name}`)).length) return true;
+  rmdirSync(dir);
+  return false;
 }
 
 function writeFile(path: string, mode: string, bytes: Uint8Array) {
@@ -296,13 +313,14 @@ async function apply(before: Tree, after: Tree, m: Machine): Promise<number> {
       return e ? [{ path, e }] : [];
     }).map(async ({ path, e }) => ({ path, e, bytes: cannotWrite(path, e) ? null : await limited(() => blobOf(e)) })),
   );
-  const onDiskNow = (path: string) => (unwritable[path] ? unwritable[path].over : (before.get(path)?.blob ?? null));
+  const held = new Map(before);
+  const onDiskNow = (path: string) => (unwritable[path] && same(unwritable[path], held.get(path)) ? unwritable[path].over : (held.get(path)?.blob ?? null));
   const check = async (path: string) => {
     if (!(await isUntouched(path, onDiskNow(path)))) throw new Error(`${EDITED} (${path})`);
   };
   const place = async ({ path, e, bytes }: (typeof incoming)[number]) => {
     const over = onDiskNow(path);
-    if (bytes) {
+    if (bytes && !isFolderInUse(path)) {
       await check(path);
       try {
         writeFile(path, e.mode, bytes);
@@ -316,10 +334,21 @@ async function apply(before: Tree, after: Tree, m: Machine): Promise<number> {
     remember();
   };
   for (const file of incoming.filter(({ path }) => isCopy(path))) await place(file);
+  const respelled = new Map(incoming.filter(({ path, bytes }) => bytes && !before.has(path)).map(({ path }) => [fold(path), path]));
   for (const path of changed.filter((p) => !after.has(p))) {
-    await check(path);
-    removeFile(path);
-    delete unwritable[path];
+    const to = respelled.get(fold(path));
+    const e = before.get(path);
+    if (e?.mode !== "160000") await check(path);
+    if (to && e && !unwritable[path]) {
+      mkdirSync(dirname(join(ROOT, to)), { recursive: true });
+      renameSync(join(ROOT, path), join(ROOT, to));
+      held.set(to, e);
+      removeEmptyFolders(path);
+    } else if (e?.mode !== "160000") removeFile(path);
+    if (unwritable[path]) {
+      delete unwritable[path];
+      remember();
+    }
   }
   for (const file of incoming.filter(({ path }) => !isCopy(path))) await place(file);
   remember();
@@ -346,7 +375,7 @@ const hasSharedPast = async (a: string | null, b: string) => a !== null && (awai
 async function knownMachine(): Promise<Machine> {
   const m = readMachine();
   if (m) return m;
-  if ([...(await readTree(await revision(BACKUP_REF))).keys()].some((path) => path.startsWith(MACHINES))) throw new Error("ไม่รู้ว่าเครื่องนี้เป็นเครื่องไหน (profile/machine.json หาย): รัน bun twin.ts machines join <url ของ repo สำรอง> อีกครั้ง");
+  if (hasMachines(await readTree(await revision(BACKUP_REF)))) throw new Error("ไม่รู้ว่าเครื่องนี้เป็นเครื่องไหน (profile/machine.json หาย): รัน bun twin.ts machines join <url ของ repo สำรอง> อีกครั้ง โดยเติม --main ถ้าเครื่องนี้เป็นเครื่องหลัก");
   return newMachine(true, null);
 }
 
@@ -359,10 +388,10 @@ export async function fetchBackup(): Promise<{ state: "ok" | "empty" } | { state
 export type Snapshot = { line: string; offsite: "pushed" | "failed" | "none" };
 type Round = { isChanged: boolean; received: number; conflicts: string[] };
 
-async function save(m: Machine): Promise<{ head: string; tree: Tree; isChanged: boolean }> {
+async function save(m: Machine, isShared: boolean): Promise<{ head: string; tree: Tree; isChanged: boolean }> {
   const parent = await revision(BACKUP_REF);
   const last = await readTree(parent);
-  const tree = await onDisk(m, last);
+  const tree = await onDisk(m, last, isShared || m.joinedAt !== null || hasMachines(last));
   if (parent && sameTree(tree, last)) return { head: parent, tree, isChanged: false };
   const head = await commit(tree, parent ? [parent] : []);
   await moveRef(head, parent);
@@ -379,20 +408,15 @@ async function receive(remote: string): Promise<Round | "stranger"> {
   const mark = theirs.get(MAIN_MARK);
   if (m.isMain && !m.isJoining && mark && new TextDecoder().decode(await blobOf(mark)) !== m.id) m = { ...m, isMain: false, joinedAt: new Date().toISOString() };
   writeMachine(m);
-  if (!isRelated && !m.isMain) separateJournals(theirs, await onDisk(m, new Map()), m);
-  const saved = await save(m);
-  const settle = () => writeMachine({ ...(readMachine() ?? m), isJoining: false });
-  if ((await git(["merge-base", "--is-ancestor", remote, saved.head])).ok) {
-    settle();
-    return { isChanged: saved.isChanged, received: 0, conflicts: [] };
-  }
+  if (!isRelated && !m.isMain) separateJournals(theirs, await onDisk(m, new Map(), true), m);
+  const saved = await save(m, hasMachines(theirs));
+  if ((await git(["merge-base", "--is-ancestor", remote, saved.head])).ok) return { isChanged: saved.isChanged, received: 0, conflicts: [] };
   const base = (await git(["merge-base", saved.head, remote])).text.trim() || null;
   const isBlank = !readProfile()?.onboarded;
   const { tree, conflicts } = await merge(await readTree(base), saved.tree, theirs, m, isRelated ? null : { isBlank, profileWinner: m.isMain && !isBlank ? "ours" : "theirs" });
   const next = sameTree(tree, theirs) ? remote : await commit(tree, [saved.head, remote]);
   const received = await apply(saved.tree, tree, m);
   await moveRef(next, saved.head);
-  settle();
   return { isChanged: saved.isChanged, received, conflicts };
 }
 
@@ -446,20 +470,22 @@ async function syncNow(): Promise<Snapshot> {
   try {
     if (!PATHS.some((p) => existsSync(join(ROOT, p)))) return { line: "ยังไม่มีอะไรให้ backup", offsite: "none" };
     if (!(await backupRemote())) {
-      total.isChanged = (await save(await knownMachine())).isChanged;
+      total.isChanged = (await save(await knownMachine(), false)).isChanged;
       return { line: `${status()} · ไม่มี remote "${BACKUP_REMOTE}" (git remote add ${BACKUP_REMOTE} <private repo>) ${KEPT_HERE}`, offsite: "none" };
     }
     for (let round = 1; ; round++) {
       const fetched = await fetchBackup();
       const remote = fetched.state === "ok" ? await revision(TRACKING_REF) : null;
       const got = remote ? await receive(remote) : null;
-      const done: Round = got && got !== "stranger" ? got : { isChanged: (await save(await knownMachine())).isChanged, received: 0, conflicts: [] };
+      const done: Round = got && got !== "stranger" ? got : { isChanged: (await save(await knownMachine(), false)).isChanged, received: 0, conflicts: [] };
       total.isChanged ||= done.isChanged;
       total.received += done.received;
       total.conflicts.push(...done.conflicts);
       if (fetched.state === "failed") return failed(`${status()} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${fetched.why}`);
       if (got === "stranger") return failed(`${status()} · ${NOT_JOINED}`);
       const push = await git(["push", "--porcelain", BACKUP_REMOTE, `${BACKUP_REF}:${REMOTE_BRANCH}`], { timeout: NETWORK_MS });
+      const joined = push.ok ? readMachine() : null;
+      if (joined?.isJoining) writeMachine({ ...joined, isJoining: false });
       if (push.ok) return { line: `${status()} · ${PUSHED}`, offsite: "pushed" };
       if (round === ROUNDS || !REJECTED.test(push.text + push.why)) return failed(`${status()} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${push.why}`);
     }
@@ -477,13 +503,28 @@ export function conflictFiles(): string[] {
     .sort();
 }
 
-const LedgerDay = z.object({ date: z.string() });
+const LedgerDay = z.looseObject({ date: z.string() });
+type LedgerDay = z.infer<typeof LedgerDay>;
+
+const keyOf = (x: unknown) => (typeof x === "object" && x !== null && "id" in x ? String(x.id) : JSON.stringify(x));
+
+function joinDays(a: LedgerDay, b: LedgerDay): LedgerDay {
+  const day: LedgerDay = { ...a };
+  for (const [key, value] of Object.entries(b)) {
+    const mine = day[key];
+    if (typeof mine === "number" && typeof value === "number") day[key] = Math.max(mine, value);
+    else if (Array.isArray(mine) && Array.isArray(value)) day[key] = [...new Map([...value, ...mine].map((x: unknown) => [keyOf(x), x])).values()];
+    else day[key] = mine ?? value;
+  }
+  return day;
+}
 
 async function adoptLedger(e: Entry) {
   const file = join(ROOT, LEDGER);
-  const lines = (text: string) => text.split("\n").filter(Boolean).map((line) => [LedgerDay.parse(JSON.parse(line)).date, line] as const);
-  const days = new Map([...(existsSync(file) ? lines(readFileSync(file, "utf8")) : []), ...lines(new TextDecoder().decode(await blobOf(e)))]);
-  writeFile(LEDGER, "100644", new TextEncoder().encode([...days].sort(([a], [b]) => a.localeCompare(b)).map(([, line]) => `${line}\n`).join("")));
+  const lines = (text: string) => text.split("\n").filter(Boolean).map((line) => LedgerDay.parse(JSON.parse(line)));
+  const days = new Map((existsSync(file) ? lines(readFileSync(file, "utf8")) : []).map((d) => [d.date, d]));
+  for (const d of lines(new TextDecoder().decode(await blobOf(e)))) days.set(d.date, joinDays(days.get(d.date) ?? d, d));
+  writeFile(LEDGER, "100644", new TextEncoder().encode([...days].sort(([a], [b]) => a.localeCompare(b)).map(([, d]) => `${JSON.stringify(d)}\n`).join("")));
 }
 
 export const joinBackup = (url: string, isMain: boolean) =>
@@ -501,7 +542,7 @@ export const joinBackup = (url: string, isMain: boolean) =>
     const main = theirs.get("profile/twin.json");
     const mainProfile: unknown = main ? JSON.parse(new TextDecoder().decode(await blobOf(main))) : null;
     const m = readMachine();
-    const isNew = !(await hasSharedPast(await revision(BACKUP_REF), remote)) || (!m && [...theirs.keys()].some((path) => path.startsWith(MACHINES)));
+    const isNew = !(await hasSharedPast(await revision(BACKUP_REF), remote)) || (!m && hasMachines(theirs));
     if (isNew || (isMain && m && !m.isMain)) {
       const ledger = theirs.get(LEDGER);
       if (isMain && ledger) await adoptLedger(ledger);
