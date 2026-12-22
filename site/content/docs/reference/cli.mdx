@@ -83,6 +83,7 @@ Prints `profile/twin.json`, or changes the keys you give. The file is validated 
 | `radar` | `"<who you are and what you follow>"` or `none` |
 | `onboarded` | `today`, `YYYY-MM-DD`, or `none` |
 | `autoClean` | `on` or `off`. Default `off`. |
+| `look` | `glass` or `candy`, how the characters look on the web page. |
 | `maxRuns` | `1` to `20`. Default `3`. |
 | `collector.<name>` | `on` or `off` |
 | `source.claudeCode` | `on` or `off` |
@@ -143,6 +144,20 @@ Removes regenerable files: git-ignored build folders such as `node_modules` in r
 |---|---|
 | `--dry` | Prints what it would remove, and removes nothing. |
 
+### `web`
+
+```bash
+bun twin.ts web [--open | --stop | --port <n>]
+```
+
+Serves the web page (Live, Projects, Notes, Growth, Profile) from this computer. With no flag it prints the address and runs until you press Ctrl+C.
+
+| Flag | Effect |
+|---|---|
+| `--open` | Starts the server in the background if it is not running, and opens the page in your browser. The server closes 30 minutes after the last page closes. |
+| `--stop` | Closes the server, however it was started. |
+| `--port <n>` | Uses this port. |
+
 ## Work in other projects
 
 ### `dispatch`
@@ -151,7 +166,7 @@ Removes regenerable files: git-ignored build folders such as `node_modules` in r
 bun twin.ts dispatch <project> <slug> < brief
 ```
 
-Sends work to a worker in a new worktree of that project. The brief comes on stdin. The command prints the run id, the worktree, the branch, the base, and the port. It refuses a brief with a missing kind or missing lines, and a dispatch past `maxRuns`.
+Sends work to a worker in a new worktree of that project. The brief comes on stdin. The command prints the run id, the worktree, the branch, the base, and the port. It refuses a brief with no title, a missing kind or missing lines, and a dispatch past `maxRuns`.
 
 ### `runs`
 

@@ -68,6 +68,7 @@ bun twin.ts profile [key=value ...]
 | `radar` | คุณเป็นใครและสนใจอะไร หรือ `none` |
 | `onboarded` | `today`, `YYYY-MM-DD` หรือ `none` |
 | `autoClean` | `on` หรือ `off` |
+| `look` | `glass` หรือ `candy` หน้าตาตัวการ์ตูนบนหน้าเว็บ |
 | `maxRuns` | 1 ถึง 20 |
 | `collector.<ชื่อ>` | `on` หรือ `off` |
 | `source.claudeCode` | `on` หรือ `off` |
@@ -111,6 +112,20 @@ bun twin.ts clean [--dry]
 ```
 
 ลบของที่สร้างใหม่ได้ เช่น `node_modules` ใน repo ที่ไม่ได้แตะ 14 วัน cache และงานเก่า `--dry` แสดงว่าจะลบอะไรโดยยังไม่ลบ
+
+### `bun twin.ts web`
+
+```bash
+bun twin.ts web [--open | --stop | --port <n>]
+```
+
+เปิดหน้าเว็บ (Live, Projects, Notes, Growth, Profile) จากเครื่องนี้ ไม่ใส่อะไรคือบอก address แล้วรันจนกด Ctrl+C
+
+| ตัวเลือก | ผล |
+|---|---|
+| `--open` | เริ่มเซิร์ฟเวอร์เบื้องหลังถ้ายังไม่ได้รัน แล้วเปิดในเบราว์เซอร์ ปิดตัวเองหลังปิดหน้าสุดท้ายไป 30 นาที |
+| `--stop` | ปิดเซิร์ฟเวอร์ ไม่ว่าเปิดมาแบบไหน |
+| `--port <n>` | ใช้ port นี้ |
 
 ## งานในโปรเจกต์อื่น
 

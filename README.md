@@ -95,10 +95,13 @@ Press **Web** on the band above the prompt or in the `/twin` pane, or type `/twi
 
 From a terminal, `bun twin.ts web --open` does the same. `bun twin.ts web` prints the address and runs until you press Ctrl+C. `bun twin.ts web --stop` closes it, however it was started.
 
-- **Live**: you, one face per chat, the workers it sent and the agents each worker sent, on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card
+- **Live**: you, one face per chat, the workers it sent and the agents each worker sent, on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card. Open a job to read the brief it got
 - **Projects**: what waits in each project, its jobs over 30 days and what is next
-- **Notes**: what is due, what is recent, and search over every note. Mark them done or drop them, one or many at a time, with undo; nothing is ever deleted
-- **Profile**: what is connected, how often each skill was used, and what the agent may do
+- **Notes**: what is due, what is recent, and search over every note. Mark them done or drop them, one or many at a time, with undo; nothing is ever deleted. Pictures, video and sound kept with a note show inside it
+- **Growth**: whether the agent is getting better week by week, which of its mistakes to fix next, and every answer it gave for you with the question it was asked
+- **Profile**: what is connected, how often each skill was used, what the agent may do, who it thinks you are in full, and when your notes and code were last saved to git. Pick how the characters look here, Glass or Candy
+
+The version you run is at the top right of every page. When a newer one is out it turns into an **Update** button that says what changed before you press it.
 
 Answers go to the worker five seconds after you press, so you can undo. The page listens only on this computer and refuses requests from other websites. Another account signed in to the same computer could open it, so on a shared machine close it with `--stop` when you are done.
 
