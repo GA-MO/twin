@@ -110,7 +110,7 @@ textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--live)}
 
 @media (max-width:720px){
   .bar{height:56px;background:var(--ink)}
-  .nav{position:fixed;inset:auto 0 0;margin:0;display:grid;grid-template-columns:repeat(4,1fr);padding:9px 10px max(9px,env(safe-area-inset-bottom));background:rgb(13 14 19 / .97);box-shadow:inset 0 1px 0 rgb(255 255 255 / .08);text-align:center}
+  .nav{position:fixed;inset:auto 0 0;margin:0;display:grid;grid-template-columns:repeat(5,1fr);padding:9px 10px max(9px,env(safe-area-inset-bottom));background:rgb(13 14 19 / .97);box-shadow:inset 0 1px 0 rgb(255 255 255 / .08);text-align:center}
   .nav a{padding:0;line-height:42px}
   .nav a[aria-current]{background:var(--fill)}
   .page{padding:66px var(--edge) 96px;min-height:100dvh}

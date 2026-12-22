@@ -206,7 +206,25 @@ const totals = (days: Day[]): Totals => ({
   handed: handed(days.flatMap((d) => d.runs)),
 });
 
-export type Verdict = { kind: "early"; daysLeft: number } | { kind: "judged"; word: "better" | "worse" | "unclear" | "thin"; before: Totals; after: Totals };
+export type Word = "better" | "worse" | "unclear" | "thin";
+export type Verdict = { kind: "early"; daysLeft: number } | { kind: "judged"; word: Word; before: Totals; after: Totals };
+
+export function compared(before: Handed, after: Handed): Word {
+  if (before.runs < MIN_RUNS || after.runs < MIN_RUNS) return "thin";
+  const pooled = (before.untouched + after.untouched) / (before.runs + after.runs);
+  const error = Math.sqrt(pooled * (1 - pooled) * (1 / before.runs + 1 / after.runs));
+  const sigmas = error === 0 ? 0 : (after.untouched / after.runs - before.untouched / before.runs) / error;
+  return sigmas >= SIGMAS ? "better" : sigmas <= -SIGMAS ? "worse" : "unclear";
+}
+
+export type HandedWeek = { from: string; to: string; handed: Handed };
+
+export const weekly = (days: Day[], today: string, count: number): HandedWeek[] =>
+  Array.from({ length: count }, (_, i) => {
+    const to = shift(today, -WINDOW_DAYS * (count - 1 - i));
+    const from = shift(to, 1 - WINDOW_DAYS);
+    return { from, to, handed: handed(days.filter((d) => d.date >= from && d.date <= to).flatMap((d) => d.runs)) };
+  });
 
 export function verdict(days: Day[], date: string, today: string): Verdict {
   const end = shift(date, VERDICT_DAYS);
@@ -218,12 +236,7 @@ export function verdict(days: Day[], date: string, today: string): Verdict {
   const window = (from: string, to: string) => totals(days.filter((d) => d.date >= from && d.date <= to));
   const before = window(shift(date, -VERDICT_DAYS), shift(date, -1));
   const after = window(shift(date, 1), end);
-  const [b, a] = [before.handed, after.handed];
-  if (b.runs < MIN_RUNS || a.runs < MIN_RUNS) return { kind: "judged", word: "thin", before, after };
-  const pooled = (b.untouched + a.untouched) / (b.runs + a.runs);
-  const error = Math.sqrt(pooled * (1 - pooled) * (1 / b.runs + 1 / a.runs));
-  const sigmas = error === 0 ? 0 : (a.untouched / a.runs - b.untouched / b.runs) / error;
-  return { kind: "judged", word: sigmas >= SIGMAS ? "better" : sigmas <= -SIGMAS ? "worse" : "unclear", before, after };
+  return { kind: "judged", word: compared(before.handed, after.handed), before, after };
 }
 
 export function modelChanges(days: Day[]): { date: string; model: string }[] {

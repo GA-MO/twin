@@ -5,11 +5,13 @@ import "./live/face.css";
 import "./projects/projects.css";
 import "./profile/profile.css";
 import "./notes/notes.css";
+import "./growth/growth.css";
 import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Me, type Page, PAGES } from "../lib/web/types.ts";
 import { useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
+import { GrowthPage } from "./growth/GrowthPage.tsx";
 import { LivePage } from "./live/LivePage.tsx";
 import { MeContext } from "./me.ts";
 import { NotesPage } from "./notes/NotesPage.tsx";
@@ -18,7 +20,7 @@ import { ProjectsPage } from "./projects/ProjectsPage.tsx";
 import { type Go, GoContext } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
 
-const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", profile: "Profile" };
+const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
 const pageAt = (path: string): Page => PAGES.find((p) => path === `/${p}`) ?? "live";
 
 function useRoute(): [Page, URLSearchParams, Go] {
@@ -88,6 +90,7 @@ function App() {
           {page === "live" && <LivePage job={query.get("job")} />}
           {page === "projects" && <ProjectsPage />}
           {page === "notes" && <NotesPage note={query.get("note")} />}
+          {page === "growth" && <GrowthPage fix={query.get("fix")} did={query.get("did")} at={query.get("at")} />}
           {page === "profile" && <ProfilePage />}
         </MeContext>
       )}

@@ -2,6 +2,9 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { ACT_HEADER } from "../lib/web/guard.ts";
+import type { Engine, FeedMessage } from "../lib/web/types.ts";
+import { freePort } from "./web-fixture.ts";
 
 const SOURCE = dirname(import.meta.dir);
 const [MAJOR, MINOR, PATCH] = (JSON.parse(readFileSync(join(SOURCE, "package.json"), "utf8")) as { version: string }).version.split(".").map(Number) as [number, number, number];
@@ -27,6 +30,8 @@ function twin(args: string[]) {
   const r = Bun.spawnSync([process.execPath, join(repo, "twin.ts"), ...args], { cwd: repo, env: env() });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
+
+const version = (dir: string): string => JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version;
 
 function publish(file: string, line: string, subject: string) {
   sh(author, ["git", "pull", "-q", "--ff-only"]);
@@ -176,6 +181,60 @@ test("update names an untracked file of the owner's that the new engine would ov
   expect(r.err).toContain("docs/zz-new.md");
   rmSync(join(repo, "docs/zz-new.md"));
   expect(twin(["update"]).code).toBe(0);
+}, 120_000);
+
+test("the web page names the new version, updates to it on one press, and comes back on the same address with the new code", async () => {
+  sh(repo, ["git", "reset", "-q", "--hard", "origin/main"]);
+  const [major, minor] = version(repo).split(".").map(Number) as [number, number];
+  const next = `${major}.${minor + 1}.0`;
+  const before = version(repo);
+  writeFileSync(join(author, "in-the-way.md"), "theirs\n");
+  sh(author, ["git", "add", "in-the-way.md"]);
+  release(next, ["หน้าเว็บอัปเดตเองได้"]);
+  expect(twin(["sync", "update"]).code).toBe(0);
+  const port = freePort();
+  const web = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(port)], { cwd: repo, env: env(), stdout: "pipe", stderr: "inherit" });
+  await web.stdout.getReader().read();
+  const url = `http://127.0.0.1:${port}`;
+  const engine = async (): Promise<Engine | null> => {
+    const r = await fetch(`${url}/api/feed/profile`).catch(() => null);
+    if (!r?.body) return null;
+    let text = "";
+    for await (const chunk of r.body.pipeThrough(new TextDecoderStream())) if ((text += chunk).includes("\n\n")) break;
+    const message = JSON.parse(text.slice("data: ".length)) as FeedMessage<"profile">;
+    return message.ok ? message.data.engine : null;
+  };
+  const update = (body: unknown) => fetch(`${url}/api/update`, { method: "POST", headers: { origin: url, "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
+  try {
+    expect(await engine()).toEqual({ version: before, next: { version: next, changes: ["หน้าเว็บอัปเดตเองได้"], hold: null } });
+
+    writeFileSync(join(repo, "docs/design.md"), "mine\n");
+    expect((await engine())?.next?.hold).toBe("own-edits");
+    const refused = await update({});
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).why).toContain("docs/design.md");
+    expect(version(repo)).toBe(before);
+    sh(repo, ["git", "checkout", "--", "docs/design.md"]);
+
+    writeFileSync(join(repo, "in-the-way.md"), "mine\n");
+    const blocked = await update({});
+    expect((await blocked.json()).why).toContain("in-the-way.md");
+    rmSync(join(repo, "in-the-way.md"));
+
+    expect((await update({ to: "9.9.9" })).status).toBe(400);
+    expect(await (await update({})).json()).toEqual({ ok: true });
+    const until = Date.now() + 30_000;
+    let after = await engine();
+    while (after?.version !== next && Date.now() < until) {
+      await Bun.sleep(200);
+      after = await engine();
+    }
+    expect(after).toEqual({ version: next, next: null });
+  } finally {
+    web.kill("SIGTERM");
+    await web.exited;
+  }
+  expect(await engine()).toBeNull();
 }, 120_000);
 
 test("update refuses to merge when the checkout has commits the upstream lacks", () => {

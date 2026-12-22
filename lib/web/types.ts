@@ -1,7 +1,11 @@
-export const PAGES = ["live", "projects", "notes", "profile"] as const;
+import type { Action } from "../decisions.ts";
+import type { ROUTES } from "../fixes.ts";
+import type { Word } from "../ledger.ts";
+
+export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; folder: string; canAct: boolean };
+export type Me = { name: string; folder: string; canAct: boolean; build: string };
 
 export type JobState = "working" | "asking" | "stuck" | "ship" | "done";
 
@@ -76,9 +80,33 @@ export type SkillRow = { name: string; title: string; trigger: string | null; us
 
 export type MayColumn = { title: "Does it quietly" | "Does it, then tells you" | "Asks you first" | "Never"; items: { text: string; when: string[]; tag: string | null }[] };
 
-export type ProfileData = { connections: Connection[]; skills: SkillRow[]; may: MayColumn[]; problems: string[]; usage: "counting" | "ready" | "no-consent" };
+export type NotesCopy = { state: "saved"; at: number } | { state: "failed"; at: number | null; why: string } | { state: "local" };
 
-export type PageData = { live: LiveData; projects: ProjectsData; notes: NotesData; profile: ProfileData };
+export type CodeCopy = { state: "same"; at: number } | { state: "ahead"; at: number; commits: number; head: string; to: string; canPush: boolean } | { state: "none" };
+
+export type Known = { topic: string; sure: number };
+
+export type NextVersion = { version: string | null; changes: string[]; hold: "own-commits" | "own-edits" | null };
+
+export type Engine = { version: string; next: NextVersion | null };
+
+export type ProfileData = { engine: Engine; since: string | null; saved: { notes: NotesCopy; code: CodeCopy }; known: Known[]; connections: Connection[]; skills: SkillRow[]; may: MayColumn[]; problems: string[]; usage: "counting" | "ready" | "no-consent" };
+
+export type Week = { from: string; to: string; runs: number; right: number; wrong: number; more: number };
+
+export type Round = { date: string; what: string[] } & ({ word: "early"; daysLeft: number } | { word: Word; before: number | null; after: number | null });
+
+export type WorkKind = { kind: string; runs: number; right: number };
+
+export type Fix = { keys: string[]; title: string; route: (typeof ROUTES)[number]; change: string; check: string; said: { text: string; at: number; project: string | null }[] };
+
+export type GrowthData = { weeks: Week[]; word: Word; rounds: Round[]; weakest: WorkKind[]; did: { action: Action; count: number }[]; trust: { made: number; changed: number }; fixes: Fix[]; faults: { all: number; covered: number } };
+
+export type Spoken = { text: string; list: string[] };
+
+export type Decided = { id: string; at: number; action: Action; run: string | null; project: string | null; title: string; asked: Spoken | null; reported: Spoken | null; gates: string[]; said: Spoken | null; changed: { at: number; said: string } | null };
+
+export type PageData = { live: LiveData; projects: ProjectsData; notes: NotesData; growth: GrowthData; profile: ProfileData };
 
 export type FeedMessage<P extends Page> = { ok: true; data: PageData[P] } | { ok: false; why: string };
 
@@ -89,5 +117,11 @@ export type AnswerBody = { run: string; turn: number; reply: Reply };
 export type CollectorBody = { name: string; act: "on" | "retry" };
 
 export type NotesBody = { changes: { file: string; from: NoteStatus; to: NoteStatus }[] };
+
+export type FixBody = { keys: string[]; act: "decline" | "restore" };
+
+export type PushBody = { head: string };
+
+export type UpdateBody = Record<string, never>;
 
 export type ActResult = { ok: true } | { ok: false; why: string; moved: boolean };

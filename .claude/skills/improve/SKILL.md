@@ -70,6 +70,10 @@ Read `docs/design.md` first: its decisions hold unless the evidence below breaks
    Whether an improve helped is answered by the audit's verdict for that round, under "หลังการเปลี่ยนแปลง": the share of handed-off runs the owner never had to touch again in the 7 days before and the 7 days after, ready once those 7 days have passed. Quote that line, not an eval score. "แยกไม่ออกจากความแกว่งปกติ" means the improve changed nothing that can be measured: say so, and do not call it better. On "แย่ลง", show the owner the round's commits and what each changed, and revert only what they pick.
 8. If a change contradicts a decision in `docs/design.md`, record it there under "Changes since" with the evidence.
 
+## Fixing one draft
+
+"Improve: fix only …" (the web page's Fix this button) names one draft by its title. Do steps 1 to 8 for that draft only: find it in `state/reflect/proposals.json`, check it against its quotes, and leave the other drafts alone. End the commit message with one trailer line per key of that draft, `Fixed-miss: <key>`. The trailers close this draft and keep the others open; an `improve:` commit without them closes every draft.
+
 ## Measuring on demand
 
 "eval", "วัดผล", "พังไหม": run `bun twin.ts eval` and relay its lines as they are. "ดีขึ้นไหม", "แย่ลงไหม": answer from the audit's main number (`bun twin.ts sync audit`, then `state/audit/index.md`). "รัน eval ชุดเต็ม", "วัดเต็ม": `bun twin.ts eval full`, which takes tens of minutes of the machine; run it only when the owner asks, and relay its few lines.

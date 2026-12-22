@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Action, ACTIONS } from "./decisions.ts";
-import { type Day, dateOf, followed, type Handed, handed, type LedgerDecision, overruled, projects, shift, TRUST_DAYS, WINDOW_DAYS } from "./ledger.ts";
+import { type Day, dateOf, followed, type Handed, type LedgerDecision, overruled, projects, shift, TRUST_DAYS, weekly, WINDOW_DAYS } from "./ledger.ts";
 
 export const DASHBOARD_FILE = "dashboard.json";
 export const TREND_WEEKS = 8;
@@ -35,12 +35,7 @@ export function dashboard({ name, now, week, prev, days }: { name: string; now: 
   const trustFrom = shift(today, -TRUST_DAYS);
   const decided = decidedIn(days, since, before);
   const recent = overruled(days, trustFrom);
-  const trend = Array.from({ length: TREND_WEEKS }, (_, i) => {
-    const to = shift(today, -WINDOW_DAYS * (TREND_WEEKS - 1 - i));
-    const from = shift(to, 1 - WINDOW_DAYS);
-    const h = handed(days.filter((d) => d.date >= from && d.date <= to).flatMap((d) => d.runs));
-    return { from, to, runs: h.runs, untouched: h.untouched };
-  });
+  const trend = weekly(days, today, TREND_WEEKS).map(({ from, to, handed: h }) => ({ from, to, runs: h.runs, untouched: h.untouched }));
   return {
     name,
     asOf: now.toISOString(),

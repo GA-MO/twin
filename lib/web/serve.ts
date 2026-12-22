@@ -2,9 +2,12 @@ import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
-import { Answer, answer, changeNotes, CollectorAct, NotesAct, runCollectorAct, stopCollectors } from "./act.ts";
+import { Answer, answer, changeFix, changeNotes, CollectorAct, FixAct, NotesAct, push, PushAct, runCollectorAct, stopCollectors, UpdateAct } from "./act.ts";
+import { decidedData } from "./decided.ts";
 import { jobDetail, stillFile } from "./detail.ts";
+import { updateEngine } from "./engine.ts";
 import { createFeed, type Feed } from "./feed.ts";
+import { growthData } from "./growth.ts";
 import { ACT_HEADER, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
 import { mediaResponse } from "./media.ts";
@@ -19,11 +22,12 @@ export const WEB_PORT = 4700;
 const PORT_TRIES = 20;
 const BODY_MAX = 64 * 1024;
 const HEARTBEAT_MS = 20_000;
+const LAST_WORD_MS = 50;
 const CLIENT = join(CODE_ROOT, "web");
 
 type Asset = { body: Blob; type: string };
 
-async function bundle(): Promise<Map<string, Asset>> {
+async function bundle(): Promise<{ assets: Map<string, Asset>; build: string }> {
   const out = await Bun.build({
     entrypoints: [join(CLIENT, "app.tsx")],
     target: "browser",
@@ -34,11 +38,13 @@ async function bundle(): Promise<Map<string, Asset>> {
   });
   if (!out.success) throw new Error(out.logs.map(String).join("\n"));
   const fonts = readdirSync(join(CLIENT, "fonts")).filter((f) => f.endsWith(".woff2"));
-  return new Map<string, Asset>([
+  const code = await Promise.all(out.outputs.map((o) => o.text()));
+  const assets = new Map<string, Asset>([
     ...out.outputs.map((o): [string, Asset] => [`/${basename(o.path)}`, { body: o, type: o.type }]),
     ...fonts.map((f): [string, Asset] => [`/fonts/${f}`, { body: Bun.file(join(CLIENT, "fonts", f)), type: "font/woff2" }]),
     ["/icon.svg", { body: Bun.file(join(CLIENT, "icon.svg")), type: "image/svg+xml" }],
   ]);
+  return { assets, build: Bun.hash(code.join("\n")).toString(36) };
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: SECURITY_HEADERS });
@@ -92,11 +98,11 @@ const READ_ONLY: ActResult = { ok: false, why: "This page is showing another twi
 const STOPPING: ActResult = { ok: false, why: "twin is stopping, so nothing was sent.", moved: false };
 const BAD_BODY: ActResult = { ok: false, why: "The page sent something this server does not understand. Reload the page.", moved: false };
 
-export type Web = { url: string; idle: Promise<void>; stop(): Promise<void> };
+export type Web = { url: string; port: number; done: Promise<"stop" | "restart">; stop(): Promise<void> };
 
 export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null): Promise<Web | { already: string }> {
-  const me: Me = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null };
-  const assets = await bundle();
+  const { assets, build } = await bundle();
+  const me: Me = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const feeds: Record<Page, Feed> = {
@@ -112,16 +118,17 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       const now = Date.now();
       return notesData(reader.open(now), now);
     }, 5_000),
+    growth: createFeed(() => growthData(new Date()), 15_000),
     profile: createFeed(() => profileData(usage, Date.now(), () => feeds.profile.poke()), 10_000),
   };
   const acting = new Set<Promise<ActResult>>();
   let isStopping = false;
-  const idle = Promise.withResolvers<void>();
+  const done = Promise.withResolvers<"stop" | "restart">();
   let openPages = 0;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   const watchIdle = () => {
     if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = idleMs === null || openPages ? null : setTimeout(idle.resolve, idleMs);
+    idleTimer = idleMs === null || openPages ? null : setTimeout(() => done.resolve("stop"), idleMs);
   };
   const poke = () => PAGES.forEach((p) => feeds[p].poke());
 
@@ -160,8 +167,18 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       });
       if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
       if (kind === "notes") return act(req, NotesAct, changeNotes);
+      if (kind === "fix") return act(req, FixAct, changeFix);
+      if (kind === "push") return act(req, PushAct, push);
+      if (kind === "update") {
+        server.timeout(req, 0);
+        return act(req, UpdateAct, async () => {
+          const result = await updateEngine();
+          if (result.ok) setTimeout(() => done.resolve("restart"), LAST_WORD_MS);
+          return result;
+        });
+      }
       if (kind === "stop") {
-        setTimeout(idle.resolve, 50);
+        setTimeout(() => done.resolve("stop"), LAST_WORD_MS);
         return json({ ok: true });
       }
       return notFound();
@@ -194,6 +211,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       const [note = "", ...file] = rest;
       return (await mediaResponse(note, file, new URL(req.url).searchParams.has("small"))) ?? notFound();
     }
+    if (kind === "decided") return json(decidedData(new Date()));
     if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {
       const open = reader.one(rest[0] ?? "", Date.now());
@@ -218,7 +236,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
         await server.stop(true);
       };
       watchIdle();
-      return { url: `http://127.0.0.1:${server.port}`, idle: idle.promise, stop };
+      return { url: `http://127.0.0.1:${server.port}`, port: p, done: done.promise, stop };
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EADDRINUSE")) throw e;
       if ((await whoIs(p))?.canAct === me.canAct) return { already: `http://127.0.0.1:${p}` };

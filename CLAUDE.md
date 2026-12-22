@@ -21,7 +21,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | One project's branch, dirty files, worktrees, plan ค้าง | `state/projects/<name>.md` (all repos: `state/projects/index.md`) |
 | What the owner did on a day (their prompts + commits per project) | `journal/YYYY-MM-DD.md`, grep `journal/` for older history |
 | Work sent to other projects | `bun twin.ts runs` (`state/runs/index.md`); a run is the dispatching session's: `take <id>` or `--take` moves it here |
-| Everything at once in a browser (Live, Projects, Notes, Profile), when the owner asks for the web page | `bun twin.ts web` prints its address and runs until stopped |
+| Everything at once in a browser (Live, Projects, Notes, Growth, Profile), when the owner asks for the web page | `bun twin.ts web` prints its address and runs until stopped |
 | Meetings and events, 7 days (macOS Calendar) | `state/calendar/index.md` |
 | Apple Notes "<name> inbox" (ideas shared from the phone) | `state/inbox/*.md` |
 | AI and tech news ranked for the owner (daily, when they asked for it) | `state/radar/index.md` |

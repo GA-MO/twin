@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./profile.ts";
 
@@ -7,6 +7,9 @@ export const BACKUP_REF = "refs/twin/backup";
 export const BACKUP_REMOTE = "backup";
 const REMOTE_BRANCH = "refs/heads/twin-backup";
 const PATHS = ["journal", "notes", "profile", "state/audit/ledger.jsonl"];
+const PUSHED = `push ${BACKUP_REMOTE} twin-backup ok`;
+const KEPT_HERE = "จึงเก็บไว้ในเครื่อง";
+export const BACKUP_LOG = join(ROOT, "state", "backup.log");
 const NO_PARENT = "0".repeat(40);
 const MEDIA = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "psd", "mp4", "m4v", "mov", "webm", "mkv"];
 const SKIPPED = [":(exclude)profile/imports", ":(exclude,glob)profile/**/conversations.json", ":(exclude,glob)profile/**/*.zip", ...MEDIA.map((ext) => `:(exclude,glob,icase)notes/**/*.${ext}`)];
@@ -49,13 +52,30 @@ export async function snapshot(): Promise<Snapshot> {
       if (update.exitCode !== 0) return failed(`update-ref ล้ม (backup อื่นกำลังรันอยู่?): ${firstLine(update.stderr)}`);
     }
     const status = changed ? "บันทึก snapshot ใหม่" : "ไม่มีอะไรเปลี่ยน";
-    if (!(await backupRemote())) return { line: `${status} · ไม่มี remote "${BACKUP_REMOTE}" (git remote add ${BACKUP_REMOTE} <private repo>) จึงเก็บไว้ในเครื่อง`, offsite: "none" };
+    if (!(await backupRemote())) return { line: `${status} · ไม่มี remote "${BACKUP_REMOTE}" (git remote add ${BACKUP_REMOTE} <private repo>) ${KEPT_HERE}`, offsite: "none" };
     const push = await $`git -C ${ROOT} push -q ${BACKUP_REMOTE} ${`${BACKUP_REF}:${REMOTE_BRANCH}`}`.quiet().nothrow();
-    return push.exitCode === 0 ? { line: `${status} · push ${BACKUP_REMOTE} twin-backup ok`, offsite: "pushed" } : failed(`${status} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${firstLine(push.stderr)}`);
+    return push.exitCode === 0 ? { line: `${status} · ${PUSHED}`, offsite: "pushed" } : failed(`${status} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${firstLine(push.stderr)}`);
   } finally {
     rmSync(index, { force: true });
     rmSync(`${index}.lock`, { force: true });
   }
+}
+
+export function logBackup({ line }: Snapshot) {
+  mkdirSync(join(ROOT, "state"), { recursive: true });
+  appendFileSync(BACKUP_LOG, `${new Date().toLocaleString("sv-SE")} ${line}\n`);
+}
+
+export function lastBackup(): { pushedAt: number | null; isPushed: boolean; isKeptHere: boolean; line: string } | null {
+  if (!existsSync(BACKUP_LOG)) return null;
+  const entries = readFileSync(BACKUP_LOG, "utf8")
+    .split("\n")
+    .flatMap((l) => {
+      const [, at = "", line = ""] = l.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.+)$/) ?? [];
+      return line ? [{ at: Date.parse(at.replace(" ", "T")), line }] : [];
+    });
+  const last = entries.at(-1);
+  return last ? { pushedAt: entries.findLast((e) => e.line.endsWith(PUSHED))?.at ?? null, isPushed: last.line.endsWith(PUSHED), isKeptHere: last.line.endsWith(KEPT_HERE), line: last.line } : null;
 }
 
 export async function backupOnlyBytes(): Promise<number> {

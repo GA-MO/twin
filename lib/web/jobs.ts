@@ -8,7 +8,7 @@ const RECENT_MS = 10 * 60_000;
 const ITEM = /(?:^|\s)[([]?([1-9])(?:\.(?=[\sก-๙])|[)\]])\s*(?=\S)/g;
 const ASKS = /[?？]|ไหม|มั้ย|หรือ|อะไร|ไหน|เท่าไ|เมื่อไ|อย่างไร|ยังไง|\b(which|what|should|shall|do you|does|when|how|or)\b/i;
 
-const blank = (text: string | null | undefined) => ["", "-", "ไม่มี", "none"].includes((text ?? "").trim().toLowerCase());
+export const blank = (text: string | null | undefined) => ["", "-", "ไม่มี", "none"].includes((text ?? "").trim().toLowerCase());
 
 export function numbered(text: string): { intro: string; items: string[] } {
   const marks = [...text.matchAll(ITEM)];
@@ -37,7 +37,7 @@ export const planOf = (slug: string, prompt: string): string | null =>
 
 export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; subs: Sub[]; queued: boolean };
 
-function needOf(v: RunView, image: (lock: string, option: number) => string | null): Need | null {
+export function needOf(v: Pick<RunView, "status" | "turn" | "agent" | "report" | "answer" | "rawResult" | "locks">, image: (lock: string, option: number) => string | null): Need | null {
   if (v.status === "running" || v.status === "closed") return null;
   if (v.turn === 0) return { kind: "stuck", text: `It never started. Ask ${v.agent} in Claude to send it again.`, canReply: false };
   if (v.status === "crashed") return { kind: "stuck", canReply: true, text: "The worker stopped before it could report. Send it a message to carry on." };

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isWebNews, webNewsText } from "../lib/webnews.ts";
-import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
+import type { Decided, AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 let s: WebFixture;
@@ -385,8 +385,140 @@ export default defineCollector({ title: "Tides", order: 1, everyMinutes: 60, kee
   await profile.close();
 }, 60_000);
 
+const daysBack = (n: number) => new Date(Date.now() - n * 86_400_000);
+const localDate = (d: Date) => d.toLocaleDateString("sv-SE");
+
+test("Growth counts the week, shows each drafted fix with the owner's words, and Not this one is kept until it is undone", async () => {
+  const run = (id: string, touch: "none" | "more" | "fix", kind: string) => ({ id, project: "harbor", kind, touch, settled: true, dropped: false });
+  const day = (ago: number, runs: unknown[], decisions: unknown[] = []) => JSON.stringify({ date: localDate(daysBack(ago)), prompts: 1, goAheads: 0, corrections: 0, chases: 0, asks: 0, model: null, version: null, decisions, recommended: [], runs });
+  const decision = (action: string) => ({ at: daysBack(1).toISOString(), action, run: null, cause: "notification", correctedAt: null, corrected: null });
+  s.write("state/audit/ledger.jsonl", `${day(9, [run("a", "none", "bug")])}\n${day(1, [run("b", "fix", "design"), run("c", "none", "design"), run("d", "more", "design")], [decision("close"), decision("answer")])}\n`);
+  const miss = (key: string, said: string) => ({ key, kind: "sent-back", at: daysBack(2).toISOString(), project: "harbor", said, context: "" });
+  s.write("state/audit/misses.json", JSON.stringify([miss("r/turn-2", 'They said "the button moved"'), miss("q/turn-2", "again"), miss("z/turn-2", "changed my mind"), { key: 7 }]));
+  s.write("state/reflect/tags.jsonl", ["r/turn-2", "q/turn-2", "z/turn-2"].map((key) => JSON.stringify({ key, at: daysBack(2).toISOString(), project: "harbor", rule: null, cause: "c", agentFault: key !== "z/turn-2" })).join("\n"));
+  s.write("state/reflect/proposals.json", JSON.stringify({ at: daysBack(1).toISOString(), handled: null, basedOn: [], proposals: [{ title: "Look before handing over", keys: ["r/turn-2", "q/turn-2"], rule: null, route: "engine", level: "check", check: "-", change: "Open it first" }] }));
+
+  const growth = watch("growth");
+  const first = await growth.until((m) => m.ok);
+  if (!first.ok) throw new Error(first.why);
+  expect(first.data.weeks.map((w) => [w.runs, w.right, w.wrong, w.more]).slice(-2)).toEqual([[1, 1, 0, 0], [3, 1, 1, 1]]);
+  expect(first.data.weakest).toEqual([{ kind: "design", runs: 3, right: 1 }]);
+  expect(first.data.did.filter((d) => d.count).map((d) => d.action).sort()).toEqual(["answer", "close"]);
+  expect(first.data.faults).toEqual({ all: 2, covered: 2 });
+  expect(first.data.fixes).toMatchObject([{ title: "Look before handing over", check: "", said: [{ text: "the button moved", project: "harbor" }, { text: "again" }] }]);
+
+  const keys = first.data.fixes[0]!.keys;
+  expect(await (await post("/api/fix", { keys, act: "decline" })).json()).toEqual({ ok: true });
+  await growth.until((m) => m.ok && !m.data.fixes.length);
+  expect(await (await post("/api/fix", { keys, act: "restore" })).json()).toEqual({ ok: true });
+  await growth.until((m) => m.ok && m.data.fixes.length === 1);
+  expect((await post("/api/fix", { keys: [], act: "decline" })).status).toBe(400);
+  await growth.close();
+}, 60_000);
+
+test("the list behind Did for you shows what the worker asked, what was answered, and what the owner changed afterwards", async () => {
+  const id = s.dispatch(project, "ask-and-tell", s.brief("The form asks first"), "chat-one");
+  s.finish("ask-and-tell", { did: "Nothing asked yet", ledger: [] });
+  for (const end = Date.now() + 10_000; !existsSync(join(s.repo, "runs", id, "turn-2", "check")) && Date.now() < end; ) await Bun.sleep(50);
+  s.finish("ask-and-tell", { outcome: "needs-input", question: "Save on blur or on click?" });
+  await s.reviewed(id);
+  const answered = new Date();
+  expect(s.twin(["followup", id], "On click: 1) keep the button 2) keep the label", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  s.finish("ask-and-tell", { outcome: "needs-approval", did: "Saved on click", pending: "Push is waiting", gates_requested: ["push"] });
+  await s.reviewed(id);
+  const approved = new Date();
+  expect(s.twin(["followup", id, "--approve", "push"], "Push this branch", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  s.finish("ask-and-tell", { did: "Pushed the branch" });
+  await s.reviewed(id);
+
+  const decision = (at: Date, action: string, run: string, changed: { correctedAt: string; corrected: string } | null = null) => ({ at: at.toISOString(), action, run, cause: "notification", correctedAt: null, corrected: null, ...changed });
+  const decisions = [
+    decision(answered, "answer", id, { correctedAt: new Date().toISOString(), corrected: "not on click" }),
+    decision(approved, "approve", id),
+    decision(new Date(), "close", id),
+    decision(new Date(answered.getTime() - 60_000), "dispatch", "harbor-ask-and-tell"),
+    decision(daysBack(1), "answer", "1201-0900-harbor-gone"),
+  ];
+  s.write("state/audit/ledger.jsonl", `${JSON.stringify({ date: localDate(new Date()), prompts: 1, goAheads: 0, corrections: 0, chases: 0, asks: 0, model: null, version: null, decisions, recommended: [], runs: [] })}\n`);
+  const got: Decided[] = await (await fetch(`${web.url}/api/decided`)).json();
+  const of = (action: string, run: string | null = id) => got.find((d) => d.action === action && d.run === run);
+  expect(got).toHaveLength(5);
+  expect(got.map((d) => d.at)).toEqual(got.map((d) => d.at).toSorted((a, b) => b - a));
+  expect(of("answer")).toMatchObject({ project: "harbor", title: "The form asks first", asked: { text: "Save on blur or on click?", list: [] }, said: { text: "On click:", list: ["keep the button", "keep the label"] }, gates: [], changed: { said: "not on click" } });
+  expect(of("approve")).toMatchObject({ asked: { text: "Push is waiting" }, gates: ["push"], said: { text: "Push this branch" }, changed: null });
+  expect(of("close")).toMatchObject({ asked: null, reported: { text: "Pushed the branch" }, said: null });
+  expect(of("dispatch")?.said?.text).toContain("The form asks first");
+  expect(of("answer", null)).toMatchObject({ project: null, title: "harbor gone", asked: null, reported: null, said: null });
+}, 60_000);
+
+test("fixing one draft closes that draft only, and a plain improve closes them all", async () => {
+  s.git(s.repo, "init", "-q", "-b", "work");
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", "base");
+  const old = daysBack(2).toISOString();
+  const keys = ["r", "q", "u", "v"].map((k) => `${k}/turn-2`);
+  s.write("state/audit/misses.json", JSON.stringify(keys.map((key) => ({ key, kind: "sent-back", at: old, project: "harbor", said: key, context: "" }))));
+  s.write("state/reflect/tags.jsonl", keys.map((key) => JSON.stringify({ key, at: old, project: "harbor", rule: null, cause: "c", agentFault: true })).join("\n"));
+  const draft = (title: string, own: string[]) => ({ title, keys: own, rule: null, route: "engine", level: "check", check: "x", change: "y" });
+  s.write("state/reflect/proposals.json", JSON.stringify({ at: daysBack(1).toISOString(), handled: null, basedOn: [], proposals: [draft("one", keys.slice(0, 2)), draft("two", keys.slice(2))] }));
+  const growth = watch("growth");
+  const titles = (m: FeedMessage<"growth">) => (m.ok ? m.data.fixes.map((f) => f.title).join() : "");
+  const poke = () => post("/api/fix", { keys: ["nothing"], act: "restore" });
+  await growth.until((m) => titles(m) === "one,two");
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", `improve: look first\n\nFixed-miss: ${keys[0]}\nFixed-miss: ${keys[1]}\n\nEval-gate: pass\nEval-info: 1 run`);
+  await poke();
+  const after = await growth.until((m) => titles(m) === "two");
+  expect(after.ok && after.data.rounds.map((r) => r.what)).toEqual([["look first"]]);
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", "improve: the rest");
+  await poke();
+  await growth.until((m) => m.ok && titles(m) === "");
+  await growth.close();
+}, 60_000);
+
+test("Profile says when the code last reached git, and Push sends exactly what was shown, never to a release branch", async () => {
+  const remote = join(s.work, "acme", "nova.git");
+  mkdirSync(remote, { recursive: true });
+  s.git(remote, "init", "-q", "--bare");
+  s.git(s.repo, "remote", "add", "origin", remote);
+  s.git(s.repo, "push", "-q", "-u", "origin", "work");
+  const head = () => s.git(s.repo, "rev-parse", "HEAD");
+  const pushed = () => s.git(remote, "rev-parse", "work");
+  const base = head();
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", "one");
+  const shown = head();
+  const profile = watch("profile");
+  const code = (m: FeedMessage<"profile">) => (m.ok ? m.data.saved.code : null);
+  const ahead = await profile.until((m) => code(m)?.state === "ahead");
+  expect(code(ahead)).toMatchObject({ commits: 1, head: shown, to: "acme/nova, work", canPush: true });
+  expect(ahead.ok && ahead.data.saved.notes).toEqual({ state: "local" });
+
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", "two");
+  expect(await (await post("/api/push", { head: shown })).json()).toMatchObject({ ok: false, moved: true });
+  expect(pushed()).toBe(base);
+  expect(await (await post("/api/push", { head: head() })).json()).toEqual({ ok: true });
+  expect(pushed()).toBe(head());
+  await profile.until((m) => code(m)?.state === "same");
+
+  const other = join(s.work, "other");
+  s.git(s.work, "clone", "-q", "-b", "work", remote, other);
+  s.git(other, "commit", "-q", "--allow-empty", "-m", "from elsewhere");
+  s.git(other, "push", "-q");
+  const theirs = pushed();
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", "three");
+  expect((await (await post("/api/push", { head: head() })).json()).why).toContain("Update first");
+  expect(pushed()).toBe(theirs);
+
+  s.git(s.repo, "switch", "-q", "-c", "main");
+  s.git(s.repo, "push", "-q", "-u", "origin", "main");
+  s.git(s.repo, "commit", "-q", "--allow-empty", "-m", "four");
+  const release = s.git(remote, "rev-parse", "main");
+  expect((await (await post("/api/push", { head: head() })).json()).ok).toBe(false);
+  expect(s.git(remote, "rev-parse", "main")).toBe(release);
+  expect((await post("/api/push", { head: "--force" })).status).toBe(400);
+  await profile.close();
+}, 60_000);
+
 test("every page is served with a policy that keeps other origins out", async () => {
-  for (const path of ["/", "/live", "/projects", "/notes", "/profile"]) {
+  for (const path of ["/", "/live", "/projects", "/notes", "/growth", "/profile"]) {
     const r = await fetch(web.url + path);
     expect(r.status).toBe(200);
     expect(r.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");

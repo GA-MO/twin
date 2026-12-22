@@ -1,12 +1,28 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
-import type { ActResult, AnswerBody, CollectorBody, FeedMessage, NotesBody, Page, PageData } from "../lib/web/types.ts";
+import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, Me, NotesBody, Page, PageData, PushBody, UpdateBody } from "../lib/web/types.ts";
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
 const LOST = "The page lost its connection to twin. Press Web on the band in Claude, or type /twin-web there, to start it again.";
 const STILL_HERE_MS = 5 * 60_000;
+const RESTART_MS = 30_000;
+const RECHECK_MS = 3_000;
 const last = new Map<Page, unknown>();
+let build: string | null = null;
+let restartingUntil = 0;
+let isUpdated = false;
+let recheck: Timer | null = null;
+
+async function reloadIfNew() {
+  const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
+  if (!me) return;
+  build ??= me.build;
+  if (me.build === build && !isUpdated) return;
+  if (![...document.querySelectorAll("textarea")].some((t) => t.value)) return location.reload();
+  if (recheck) clearTimeout(recheck);
+  recheck = setTimeout(() => void reloadIfNew(), RECHECK_MS);
+}
 
 setInterval(() => {
   if (document.hidden) void fetch("/api/here").catch(() => {});
@@ -28,7 +44,10 @@ export function useFeed<P extends Page>(page: P): Loaded<PageData[P]> {
         setData(message.data);
         setProblem(null);
       };
-      source.onerror = () => setProblem(LOST);
+      source.onopen = () => void reloadIfNew();
+      source.onerror = () => {
+        if (Date.now() >= restartingUntil) setProblem(LOST);
+      };
     };
     const follow = () => {
       source?.close();
@@ -79,7 +98,7 @@ export function useGet<T>(path: string | null, stamp: unknown = null): Loaded<T>
   return why === null ? { state: "loading" } : { state: "failed", why, retry };
 }
 
-async function post(path: string, body: AnswerBody | CollectorBody | NotesBody): Promise<ActResult> {
+async function post(path: string, body: AnswerBody | CollectorBody | FixBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
   try {
     const r = await fetch(path, { method: "POST", keepalive: true, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as ActResult;
@@ -89,6 +108,16 @@ async function post(path: string, body: AnswerBody | CollectorBody | NotesBody):
 }
 
 export const collectorAct = (body: CollectorBody) => post("/api/collector", body);
+export const fixAct = (body: FixBody) => post("/api/fix", body);
+export const pushAct = (body: PushBody) => post("/api/push", body);
+export async function updateAct(): Promise<ActResult> {
+  const result = await post("/api/update", {});
+  if (result.ok) {
+    isUpdated = true;
+    restartingUntil = Date.now() + RESTART_MS;
+  }
+  return result;
+}
 export const notesAct = (body: NotesBody) => post("/api/notes", body);
 const sendAnswer = (body: AnswerBody) => post("/api/answer", body);
 

@@ -2,10 +2,12 @@ import { z } from "zod";
 import { readFragments } from "../collector.ts";
 import { approvedNote } from "../contract.ts";
 import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
+import { setDeclined } from "../fixes.ts";
 import { tr } from "../lang.ts";
 import { NOTE_STATUSES, NotesMoved, setNoteStatus } from "../notes.ts";
 import { CODE_ROOT } from "../profile.ts";
-import type { ActResult, AnswerBody, CollectorBody, NotesBody } from "./types.ts";
+import { pushCode } from "./git.ts";
+import type { ActResult, AnswerBody, CollectorBody, FixBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
 
 const TEXT_MAX = 20_000;
 const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).max(200);
@@ -25,6 +27,10 @@ export const CollectorAct = z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-
 
 const Status = z.enum(NOTE_STATUSES);
 export const NotesAct = z.object({ changes: z.array(z.object({ file: z.string().min(1).max(300), from: Status, to: Status })).min(1).max(300) }) satisfies z.ZodType<NotesBody>;
+
+export const FixAct = z.object({ keys: z.array(z.string().min(1).max(300)).min(1).max(100), act: z.enum(["decline", "restore"]) }) satisfies z.ZodType<FixBody>;
+export const PushAct = z.object({ head: z.string().regex(/^[0-9a-f]{40,64}$/) }) satisfies z.ZodType<PushBody>;
+export const UpdateAct = z.strictObject({}) satisfies z.ZodType<UpdateBody>;
 
 const moved = (why: string): ActResult => ({ ok: false, why, moved: true });
 const failed = (e: unknown): ActResult => ({ ok: false, why: e instanceof Error ? e.message : String(e), moved: false });
@@ -63,6 +69,23 @@ export async function changeNotes({ changes }: NotesBody): Promise<ActResult> {
   } catch (e) {
     return e instanceof NotesMoved ? moved(changes.length === 1 ? "This note changed since you opened it. Look again, then press once more." : "Some of these notes changed since you picked them, so none was changed. Look again, then press once more.") : failed(e);
   }
+}
+
+export async function changeFix({ keys, act }: FixBody): Promise<ActResult> {
+  try {
+    setDeclined(keys, act === "decline");
+    return { ok: true };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+let pushing: Promise<ActResult> | null = null;
+
+export async function push({ head }: PushBody): Promise<ActResult> {
+  if (pushing) return moved("It is already being pushed.");
+  pushing = pushCode(head).then((r) => (r === "moved" ? moved("There are newer changes since you opened this page. Look again, then press once more.") : r ? failed(r) : { ok: true }), failed);
+  return pushing.finally(() => (pushing = null));
 }
 
 const running = new Set<Bun.Subprocess>();

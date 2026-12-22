@@ -6,6 +6,10 @@ import { tailLines } from "../lib/dispatch.ts";
 import type { Note } from "../lib/notes.ts";
 import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
+import { ASK_LIST_HEAD } from "../lib/briefs.ts";
+import { sentWords, spoken } from "../lib/web/decided.ts";
+import { repoName } from "../lib/web/git.ts";
+import { ownerWords } from "../lib/web/growth.ts";
 import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
 import { goalOf, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
@@ -14,11 +18,12 @@ import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from 
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
 import type { Sent } from "../web/feed.ts";
-import type { Job, LiveData, NoteRow, Sub } from "../lib/web/types.ts";
+import type { GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
 import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
-import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
+import { approvedOf, changedOf, curve, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
+import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profile/words.ts";
 import { attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, moodOf, tally, visible } from "../web/live/scene.ts";
@@ -402,11 +407,71 @@ test("the profile names what failed, and a failed skill is never cut from the sh
   const failure = { collector: "radar", why: "getaddrinfo ENOTFOUND", at: NOON - 86_400_000 };
   const rows = skillRows([...Array.from({ length: 12 }, (_, i) => skill(`s${i}`)), skill("radar")], (n) => (n === "radar" ? 0 : 5), [failure]);
   expect(firstSkills(rows).map((r) => r.name)).toContain("radar");
-  expect(firstSkills(rows)).toHaveLength(9);
-  expect(profileHeading({ connections: connectionsOf([collector("calendar")], () => null, false, new Set()), skills: rows, problems: [] }, NOON)).toEqual({ title: "1 thing needs a look.", more: "Radar could not connect yesterday. 1 connection is off." });
-  expect(profileHeading({ connections: [], skills: [], problems: [] }, NOON)).toEqual({ title: "Everything is working.", more: "" });
+  expect(firstSkills(rows)).toHaveLength(10);
+  expect(trouble(brokenConnections(connectionsOf([collector("calendar"), collector("radar", { isOn: true, row: failedRow("radar", "ENOTFOUND") })], () => null, false, new Set())), NOON)).toBe("Radar could not connect today");
+  expect(trouble([], NOON)).toBeNull();
   expect(triggerOf('News. Use for "radar", "ข่าว AI".', "radar")).toBe("ข่าว AI");
   expect(triggerOf("No quotes here", "radar")).toBeNull();
+});
+
+test("the profile counts the subjects the twin is sure of and names the least known first", () => {
+  const known = [{ topic: "work", sure: 3 }, { topic: "chat", sure: 0 }, { topic: "team", sure: 1 }, { topic: "tools", sure: 3 }, { topic: "day", sure: 2 }, { topic: "mail", sure: 2 }];
+  expect(knowingOf(known)).toEqual({ bars: [3, 3, 2, 2, 1, 0], well: 2, least: ["chat", "team", "day"] });
+  expect(knowingOf([])).toEqual({ bars: [], well: 0, least: [] });
+});
+
+const week = (to: string, runs: number, right: number, wrong = 0) => ({ from: to, to, runs, right, wrong, more: runs - right - wrong });
+
+test("the growth headline says how the week went and never compares with a week that had no jobs", () => {
+  const said = (word: GrowthData["word"], ...weeks: Week[]) => weekHeadline({ weeks, word }, "nova");
+  expect(said("worse", week("2026-12-15", 52, 44, 2), week("2026-12-22", 37, 22, 8))).toEqual({ title: "nova slipped this week.", more: "22 of 37 jobs needed nothing more from you. It got 8 wrong, up from 2." });
+  expect(said("thin", week("2026-12-15", 0, 0), week("2026-12-22", 1, 1)).more).toBe("1 of 1 job needed nothing more from you. It got none wrong.");
+  expect(said("unclear", week("2026-12-15", 4, 3, 1), week("2026-12-22", 4, 3, 1)).more).toEndWith("It got 1 wrong, the same as last week.");
+  expect(said("thin", week("2026-12-15", 4, 3), week("2026-12-22", 0, 0))).toEqual({ title: "No jobs for nova this week.", more: "Last week 3 of 4 jobs needed nothing more from you." });
+});
+
+test("the trend starts at the first week with jobs, skips an empty one, and every improve mark sits on the line", () => {
+  const weeks = [week("2026-11-24", 0, 0), week("2026-12-01", 10, 10), week("2026-12-08", 0, 0), week("2026-12-15", 10, 0), week("2026-12-22", 10, 5)];
+  const points = pointsOf(weeks);
+  expect(points.map((p) => [Math.round(p.x), p.percent])).toEqual([[0, 100], [67, 0], [100, 50]]);
+  for (const p of points) expect(p.y >= 0 && p.y <= 100).toBe(true);
+  expect(placeOf("2026-12-15", points)).toEqual({ x: points[1]!.x, y: expect.closeTo(points[1]!.y, 3) });
+  const between = placeOf("2026-12-10", points)!;
+  expect(between.y).toBeGreaterThan(points[0]!.y);
+  expect(between.y).toBeLessThan(points[1]!.y);
+  expect(placeOf("2026-11-25", points)).toBeNull();
+  expect(pointsOf([week("2026-12-22", 0, 0)])).toEqual([]);
+  expect(pointsOf([week("2026-12-22", 3, 3)]).map((p) => p.x)).toEqual([100]);
+  expect(curve(pointsOf([week("2026-12-15", 3, 3), week("2026-12-22", 3, 3)]))).not.toContain("NaN");
+});
+
+test("a relayed send-back shows the owner's own words, and a message typed in chat stays whole", () => {
+  expect(ownerWords({ kind: "sent-back", said: 'The owner says: "the ring must not move" at y 420, and "keep the pill"' })).toBe("the ring must not move · keep the pill");
+  expect(ownerWords({ kind: "sent-back", said: "use the old button" })).toBe("use the old button");
+  expect(ownerWords({ kind: "correction", said: 'why does "Save changes" do nothing [Attached image "a.png" is saved at: /x/a.png]' })).toBe('why does "Save changes" do nothing');
+  expect(ownerWords({ kind: "correction", said: "x".repeat(900) }).length).toBeLessThan(230);
+});
+
+test("the reply shown is what was said, without the lines twin adds for the worker", () => {
+  const added = `\n\nSecrets are already in the environment as KEY\n\n${ASK_LIST_HEAD} (x):\n- d1: works`;
+  expect(sentWords(`อนุมัติแล้ว: push, delete (เฉพาะ turn นี้)\nPush it${added}`)).toEqual({ gates: ["push", "delete"], said: "Push it" });
+  expect(sentWords(`Use the first\n\nand keep the label${added}`)).toEqual({ gates: [], said: "Use the first\n\nand keep the label" });
+  expect(sentWords(`อนุมัติแล้ว: push (เฉพาะ turn นี้)\n${added}`)).toEqual({ gates: ["push"], said: "" });
+  expect(sentWords("")).toEqual({ gates: [], said: "" });
+  expect(spoken("Left to do:\n1. one\n2. two")).toEqual({ text: "Left to do:\n1. one\n2. two", list: [] });
+  expect(spoken("Do 1) `one` 2) two")).toEqual({ text: "Do", list: ["one", "two"] });
+});
+
+test("a decision names its moment and its approval in plain words, and an unknown kind in the address opens nothing", () => {
+  const at = new Date(NOON).setHours(9, 5);
+  expect([momentOf(at, NOON), decidedWhen(at, NOON), decidedWhen(at - 86_400_000, NOON)]).toEqual(["Today, 09:05", "today at 09:05", "yesterday at 09:05"]);
+  expect([approvedOf(["push"]), approvedOf(["push", "delete"]), approvedOf(["other"])]).toEqual(["the push", "the push and a delete", "other"]);
+  expect([kindIn("answer"), kindIn("all"), kindIn("nope"), kindIn(null)]).toEqual(["answer", "all", null, null]);
+  expect([changedOf([{ changed: null }]), changedOf([{ changed: null }, { changed: { at, said: "" } }])]).toEqual(["You changed none of them.", "You changed 1 of them."]);
+});
+
+test("a repository is named the same from any kind of address", () => {
+  expect(["git@github.com:acme/twin.git", "https://github.com/acme/twin", "ssh://git@host:22/acme/twin.git"].map(repoName)).toEqual(["acme/twin", "acme/twin", "acme/twin"]);
 });
 
 test("every level of trust has a column and only the levels that need a word get one", () => {

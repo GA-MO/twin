@@ -1,6 +1,6 @@
 # Plan: twin's web app
 
-`bun twin.ts web` opens a local page with four parts: Live, Projects, Notes, Profile. The owner approved a picture of each on 2026-12-22. The chat stays in Claude. The page is for seeing everything at once and for answering a job that waits.
+`bun twin.ts web` opens a local page with five parts: Live, Projects, Notes, Growth, Profile. The owner approved a picture of each on 2026-12-22. The chat stays in Claude. The page is for seeing everything at once and for answering a job that waits.
 
 ## Why this shape
 

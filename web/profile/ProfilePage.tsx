@@ -1,75 +1,127 @@
 import { useState } from "react";
 import type { Connection, MayColumn, ProfileData, SkillRow } from "../../lib/web/types.ts";
 import { collectorAct, useFeed, useNow } from "../feed.ts";
-import { dayName } from "../format.ts";
+import { dayName, daysAgo, localDay } from "../format.ts";
+import { Face } from "../live/Face.tsx";
 import { claudeLink, useMe } from "../me.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
-import { firstSkills, heading, rowProblem, usesText } from "./words.ts";
+import { Saved } from "./Saved.tsx";
+import { Version } from "./Version.tsx";
+import { brokenConnections, firstSkills, knowingOf, listed, rowProblem, trouble, usesText } from "./words.ts";
 
 type Act = "on" | "retry";
-type Doing = { state: "idle" } | { state: "busy" } | { state: "failed"; why: string };
+type Said = (why: string | null) => void;
+const RECENT_DAYS = 3;
 
-function useCollector(name: string, act: Act) {
-  const [doing, setDoing] = useState<Doing>({ state: "idle" });
-  const run = async () => {
-    setDoing({ state: "busy" });
-    const result = await collectorAct({ name, act });
-    setDoing(result.ok ? { state: "idle" } : { state: "failed", why: result.why });
-  };
-  return { doing, run };
-}
-
-function CollectorButton({ act, doing, run }: { act: Act; doing: Doing; run(): void }) {
+function CollectorButton({ collector, act, name, onSaid }: { collector: string; act: Act; name: string; onSaid: Said }) {
   const { canAct } = useMe();
-  const isBusy = doing.state === "busy";
+  const [isBusy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    onSaid(null);
+    const result = await collectorAct({ name: collector, act });
+    setBusy(false);
+    if (!result.ok) onSaid(`${name}: ${rowProblem(result.why)}`);
+  };
   return (
-    <button className={`btn small ${act === "retry" ? "main" : ""}`} disabled={!canAct || isBusy} onClick={run}>
+    <button className={`btn small ${act === "retry" ? "main" : ""}`} disabled={!canAct || isBusy} onClick={() => void run()}>
       {isBusy ? (act === "on" ? "Turning on" : "Trying") : act === "on" ? "Turn on" : "Try again"}
     </button>
   );
 }
 
-function Fixable({ collector, act, name, what, why }: { collector: string; act: Act; name: string; what: string; why: string | null }) {
-  const { doing, run } = useCollector(collector, act);
-  const detail = doing.state === "failed" ? doing.why : why;
-  const problem = detail && rowProblem(detail, doing.state === "failed");
+function Chip({ c, now, usage, onSaid }: { c: Connection; now: number; usage: ProfileData["usage"]; onSaid: Said }) {
+  const { folder } = useMe();
+  const last = c.lastUsed ? `Last used ${dayName(c.lastUsed, now)}` : usage === "ready" ? "Not used" : "";
+  const isRecent = c.state === "on" && c.lastUsed !== null && daysAgo(c.lastUsed, now) <= RECENT_DAYS;
   return (
-    <li className={act === "on" ? "off" : ""}>
-      <b>{name}</b>
-      <span>{what}</span>
-      <CollectorButton act={act} doing={doing} run={run} />
-      {problem && (
-        <p title={detail ?? ""} role={doing.state === "failed" ? "alert" : undefined}>
-          {problem}
-        </p>
+    <li className={c.state === "on" ? (isRecent ? "" : "old") : c.state} title={[c.what, c.state === "failed" ? c.failed.why : c.state === "off" ? c.blocked : last].filter(Boolean).join(". ")}>
+      <i />
+      {c.name}
+      {c.state === "failed" && <CollectorButton collector={c.failed.collector} act="retry" name={c.name} onSaid={onSaid} />}
+      {c.state === "off" && !c.blocked && <CollectorButton collector={c.collector} act="on" name={c.name} onSaid={onSaid} />}
+      {c.state === "off" && c.blocked && (
+        <a className="btn small" href={claudeLink(folder, `Set up ${c.name}: ${c.blocked}`)}>
+          Set up
+        </a>
       )}
     </li>
   );
 }
 
-function ConnectionRow({ c, now, usage }: { c: Connection; now: number; usage: ProfileData["usage"] }) {
-  const { name } = useMe();
-  if (c.state === "failed") return <Fixable collector={c.failed.collector} act="retry" name={c.name} what={c.what} why={c.failed.why} />;
-  if (c.state === "off" && !c.blocked) return <Fixable collector={c.collector} act="on" name={c.name} what={c.what} why={null} />;
-  const last = c.lastUsed ? dayName(c.lastUsed, now) : usage === "ready" ? "Not used" : "";
+function Connections({ data, now }: { data: ProfileData; now: number }) {
+  const { folder } = useMe();
+  const [said, setSaid] = useState<string | null>(null);
+  const failed = trouble(brokenConnections(data.connections), now);
   return (
-    <li className={c.state === "off" || (!c.lastUsed && usage === "ready") ? "off" : ""}>
-      <b>{c.name}</b>
-      <span>{c.what}</span>
-      <em>{c.state === "off" ? "Off" : last}</em>
-      {c.state === "off" && c.blocked && <p title={c.blocked}>Ask {name} in Claude to set this up.</p>}
-    </li>
+    <section className="tile">
+      <h2>
+        Connections {failed && <span className="late">{failed}</span>}
+      </h2>
+      {data.usage === "counting" ? (
+        <div className="chips">
+          {[110, 104, 98, 190, 96, 102, 150, 96].map((w, i) => (
+            <Bone key={i} w={w} h={40} />
+          ))}
+        </div>
+      ) : (
+        <ul className="chips">
+          {data.connections.map((c) => (
+            <Chip key={c.id} c={c} now={now} usage={data.usage} onSaid={setSaid} />
+          ))}
+          <li className="add">
+            <a href={claudeLink(folder, "Add a connection or skill: ")}>Add a connection or skill</a>
+          </li>
+        </ul>
+      )}
+      {said && (
+        <p className="why" role="alert">
+          {said}
+        </p>
+      )}
+    </section>
   );
 }
 
-function Skill({ s }: { s: SkillRow }) {
-  const hint = s.trigger ? `“${s.trigger}”` : `/${s.name}`;
-  if (s.failed) return <Fixable collector={s.failed.collector} act="retry" name={s.title} what={hint} why={s.failed.why} />;
+function Skills({ data }: { data: ProfileData }) {
+  const { name } = useMe();
+  const [isAll, setIsAll] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const first = firstSkills(data.skills);
   return (
-    <li className={s.uses === 0 ? "off" : ""}>
+    <section className="tile">
+      <h2>
+        Say this to {name}
+        {data.usage !== "no-consent" && <span>{data.usage === "counting" ? "Counting" : "Used in 30 days"}</span>}
+      </h2>
+      <ul className="skills">
+        {(isAll ? data.skills : first).map((s) => (
+          <Skill key={s.name} s={s} onSaid={setSaid} />
+        ))}
+      </ul>
+      {!data.skills.length && <p className="after">No skills yet.</p>}
+      {said && (
+        <p className="why" role="alert">
+          {said}
+        </p>
+      )}
+      {data.usage === "no-consent" && <p className="after">{name} may not read your Claude history, so uses are not counted.</p>}
+      {data.skills.length > first.length && (
+        <button className="link" aria-expanded={isAll} onClick={() => setIsAll(!isAll)}>
+          {isAll ? "Show fewer" : `Show all ${data.skills.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Skill({ s, onSaid }: { s: SkillRow; onSaid: Said }) {
+  const hint = s.trigger ? `“${s.trigger}”` : `/${s.name}`;
+  return (
+    <li className={s.uses === 0 && !s.failed ? "unused" : ""}>
       <b>{s.title}</b>
-      <span>{hint}</span>
-      {s.uses !== null && <em>{usesText(s.uses)}</em>}
+      <span title={hint}>{hint}</span>
+      {s.failed ? <CollectorButton collector={s.failed.collector} act="retry" name={s.title} onSaid={onSaid} /> : s.uses !== null && <em>{usesText(s.uses)}</em>}
     </li>
   );
 }
@@ -77,130 +129,105 @@ function Skill({ s }: { s: SkillRow }) {
 function May({ columns }: { columns: MayColumn[] }) {
   const { name, folder } = useMe();
   const isEmpty = columns.every((c) => !c.items.length);
-  return (
-    <section className="may">
-      <header>
+  if (isEmpty)
+    return (
+      <section className="tile">
         <h2>What {name} may do</h2>
-        <a href={claudeLink(folder, "")}>To change one, tell {name}</a>
-      </header>
-      {isEmpty ? (
-        <p className="none">Nothing is written down yet, so {name} asks first. Tell {name} in Claude what it may do without asking.</p>
-      ) : (
-        <div className="columns">
-          {columns.map((c) => (
-            <section key={c.title} className={c.title === "Asks you first" ? "raised" : c.title === "Never" ? "" : "alone"}>
-              <h3>{c.title}</h3>
-              {c.items.map((item) => (
-                <details key={item.text}>
-                  <summary>
-                    {item.text}
-                    {item.tag && <i>{item.tag}</i>}
-                  </summary>
-                  {item.when.map((w) => (
-                    <p key={w}>{w}</p>
-                  ))}
-                </details>
+        <p className="after">Nothing is written down yet, so {name} asks first. Tell {name} in Claude what it may do without asking.</p>
+      </section>
+    );
+  return (
+    <section className="ladder" aria-label={`What ${name} may do`}>
+      {columns.map((c) => (
+        <div key={c.title}>
+          <h2>{c.title}</h2>
+          {c.items.map((item) => (
+            <details key={item.text}>
+              <summary>
+                {item.text}
+                {item.tag && <i>{item.tag}</i>}
+              </summary>
+              {item.when.map((w) => (
+                <p key={w}>{w}</p>
               ))}
-              {!c.items.length && <p className="none">Nothing</p>}
-            </section>
+            </details>
+          ))}
+          {!c.items.length && <p>Nothing</p>}
+        </div>
+      ))}
+      <a href={claudeLink(folder, "Change what you may do without asking: ")}>To change one, tell {name}</a>
+    </section>
+  );
+}
+
+function Known({ known }: Pick<ProfileData, "known">) {
+  const { name, folder } = useMe();
+  const { bars, well, least } = knowingOf(known);
+  return (
+    <section className="know">
+      <h2>{known.length ? `Knows you well on ${well} of ${known.length} subjects` : `${name} does not know you yet`}</h2>
+      {bars.length > 0 && (
+        <div aria-hidden="true">
+          {bars.map((sure, i) => (
+            <i key={i} className={`k${sure}`} />
           ))}
         </div>
+      )}
+      {least.length > 0 && <p>It knows least about {listed(least)}.</p>}
+      {(least.length > 0 || !known.length) && (
+        <a className="btn main" href={claudeLink(folder, "Onboard: ask me what you do not know yet")}>
+          Let {name} ask me
+        </a>
       )}
     </section>
   );
 }
 
-const USED: Record<ProfileData["usage"], string> = { ready: "Used in the last 30 days", counting: "Counting the last 30 days", "no-consent": "" };
-
 function View({ data }: { data: ProfileData }) {
   const now = useNow();
-  const { name, folder } = useMe();
-  const [isAll, setIsAll] = useState(false);
-  const { title, more } = heading(data, now);
-  const first = firstSkills(data.skills);
-  const isCounting = data.usage === "counting";
+  const { name } = useMe();
   return (
-    <>
-      <div className="top with">
-        <div>
-          <h1>{title}</h1>
-          <p>{more}</p>
-        </div>
-        <a className="btn" href={claudeLink(folder, "Add a connection or skill: ")}>
-          Add a connection or skill
-        </a>
+    <div className="self">
+      <aside>
+        <Face who="twin" mood="look" size={190} id={name} />
+        <h1>{name}</h1>
+        {data.since && <p>Working for you since {dayName(localDay(data.since), now)}</p>}
+        <Version engine={data.engine} />
+        <Saved saved={data.saved} />
+        <Known known={data.known} />
+      </aside>
+      <div className="rest">
+        {data.problems.map((p) => (
+          <p key={p} className="why" role="alert">
+            {p}
+          </p>
+        ))}
+        <May columns={data.may} />
+        <Connections data={data} now={now} />
+        <Skills data={data} />
       </div>
-      {data.problems.map((p) => (
-        <p key={p} className="unread" role="alert">
-          {p}
-        </p>
-      ))}
-      <div className="has">
-        <section>
-          <header>
-            <h2>Connections</h2>
-            <span>Last used</span>
-          </header>
-          {isCounting ? (
-            <Rows />
-          ) : (
-            <ul>
-              {data.connections.map((c) => (
-                <ConnectionRow key={c.id} c={c} now={now} usage={data.usage} />
-              ))}
-            </ul>
-          )}
-          {!data.connections.length && <p className="none">Nothing is connected yet.</p>}
-        </section>
-        <section>
-          <header>
-            <h2>Skills</h2>
-            <span>{USED[data.usage]}</span>
-            {!isCounting && data.skills.length > first.length && (
-              <button className="link" aria-expanded={isAll} onClick={() => setIsAll(!isAll)}>
-                {isAll ? "Show fewer" : `Show all ${data.skills.length}`}
-              </button>
-            )}
-          </header>
-          {isCounting ? (
-            <Rows />
-          ) : (
-            <ul>
-              {(isAll ? data.skills : first).map((s) => (
-                <Skill key={s.name} s={s} />
-              ))}
-            </ul>
-          )}
-          {!data.skills.length && <p className="none">No skills yet.</p>}
-          {data.usage === "no-consent" && <p className="none">{name} may not read your Claude history, so uses are not counted.</p>}
-        </section>
-      </div>
-      <May columns={data.may} />
-    </>
+    </div>
   );
 }
-
-const Rows = () => (
-  <div className="bones rows">
-    {[46, 62, 54, 66, 48, 58, 50, 60, 44].map((w, i) => (
-      <Bone key={i} w={`${w}%`} h={16} />
-    ))}
-  </div>
-);
 
 function Loading() {
   return (
     <main className="page" aria-label="Loading">
-      <div className="top bones">
-        <Bone w={230} h={26} />
-        <Bone w={280} />
-      </div>
-      <div className="has">
-        {[0, 1].map((i) => (
-          <section key={i}>
-            <Rows />
-          </section>
-        ))}
+      <div className="self">
+        <aside>
+          <Bone w={180} h={150} />
+          <Bone w={120} h={34} />
+          <Bone w={190} />
+        </aside>
+        <div className="rest">
+          {[270, 160, 280].map((h) => (
+            <section key={h} className="tile bones" style={{ minHeight: h }}>
+              <Bone w={140} h={18} />
+              <Bone w="70%" h={18} />
+              <Bone w="56%" h={18} />
+            </section>
+          ))}
+        </div>
       </div>
     </main>
   );

@@ -18,7 +18,7 @@ import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
 import { getSecret, workerEnv } from "./secrets.ts";
 import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSession } from "./sessions.ts";
 
-const RUNS = join(ROOT, "runs");
+export const RUNS = join(ROOT, "runs");
 const SKILL_READS = ["Read(~/.claude/plugins/**)", "Read(~/.claude/skills/**)"];
 const FIRST_PORT = 4101;
 const WORKER_MODEL = "opus";
@@ -93,11 +93,11 @@ const RunFile = z.object({
   asks: z.array(Ask).default([]),
   locks: z.array(Lock).default([]),
 });
-type Run = Omit<z.infer<typeof RunFile>, "agent"> & { agent: string };
+export type Run = Omit<z.infer<typeof RunFile>, "agent"> & { agent: string };
 
 const agentOf = (branch: string) => branch.split("/")[0]!;
 
-function readRunFile(id: string): Run {
+export function readRunFile(id: string): Run {
   const file = RunFile.parse(JSON.parse(readFileSync(join(runDir(id), "run.json"), "utf8")));
   return { ...file, agent: file.agent ?? agentOf(file.branch) };
 }
@@ -310,6 +310,13 @@ function parseTurn(dir: string): { report: Report | null; rawResult: string | nu
   const answer = parsed?.success ? (parsed.data.result ?? null) : null;
   const rawResult = report ? null : (answer ?? (text || readFileSync(join(dir, "err.log"), "utf8"))).slice(0, 2000);
   return { report, rawResult, answer };
+}
+
+export function readTurn(run: Pick<Run, "id">, n: number) {
+  const dir = turnDir(run.id, n);
+  const exit = join(dir, "exit");
+  if (!existsSync(exit)) return { turn: n, status: "crashed" as const, finishedAt: null, report: null, rawResult: null, answer: null };
+  return { turn: n, status: "finished" as const, finishedAt: statSync(exit).mtimeMs, ...parseTurn(dir) };
 }
 
 export function readRun(id: string): RunView {

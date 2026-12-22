@@ -1,33 +1,30 @@
-import type { Connection, Failure, ProfileData, SkillRow } from "../../lib/web/types.ts";
-import { dayName, plural } from "../format.ts";
+import type { Connection, Failure, Known, SkillRow } from "../../lib/web/types.ts";
+import { dayName } from "../format.ts";
 
 const NETWORK = /ENOTFOUND|ECONN|ETIMEDOUT|ENETUNREACH|EAI_AGAIN|connect to host|resolve host/;
 const isNetwork = (why: string) => NETWORK.test(why);
-export const SHOWN = 9;
+export const SHOWN = 10;
+const SURE = 3;
+const LEAST = 3;
 
 type Broken = { name: string; failed: Failure };
 
-export const brokenIn = ({ connections, skills }: Pick<ProfileData, "connections" | "skills">): Broken[] => [
-  ...skills.flatMap((s) => (s.failed ? [{ name: s.title, failed: s.failed }] : [])),
-  ...connections.flatMap((c) => (c.state === "failed" ? [{ name: c.name, failed: c.failed }] : [])),
-];
+export const brokenConnections = (connections: Connection[]): Broken[] => connections.flatMap((c) => (c.state === "failed" ? [{ name: c.name, failed: c.failed }] : []));
 
-const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+export const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-export function heading(data: Pick<ProfileData, "connections" | "skills" | "problems">, now: number): { title: string; more: string } {
-  const broken = brokenIn(data);
-  const count = broken.length + data.problems.length;
-  const off = data.connections.filter((c: Connection) => c.state === "off").length;
-  const lines: string[] = [];
-  if (broken.length) {
-    const latest = Math.max(...broken.map((b) => b.failed.at));
-    const did = broken.every((b) => isNetwork(b.failed.why)) ? "could not connect" : "failed";
-    const day = dayName(latest, now);
-    lines.push(`${listed(broken.map((b) => b.name))} ${did} ${day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`}.`);
-  }
-  if (data.problems.length) lines.push(`${plural(data.problems.length, "file")} could not be read.`);
-  if (off) lines.push(`${plural(off, "connection")} ${off === 1 ? "is" : "are"} off.`);
-  return { title: count ? `${plural(count, "thing")} ${count === 1 ? "needs" : "need"} a look.` : "Everything is working.", more: lines.join(" ") };
+export function trouble(broken: Broken[], now: number): string | null {
+  if (!broken.length) return null;
+  const did = broken.every((b) => isNetwork(b.failed.why)) ? "could not connect" : "failed";
+  const day = dayName(Math.max(...broken.map((b) => b.failed.at)), now);
+  return `${listed(broken.map((b) => b.name))} ${did} ${day === "Today" || day === "Yesterday" ? day.toLowerCase() : `on ${day}`}`;
+}
+
+export type Knowing = { bars: number[]; well: number; least: string[] };
+
+export function knowingOf(known: Known[]): Knowing {
+  const sorted = known.toSorted((a, b) => b.sure - a.sure);
+  return { bars: sorted.map((k) => k.sure), well: known.filter((k) => k.sure === SURE).length, least: known.filter((k) => k.sure < SURE).toSorted((a, b) => a.sure - b.sure).slice(0, LEAST).map((k) => k.topic) };
 }
 
 export function firstSkills(skills: SkillRow[]): SkillRow[] {
@@ -37,6 +34,6 @@ export function firstSkills(skills: SkillRow[]): SkillRow[] {
   return pool.filter((s) => keep.has(s));
 }
 
-export const rowProblem = (why: string, isRetry: boolean): string | null => (!isNetwork(why) ? why : isRetry ? "It still could not connect." : null);
+export const rowProblem = (why: string) => (isNetwork(why) ? "it still could not connect." : why);
 
-export const usesText = (n: number) => (n === 0 ? "Not used" : n === 1 ? "Once" : `${n} times`);
+export const usesText = (n: number) => (n === 0 ? "Not used" : String(n));

@@ -321,7 +321,7 @@ function Loading() {
         <span className="bone round" />
         <div>
           {[304, 244, 244].map((w, i) => (
-            <span key={i} className="bone tile" style={{ width: w }} />
+            <span key={i} className="bone block" style={{ width: w }} />
           ))}
         </div>
       </div>

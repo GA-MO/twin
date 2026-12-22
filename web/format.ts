@@ -10,6 +10,13 @@ export function duration(ms: number): string {
   return plural(Math.floor(hours / 24), "day");
 }
 
+export function agoOf(at: number, now: number): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${plural(minutes, "minute")} ago`;
+  return minutes < 24 * 60 ? `${plural(Math.floor(minutes / 60), "hour")} ago` : dayName(at, now);
+}
+
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 export const daysAgo = (at: number, now: number) => Math.round((midnight(now) - midnight(at)) / DAY);
 

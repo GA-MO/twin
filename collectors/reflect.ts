@@ -1,22 +1,21 @@
 import { $ } from "bun";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
+import { DECLINED_FILE, handledAt, type LADDER, MIN_GROUP, openFixes, Proposal, PROPOSALS_FILE, readStored, REFLECT_DIR, type ROUTES, settledKeys, type StoredProposal } from "../lib/fixes.ts";
 import { readIdentity, type Rule } from "../lib/identity.ts";
 import { dateOf, shift } from "../lib/ledger.ts";
-import { clip, Miss, MISS_DAYS, MISSES_FILE, readJsonl, Tag, TAGS_FILE } from "../lib/misses.ts";
+import { clip, type Miss, MISS_DAYS, MISSES_FILE, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
 import { ROOT } from "../lib/profile.ts";
+import { improveCommits } from "../lib/rounds.ts";
 import { VERIFIER_BLOCKS } from "../lib/verify.ts";
 
 const MODEL = "sonnet";
-const DIR = join(ROOT, "state/reflect");
-const PROPOSALS_FILE = "proposals.json";
 const KEEP_DAYS = 180;
 const COUNT_DAYS = 30;
 const EFFECT_DAYS = 14;
-const MIN_GROUP = 2;
 const MAX_PROPOSALS = 5;
 const UNTAGGED = "untagged";
 const SETTLE_DAYS = 2;
@@ -24,8 +23,6 @@ const DAY = 86_400_000;
 const TITLES_SHOWN = 2;
 const QUOTES = 3;
 const QUOTE_CHARS = 140;
-const ROUTES = ["rule", "mode", "skill", "contract", "collector", "engine", "project"] as const;
-const LADDER = ["structure", "check", "test", "verifier", "prose"] as const;
 const LEVEL_LABEL: Record<(typeof LADDER)[number] | "unrated", string> = { unrated: "ยังไม่ระบุ (ร่างก่อนมีบันได)", structure: "โครงสร้าง (ทำผิดไม่ได้)", check: "ตัวตรวจใน engine หรือ hook", test: "test", verifier: "ผู้ตรวจอิสระตาม checklist", prose: "ข้อความ (ไม่มีอะไรบังคับ)" };
 const unenforced = (r: Rule | undefined) => {
   const by = r?.enforced_by?.trim() ?? "";
@@ -33,27 +30,11 @@ const unenforced = (r: Rule | undefined) => {
 };
 const ROUTE_LABEL: Record<(typeof ROUTES)[number], string> = { rule: "rules.json", mode: "mode prose", skill: "skill", contract: "worker contract", collector: "collector/brief", engine: "engine (lib, hook, test)", project: "CLAUDE.md ของโปรเจกต์" };
 
-const Proposal = z.object({ title: z.string().min(1), keys: z.array(z.string()), rule: z.string().nullable(), route: z.enum(ROUTES), level: z.enum(LADDER), check: z.string(), change: z.string().min(1) });
-type Proposal = z.infer<typeof Proposal>;
-const StoredProposal = Proposal.extend({ level: z.union([Proposal.shape.level, z.literal("unrated")]).default("unrated"), check: Proposal.shape.check.default("") });
-type StoredProposal = z.infer<typeof StoredProposal>;
-const Stored = z.object({ at: z.iso.datetime(), handled: z.iso.datetime().nullable(), basedOn: z.array(z.string()), proposals: z.array(StoredProposal) });
-
 const Answer = z.object({
   tags: z.array(z.object({ key: z.string(), rule: z.string().nullable(), cause: z.string(), agentFault: z.boolean() })),
   proposals: z.array(Proposal),
 });
 const ClaudeOut = z.object({ is_error: z.boolean(), structured_output: z.unknown() });
-
-function readStored(): z.infer<typeof Stored> | null {
-  const path = join(DIR, PROPOSALS_FILE);
-  if (!existsSync(path)) return null;
-  try {
-    return Stored.parse(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    return null;
-  }
-}
 
 function prompt(misses: Miss[], rules: Rule[], known: Map<string, Tag>, owner: string): string {
   const causes = [...new Set([...known.values()].map((t) => t.cause))];
@@ -79,24 +60,6 @@ ${rules.map((r) => `- ${r.id}: ${r.rule} (enforced by: ${r.enforced_by || "none"
 
 ## Misses
 ${misses.map((m) => `- key: ${m.key}\n  kind: ${m.kind}${m.project ? ` · project: ${m.project}` : ""}\n  context: ${m.context || "-"}\n  owner said: ${m.said}${known.has(m.key) ? `\n  earlier tag: rule ${known.get(m.key)!.rule ?? "null"}, cause ${known.get(m.key)!.cause}` : ""}`).join("\n")}`;
-}
-
-async function lastImprove(): Promise<string | null> {
-  const r = await $`git -C ${ROOT} log -1 --grep ^improve: --format=%cI`.quiet().nothrow();
-  const at = r.exitCode === 0 ? new Date(r.stdout.toString().trim()) : null;
-  return at && !Number.isNaN(at.getTime()) ? at.toISOString() : null;
-}
-
-function readMisses(path: string): Miss[] {
-  try {
-    const raw = z.array(z.unknown()).parse(JSON.parse(readFileSync(path, "utf8")));
-    return raw.flatMap((m) => {
-      const r = Miss.safeParse(m);
-      return r.success ? [r.data] : [];
-    });
-  } catch {
-    return [];
-  }
 }
 
 async function askClaude(text: string): Promise<z.infer<typeof Answer>> {
@@ -132,7 +95,7 @@ export default defineCollector({
   timeoutSeconds: 900,
   inBrief: false,
   keep: "snapshot",
-  preserve: [TAGS_FILE, PROPOSALS_FILE],
+  preserve: [TAGS_FILE, PROPOSALS_FILE, DECLINED_FILE],
   defaultOn: true,
   requires: ["claude"],
   async run({ now, profile }) {
@@ -146,7 +109,7 @@ export default defineCollector({
     const horizon = shift(today, -KEEP_DAYS);
     const keys = new Set(misses.map((m) => m.key));
     const settled = now.getTime() - (MISS_DAYS - SETTLE_DAYS) * DAY;
-    const stored = readJsonl(join(DIR, TAGS_FILE), Tag).filter((t) => dateOf(new Date(t.at)) >= horizon && (keys.has(t.key) || Date.parse(t.at) < settled));
+    const stored = readJsonl(join(REFLECT_DIR, TAGS_FILE), Tag).filter((t) => dateOf(new Date(t.at)) >= horizon && (keys.has(t.key) || Date.parse(t.at) < settled));
     const known = new Map(stored.map((t) => [t.key, t]));
     const fresh = misses.filter((m) => !known.has(m.key));
     const last = readStored();
@@ -161,14 +124,10 @@ export default defineCollector({
       : [];
     const tags = [...stored, ...added].sort((a, b) => a.at.localeCompare(b.at));
     const tagged = new Map(tags.map((t) => [t.key, t]));
-    const improvedAt = await lastImprove();
-    const handled = last && improvedAt && improvedAt > last.at ? improvedAt : (last?.handled ?? null);
+    const commits = improveCommits();
+    const handled = handledAt(last, commits);
     const drafts = answer ? answer.proposals.map((p) => ({ ...p, rule: p.rule !== null && ids.has(p.rule) ? p.rule : null })) : last!.proposals;
-    const open = (k: string) => keys.has(k) && tagged.get(k)?.agentFault === true && (handled === null || byKey.get(k)!.at > handled);
-    const proposals = drafts
-      .map((p) => ({ ...p, keys: [...new Set(p.keys)].filter(open) }))
-      .filter((p) => p.keys.length >= MIN_GROUP)
-      .slice(0, MAX_PROPOSALS);
+    const proposals = openFixes(drafts, { misses, tags, handled, settled: settledKeys(commits) });
     const basedOn = answer ? misses.map((m) => m.key) : last!.basedOn;
     const failing = effects(rules, tags, today);
     const countFrom = shift(today, -COUNT_DAYS);

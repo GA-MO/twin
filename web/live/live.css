@@ -77,7 +77,7 @@
 .ghosts{position:absolute;inset:126px 0 auto;display:grid;justify-items:center;gap:186px}
 .ghosts .round{width:64px;height:64px;border-radius:50%}
 .ghosts>div{display:flex;gap:18px}
-.ghosts .tile{height:170px;border-radius:16px;flex:none}
+.ghosts .block{height:170px;border-radius:16px;flex:none}
 
 .list section{margin-top:22px}
 .list section+section{margin-top:36px}
@@ -99,4 +99,4 @@
 .subs{display:grid;gap:8px;padding:10px 0 4px 16px;animation:in .3s var(--out)}
 .subs .sub,.list .crew{width:100%}
 .subs p{color:var(--mut);font-size:13px}
-@media (max-width:720px){.ghosts{inset:170px 16px auto;gap:20px;justify-items:stretch}.ghosts .round{display:none}.ghosts>div{display:grid;gap:12px}.ghosts .tile{width:100%!important}}
+@media (max-width:720px){.ghosts{inset:170px 16px auto;gap:20px;justify-items:stretch}.ghosts .round{display:none}.ghosts>div{display:grid;gap:12px}.ghosts .block{width:100%!important}}

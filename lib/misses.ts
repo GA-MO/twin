@@ -33,6 +33,18 @@ export function readJsonl<T>(path: string, schema: z.ZodType<T>): T[] {
   });
 }
 
+export function readMisses(path: string): Miss[] {
+  try {
+    const raw = z.array(z.unknown()).parse(JSON.parse(readFileSync(path, "utf8")));
+    return raw.flatMap((m) => {
+      const r = Miss.safeParse(m);
+      return r.success ? [r.data] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 export const clip = (s: string, n: number) => {
   const t = s.replace(/\s+/g, " ").trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;

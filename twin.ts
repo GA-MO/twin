@@ -2,7 +2,7 @@ import { $ } from "bun";
 import { z } from "zod";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { backupRemote, snapshot, type Snapshot } from "./lib/backup.ts";
+import { BACKUP_LOG, backupRemote, logBackup, snapshot, type Snapshot } from "./lib/backup.ts";
 import { renderBrief, renderTodo, type Viewer } from "./lib/brief.ts";
 import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
@@ -188,12 +188,10 @@ async function sync(names: string[]) {
   if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) console.log(`backup: ${(await backup()).line}`);
 }
 
-const BACKUP_LOG = join(ROOT, "state", "backup.log");
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 async function backup(): Promise<Snapshot> {
   const result = await snapshot();
-  mkdirSync(dirname(BACKUP_LOG), { recursive: true });
-  appendFileSync(BACKUP_LOG, `${new Date().toLocaleString("sv-SE")} ${result.line}\n`);
+  logBackup(result);
   return result;
 }
 
@@ -465,12 +463,22 @@ async function web(args: string[]) {
   const url = "already" in started ? started.already : started.url;
   console.log("already" in started ? tr(`เปิดอยู่แล้ว: ${url}`, `Already open: ${url}`) : tr(`${url}\nกด Ctrl+C เพื่อปิด`, `${url}\nPress Ctrl+C to stop`));
   if ("already" in started) return;
-  await new Promise<void>((done) => {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => done());
-    void started.idle.then(done);
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  const end = await new Promise<"stop" | "restart">((done) => {
+    for (const signal of signals) process.once(signal, () => done("stop"));
+    void started.done.then(done);
   });
   await started.stop();
-  process.exit(0);
+  if (end === "stop") process.exit(0);
+  const isDetached = idle !== null;
+  const next = Bun.spawn([process.execPath, join(ROOT, "twin.ts"), "web", "--port", String(started.port), ...(isDetached ? ["--idle", idle] : [])], { cwd: ROOT, detached: isDetached, stdio: isDetached ? ["ignore", "ignore", "ignore"] : ["inherit", "inherit", "inherit"] });
+  if (isDetached) {
+    next.unref();
+    process.exit(0);
+  }
+  process.on("SIGINT", () => {});
+  for (const signal of ["SIGTERM", "SIGHUP"] as const) process.on(signal, () => next.kill(signal));
+  process.exit(await next.exited);
 }
 
 const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void> }> = {
@@ -734,7 +742,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   web: {
-    help: "web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C",
+    help: "web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Growth, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C",
     run: web,
   },
   guard: { help: "guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", run: guard },

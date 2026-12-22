@@ -15,6 +15,7 @@ import { clip, CONTEXT_CHARS, type Miss, MISS_CHARS, MISS_DAYS, MISSES_FILE } fr
 import { inside } from "../lib/paths.ts";
 import { PLAYBOOK_NAMED, promptContext, SKILL_MISSING, verifySkillAt, type StepRun, stepLines, summarize, TASK_NONE, TASK_OPEN, TASK_RULE } from "../lib/steps.ts";
 import { HOME, ROOT } from "../lib/profile.ts";
+import { improveCommits, roundsOf } from "../lib/rounds.ts";
 
 const TRANSCRIPTS = join(HOME, ".claude/projects", ROOT.replace(/[^A-Za-z0-9]/g, "-"));
 const RUNS = join(ROOT, "runs");
@@ -23,7 +24,6 @@ const RELAY_MINUTES = 15;
 const QUOTE_CHARS = 120;
 const FLAG_GO_AHEADS = 5;
 const FLAG_CORRECTIONS = 5;
-const ROUND_GAP_HOURS = 6;
 const CHANGE_SHOW_DAYS = 30;
 const CANARY_TURNS = 5;
 const LOG_LINES = 400;
@@ -397,23 +397,8 @@ function decisionLog(days: Day[]): string {
 
 type Change = { key: string; date: string; label: string; detail: string };
 
-function improveRounds(): Change[] {
-  const log = Bun.spawnSync(["git", "-C", ROOT, "log", "--grep=^improve:", "--format=%cI%x09%h", "-200"]).stdout.toString().split("\n").filter(Boolean);
-  const rounds: { start: number; commits: string[] }[] = [];
-  for (const line of log) {
-    const [when = "", hash = ""] = line.split("\t");
-    const at = new Date(when).getTime();
-    const round = rounds.at(-1);
-    if (round && (round.start - at <= ROUND_GAP_HOURS * HOUR || dateOf(new Date(round.start)) === dateOf(new Date(at)))) {
-      round.start = at;
-      round.commits.push(hash);
-    } else rounds.push({ start: at, commits: [hash] });
-  }
-  return rounds.map((r) => {
-    const date = dateOf(new Date(r.start));
-    return { key: `improve:${date}`, date, label: `improve ${ddmm(date)}`, detail: `commit ${r.commits.join(", ")}` };
-  });
-}
+const improveRounds = (): Change[] =>
+  roundsOf(improveCommits()).map(({ date, commits }) => ({ key: `improve:${date}`, date, label: `improve ${ddmm(date)}`, detail: `commit ${commits.map((c) => c.hash).join(", ")}` }));
 
 const percent = (h: Handed) => (h.runs ? `${Math.round((100 * h.untouched) / h.runs)}%` : "-");
 const perHundred = (t: { prompts: number; corrections: number }) => (t.prompts ? String(Math.round((100 * t.corrections) / t.prompts)) : "-");

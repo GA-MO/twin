@@ -1,4 +1,4 @@
-import { type ReactNode, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
 import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
 import { plural } from "../format.ts";
@@ -9,16 +9,7 @@ import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { Strip, Viewer } from "./Attached.tsx";
 import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, whenOf } from "./list.ts";
-
-const wide = matchMedia("(min-width:981px)");
-const useIsWide = () =>
-  useSyncExternalStore(
-    (l) => {
-      wide.addEventListener("change", l);
-      return () => wide.removeEventListener("change", l);
-    },
-    () => wide.matches,
-  );
+import { useIsWide } from "../ui/wide.ts";
 
 function useLater<T>(value: T, ms: number): T {
   const [late, setLate] = useState(value);
