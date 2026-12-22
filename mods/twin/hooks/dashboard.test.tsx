@@ -44,6 +44,7 @@ async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], fi
     return { value: { command: e.name } }
   })
   const opened: { id: string; title?: string }[] = []
+  on('ui.close', () => ({ value: undefined }))
   on('ui.open', (_, e) => {
     opened.push({ id: e.id, ...(e.title === undefined ? {} : { title: e.title }) })
     return { value: { isPlaced: true } }

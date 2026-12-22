@@ -88,6 +88,22 @@ async function loadDashboard($: EngineInterface) {
   await update($, dashboardAtom, () => parseDashboard(text))
 }
 
+async function showPane($: EngineInterface, id: string, title: string): Promise<boolean> {
+  try {
+    void $.ui.close({ id }).catch(() => undefined)
+    const opened = await $.ui.open({ id, title })
+    if (!opened.isPlaced) $.ui.log(`${id}: ${opened.reason}`)
+    return opened.isPlaced
+  } catch (error) {
+    $.ui.log(`${id}: ${error instanceof Error ? error.message : String(error)}`)
+    return false
+  }
+}
+
+async function pressOpen($: EngineInterface) {
+  if (!(await showPane($, PANE, name))) $.ui.toast(COPY.openFailed)
+}
+
 async function openWeb($: EngineInterface): Promise<string> {
   if (!root) return COPY.webFailed
   const result = await $.process.run([bun, 'twin.ts', 'web', '--open'], { cwd: root, timeoutMs: 20_000 }).catch(() => null)
@@ -170,17 +186,15 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'twin' }, async $ => {
-    await refresh($)
-    await $.ui.open({ id: PANE, title: name })
-    return { text: `Opened the ${name} pane` }
+    const [isShown] = await Promise.all([showPane($, PANE, name), refresh($)])
+    return { text: isShown ? `Opened the ${name} pane` : COPY.openFailed }
   })
 
   on('command.run', { command: 'twin-web' }, async $ => ({ text: await openWeb($) }))
 
   on('command.run', { command: 'twin-dashboard' }, async $ => {
-    await loadDashboard($)
-    await $.ui.open({ id: DASHBOARD_PANE, title: `${name} dashboard` })
-    return { text: `Opened the ${name} dashboard` }
+    const [isShown] = await Promise.all([showPane($, DASHBOARD_PANE, `${name} dashboard`), loadDashboard($)])
+    return { text: isShown ? `Opened the ${name} dashboard` : COPY.openFailed }
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -192,8 +206,11 @@ export const register: Register = on => {
       return next(e)
     }
     const ui = $.ui.resolve(e)
-    const openPane = () => void $.ui.open({ id: PANE, title: name })
-    const ctl = await controls($, e.surface, key => void update($, expandedAtom, list => (list.includes(key) ? list : [...list, key])).then(openPane))
+    const openPane = () => void pressOpen($)
+    const ctl = await controls($, e.surface, key => {
+      openPane()
+      void update($, expandedAtom, list => (list.includes(key) ? list : [...list, key]))
+    })
     if (e.surface !== 'terminal') return <DesktopBand ui={ui} band={view} ctl={ctl} now={now} name={name} open={openPane} />
     const width = e.props.bodyColumns
     frame = { site: e.requestId, width, rows: frameRows(view) }

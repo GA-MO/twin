@@ -27,6 +27,7 @@ export const COPY = {
   show: 'Show',
   hide: 'Hide',
   open: 'Open',
+  openFailed: 'The pane could not open here',
   web: 'Web',
   webOpening: 'Opening the web page',
   answeredOnWeb: 'You answered this on the web page',

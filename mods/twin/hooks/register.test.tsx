@@ -17,7 +17,7 @@ const SURFACES = ['terminal', 'desktop'] as const
 
 const BAND_PROPS = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 80, scroll: { offset: 0, bodyRows: 4 }, view: {} }
 
-async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], root: string, data: { runs: unknown[] } = RUNS, web = { exitCode: 0, stdout: 'Opened: http://127.0.0.1:4700\n', stderr: '' }, tick: Promise<void>[] = [], told: string[] = []) {
+async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], root: string, data: { runs: unknown[] } = RUNS, web = { exitCode: 0, stdout: 'Opened: http://127.0.0.1:4700\n', stderr: '' }, tick: Promise<void>[] = [], told: string[] = [], refusal?: { value: { isPlaced: false; reason: string } } | { deny: string }, closing?: Promise<void>) {
   on('session.root', () => ({ value: root }))
   on('session.id', () => ({ value: 'me' }))
   on('fs.stat', (_, e) => (e.path === '/dev/nok/twin.ts' ? { value: { kind: 'file' as const, size: 1, mtimeMs: 0, isLink: false } } : { deny: 'missing' }))
@@ -37,14 +37,22 @@ async function start($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], ro
     return { value: undefined }
   })
   on('command.register', () => ({ value: { command: 'twin' } }))
-  const opened: string[] = []
+  const seats = new Set<string>()
+  const calls: string[] = []
+  on('ui.close', async (_, e) => {
+    if (closing) await closing
+    if (seats.delete(e.id)) calls.push(`close ${e.id}`)
+    return { value: undefined }
+  })
   on('ui.open', (_, e) => {
-    opened.push(e.id)
+    if (refusal) return refusal
+    calls.push(seats.has(e.id) ? `retitle ${e.id}` : `open ${e.id}`)
+    seats.add(e.id)
     return { value: { isPlaced: true } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
-  return opened
+  return calls
 }
 
 const PANE_PROPS = { title: 'nok', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} } as const
@@ -173,10 +181,10 @@ for (const surface of SURFACES) {
   })
 
   test(`pressing the band opens the pane on ${surface}`, async ($, on) => {
-    const opened = await start($, on, '/dev/nok')
+    const calls = await start($, on, '/dev/nok')
     const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
     await ui.press({ key: 'open' })
-    expect(opened).toContain('twin')
+    expect(calls).toEqual(['open twin'])
     await ui.unmount()
   })
 }
@@ -358,6 +366,49 @@ for (const surface of SURFACES) {
     expect(toasts).toEqual([...pressed, ...pressed])
     await band.unmount()
     await pane.unmount()
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`Open on the ${surface} band brings back a pane that is open but out of sight`, async ($, on) => {
+    const calls = await start($, on, '/dev/nok')
+    const band = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    await band.press({ key: 'open' })
+    expect(calls).toEqual(['open twin'])
+    await band.press({ key: 'open' })
+    expect(calls).toEqual(['open twin', 'close twin', 'open twin'])
+    await band.unmount()
+  })
+}
+
+test('Open asks for the pane within the press itself, so a narrow terminal still places it', async ($, on) => {
+  const closing = Promise.withResolvers<void>()
+  const calls = await start($, on, '/dev/nok', RUNS, undefined, undefined, undefined, undefined, closing.promise)
+  const band = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface: 'terminal', props: BAND_PROPS })
+  await band.press({ key: 'open' })
+  expect(calls).toEqual(['open twin'])
+  closing.resolve()
+  await band.unmount()
+})
+
+for (const [why, refusal] of [
+  ['has nowhere to go', { value: { isPlaced: false as const, reason: 'no surface' } }],
+  ['is refused', { deny: 'another plugin holds it' }],
+] as const) {
+  test(`a pane that ${why} says so instead of staying quiet`, async ($, on) => {
+    const toasts: string[] = []
+    on('ui.toast', (_, e) => {
+      toasts.push(e.text)
+      return { value: undefined }
+    })
+    on('ui.log', () => ({ value: undefined }))
+    await start($, on, '/dev/nok', RUNS, undefined, undefined, undefined, refusal)
+    const band = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface: 'desktop', props: BAND_PROPS })
+    await band.press({ key: 'open' })
+    expect(toasts).toEqual(['The pane could not open here'])
+    const said = await $.command.run({ command: 'twin', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 80 } })
+    expect(said).toMatchObject({ text: 'The pane could not open here' })
+    await band.unmount()
   })
 }
 
