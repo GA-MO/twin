@@ -143,7 +143,10 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
       if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
       return notFound();
     }
-    if (kind === "me") return json(me);
+    if (kind === "me") {
+      if (loadProfile().sources.claudeCode) void usage.scan(Date.now());
+      return json(me);
+    }
     if (kind === "feed") {
       const page = PAGES.find((p) => p === rest[0]);
       if (!page) return notFound();

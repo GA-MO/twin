@@ -3,7 +3,7 @@
 .unread{margin-top:14px;color:var(--late);overflow-wrap:anywhere}
 .has{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px;align-items:start}
 .has>section{border-radius:16px;background:var(--panel);padding:16px 20px;min-width:0;min-height:100%}
-.has>.bones{gap:27px;padding-block:22px}
+.has .rows{gap:27px;padding:13px 0}
 .has header{display:flex;align-items:baseline;gap:12px;margin-bottom:9px}
 .has h2,.may h2{font-size:15px;line-height:24px;font-weight:600}
 .has header span{color:var(--mut);flex:1}

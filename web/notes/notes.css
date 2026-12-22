@@ -45,10 +45,12 @@
   .panel{border-radius:18px;background:linear-gradient(#161920,#111318);box-shadow:0 30px 60px -20px #000;margin-bottom:28px;overflow-y:auto;overscroll-behavior:contain;padding:30px 40px 40px}
   .panel:empty{display:none}
 }
-@media (max-width:980px){.col{margin-bottom:20px}}
-@media (max-width:720px){
+@media (max-width:980px){
+  .col{margin-bottom:20px}
   .tools{flex-direction:column-reverse;align-items:stretch;gap:12px;margin-top:14px}
   .find{width:100%;height:44px}
+}
+@media (max-width:720px){
   .tabs{margin:0 calc(-1*var(--edge));padding:1px calc(var(--edge) - 13px)}
   .tabs button{padding:10px 13px}
   .read h1{font-size:21px;line-height:31px}

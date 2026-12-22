@@ -46,7 +46,7 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
     const base = { id: `collector-${c.id}`, name: known?.name ?? titleOf(c.id), what: known?.what ?? (c.isOwner ? c.title : "Works in the background"), lastUsed: timeOf(c.row?.okAt) };
     const failed = failureOf(c);
     if (failed) return shownAsSkill.has(c.id) ? [] : [{ ...base, state: "failed", failed }];
-    if ((!known && !c.isOwner) || services.some((s) => s.name === base.name)) return [];
+    if ((!known && !c.isOwner) || SERVICES.some((s) => s.name === base.name)) return [];
     if (c.isOn) return shownAsSkill.has(c.id) ? [] : [{ ...base, state: "on" }];
     return c.needsOtherSystem ? [] : [{ ...base, state: "off", collector: c.id, blocked: c.unmet }];
   });

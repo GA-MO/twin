@@ -56,20 +56,20 @@ function ConnectionRow({ c, now, usage }: { c: Connection; now: number; usage: P
     <li className={c.state === "off" || (!c.lastUsed && usage === "ready") ? "off" : ""}>
       <b>{c.name}</b>
       <span>{c.what}</span>
-      {c.state === "off" ? <em>Off</em> : !last && usage === "counting" ? <Bone w={48} /> : <em>{last}</em>}
+      <em>{c.state === "off" ? "Off" : last}</em>
       {c.state === "off" && c.blocked && <p title={c.blocked}>Ask {name} in Claude to set this up.</p>}
     </li>
   );
 }
 
-function Skill({ s, usage }: { s: SkillRow; usage: ProfileData["usage"] }) {
+function Skill({ s }: { s: SkillRow }) {
   const hint = s.trigger ? `“${s.trigger}”` : `/${s.name}`;
   if (s.failed) return <Fixable collector={s.failed.collector} act="retry" name={s.title} what={hint} why={s.failed.why} />;
   return (
     <li className={s.uses === 0 ? "off" : ""}>
       <b>{s.title}</b>
       <span>{hint}</span>
-      {s.uses === null ? usage === "counting" && <Bone w={56} /> : <em>{usesText(s.uses)}</em>}
+      {s.uses !== null && <em>{usesText(s.uses)}</em>}
     </li>
   );
 }
@@ -118,6 +118,7 @@ function View({ data }: { data: ProfileData }) {
   const [isAll, setIsAll] = useState(false);
   const { title, more } = heading(data, now);
   const first = firstSkills(data.skills);
+  const isCounting = data.usage === "counting";
   return (
     <>
       <div className="top with">
@@ -140,28 +141,36 @@ function View({ data }: { data: ProfileData }) {
             <h2>Connections</h2>
             <span>Last used</span>
           </header>
-          <ul>
-            {data.connections.map((c) => (
-              <ConnectionRow key={c.id} c={c} now={now} usage={data.usage} />
-            ))}
-          </ul>
+          {isCounting ? (
+            <Rows />
+          ) : (
+            <ul>
+              {data.connections.map((c) => (
+                <ConnectionRow key={c.id} c={c} now={now} usage={data.usage} />
+              ))}
+            </ul>
+          )}
           {!data.connections.length && <p className="none">Nothing is connected yet.</p>}
         </section>
         <section>
           <header>
             <h2>Skills</h2>
             <span>{USED[data.usage]}</span>
-            {data.skills.length > first.length && (
+            {!isCounting && data.skills.length > first.length && (
               <button className="link" aria-expanded={isAll} onClick={() => setIsAll(!isAll)}>
                 {isAll ? "Show fewer" : `Show all ${data.skills.length}`}
               </button>
             )}
           </header>
-          <ul>
-            {(isAll ? data.skills : first).map((s) => (
-              <Skill key={s.name} s={s} usage={data.usage} />
-            ))}
-          </ul>
+          {isCounting ? (
+            <Rows />
+          ) : (
+            <ul>
+              {(isAll ? data.skills : first).map((s) => (
+                <Skill key={s.name} s={s} />
+              ))}
+            </ul>
+          )}
           {!data.skills.length && <p className="none">No skills yet.</p>}
           {data.usage === "no-consent" && <p className="none">{name} may not read your Claude history, so uses are not counted.</p>}
         </section>
@@ -170,6 +179,14 @@ function View({ data }: { data: ProfileData }) {
     </>
   );
 }
+
+const Rows = () => (
+  <div className="bones rows">
+    {[46, 62, 54, 66, 48, 58, 50, 60, 44].map((w, i) => (
+      <Bone key={i} w={`${w}%`} h={16} />
+    ))}
+  </div>
+);
 
 function Loading() {
   return (
@@ -180,10 +197,8 @@ function Loading() {
       </div>
       <div className="has">
         {[0, 1].map((i) => (
-          <section key={i} className="bones">
-            {[30, 62, 54, 66, 48, 58, 50].map((w, j) => (
-              <Bone key={j} w={`${w}%`} h={16} />
-            ))}
+          <section key={i}>
+            <Rows />
           </section>
         ))}
       </div>
