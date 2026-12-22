@@ -19,7 +19,7 @@ import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
-import { changesFor, groups, heading, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
+import { changesFor, datedOf, groups, heading, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, moodOf, tally, visible } from "../web/live/scene.ts";
 
@@ -308,15 +308,16 @@ const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", tit
 
 test("a note is late only after its day has passed and only while it is open", () => {
   const when = (over: Partial<NoteRow>) => whenOf(row(over), NOON);
-  expect(when({ due: "2026-03-09" })).toEqual({ text: "1 day late", isLate: true });
-  expect(when({ due: "2026-03-10" })).toEqual({ text: "Today", isLate: false });
-  expect(when({ due: "2026-03-11" })).toEqual({ text: "Tomorrow", isLate: false });
-  expect(when({ due: "2026-03-09", status: "done" })).toEqual({ text: "1 Mar", isLate: false });
-  const words = (...notes: NoteRow[]) => Object.values(heading(notes, "2026-03-10")).join(" ");
-  expect(words(row({ due: "2026-03-09" }), row({ due: "2026-03-10" }), row({ due: "2026-03-08" }), row({ due: "2026-04-01" }))).toBe("3 notes are due. 2 of them are late.");
-  expect(words(row({ due: "2026-03-09" }))).toBe("1 note is due. It is late.");
-  expect(words(row({}))).toBe("Nothing is due. 1 note is open.");
-  expect(words()).toBe("Nothing is due. No note is open.");
+  expect(when({ due: "2026-03-09" })).toEqual({ text: "1 day late", tone: "late" });
+  expect(when({ due: "2026-03-10" })).toEqual({ text: "Today", tone: "today" });
+  expect(when({ due: "2026-03-11" })).toEqual({ text: "Tomorrow", tone: "soon" });
+  expect(when({ due: "2026-03-09", status: "done" })).toEqual({ text: "1 Mar", tone: "written" });
+  const dated = (over: Partial<NoteRow>) => datedOf(row(over), NOON);
+  expect([dated({ due: "2026-03-09" }), dated({ due: "2026-03-10" }), dated({ due: "2026-03-11" }), dated({ due: "2027-01-02" }), dated({ date: "2026-03-09" }), dated({ due: "2026-03-09", status: "done" })]).toEqual(["Due yesterday", "Due today", "Due tomorrow", "Due 2 Jan 2027", "Written yesterday", "Written 1 Mar, done"]);
+  const words = (...notes: NoteRow[]) => heading(notes, "2026-03-10");
+  expect(words(row({ due: "2026-03-09" }), row({ due: "2026-03-10" }), row({ due: "2026-03-08" }), row({ due: "2026-04-01" }))).toBe("3 notes are due.");
+  expect(words(row({ due: "2026-03-09" }))).toBe("1 note is due.");
+  expect([words(row({})), words()]).toEqual(["Nothing is due.", "Nothing is due."]);
   expect(tabsOf([row({}), row({ status: "done" }), row({ kind: "meeting" })]).map((t) => `${t.name} ${t.count}`)).toEqual(["To do 1", "Decisions 0", "Ideas 0", "Facts 0", "Feedback 0", "Meetings 1"]);
 });
 

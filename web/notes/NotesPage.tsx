@@ -1,13 +1,13 @@
 import { type ReactNode, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
 import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
-import { dayName, localDay, plural } from "../format.ts";
+import { plural } from "../format.ts";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
-import { type Changes, changesFor, groups, heading, isOpen, KIND, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, whenOf } from "./list.ts";
+import { aboutOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, whenOf } from "./list.ts";
 
 const wide = matchMedia("(min-width:981px)");
 const useIsWide = () =>
@@ -33,12 +33,12 @@ type RowProps = { note: NoteRow; line?: string; isOn: boolean; isLeaving: boolea
 function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
   const when = whenOf(note, now);
   const isClosed = stateOf(note) === "closed";
-  const about = `${KIND[note.kind]}${note.project ? `, ${note.project}` : ""}${isClosed ? ", closed" : ""}`;
-  const look = ["nr", isClosed && "closed", isLeaving && "leaving"].filter(Boolean).join(" ");
+  const about = `${aboutOf(note)}${isClosed ? ", closed" : ""}`;
+  const look = ["nr", when.tone, isClosed && "closed", isLeaving && "leaving"].filter(Boolean).join(" ");
   const inside = (
     <>
       <b>{note.title}</b>
-      <em className={when.isLate ? "late" : ""}>{when.text}</em>
+      <em>{when.text}</em>
       <span>{line || about}</span>
     </>
   );
@@ -63,6 +63,7 @@ function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
           onOpen();
         }}
       >
+        <i aria-hidden />
         {inside}
       </a>
     </li>
@@ -118,21 +119,16 @@ function Reading({ row, jobs, now, isBusy, onMove, onJob, children }: { row: Not
   const when = whenOf(row, now);
   const { canAct } = useMe();
   return (
-    <article className="read" key={row.file}>
+    <article className={`read ${when.tone}`} key={row.file}>
       {children}
-      <h1>{row.title}</h1>
-      <div className="under">
-        <p className="meta">
-          {[KIND[row.kind], row.project, row.due && isOpen(row) ? `due ${dayName(localDay(row.due), now)}` : `written ${dayName(localDay(row.date), now)}`].filter(Boolean).join(", ")}
-          {when.isLate && (
-            <>
-              , <em>{when.text}</em>
-            </>
-          )}
-          {stateOf(row) === "closed" && `, ${row.status}`}
-        </p>
+      <header>
+        <p>{aboutOf(row)}</p>
         {canAct && onMove && <Moves notes={[row]} isBusy={isBusy} onMove={onMove} />}
-      </div>
+      </header>
+      <h1>{row.title}</h1>
+      <p className="dated">
+        {when.tone === "late" && <em>{when.text}</em>} {datedOf(row, now)}
+      </p>
       {jobs.map((j) => (
         <RelatedJob key={j.id} job={j} onOpen={() => onJob(j.id)} />
       ))}
@@ -175,7 +171,7 @@ function Moves({ notes, isBusy, onMove }: { notes: NoteRow[]; isBusy: boolean; o
         const { length } = changesFor(move, notes);
         return length
           ? [
-              <button key={move} className="btn small" disabled={isBusy} onClick={() => onMove(move)}>
+              <button key={move} className={move === "done" ? "btn main" : "btn"} disabled={isBusy} onClick={() => onMove(move)}>
                 {length < notes.length ? `${MOVES[move].label} ${length}` : MOVES[move].label}
               </button>,
             ]
@@ -217,10 +213,9 @@ function useMoves() {
 
 function Loading() {
   return (
-    <main className="page" aria-label="Loading">
+    <main className="page bare" aria-label="Loading">
       <div className="top bones">
         <Bone w={210} h={26} />
-        <Bone w={150} />
       </div>
       <div className="bones rows-loading">
         {[70, 55, 64, 48, 60, 52].map((w, i) => (
@@ -260,7 +255,6 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const query = useLater(useDeferredValue(text.trim()), 140);
   const found = useGet<SearchHit[]>(query ? `/api/search?q=${encodeURIComponent(query)}` : null, data.notes.length);
 
-  const { title, more } = heading(data.notes, data.today);
   const { due, recent, kept, closed } = groups(data.notes, kind);
   const { canAct } = useMe();
   const { leaving, told, dismiss, move, undo } = useMoves();
@@ -285,6 +279,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
       {...(line ? { line } : {})}
     />
   );
+  const rails = ([["Due", due], ["Recent", recent], ["Kept", kept]] satisfies [string, NoteRow[]][]).filter(([, notes]) => notes.length > 0);
   const listed = query ? (hits ?? []).map((h) => h.row) : [...due, ...recent, ...kept];
   const chosenRows = chosen ? data.notes.filter((n) => chosen.has(n.file)) : [];
   const inList = new Set(listed.map((n) => n.file));
@@ -310,7 +305,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   );
   if (!isWide && shown)
     return (
-      <main className="page">
+      <main className="page bare">
         {reading}
         {toast || problem}
         {sheet}
@@ -318,10 +313,9 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
     );
 
   return (
-    <main className="page notes">
+    <main className="page bare notes">
       <div className="top">
-        <h1>{title}</h1>
-        <p>{more}</p>
+        <h1>{heading(data.notes, data.today)}</h1>
       </div>
       <div className="tools">
         <div className="tabs" role="group" aria-label="Kind of note">
@@ -354,20 +348,20 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
           ) : (
             <>
               {isGone && <p className="none">That note is not here any more.</p>}
-              {due.length > 0 && <h2>Due</h2>}
-              <ul>{due.map((n) => row(n))}</ul>
-              {recent.length > 0 && <h2>Recent</h2>}
-              <ul>{recent.map((n) => row(n))}</ul>
-              {kept.length > 0 && <h2>Kept</h2>}
-              <ul>{kept.map((n) => row(n))}</ul>
-              {!due.length && !recent.length && !kept.length && <p className="none">No open notes of this kind.</p>}
+              {rails.map(([name, notes]) => (
+                <ul key={name} className="rail" aria-label={name}>
+                  {notes.map((n) => row(n))}
+                </ul>
+              ))}
+              {!rails.length && <p className="none">No open notes of this kind.</p>}
               <More key={kind ?? "all"} rows={closed} label={`${plural(closed.length, "closed note")}`} render={(n) => row(n)} />
               {data.problems.length > 0 && (
                 <>
                   <h2>Could not be read</h2>
                   <ul>
                     {data.problems.map((p) => (
-                      <li key={p.file} className="nr">
+                      <li key={p.file} className="nr late">
+                        <i aria-hidden />
                         <b>{p.file}</b>
                         <span>{p.problem}</span>
                       </li>
@@ -378,7 +372,11 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
             </>
           )}
         </div>
-        {isWide && <div className="panel">{reading}</div>}
+        {isWide && (
+          <div className="panel" data-under={Math.min(2, listed.length - 1)}>
+            {reading}
+          </div>
+        )}
       </div>
       <div className="foot">
         {toast || problem}
