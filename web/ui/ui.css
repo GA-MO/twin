@@ -2,6 +2,20 @@
 .bar img{margin-right:9px}
 .bar b{font-size:15px;color:var(--fore);font-weight:600}
 .bar time{margin-left:auto}
+.version{margin-left:auto;padding:5px 10px;border-radius:9px;pointer-events:auto;white-space:nowrap;transition:color .15s,background .15s}
+.version.late{color:var(--late)}
+.version.new{padding:5px 12px;font-weight:500;color:var(--ink);background:var(--live)}
+.version+.release+time{margin-left:12px}
+.release{position:fixed;inset:54px var(--edge) auto auto;width:min(380px,calc(100vw - 2*var(--edge)));max-height:calc(100dvh - 80px);overflow-y:auto;margin:0;padding:18px 20px 20px;border:0;border-radius:18px;color:var(--fore);background:var(--selected);box-shadow:inset 0 0 0 1px var(--line),0 24px 60px -12px #000;font-size:14px;line-height:22px;pointer-events:auto;opacity:0;translate:0 -8px;transition:opacity .16s ease-out,translate .24s var(--out),display .16s allow-discrete,overlay .16s allow-discrete}
+.release:popover-open{opacity:1;translate:0 0}
+@starting-style{.release:popover-open{opacity:0;translate:0 -8px}}
+.release h2{font-size:17px;line-height:26px;font-weight:600}
+.release p{color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+.release .why{color:var(--late);margin-top:12px;white-space:pre-line}
+.release h3{font-size:14px;line-height:22px;font-weight:600;margin-top:16px}
+.release ul{display:grid;gap:8px;margin-top:6px;color:var(--body)}
+.release li{overflow-wrap:anywhere}
+.release .btn{width:100%;margin-top:18px}
 .nav{display:flex;margin-left:21px;pointer-events:auto}
 .nav a{padding:10px 13px;text-decoration:none;border-radius:10px;transition:color .15s}
 .nav a[aria-current]{color:var(--fore);font-weight:500}
@@ -18,6 +32,8 @@
 .btn:disabled{cursor:default;opacity:.45;scale:none}
 .link{color:var(--fore);text-decoration:underline;text-decoration-color:rgb(255 255 255 / .3);text-underline-offset:3px;transition:text-decoration-color .15s}
 @media (hover:hover){
+  .version:not(.new):hover{background:var(--fill)}
+  .version.new:hover{filter:brightness(1.07)}
   .nav a:hover,.btn.plain:not(:disabled):hover{color:var(--fore)}
   .btn:not(:disabled):hover{background:var(--fill-hover)}
   .btn.main:not(:disabled):hover{background:var(--live);filter:brightness(1.07)}
@@ -87,6 +103,16 @@ textarea:focus-visible{outline:none;box-shadow:inset 0 0 0 1.5px var(--live)}
 .rows dt{font-weight:600;margin-bottom:4px}
 .rows dd{margin:0;color:var(--body);line-height:23px;white-space:pre-line;overflow-wrap:anywhere}
 .rows dd+dd{margin-top:6px}
+.words h2{font-size:14px;line-height:22px;font-weight:400;color:var(--mut);margin:26px 0 9px}
+.words>div{padding:12px 16px;border-radius:12px;background:rgb(255 255 255 / .05);font-size:15px;line-height:26px;color:#dde1ea;overflow-wrap:anywhere;white-space:pre-line}
+.words ol{list-style:decimal;padding-left:22px;display:grid;gap:6px}
+.words p+ol{margin-top:8px}
+.words li::marker{color:var(--mut)}
+.words.late h2{color:var(--late)}
+.sheet .tabs{margin-top:22px}
+.origin{margin-top:30px;padding-top:24px;border-top:1px solid var(--line);font-size:17px;line-height:26px;font-weight:600}
+.origin+.goal{margin-top:8px}
+.goal{margin-top:20px;font-size:15px;line-height:26px;overflow-wrap:anywhere;white-space:pre-line}
 .ref{margin-top:26px;color:var(--mut);font-size:13px;overflow-wrap:anywhere}
 
 .prose{margin-top:26px;font-size:14.5px;line-height:25px;color:var(--body);overflow-wrap:anywhere}

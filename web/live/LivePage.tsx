@@ -2,7 +2,7 @@ import { type PointerEvent as ReactPointer, useEffect, useLayoutEffect, useRef, 
 import type { Chat, Job, LiveData } from "../../lib/web/types.ts";
 import { useFeed, useNow, useSent } from "../feed.ts";
 import { useMe } from "../me.ts";
-import { JobSheet } from "../ui/JobSheet.tsx";
+import { JobSheet, type Tab } from "../ui/JobSheet.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { type Board, createBoard } from "./board.ts";
 import { Face } from "./Face.tsx";
@@ -65,7 +65,7 @@ function Head({ data, sentOf, showsOver, onShowOver, children }: { data: LiveDat
   );
 }
 
-type ViewProps = { data: LiveData; chats: Chat[]; opened: string | null; setOpened(id: string | null): void; onDetails(id: string): void; sentOf: SentOf; showsOver: boolean; onShowOver(): void; asked: string | null; now: number };
+type ViewProps = { data: LiveData; chats: Chat[]; opened: string | null; setOpened(id: string | null): void; onDetails(id: string, at?: Tab): void; sentOf: SentOf; showsOver: boolean; onShowOver(): void; asked: string | null; now: number };
 
 function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOver, onShowOver, asked, now }: ViewProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -223,7 +223,7 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
                 onPointerLeave={() => board.current?.hover(null)}
               >
                 <div className="in d2">
-                  <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={() => onDetails(j.id)} />
+                  <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
                 </div>
               </div>
             )),
@@ -292,7 +292,7 @@ function ListView({ data, chats, opened, setOpened, onDetails, sentOf, showsOver
                     else onDetails(j.id);
                   }}
                 >
-                  <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={() => onDetails(j.id)} />
+                  <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
                   {opened === j.id && (
                     <div className="subs">
                       {shownSubs(j).map((s) => (
@@ -336,7 +336,7 @@ export function LivePage({ job: asked }: { job: string | null }) {
   const sentOf = useSent();
   const isPhone = useIsPhone();
   const [opened, setOpened] = useState<string | null>(null);
-  const [details, setDetails] = useState<string | null>(null);
+  const [details, setDetails] = useState<{ id: string; at: Tab | null } | null>(null);
   const [choice, setChoice] = useState<boolean | null>(null);
 
   if (feed.state === "loading") return <Loading />;
@@ -346,13 +346,13 @@ export function LivePage({ job: asked }: { job: string | null }) {
   const showsOver = choice ?? all.every(isOver);
   const chats = visible(feed.data, showsOver, now, asked);
   const shown = chats.flatMap((c) => c.jobs);
-  const detail = all.find((j) => j.id === details);
+  const detail = all.find((j) => j.id === details?.id);
   const props: ViewProps = {
     data: feed.data,
     chats,
     opened: shown.some((j) => j.id === opened) ? opened : null,
     setOpened,
-    onDetails: setDetails,
+    onDetails: (id, at) => setDetails({ id, at: at ?? null }),
     sentOf,
     showsOver,
     onShowOver: () => setChoice(!showsOver),
@@ -364,7 +364,7 @@ export function LivePage({ job: asked }: { job: string | null }) {
       {isPhone ? <ListView {...props} /> : <BoardView {...props} />}
       {!all.length && <Empty title="No jobs right now.">Ask {name} in Claude to do something in one of your projects. The job shows up here by itself.</Empty>}
       {feed.problem && <Problem why={feed.problem} retry={feed.retry} />}
-      {detail && <JobSheet job={detail} onClose={() => setDetails(null)} />}
+      {detail && <JobSheet job={detail} opensAt={details?.at ?? null} onClose={() => setDetails(null)} />}
     </>
   );
 }

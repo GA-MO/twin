@@ -1,28 +1,11 @@
-import type { Decided, GrowthData, Spoken } from "../../lib/web/types.ts";
+import type { Decided, GrowthData } from "../../lib/web/types.ts";
 import { useGet } from "../feed.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
+import { Words } from "../ui/Words.tsx";
 import { useIsWide } from "../ui/wide.ts";
 import { approvedOf, changedOf, changePrompt, DEEDS, type Kind, KINDS_DONE, momentOf, total, whenOf } from "./words.ts";
-
-function Words({ title, spoken, isLate = false }: { title: string; spoken: Spoken; isLate?: boolean }) {
-  return (
-    <section className={isLate ? "words late" : "words"}>
-      <h2>{title}</h2>
-      <div>
-        {spoken.text && <p>{spoken.text}</p>}
-        {spoken.list.length > 0 && (
-          <ol>
-            {spoken.list.map((item, i) => (
-              <li key={i}>{item}</li>
-            ))}
-          </ol>
-        )}
-      </div>
-    </section>
-  );
-}
 
 function Row({ d, kind, now, isOn, onOpen }: { d: Decided; kind: Kind; now: number; isOn: boolean; onOpen(): void }) {
   return (

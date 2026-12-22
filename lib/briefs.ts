@@ -9,6 +9,9 @@ import { PLAYBOOK_NAMED, SIZES } from "./steps.ts";
 
 const CORE = ["ชนิด", "ขนาด", "เป้าหมาย", "อ้างอิง", "ห้าม", "เสร็จเมื่อ", "ลงที่"] as const;
 
+const TITLE_MAX = 60;
+const THAI = /[\u0E00-\u0E7F]/;
+
 type KindSpec = { what: string; lines: string[]; done: string; playbook: string | null; note: string };
 
 export const KINDS = {
@@ -282,6 +285,8 @@ export function parseBrief(task: string, agent: string, method: Method): { kind:
   const spec: KindSpec = KINDS[kind];
   const missing = [...CORE, ...spec.lines].filter((k) => !value(k));
   if (missing.length) throw new Error(`brief ชนิด ${kind} ขาดบรรทัด: ${missing.join(", ")} · เสร็จเมื่อ ของชนิดนี้: ${spec.done}`);
+  const title = value("title");
+  if (!title || title.length > TITLE_MAX || THAI.test(title)) throw new Error(`brief ต้องมี "title: <ชื่องานภาษาอังกฤษ ไม่เกิน ${TITLE_MAX} ตัวอักษร>" บอกว่าได้อะไร เช่น "Fix the save button on mobile" (ได้ "${title}")`);
   const design = designProblem(kind, value);
   if (design) throw new Error(design);
   const size = value("ขนาด").split(/\s/)[0] ?? "";

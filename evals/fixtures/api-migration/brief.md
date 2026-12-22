@@ -1,3 +1,4 @@
+title: Move every module to the promise user API
 ชนิด: feature
 ขนาด: ใหญ่
 เป้าหมาย: ทุก module เรียกข้อมูล user ผ่าน API แบบ Promise แทน callback

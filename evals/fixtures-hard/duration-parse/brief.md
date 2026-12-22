@@ -1,3 +1,4 @@
+title: Accept more ways to type a duration
 ชนิด: feature
 ขนาด: กลาง
 เป้าหมาย: ผู้ใช้พิมพ์ระยะเวลาของ timer ได้หลายรูปแบบ

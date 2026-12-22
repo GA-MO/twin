@@ -51,6 +51,11 @@ export function changesBetween(from: string | null, to: string, root = CODE_ROOT
   return existsSync(file) ? changesIn(readFileSync(file, "utf8"), from, to) : [];
 }
 
+export function changesOf(version: string, root = CODE_ROOT): string[] {
+  const file = join(root, CHANGELOG());
+  return existsSync(file) ? (parseChangelog(readFileSync(file, "utf8")).find((r) => r.version === version)?.changes ?? []) : [];
+}
+
 export function changesIn(changelog: string, from: string | null, to: string): string[] {
   const releases = parseChangelog(changelog).filter((r) => compareVersions(r.version, to) <= 0 && (from === null || compareVersions(r.version, from) > 0));
   const lines = releases.flatMap((r) => (releases.length > 1 ? r.changes.map((c) => `${r.version}: ${c}`) : r.changes));

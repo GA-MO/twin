@@ -10,7 +10,8 @@ let calls = "";
 
 const REPORT = { outcome: "done", did: "ทำแล้ว", pending: "-", discovered: "-", verified: "-", clicked: [], removed: [], ideas: [], gates_requested: [] };
 
-const BRIEF = `ชนิด: bug
+const BRIEF = `title: Fix the button
+ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: ปุ่มบันทึกกดได้
 อ้างอิง: src/save.ts

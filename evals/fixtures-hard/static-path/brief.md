@@ -1,3 +1,4 @@
+title: Open docs with spaces in the name
 ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: เปิดไฟล์ docs ที่มีช่องว่างในชื่อได้

@@ -3,7 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ACT_HEADER } from "../lib/web/guard.ts";
-import type { Engine, FeedMessage } from "../lib/web/types.ts";
+import type { Engine } from "../lib/web/types.ts";
 import { freePort } from "./web-fixture.ts";
 
 const SOURCE = dirname(import.meta.dir);
@@ -197,16 +197,19 @@ test("the web page names the new version, updates to it on one press, and comes 
   await web.stdout.getReader().read();
   const url = `http://127.0.0.1:${port}`;
   const engine = async (): Promise<Engine | null> => {
-    const r = await fetch(`${url}/api/feed/profile`).catch(() => null);
-    if (!r?.body) return null;
-    let text = "";
-    for await (const chunk of r.body.pipeThrough(new TextDecoderStream())) if ((text += chunk).includes("\n\n")) break;
-    const message = JSON.parse(text.slice("data: ".length)) as FeedMessage<"profile">;
-    return message.ok ? message.data.engine : null;
+    const r = await fetch(`${url}/api/engine`).catch(() => null);
+    return r?.ok ? r.json() : null;
   };
   const update = (body: unknown) => fetch(`${url}/api/update`, { method: "POST", headers: { origin: url, "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
   try {
-    expect(await engine()).toEqual({ version: before, next: { version: next, changes: ["หน้าเว็บอัปเดตเองได้"], hold: null } });
+    const first = await engine();
+    expect(first).toMatchObject({ version: before, next: { version: next, changes: ["หน้าเว็บอัปเดตเองได้"], hold: null }, check: { failed: false } });
+    expect(Date.now() - (first?.check?.at ?? 0)).toBeLessThan(60_000);
+
+    sh(repo, ["git", "remote", "set-url", "origin", join(repo, "nowhere")]);
+    twin(["sync", "update"]);
+    expect((await engine())?.check).toEqual({ at: first?.check?.at ?? null, failed: true });
+    sh(repo, ["git", "remote", "set-url", "origin", origin]);
 
     writeFileSync(join(repo, "docs/design.md"), "mine\n");
     expect((await engine())?.next?.hold).toBe("own-edits");
@@ -229,7 +232,8 @@ test("the web page names the new version, updates to it on one press, and comes 
       await Bun.sleep(200);
       after = await engine();
     }
-    expect(after).toEqual({ version: next, next: null });
+    expect(after).toMatchObject({ version: next, changes: ["หน้าเว็บอัปเดตเองได้"], next: null });
+
   } finally {
     web.kill("SIGTERM");
     await web.exited;

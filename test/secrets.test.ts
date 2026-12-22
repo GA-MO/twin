@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { parseBrief } from "../lib/briefs.ts";
 import { findSecret, servicesFor, storesFor, workerEnv, type Store } from "../lib/secrets.ts";
 
-const BRIEF = `ชนิด: bug
+const BRIEF = `title: Fix the button
+ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: เรียก API ได้
 อ้างอิง: src/api.ts

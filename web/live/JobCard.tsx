@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { Job, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
 import { duration, plural } from "../format.ts";
+import type { Tab } from "../ui/JobSheet.tsx";
 import { QuickAnswers, Said } from "../ui/Need.tsx";
 import { Face } from "./Face.tsx";
 import { crewOf, isOver, isWaiting, moodOf } from "./scene.ts";
@@ -65,7 +66,7 @@ function Crew({ job }: { job: Job }) {
   );
 }
 
-function Actions({ onDetails, onClose }: { onDetails(): void; onClose(): void }) {
+function Actions({ isWorking, onDetails, onClose }: { isWorking: boolean; onDetails(at?: Tab): void; onClose(): void }) {
   const el = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const bar = el.current;
@@ -75,9 +76,14 @@ function Actions({ onDetails, onClose }: { onDetails(): void; onClose(): void })
   }, []);
   return (
     <footer ref={el}>
-      <button className="chip" onClick={onDetails}>
-        Details
+      <button className="chip" onClick={() => onDetails("brief")}>
+        Brief
       </button>
+      {!isWorking && (
+        <button className="chip" onClick={() => onDetails()}>
+          Details
+        </button>
+      )}
       <button className="chip" onClick={onClose}>
         Close
       </button>
@@ -85,12 +91,14 @@ function Actions({ onDetails, onClose }: { onDetails(): void; onClose(): void })
   );
 }
 
-export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job: Job; sent: Sent | null; isOpened: boolean; now: number; onToggle(): void; onDetails(): void }) {
+export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job: Job; sent: Sent | null; isOpened: boolean; now: number; onToggle(): void; onDetails(at?: Tab): void }) {
   const isAsking = isWaiting(job) && !sent;
   const hasCrew = job.subs.length > 0;
+  const isBusy = job.state === "working" && !job.isQuiet && !sent;
+  const text = nowText(job) || "Starting";
   return (
     <>
-      <article className={["card", isAsking ? "ask" : "", isOver(job) ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
+      <article className={["card", isAsking ? "ask" : "", isBusy ? "busy" : "", isOver(job) ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
         <header>
           <Face who="worker" mood={moodOf(job, sent)} size={46} id={job.id} />
           <div>
@@ -100,14 +108,14 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
           </div>
         </header>
         <h2>
-          <button aria-expanded={hasCrew ? isOpened : undefined} onClick={hasCrew ? onToggle : onDetails}>
+          <button aria-expanded={hasCrew ? isOpened : undefined} onClick={hasCrew ? onToggle : () => onDetails()}>
             <span>{job.title}</span>
           </button>
         </h2>
-        <p>{nowText(job) || "Starting"}</p>
-        {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={onDetails} />}
+        <p key={text}>{text}</p>
+        {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={() => onDetails()} />}
         {sent && <Said job={job} sent={sent} />}
-        {isOpened && <Actions onDetails={onDetails} onClose={onToggle} />}
+        {isOpened && <Actions isWorking={job.state === "working"} onDetails={onDetails} onClose={onToggle} />}
       </article>
       {hasCrew && !isOpened && <Crew job={job} />}
     </>

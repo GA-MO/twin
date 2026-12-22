@@ -7,11 +7,12 @@ import type { Note } from "../lib/notes.ts";
 import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
 import { ASK_LIST_HEAD } from "../lib/briefs.ts";
-import { sentWords, spoken } from "../lib/web/decided.ts";
+import { readBrief, sentWords, spoken, titleOf, withoutChecks } from "../lib/web/brief.ts";
 import { repoName } from "../lib/web/git.ts";
 import { ownerWords } from "../lib/web/growth.ts";
+import { partsOf } from "../lib/web/self.ts";
 import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
-import { goalOf, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
+import { noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
 import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
@@ -42,11 +43,56 @@ test("numbered questions become one question each, and a numbered list of finish
 
 test("the title, note and plan come from the head of the brief, not from text quoted below it", () => {
   const brief = "ชนิด: plan\nเป้าหมาย: Plan the move\nอ้างอิง: notes/2026-01-02-move.md, src/a.ts\n\nเป้าหมาย: something quoted";
-  expect(goalOf(brief)).toBe("Plan the move");
+  expect(readBrief(brief).goal).toBe("Plan the move");
   expect(noteOf(brief)).toBe("2026-01-02-move.md");
   expect(planOf("plan-move", brief)).toBe("docs/plans/plan-move.md");
   expect(planOf("fix-it", brief)).toBeNull();
-  expect(goalOf("no head at all")).toBeNull();
+  expect(readBrief("no head at all")).toEqual({ goal: "", rows: [], more: "" });
+});
+
+test("a job is called by its title line, and an older one by its own short name", () => {
+  const of = (prompt: string, slug: string, project = "harbor") => titleOf(prompt, { slug, project });
+  expect(of("title: Fix the save button\nชนิด: bug", "save-button")).toBe("Fix the save button");
+  expect(of("ชนิด: bug\nเป้าหมาย: ปุ่มบันทึกใช้ได้\n\ntitle: quoted below", "save-button")).toBe("Save button");
+  expect(of("", "bump-2026-12-21")).toBe("Bump 2026-12-21");
+  expect(of("", "plan-harbor-move-the-files")).toBe("Plan: move the files");
+  expect(of("", "harbor")).toBe("Harbor");
+});
+
+test("the brief reads as what the owner asked, without the lines twin adds for the worker", () => {
+  const got = readBrief("title: Fix it\nชนิด: bug\nขนาด: เล็ก\nเป้าหมาย: ปุ่มใช้ได้\nอ้างอิง: -\nเสร็จเมื่อ: กดแล้วบันทึก · รีโหลดแล้วยังอยู่\nอาการ: กดแล้วเงียบ\nบนมือถือ\nหมายเหตุ: https://example.com/a: ดูก่อน\n\nรายละเอียด\n- ข้อหนึ่ง\n\nงานชนิด bug. Run it.\n\nledger ของทุก report");
+  expect(got.goal).toBe("ปุ่มใช้ได้");
+  expect(got.rows).toEqual([
+    { label: "What is wrong", lines: ["กดแล้วเงียบ\nบนมือถือ"] },
+    { label: "Done when", lines: ["กดแล้วบันทึก", "รีโหลดแล้วยังอยู่"] },
+    { label: "Kind", lines: ["bug"] },
+    { label: "Size", lines: ["เล็ก"] },
+    { label: "หมายเหตุ", lines: ["https://example.com/a: ดูก่อน"] },
+  ]);
+  expect(got.more).toContain("ข้อหนึ่ง");
+  expect(got.more).not.toMatch(/งานชนิด|ledger/);
+});
+
+test("a secret on a line of its own is hidden in the brief, and the names of the secrets a job may use are not", () => {
+  const { rows } = readBrief("title: Fix it\nเป้าหมาย: ok\npassword: hunter2\nรหัสผ่าน: hunter3\nAPI key: hunter4\nsecret: gitlab-demo");
+  expect(JSON.stringify(rows)).not.toContain("hunter");
+  expect(rows.find((r) => r.label === "Secrets it may use")?.lines).toEqual(["gitlab-demo"]);
+});
+
+test("a check twin sent along with the owner's message is left out, and the message stays whole", () => {
+  expect(withoutChecks("d3 has no proof\nd4 neither\nแล้วรายงานใหม่\n\nMake it blue\n\nand larger")).toBe("Make it blue\n\nand larger");
+});
+
+test("two parts of the same name can both be opened", () => {
+  expect(partsOf("# x\n\nA teacher.\n\n## Talk (short)\n\na\n\n## Talk (long)\n\nb\n\n## You\n\nc").map((p) => p.title)).toEqual(["You", "Talk", "Talk 2", "You 2"]);
+});
+
+test("who the twin is reads as named parts, with the text only Claude needs left out", () => {
+  const parts = partsOf("<EXTREMELY_IMPORTANT>\nYou work for your owner.\nBase directory: /x\n\n# nova-mode\n\nA teacher in Trang.\n\n## Talk (overrides more)\n\n- Short\n\n## เส้นห้ามข้าม\n\n- ห้ามลบ\n</EXTREMELY_IMPORTANT>\n");
+  expect(parts.map((p) => p.title)).toEqual(["You", "Talk", "Never"]);
+  expect(parts[0]!.html).toContain("A teacher in Trang.");
+  expect(parts.map((p) => p.html).join()).not.toMatch(/IMPORTANT|Base directory/);
+  expect(partsOf("")).toEqual([]);
 });
 
 test("markdown cannot run code, load a picture or link anywhere but the web and mail", () => {

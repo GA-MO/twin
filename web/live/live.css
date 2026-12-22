@@ -35,6 +35,14 @@
 .card.over>p{color:var(--mut)}
 .card.ask{width:292px;border:1.5px solid transparent;padding:14.5px;background:var(--card-ask) padding-box,var(--rain) border-box;box-shadow:var(--glow),var(--drop)}
 .card.ask>p,.card.held>p{color:var(--fore);font-size:14px;line-height:22px;-webkit-line-clamp:5}
+@property --lap{syntax:"<angle>";inherits:false;initial-value:0deg}
+.card.busy{position:relative}
+.card.busy::before{content:"";position:absolute;inset:0;padding:2px;border-radius:inherit;pointer-events:none;background:conic-gradient(from var(--lap),transparent 0 45%,var(--live) 80%,#eaf6ff 97%,transparent);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:lap 4s linear infinite}
+.card.busy::after{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:conic-gradient(from var(--lap),transparent 0 55%,rgb(79 179 255 / .75) 90%,transparent);filter:blur(16px);animation:lap 4s linear infinite}
+.card.busy>p{color:transparent;background:linear-gradient(100deg,var(--body) 42%,#fff 50%,var(--body) 58%) 100% 0/260% 100%;background-clip:text;animation:step .35s var(--out),sheen 3.2s ease-in-out infinite}
+@keyframes lap{to{--lap:360deg}}
+@keyframes sheen{from{background-position:100% 0}70%,to{background-position:0 0}}
+@keyframes step{from{opacity:0;translate:0 6px}}
 .card.held{width:292px;--rim:rgb(255 255 255 / .16)}
 .card .btn.plain{min-height:30px;padding:4px 14px}
 @media (hover:hover){
@@ -88,7 +96,7 @@
 .list .boss:has(+ .branch>.ask:first-child)::after{border-color:var(--late)}
 .list .boss:has(+ .branch>.over:first-child)::after{border-color:rgb(190 197 212 / .28)}
 .branch{display:grid;gap:12px;padding:14px 0 0 34px}
-.branch li{position:relative;min-width:0}
+.branch li{position:relative;min-width:0;isolation:isolate}
 .branch li::before{content:"";position:absolute;left:-12px;bottom:calc(100% - 34px);top:-14px;width:12px;border:1.6px solid var(--wire);border-width:0 0 1.6px 1.6px;border-radius:0 0 0 12px;--wire:rgb(79 179 255 / .42)}
 .branch li:not(:last-child)::after{content:"";position:absolute;left:-12px;top:22px;bottom:2px;border-left:1.6px solid rgb(79 179 255 / .42)}
 .branch li.over::before,.branch li.over::after{--wire:rgb(190 197 212 / .28);border-color:rgb(190 197 212 / .28)}

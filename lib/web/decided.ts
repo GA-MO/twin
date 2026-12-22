@@ -1,48 +1,15 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { ASK_LIST_HEAD } from "../briefs.ts";
+import { existsSync, readdirSync } from "node:fs";
 import { decidedIn } from "../dashboard.ts";
 import { readTurn, readRunFile, RUNS, type Run } from "../dispatch.ts";
 import { type LedgerDecision, WINDOW_DAYS } from "../ledger.ts";
 import { redact } from "../transcript.ts";
+import { plainSlug, sentWords, spoken, titleOf, type Turn, turnsOf } from "./brief.ts";
 import { ledger } from "./growth.ts";
-import { blank, briefHead, goalOf, needOf, numbered } from "./jobs.ts";
-import type { Decided, Spoken } from "./types.ts";
+import { blank, briefHead, needOf } from "./jobs.ts";
+import type { Decided } from "./types.ts";
 
 const DAY = 86_400_000;
 const CLOCK_SLACK_MS = 2_000;
-const APPROVED = /^อนุมัติแล้ว: ([^\n(]+?) \(เฉพาะ turn นี้\)\n?/;
-const ADDED_BY_TWIN = [ASK_LIST_HEAD, "Lock first. ", "Secrets are already in the environment as "].map((head) => `\n\n${head}`);
-
-type Turn = { n: number; sentAt: number; prompt: string; isCheck: boolean };
-
-export function sentWords(prompt: string): { gates: string[]; said: string } {
-  const gates = prompt.match(APPROVED)?.[1]?.split(", ") ?? [];
-  const body = `\n\n${prompt.replace(APPROVED, "")}`;
-  const end = Math.min(body.length, ...ADDED_BY_TWIN.map((head) => body.indexOf(head)).filter((at) => at >= 0));
-  return { gates, said: body.slice(0, end).trim() };
-}
-
-export function spoken(text: string): Spoken {
-  const plain = redact(text).replace(/[*`]+/g, "").trim();
-  if (plain.includes("\n")) return { text: plain, list: [] };
-  const { intro, items } = numbered(plain);
-  return { text: intro, list: items };
-}
-
-function turnsOf(run: string): Turn[] {
-  const dir = join(RUNS, run);
-  return readdirSync(dir)
-    .flatMap((name): Turn[] => {
-      const file = join(dir, name, "prompt.md");
-      const n = Number(name.match(/^turn-(\d+)$/)?.[1]);
-      if (!n || !existsSync(file)) return [];
-      const has = (mark: string) => existsSync(join(dir, name, mark));
-      const prompt = readFileSync(file, "utf8");
-      return [{ n, sentAt: statSync(file).mtimeMs, prompt, isCheck: (has("check") || has("click-check")) && !has("touch") && !APPROVED.test(prompt) }];
-    })
-    .sort((a, b) => a.n - b.n);
-}
 
 function runOf({ run, action, at }: LedgerDecision, ids: string[]): Run | null {
   if (run === null) return null;
@@ -90,10 +57,10 @@ export function decidedData(now: Date): Decided[] {
     .map((d): Decided => {
       const run = runOf(d, ids);
       const base = { id: `${d.at} ${d.action} ${d.run}`, at: Date.parse(d.at), action: d.action, changed: d.correctedAt === null ? null : { at: Date.parse(d.correctedAt), said: redact(d.corrected ?? "") } };
-      if (!run) return { ...base, ...NOTHING, run: null, project: null, title: d.run?.replace(/^\d{4}-\d{4}-/, "").replaceAll("-", " ") ?? "A job" };
+      if (!run) return { ...base, ...NOTHING, run: null, project: null, title: d.run ? plainSlug(d.run.replace(/^\d{4}-\d{4}-/, "")) : "A job" };
       const own = turns.get(run.id) ?? turnsOf(run.id);
       turns.set(run.id, own);
-      return { ...base, ...wordsOf(d, run, own), run: run.id, project: run.project, title: redact(goalOf(own[0]?.prompt ?? "") ?? run.slug.replaceAll("-", " ")) };
+      return { ...base, ...wordsOf(d, run, own), run: run.id, project: run.project, title: titleOf(own[0]?.prompt ?? "", run) };
     })
     .sort((a, b) => b.at - a.at);
 }

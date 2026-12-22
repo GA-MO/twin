@@ -1,3 +1,4 @@
+title: Show the right cart total
 ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: ยอดรวมในตะกร้าแสดงถูก

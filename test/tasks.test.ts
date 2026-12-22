@@ -8,7 +8,8 @@ let project = "";
 
 const REPORT = { outcome: "done", did: "ทำแล้ว", pending: "-", discovered: "-", verified: "-", clicked: [], inputs_tried: [], design: [], removed: [], ideas: [], gates_requested: [] };
 
-const BRIEF = `ชนิด: bug
+const BRIEF = `title: Fix the button
+ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: แปลงระยะเวลาได้
 อ้างอิง: docs/parse.md

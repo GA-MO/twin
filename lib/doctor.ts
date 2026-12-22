@@ -212,7 +212,8 @@ async function machine(loaded: Loaded): Promise<Result[]> {
   return (await Promise.all(tier1().map((c) => within(c, loaded)))).filter((r) => r !== null);
 }
 
-const probeBrief = (token: string) => `ชนิด: release
+const probeBrief = (token: string) => `title: Check that a worker can run here
+ชนิด: release
 ขนาด: เล็ก
 เป้าหมาย: ตรวจว่า worker ของ twin รับงาน แก้ไฟล์ commit และรายงานกลับได้บนเครื่องนี้
 อ้างอิง: -

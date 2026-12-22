@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import type { Job, JobDetail } from "../../lib/web/types.ts";
+import type { Brief, Job, JobDetail, ReportRow } from "../../lib/web/types.ts";
 import { useGet, useNow, useSent } from "../feed.ts";
 import { dayName, duration, plural } from "../format.ts";
+import { approvedOf, whenOf } from "../growth/words.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { FullAnswer } from "./Need.tsx";
 import { Bone, Failed } from "./States.tsx";
+import { Words } from "./Words.tsx";
 
 const CLOSE_MS = 180;
+
+export type Tab = "brief" | "report";
 
 export function jobStatus(job: Job, now: number): string {
   if (job.state === "working") return `${job.isQuiet ? `Quiet for ${duration(now - job.activeAt)}` : "Working"}, ${duration(now - job.startedAt)} so far`;
@@ -36,10 +40,50 @@ function InClaude({ title, why, text }: { title: string; why: string; text: stri
   );
 }
 
-function Body({ detail }: { detail: JobDetail }) {
+function Rows({ rows }: { rows: ReportRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <dl className="rows">
+      {rows.map((r) => (
+        <div key={r.label}>
+          <dt>{r.label}</dt>
+          {r.lines.map((l, i) => (
+            <dd key={i}>{l}</dd>
+          ))}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function BriefView({ brief, name }: { brief: Brief; name: string }) {
+  const now = useNow();
+  return (
+    <>
+      {brief.then.map((t) => {
+        const deed = t.gates.length ? `${name} approved ${approvedOf(t.gates)}` : `${name} added`;
+        return t.said ? <Words key={t.at} title={`${deed} ${whenOf(t.at, now)}`} spoken={t.said} /> : <p key={t.at} className="goal">{`${deed} ${whenOf(t.at, now)}.`}</p>;
+      })}
+      {brief.then.length > 0 && <h2 className="origin">The first brief</h2>}
+      {brief.goal && <p className="goal">{brief.goal}</p>}
+      <Rows rows={brief.rows} />
+      {brief.more && <div className="prose" dangerouslySetInnerHTML={{ __html: brief.more }} />}
+    </>
+  );
+}
+
+function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
   const { name } = useMe();
   const sentOf = useSent();
-  const { job, rows, plan } = detail;
+  const { job, brief, rows, plan } = detail;
+  const [picked, setPicked] = useState(opensAt);
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (opensAt) tabs.current?.scrollIntoView();
+  }, [opensAt]);
+  const hasReport = rows.length > 0 || plan !== null;
+  const wanted = picked ?? (job.state === "working" ? "brief" : "report");
+  const tab = !brief ? "report" : hasReport ? wanted : "brief";
   return (
     <>
       {job.need && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
@@ -47,24 +91,24 @@ function Body({ detail }: { detail: JobDetail }) {
       {!job.need && job.state !== "working" && job.commits > 0 && (
         <InClaude title={`Land ${plural(job.commits, "commit")}`} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it`} />
       )}
-      {plan && (
+      {brief && hasReport && (
+        <div ref={tabs} className="tabs" role="group" aria-label="What to read">
+          <button aria-pressed={tab === "report"} onClick={() => setPicked("report")}>
+            {plan ? "Plan" : "Report"}
+          </button>
+          <button aria-pressed={tab === "brief"} onClick={() => setPicked("brief")}>
+            Brief
+          </button>
+        </div>
+      )}
+      {tab === "brief" && brief && <BriefView brief={brief} name={name} />}
+      {tab === "report" && plan && (
         <section className="prose">
           <h2>{plan.title}</h2>
           <div dangerouslySetInnerHTML={{ __html: plan.html }} />
         </section>
       )}
-      {rows.length > 0 && (
-        <dl className="rows">
-          {rows.map((r) => (
-            <div key={r.label}>
-              <dt>{r.label}</dt>
-              {r.lines.map((l, i) => (
-                <dd key={i}>{l}</dd>
-              ))}
-            </div>
-          ))}
-        </dl>
-      )}
+      {tab === "report" && <Rows rows={rows} />}
       <p className="ref">
         {detail.branch}
       </p>
@@ -72,7 +116,7 @@ function Body({ detail }: { detail: JobDetail }) {
   );
 }
 
-export function JobSheet({ job, onClose }: { job: Job; onClose(): void }) {
+export function JobSheet({ job, opensAt = null, onClose }: { job: Job; opensAt?: Tab | null; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const now = useNow();
   const got = useGet<JobDetail>(`/api/job/${encodeURIComponent(job.id)}`, `${job.turn} ${job.state} ${job.commits}`);
@@ -111,7 +155,7 @@ export function JobSheet({ job, onClose }: { job: Job; onClose(): void }) {
           <h1>{job.title}</h1>
           <p>{jobStatus(job, now)}</p>
         </header>
-        {detail && <Body detail={detail} />}
+        {detail && <Body detail={detail} opensAt={opensAt} />}
         {got.state === "failed" && <Failed why={got.why} retry={got.retry} />}
         {got.state === "loading" && (
           <div className="bones" aria-label="Loading">

@@ -11,6 +11,10 @@ const SECRETS = [
   ["รหัส wifi คือ Pa55word99", "Pa55word99"],
   ["-----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNzaC1rZXktdjEAAAAA QyNTUxOQAAACBmb3ZlcmZsb3c -----END OPENSSH PRIVATE KEY-----", "QyNTUxOQ"],
   ["token: ghp_abcdefghijklmnopqrstuvwxyz0123456789", "ghp_abcdefghijklmnopqrstuvwxyz"],
+  ["API key: abc123def456", "abc123def456"],
+  ["`token`: abc123def456", "abc123def456"],
+  ["**password:** hunter2", "hunter2"],
+  ["4f9a1c2e7b8d4f9a1c2e7b8d-4f9a1c2e7b8d-4f9a1c2e7b8d", "4f9a1c2e7b8d"],
 ] as const;
 
 test("pasted secrets of common shapes are hidden before history is kept", () => {
@@ -31,6 +35,8 @@ test("ordinary sentences about passwords and keys stay readable", () => {
     "pwd: /Users/me/shop-api",
     "https://example.com:8080/a@b",
     "max_tokens: 4096",
+    "notes/2026-12-22-a-long-name-for-a-note-about-the-web.md",
+    "run 1205-1817-harbor-design-system-round-two-feedback",
   ])
     expect(redact(text)).toBe(text);
 });

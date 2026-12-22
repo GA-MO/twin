@@ -1,8 +1,9 @@
 import { $ } from "bun";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readFragments } from "../collector.ts";
 import { CODE_ROOT, ROOT } from "../profile.ts";
-import { changesIn, compareVersions, CHANGELOG, parseVersion, VERSION } from "../version.ts";
+import { changesIn, changesOf, compareVersions, CHANGELOG, parseVersion, VERSION } from "../version.ts";
 import type { ActResult, Engine, NextVersion } from "./types.ts";
 
 async function git(...args: string[]): Promise<string | null> {
@@ -25,7 +26,13 @@ async function nextVersion(version: string): Promise<NextVersion | null> {
 
 export async function engineNow(): Promise<Engine> {
   const version = installed();
-  return { version, next: await nextVersion(version) };
+  const [last] = readFragments(["update"]);
+  return {
+    version,
+    changes: changesOf(version),
+    next: await nextVersion(version),
+    check: last?.status === "off" ? null : { at: last?.okAt ? Date.parse(last.okAt) : null, failed: last?.status === "error" },
+  };
 }
 
 let updating: Promise<ActResult> | null = null;

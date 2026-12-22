@@ -28,8 +28,6 @@ export function questionsIn(text: string): { text: string; list: string[] } {
 
 export const briefHead = (prompt: string): string => prompt.trimStart().split(/\n\s*\n/)[0] ?? "";
 
-export const goalOf = (prompt: string): string | null => briefHead(prompt).match(/^\s*เป้าหมาย:\s*(\S.*)$/m)?.[1]?.trim() ?? null;
-
 export const noteOf = (prompt: string): string | null => briefHead(prompt).match(/\bnotes\/([^\s/,)]+\.md)\b/)?.[1] ?? null;
 
 export const planOf = (slug: string, prompt: string): string | null =>

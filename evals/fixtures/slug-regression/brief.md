@@ -1,3 +1,4 @@
+title: Keep Thai slugs readable
 ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: slug ของหัวข้อภาษาไทยยังอ่านได้

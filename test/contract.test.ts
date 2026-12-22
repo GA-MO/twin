@@ -5,7 +5,8 @@ import { ROOT } from "../lib/profile.ts";
 import { PLAYBOOK_NAMED, promptContext, skillAsks } from "../lib/steps.ts";
 import { FINDING_TAGS, RESOLUTIONS, REVIEW_ROUNDS, contract, tasteSection } from "../lib/contract.ts";
 
-const BRIEF = `ชนิด: bug
+const BRIEF = `title: Fix the button
+ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: ปุ่มบันทึกกดได้อีกครั้ง
 อ้างอิง: src/save.ts
@@ -43,13 +44,14 @@ test("with pstack the worker copies the playbook's steps into its task list and 
   expect(text).toContain("still required: benchmark-checklist");
   expect(text).toContain("never a description of reading code yourself");
   for (const [kind, spec] of Object.entries(KINDS)) {
-    const brief = [`ชนิด: ${kind}`, "ขนาด: กลาง", ...["เป้าหมาย", "อ้างอิง", "ห้าม", "เสร็จเมื่อ", "ลงที่", ...spec.lines].map((k) => `${k}: ${k === "แบบ" ? "https://x.test/mock" : "x"}`)].join("\n");
+    const brief = ["title: Do the job", `ชนิด: ${kind}`, "ขนาด: กลาง", ...["เป้าหมาย", "อ้างอิง", "ห้าม", "เสร็จเมื่อ", "ลงที่", ...spec.lines].map((k) => `${k}: ${k === "แบบ" ? "https://x.test/mock" : "x"}`)].join("\n");
     expect(parseBrief(brief, "nok", { kind: "poteto", dir: "/p" }).prompt).not.toMatch(/often fit|blast-radius|swarm|arena|fix-ci/);
   }
 });
 
 test("a brief missing its kind's lines is refused with what is missing", () => {
   expect(() => parseBrief(BRIEF.replace(/^คงไว้:.*$/m, ""), "nok", { kind: "lean" })).toThrow("คงไว้");
+  for (const title of ["", "แก้ปุ่มบันทึก", "Fix ".repeat(20)]) expect(() => parseBrief(BRIEF.replace(/^title:.*$/m, `title: ${title}`), "nok", { kind: "lean" })).toThrow("title: <ชื่องานภาษาอังกฤษ");
 });
 
 test("a secret line below the header, as in a pasted note, is ignored", () => {
@@ -89,7 +91,8 @@ test("the owner's taste becomes a section of the terms with its headings one lev
   expect(tasteSection("# only a title\n")).toBe("");
 });
 
-const UI = `ชนิด: ui
+const UI = `title: Fix the button
+ชนิด: ui
 ขนาด: เล็ก
 เป้าหมาย: เมนูชุดใช้ง่ายขึ้น
 อ้างอิง: src/Menu.tsx

@@ -101,11 +101,6 @@
 .paper h1{font-size:26px;line-height:40px;font-weight:600;letter-spacing:-.015em;margin-top:18px;text-wrap:balance;overflow-wrap:anywhere}
 .paper h2{font-size:14px;line-height:22px;font-weight:400;color:var(--mut);margin:26px 0 9px}
 .paper>p{font-size:15.5px;line-height:28px;color:#dde1ea;overflow-wrap:anywhere;white-space:pre-line}
-.words>div{padding:12px 16px;border-radius:12px;background:rgb(255 255 255 / .05);font-size:15px;line-height:26px;color:#dde1ea;overflow-wrap:anywhere;white-space:pre-line}
-.words ol{list-style:decimal;padding-left:22px;display:grid;gap:6px}
-.words p+ol{margin-top:8px}
-.words li::marker{color:var(--mut)}
-.words.late h2{color:var(--late)}
 .paper>.deed{margin-top:26px}
 .growth .tabs{margin-top:16px}
 .paper header .btn:not(.main){color:var(--fore)}
@@ -115,7 +110,7 @@
 .quotes span{color:var(--mut)}
 
 @media (min-width:981px){
-  .growth:has(.pair){height:100vh;display:flex;flex-direction:column;padding-bottom:0}
+  .page:has(>.pair){height:100vh;display:flex;flex-direction:column;padding-bottom:0}
   .pair{flex:1;min-height:0;display:grid;grid-template-columns:clamp(400px,39%,560px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);margin-top:22px}
   .steps{overflow-y:auto;scrollbar-width:none;margin-left:calc(-1*var(--edge));padding:4px 44px 40px var(--edge);mask:linear-gradient(#000 calc(100% - 40px),transparent)}
   .step[aria-current]::after{content:"";position:absolute;left:100%;top:50%;width:44px;height:2px;background:linear-gradient(90deg,var(--live),rgb(79 179 255 / .25));box-shadow:0 0 14px rgb(79 179 255 / .5);transform-origin:0;animation:reach .3s var(--out)}

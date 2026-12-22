@@ -1,12 +1,12 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailLines, transcriptOf } from "../dispatch.ts";
-import { NOTES_DIR } from "../notes.ts";
 import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions } from "../sessions.ts";
 import { redact } from "../transcript.ts";
+import { titleOf } from "./brief.ts";
 import { roleOf, shorten } from "./doing.ts";
-import { goalOf, noteOf, planOf, type RunFacts, toJob } from "./jobs.ts";
+import { noteOf, planOf, type RunFacts, toJob } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
 import type { Job } from "./types.ts";
 
@@ -22,11 +22,6 @@ const mtime = (path: string) => (existsSync(path) ? statSync(path).mtimeMs : 0);
 
 export type OpenRun = { view: RunView; job: Job; note: string | null; plan: string | null };
 export type ChatName = { name: string; isOpen: boolean };
-
-const noteTitle = (file: string): string | null => {
-  const path = join(NOTES_DIR, file);
-  return existsSync(path) ? (readFileSync(path, "utf8").match(/^#\s+(.+)$/m)?.[1]?.trim() ?? null) : null;
-};
 
 function customTitle(session: string): string | null {
   const file = transcriptOf(session);
@@ -73,8 +68,7 @@ export function createReader() {
     if (known) return known;
     const prompt = briefOf(v.id);
     const note = noteOf(prompt);
-    const isPlan = v.slug.startsWith("plan-");
-    const made = { title: (isPlan && note ? noteTitle(note) : null) ?? goalOf(prompt) ?? v.slug.replaceAll("-", " "), note, plan: planOf(v.slug, prompt) };
+    const made = { title: titleOf(prompt, v), note, plan: planOf(v.slug, prompt) };
     briefs.set(v.id, made);
     return made;
   };

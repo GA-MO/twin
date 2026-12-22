@@ -42,7 +42,11 @@ export type LiveData = { chats: Chat[] };
 
 export type ReportRow = { label: string; lines: string[] };
 
-export type JobDetail = { job: Job; branch: string; rows: ReportRow[]; plan: { title: string; html: string } | null };
+export type Spoken = { text: string; list: string[] };
+
+export type Brief = { goal: string; rows: ReportRow[]; more: string; then: { at: number; gates: string[]; said: Spoken | null }[] };
+
+export type JobDetail = { job: Job; brief: Brief | null; branch: string; rows: ReportRow[]; plan: { title: string; html: string } | null };
 
 export type ProjectCard = { project: string; job: Job; more: number; plan: string | null };
 
@@ -88,9 +92,11 @@ export type Known = { topic: string; sure: number };
 
 export type NextVersion = { version: string | null; changes: string[]; hold: "own-commits" | "own-edits" | null };
 
-export type Engine = { version: string; next: NextVersion | null };
+export type Engine = { version: string; changes: string[]; next: NextVersion | null; check: { at: number | null; failed: boolean } | null };
 
-export type ProfileData = { engine: Engine; since: string | null; saved: { notes: NotesCopy; code: CodeCopy }; known: Known[]; connections: Connection[]; skills: SkillRow[]; may: MayColumn[]; problems: string[]; usage: "counting" | "ready" | "no-consent" };
+export type SelfPart = { title: string; html: string };
+
+export type ProfileData = { since: string | null; saved: { notes: NotesCopy; code: CodeCopy }; known: Known[]; connections: Connection[]; skills: SkillRow[]; may: MayColumn[]; problems: string[]; usage: "counting" | "ready" | "no-consent" };
 
 export type Week = { from: string; to: string; runs: number; right: number; wrong: number; more: number };
 
@@ -101,8 +107,6 @@ export type WorkKind = { kind: string; runs: number; right: number };
 export type Fix = { keys: string[]; title: string; route: (typeof ROUTES)[number]; change: string; check: string; said: { text: string; at: number; project: string | null }[] };
 
 export type GrowthData = { weeks: Week[]; word: Word; rounds: Round[]; weakest: WorkKind[]; did: { action: Action; count: number }[]; trust: { made: number; changed: number }; fixes: Fix[]; faults: { all: number; covered: number } };
-
-export type Spoken = { text: string; list: string[] };
 
 export type Decided = { id: string; at: number; action: Action; run: string | null; project: string | null; title: string; asked: Spoken | null; reported: Spoken | null; gates: string[]; said: Spoken | null; changed: { at: number; said: string } | null };
 

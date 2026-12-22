@@ -7,7 +7,8 @@ import { evidenceDirs } from "../lib/verify.ts";
 import { sandbox, STUB_NO_VERIFIER, type Sandbox } from "./harness.ts";
 
 const BASE = { outcome: "needs-input", did: "ทำภาพนิ่ง", pending: "-", discovered: "-", verified: "-", clicked: [], inputs_tried: [], design: [], removed: [], ideas: [], gates_requested: [], ledger: [], review: { rounds: 0, findings: [] } };
-const brief = (lock: string, kind = "feature") => `ชนิด: ${kind}
+const brief = (lock: string, kind = "feature") => `title: Build the page
+ชนิด: ${kind}
 ขนาด: กลาง
 เป้าหมาย: คนขายเห็นราคาชุดชัด
 อ้างอิง: src/bundle.tsx

@@ -86,6 +86,8 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   expect(s.prompts("save-button")).not.toContain("Again");
   const detail = await (await fetch(`${web.url}/api/job/${id}`)).json();
   expect(detail.rows).toContainEqual({ label: "Done", lines: ["The button saves"] });
+  expect(detail.brief).toMatchObject({ goal: "The save button works ทุกครั้ง", more: "", then: [{ gates: [], said: { text: "On click, please", list: [] } }] });
+  expect(detail.brief.rows).toContainEqual({ label: "Must not", lines: ["เพิ่ม dependency"] });
   await live.close();
 }, 60_000);
 
@@ -448,7 +450,7 @@ test("the list behind Did for you shows what the worker asked, what was answered
   expect(of("approve")).toMatchObject({ asked: { text: "Push is waiting" }, gates: ["push"], said: { text: "Push this branch" }, changed: null });
   expect(of("close")).toMatchObject({ asked: null, reported: { text: "Pushed the branch" }, said: null });
   expect(of("dispatch")?.said?.text).toContain("The form asks first");
-  expect(of("answer", null)).toMatchObject({ project: null, title: "harbor gone", asked: null, reported: null, said: null });
+  expect(of("answer", null)).toMatchObject({ project: null, title: "Harbor gone", asked: null, reported: null, said: null });
 }, 60_000);
 
 test("fixing one draft closes that draft only, and a plain improve closes them all", async () => {

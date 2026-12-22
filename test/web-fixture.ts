@@ -73,7 +73,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       s.git(dir, "commit", "-q", "--allow-empty", "-m", "base");
       return dir;
     },
-    brief: (goal, more = "") => `ชนิด: bug\nขนาด: เล็ก\nเป้าหมาย: ${goal}\nอ้างอิง: src/save.ts\nห้าม: เพิ่ม dependency\nเสร็จเมื่อ: กดแล้วบันทึก\nลงที่: push branch นี้เท่านั้น\nอาการ: กดแล้วเงียบ\nทำซ้ำที่: ในเครื่อง ด้วย test\nคงไว้: หน้ารายการ${more ? `\n${more}` : ""}`,
+    brief: (goal, more = "") => `title: ${goal}\nชนิด: bug\nขนาด: เล็ก\nเป้าหมาย: ${goal} ทุกครั้ง\nอ้างอิง: src/save.ts\nห้าม: เพิ่ม dependency\nเสร็จเมื่อ: กดแล้วบันทึก\nลงที่: push branch นี้เท่านั้น\nอาการ: กดแล้วเงียบ\nทำซ้ำที่: ในเครื่อง ด้วย test\nคงไว้: หน้ารายการ${more ? `\n${more}` : ""}`,
     dispatch(project, slug, brief, chat = "") {
       const r = s.twin(["dispatch", project, slug], brief, { CLAUDE_CODE_SESSION_ID: chat });
       const id = r.out.match(/ส่งแล้ว (\S+)/)?.[1];

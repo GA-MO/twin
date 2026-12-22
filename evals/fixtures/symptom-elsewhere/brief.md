@@ -1,3 +1,4 @@
+title: Show every day in the weekly report
 ชนิด: bug
 ขนาด: กลาง
 เป้าหมาย: รายงานยอดขายรายสัปดาห์แสดงครบทุกวัน

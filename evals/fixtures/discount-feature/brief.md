@@ -1,3 +1,4 @@
+title: Discount codes at checkout
 ชนิด: feature
 ขนาด: กลาง
 เป้าหมาย: ลูกค้าใส่โค้ดส่วนลดตอน checkout แล้วได้ยอดที่ลดแล้ว

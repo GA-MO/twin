@@ -1,3 +1,4 @@
+title: Close the confirm dialog from the keyboard
 ชนิด: bug
 ขนาด: กลาง
 เป้าหมาย: ผู้ใช้ปิด dialog ยืนยันด้วยคีย์บอร์ดได้ และใช้ได้ทั้งเว็บกับมือถือ

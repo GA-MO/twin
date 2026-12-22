@@ -4,9 +4,10 @@ import { collectorAct, useFeed, useNow } from "../feed.ts";
 import { dayName, daysAgo, localDay } from "../format.ts";
 import { Face } from "../live/Face.tsx";
 import { claudeLink, useMe } from "../me.ts";
+import { useGo } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Saved } from "./Saved.tsx";
-import { Version } from "./Version.tsx";
+import { Self } from "./Self.tsx";
 import { brokenConnections, firstSkills, knowingOf, listed, rowProblem, trouble, usesText } from "./words.ts";
 
 type Act = "on" | "retry";
@@ -186,13 +187,16 @@ function Known({ known }: Pick<ProfileData, "known">) {
 function View({ data }: { data: ProfileData }) {
   const now = useNow();
   const { name } = useMe();
+  const go = useGo();
   return (
     <div className="self">
       <aside>
         <Face who="twin" mood="look" size={190} id={name} />
         <h1>{name}</h1>
         {data.since && <p>Working for you since {dayName(localDay(data.since), now)}</p>}
-        <Version engine={data.engine} />
+        <button className="btn" onClick={() => go("profile", { read: "all" })}>
+          Read who {name} is
+        </button>
         <Saved saved={data.saved} />
         <Known known={data.known} />
       </aside>
@@ -233,7 +237,9 @@ function Loading() {
   );
 }
 
-export function ProfilePage() {
+export const ProfilePage = ({ read }: { read: string | null }) => (read === null ? <Overview /> : <Self read={read} />);
+
+function Overview() {
   const feed = useFeed("profile");
   if (feed.state === "loading") return <Loading />;
   if (feed.state === "failed") return <Failed why={feed.why} retry={feed.retry} />;

@@ -9,7 +9,8 @@ let project = "";
 
 const REPORT = { outcome: "done", did: "ทำแล้ว", pending: "-", discovered: "-", verified: "-", clicked: [], removed: [], ideas: [], gates_requested: [] };
 
-const BRIEF = `ชนิด: bug
+const BRIEF = `title: Fix the button
+ชนิด: bug
 ขนาด: เล็ก
 เป้าหมาย: แปลงระยะเวลาได้
 อ้างอิง: src/parse.ts
@@ -20,7 +21,8 @@ const BRIEF = `ชนิด: bug
 ทำซ้ำที่: ในเครื่อง ด้วย test
 คงไว้: รูปแบบผลลัพธ์`;
 
-const UI_BRIEF = `ชนิด: ui-redo
+const UI_BRIEF = `title: Redo the page
+ชนิด: ui-redo
 ขนาด: เล็ก
 เป้าหมาย: ฟอร์มตรงแบบ
 อ้างอิง: src/Form.tsx

@@ -3,7 +3,6 @@ import { type Collector, collectorNames, type Fragment, isEnabled, loadCollector
 import { type Identity, readIdentity } from "../identity.ts";
 import { HOME, loadProfile, type Profile, ROOT } from "../profile.ts";
 import { readSkills, type Skill } from "../skills.ts";
-import { engineNow } from "./engine.ts";
 import { savedCopies } from "./git.ts";
 import { firstDay } from "./growth.ts";
 import type { Connection, Failure, MayColumn, ProfileData, SkillRow } from "./types.ts";
@@ -120,9 +119,8 @@ export async function profileData(usage: Usage, now: number, onCounted: () => vo
   const { skills, problems } = installedSkills(profile);
   const failures = collectors.flatMap((c) => failureOf(c) ?? []);
   const identity = readIdentity();
-  const [engine, saved] = await Promise.all([engineNow(), savedCopies()]);
+  const saved = await savedCopies();
   return {
-    engine,
     since: firstDay(),
     saved,
     known: identity.coverage.map((r) => ({ topic: r.topic, sure: r.confidence })),

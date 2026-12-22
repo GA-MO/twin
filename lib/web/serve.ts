@@ -4,8 +4,9 @@ import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
 import { Answer, answer, changeFix, changeNotes, CollectorAct, FixAct, NotesAct, push, PushAct, runCollectorAct, stopCollectors, UpdateAct } from "./act.ts";
 import { decidedData } from "./decided.ts";
+import { selfParts } from "./self.ts";
 import { jobDetail, stillFile } from "./detail.ts";
-import { updateEngine } from "./engine.ts";
+import { engineNow, updateEngine } from "./engine.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import { growthData } from "./growth.ts";
 import { ACT_HEADER, refuse, SECURITY_HEADERS } from "./guard.ts";
@@ -212,6 +213,8 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       return (await mediaResponse(note, file, new URL(req.url).searchParams.has("small"))) ?? notFound();
     }
     if (kind === "decided") return json(decidedData(new Date()));
+    if (kind === "engine") return json(await engineNow());
+    if (kind === "self") return json(selfParts());
     if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {
       const open = reader.one(rest[0] ?? "", Date.now());

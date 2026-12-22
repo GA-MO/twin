@@ -19,6 +19,7 @@ import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { ProjectsPage } from "./projects/ProjectsPage.tsx";
 import { type Go, GoContext } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
+import { Version } from "./ui/Version.tsx";
 
 const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
 const pageAt = (path: string): Page => PAGES.find((p) => path === `/${p}`) ?? "live";
@@ -83,6 +84,11 @@ function App() {
     <GoContext value={go}>
       <Header name={name}>
         <Nav page={page} go={go} />
+        {me.state === "ready" && (
+          <MeContext value={me.data}>
+            <Version />
+          </MeContext>
+        )}
       </Header>
       {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
       {me.state === "ready" && (
@@ -91,7 +97,7 @@ function App() {
           {page === "projects" && <ProjectsPage />}
           {page === "notes" && <NotesPage note={query.get("note")} />}
           {page === "growth" && <GrowthPage fix={query.get("fix")} did={query.get("did")} at={query.get("at")} />}
-          {page === "profile" && <ProfilePage />}
+          {page === "profile" && <ProfilePage read={query.get("read")} />}
         </MeContext>
       )}
     </GoContext>

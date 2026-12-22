@@ -11,7 +11,8 @@ const slugOf = (file: string) =>
     .replace(/-+$/, "");
 
 function task(file: string, slug: string): string {
-  return `ชนิด: plan
+  return `title: Plan: ${slug.replace(/^plan-/, "").replaceAll("-", " ")}
+ชนิด: plan
 ขนาด: เล็ก
 เป้าหมาย: ร่าง plan ของ todo นี้ไว้ ให้เจ้าของเปิดมาเจอแล้วสั่งทำได้ทันที
 อ้างอิง: notes/${file} (ด้านล่าง), CLAUDE.md และ code ของ project นี้

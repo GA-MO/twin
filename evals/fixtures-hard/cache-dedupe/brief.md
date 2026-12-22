@@ -1,3 +1,4 @@
+title: Stop repeated dashboard requests
 ชนิด: bug
 ขนาด: กลาง
 เป้าหมาย: หน้า dashboard ไม่ยิง API ซ้ำและไม่ค้างค่าผิด
