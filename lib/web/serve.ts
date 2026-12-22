@@ -8,9 +8,11 @@ import { createFeed, type Feed } from "./feed.ts";
 import { refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
+import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
 import { createReader } from "./read.ts";
 import { type ActResult, type Me, type Page, PAGES } from "./types.ts";
+import { createUsage } from "./usage.ts";
 
 export const WEB_PORT = 4700;
 const PORT_TRIES = 20;
@@ -91,6 +93,7 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
   const me: Me = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null };
   const assets = await bundle();
   const reader = createReader();
+  const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const feeds: Record<Page, Feed> = {
     live: createFeed(() => {
       const now = Date.now();
@@ -104,7 +107,7 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
       const now = Date.now();
       return notesData(reader.open(now), now);
     }, 5_000),
-    profile: createFeed(() => null, 10_000),
+    profile: createFeed(() => profileData(usage, Date.now(), () => feeds.profile.poke()), 10_000),
   };
   const poke = () => PAGES.forEach((p) => feeds[p].poke());
 

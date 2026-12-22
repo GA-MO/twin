@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
@@ -9,10 +9,13 @@ import { createFeed } from "../lib/web/feed.ts";
 import { goalOf, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
 import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
+import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
+import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
 import type { Job, LiveData, NoteRow } from "../lib/web/types.ts";
 import { type ChatBox, jobPath, layout, pointAt, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
+import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
 import { heading, tabsOf, whenOf } from "../web/notes/list.ts";
 import { headline, tally, visible } from "../web/live/scene.ts";
 
@@ -191,4 +194,74 @@ test("a note is late only after its day has passed and only while it is open", (
   expect(words(row({}))).toBe("Nothing is due. 1 note is open.");
   expect(words()).toBe("Nothing is due. No note is open.");
   expect(tabsOf([row({}), row({ isOpen: false }), row({ kind: "meeting" })]).map((t) => `${t.name} ${t.count}`)).toEqual(["To do 1", "Decisions 0", "Ideas 0", "Facts 0", "Feedback 0", "Meetings 1"]);
+});
+
+const used = (id: string, at: number, name: string, input: Record<string, unknown>) => JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { content: [{ type: "tool_use", id, name, input }] } });
+
+test("skills are counted once per use inside 30 days, and only new lines are read the next time", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "twin-usage-"));
+  const file = join(dir, "harbor", "chat.jsonl");
+  mkdirSync(join(dir, "harbor"));
+  mkdirSync(join(dir, "-private-tmp-try"));
+  const now = Date.now();
+  const ago = (days: number) => now - days * 86_400_000;
+  const typed = JSON.stringify({ type: "user", timestamp: new Date(ago(2)).toISOString(), message: { content: "<command-message>paint</command-message>\n<command-name>/paint</command-name>" } });
+  const quoted = JSON.stringify({ type: "user", timestamp: new Date(ago(1)).toISOString(), message: { content: 'the log says "name":"Skill" and <command-name>/paint</command-name>' } });
+  const paint = used("t1", ago(1), "Skill", { skill: "paint" });
+  writeFileSync(file, `${[used("t0", ago(31), "Skill", { skill: "paint" }), paint, paint, typed, quoted, "{ half a line", used("t2", ago(3), "Bash", { command: "gh pr list" })].join("\n")}\n`);
+  writeFileSync(join(dir, "-private-tmp-try", "x.jsonl"), `${used("t9", ago(1), "Skill", { skill: "paint" })}\n`);
+  const usage = createUsage(dir);
+  expect(usage.isReady()).toBe(false);
+  await usage.scan(now);
+  expect(usage.isReady()).toBe(true);
+  expect(usage.uses("paint", now)).toBe(2);
+  expect(usage.lastUsed("github")).toBe(ago(3));
+  expect(usage.lastUsed("figma")).toBeNull();
+  const next = used("t3", now, "Skill", { skill: "paint" });
+  appendFileSync(file, next.slice(0, 40));
+  await usage.scan(now);
+  appendFileSync(file, `${next.slice(40)}\n`);
+  await usage.scan(now);
+  expect(usage.uses("paint", now)).toBe(3);
+  await createUsage(join(dir, "nowhere")).scan(now);
+  rmSync(dir, { recursive: true });
+});
+
+test("a service counts as used when a tool reached it, not when its name was written somewhere", () => {
+  expect(servicesOf("Bash", { command: "cd app && gh pr list" })).toEqual(["github"]);
+  expect(servicesOf("Bash", { command: "baton run -e 'await page.goto(\"https://trello.com/b/1\")'" })).toEqual(["chrome", "trello"]);
+  expect(servicesOf("Bash", { command: "echo see https://trello.com and run through gh" })).toEqual([]);
+  expect(servicesOf("Write", { content: "https://figma.com" })).toEqual([]);
+  expect(servicesOf("mcp__framelink-figma__get_figma_data", {})).toEqual(["figma"]);
+  expect(servicesOf("WebFetch", { url: "https://github.com/a/b" })).toEqual(["github"]);
+  expect(servicesOf("Bash", {})).toEqual([]);
+});
+
+const collector = (id: string, over: Partial<CollectorState> = {}): CollectorState => ({ id, title: id, isOwner: false, isOn: false, unmet: null, needsOtherSystem: false, row: null, ...over });
+const failedRow = (name: string, why: string): CollectorState["row"] => ({ name, title: name, order: 1, status: "error", ranAt: new Date(NOON).toISOString(), why, dir: "", inBrief: true, body: "", items: [] });
+
+test("a source that is off can be turned on, one for another system is not offered, and a failure shows once", () => {
+  const states = [collector("calendar"), collector("inbox", { needsOtherSystem: true }), collector("deps", { unmet: "no folder" }), collector("disk"), collector("radar", { isOn: true, row: failedRow("radar", "ENOTFOUND") }), collector("tides", { isOwner: true, isOn: true })];
+  const seen = (asSkill: string[]) => connectionsOf(states, (s) => (s === "github" ? NOON : null), true, new Set(asSkill)).map((c) => `${c.name} ${c.state}`);
+  expect(seen([])).toEqual(["GitHub on", "Chrome on", "Radar failed", "Tides on", "Calendar off", "Dependencies off"]);
+  expect(seen(["radar"])).not.toContain("Radar failed");
+  expect(connectionsOf(states, () => null, false, new Set()).find((c) => c.name === "Dependencies")).toMatchObject({ blocked: "no folder" });
+});
+
+test("the profile names what failed, and a failed skill is never cut from the short list", () => {
+  const skill = (name: string, description = "") => ({ skill: { file: "", folder: name, source: "engine" as const, name, description, invocable: true, yaml: true, body: "" }, isOwn: true });
+  const failure = { collector: "radar", why: "getaddrinfo ENOTFOUND", at: NOON - 86_400_000 };
+  const rows = skillRows([...Array.from({ length: 12 }, (_, i) => skill(`s${i}`)), skill("radar")], (n) => (n === "radar" ? 0 : 5), [failure]);
+  expect(firstSkills(rows).map((r) => r.name)).toContain("radar");
+  expect(firstSkills(rows)).toHaveLength(9);
+  expect(profileHeading({ connections: connectionsOf([collector("calendar")], () => null, false, new Set()), skills: rows, problems: [] }, NOON)).toEqual({ title: "1 thing needs a look.", more: "Radar could not connect yesterday. 1 connection is off." });
+  expect(profileHeading({ connections: [], skills: [], problems: [] }, NOON)).toEqual({ title: "Everything is working.", more: "" });
+  expect(triggerOf('News. Use for "radar", "ข่าว AI".', "radar")).toBe("ข่าว AI");
+  expect(triggerOf("No quotes here", "radar")).toBeNull();
+});
+
+test("every level of trust has a column and only the levels that need a word get one", () => {
+  const category = (id: string, level: "observe" | "ask" | "draft" | "tell" | "silent") => ({ id, name: id, level, why: "w", source: "s", criteria: [], ledger: { predicted: 0, correct: 0 } });
+  const may = mayOf({ autonomy: [category("a", "silent"), category("b", "tell"), category("c", "ask"), category("d", "draft"), category("e", "observe")], redLines: [{ id: "r", never: "r", why: "w", source: "s" }] });
+  expect(may.map((m) => m.items.map((i) => i.text + (i.tag ? `:${i.tag}` : "")))).toEqual([["a"], ["b"], ["c", "d:Drafts it", "e:Only watches"], ["r"]]);
 });

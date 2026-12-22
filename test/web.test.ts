@@ -146,6 +146,31 @@ test("notes are listed, searched in full and read, and no path reaches a file th
   for (const path of ["..%2Fsecret.md", "%2Fetc%2Fhosts", "2026-01-04-broken.md", ""]) expect((await fetch(`${web.url}/api/note/${path}`)).status).toBe(404);
 });
 
+test("Profile says what is off or failed, and its buttons turn a source on and try it again", async () => {
+  s.write("profile/collectors/tides.ts", `import { existsSync } from "node:fs";
+import { defineCollector } from "../../lib/collector.ts";
+export default defineCollector({ title: "Tides", order: 1, everyMinutes: 60, keep: "snapshot", defaultOn: false, async run() {
+  if (!existsSync(import.meta.dir + "/../sea")) throw new Error("no sea yet");
+  return { kind: "ok", files: {}, brief: "", items: [] };
+} });`);
+  s.write("profile/autonomy.json", JSON.stringify({ categories: [{ id: "a", name: "Paint the door", level: "tell", why: "w", source: "s" }] }));
+  s.write("profile/red-lines.json", "{ not json");
+  const profile = watch("profile");
+  const stateOf = (m: Awaited<ReturnType<typeof profile.until>>) => (m.ok ? m.data.connections.find((c) => c.name === "Tides")?.state : undefined);
+  const first = await profile.until((m) => m.ok);
+  expect(stateOf(first)).toBe("off");
+  expect(first.ok && first.data.usage).toBe("no-consent");
+  expect(first.ok && first.data.may.map((c) => c.items.length)).toEqual([0, 1, 0, 0]);
+  expect(first.ok && first.data.problems).toHaveLength(1);
+  const on = await post("/api/collector", { name: "tides", act: "on" });
+  expect(await on.json()).toEqual({ ok: false, why: "no sea yet", moved: false });
+  await profile.until((m) => stateOf(m) === "failed");
+  s.write("profile/sea", "");
+  expect(await (await post("/api/collector", { name: "tides", act: "retry" })).json()).toEqual({ ok: true });
+  await profile.until((m) => stateOf(m) === "on");
+  await profile.close();
+}, 60_000);
+
 test("every page is served with a policy that keeps other origins out", async () => {
   for (const path of ["/", "/live", "/projects", "/notes", "/profile"]) {
     const r = await fetch(web.url + path);

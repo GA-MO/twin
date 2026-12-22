@@ -60,13 +60,15 @@ export type NoteDetail = { note: NoteRow; status: string; source: string | null;
 
 export type SearchHit = { file: string; line: string };
 
-export type Connection = { id: string; name: string; what: string; state: "on" | "off" | "failed"; lastUsed: number | null; why: string | null; collector: string | null };
+export type Failure = { collector: string; why: string; at: number };
 
-export type SkillRow = { name: string; title: string; trigger: string | null; uses: number | null; failed: { collector: string; why: string } | null };
+export type Connection = { id: string; name: string; what: string; lastUsed: number | null } & ({ state: "on" } | { state: "off"; collector: string; blocked: string | null } | { state: "failed"; failed: Failure });
 
-export type MayColumn = { title: "Does it quietly" | "Does it, then tells you" | "Asks you first" | "Never"; items: { text: string; when: string | null; tag: string | null }[] };
+export type SkillRow = { name: string; title: string; trigger: string | null; uses: number | null; isOwn: boolean; failed: Failure | null };
 
-export type ProfileData = { connections: Connection[]; skills: SkillRow[]; may: MayColumn[]; usage: "counting" | "ready" | "no-consent" };
+export type MayColumn = { title: "Does it quietly" | "Does it, then tells you" | "Asks you first" | "Never"; items: { text: string; when: string[]; tag: string | null }[] };
+
+export type ProfileData = { connections: Connection[]; skills: SkillRow[]; may: MayColumn[]; problems: string[]; usage: "counting" | "ready" | "no-consent" };
 
 export type PageData = { live: LiveData; projects: ProjectsData; notes: NotesData; profile: ProfileData };
 
