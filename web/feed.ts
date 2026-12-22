@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
-import type { ActResult, AnswerBody, CollectorBody, FeedMessage, Page, PageData } from "../lib/web/types.ts";
+import type { ActResult, AnswerBody, CollectorBody, FeedMessage, NotesBody, Page, PageData } from "../lib/web/types.ts";
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
@@ -79,7 +79,7 @@ export function useGet<T>(path: string | null, stamp: unknown = null): Loaded<T>
   return why === null ? { state: "loading" } : { state: "failed", why, retry };
 }
 
-async function post(path: string, body: AnswerBody | CollectorBody): Promise<ActResult> {
+async function post(path: string, body: AnswerBody | CollectorBody | NotesBody): Promise<ActResult> {
   try {
     const r = await fetch(path, { method: "POST", keepalive: true, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as ActResult;
@@ -89,6 +89,7 @@ async function post(path: string, body: AnswerBody | CollectorBody): Promise<Act
 }
 
 export const collectorAct = (body: CollectorBody) => post("/api/collector", body);
+export const notesAct = (body: NotesBody) => post("/api/notes", body);
 const sendAnswer = (body: AnswerBody) => post("/api/answer", body);
 
 export const HOLD_MS = 5_000;

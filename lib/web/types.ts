@@ -52,11 +52,13 @@ export type ProjectsData = { cards: ProjectCard[]; rows: ProjectRow[]; from: num
 
 export type NoteKind = "idea" | "todo" | "decision" | "fact" | "meeting" | "seed" | "feedback";
 
-export type NoteRow = { file: string; title: string; kind: NoteKind; isOpen: boolean; project: string | null; date: string; due: string | null; changedAt: number };
+export type NoteStatus = "open" | "thinking" | "started" | "done" | "dropped";
+
+export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; changedAt: number };
 
 export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 
-export type NoteDetail = { note: NoteRow; status: string; source: string | null; html: string };
+export type NoteDetail = { note: NoteRow; source: string | null; html: string };
 
 export type SearchHit = { file: string; line: string };
 
@@ -79,5 +81,7 @@ export type Reply = { kind: "text"; text: string } | { kind: "approve" } | { kin
 export type AnswerBody = { run: string; turn: number; reply: Reply };
 
 export type CollectorBody = { name: string; act: "on" | "retry" };
+
+export type NotesBody = { changes: { file: string; from: NoteStatus; to: NoteStatus }[] };
 
 export type ActResult = { ok: true } | { ok: false; why: string; moved: boolean };

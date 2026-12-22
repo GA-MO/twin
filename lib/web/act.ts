@@ -3,8 +3,9 @@ import { readFragments } from "../collector.ts";
 import { approvedNote } from "../contract.ts";
 import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { tr } from "../lang.ts";
+import { NOTE_STATUSES, NotesMoved, setNoteStatus } from "../notes.ts";
 import { CODE_ROOT } from "../profile.ts";
-import type { ActResult, AnswerBody, CollectorBody } from "./types.ts";
+import type { ActResult, AnswerBody, CollectorBody, NotesBody } from "./types.ts";
 
 const TEXT_MAX = 20_000;
 const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).max(200);
@@ -21,6 +22,9 @@ export const Answer = z.object({
 }) satisfies z.ZodType<AnswerBody>;
 
 export const CollectorAct = z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(60), act: z.enum(["on", "retry"]) }) satisfies z.ZodType<CollectorBody>;
+
+const Status = z.enum(NOTE_STATUSES);
+export const NotesAct = z.object({ changes: z.array(z.object({ file: z.string().min(1).max(300), from: Status, to: Status })).min(1).max(300) }) satisfies z.ZodType<NotesBody>;
 
 const moved = (why: string): ActResult => ({ ok: false, why, moved: true });
 const failed = (e: unknown): ActResult => ({ ok: false, why: e instanceof Error ? e.message : String(e), moved: false });
@@ -49,6 +53,15 @@ export async function answer({ run, turn, reply }: AnswerBody): Promise<ActResul
     return e instanceof MovedOn ? moved("This job has moved on since you opened it.") : failed(e);
   } finally {
     sending.delete(run);
+  }
+}
+
+export async function changeNotes({ changes }: NotesBody): Promise<ActResult> {
+  try {
+    setNoteStatus(changes);
+    return { ok: true };
+  } catch (e) {
+    return e instanceof NotesMoved ? moved(changes.length === 1 ? "This note changed since you opened it. Look again, then press once more." : "Some of these notes changed since you picked them, so none was changed. Look again, then press once more.") : failed(e);
   }
 }
 

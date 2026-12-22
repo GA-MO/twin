@@ -5,7 +5,6 @@ import { toHtml } from "./markdown.ts";
 import type { OpenRun } from "./read.ts";
 import type { NoteDetail, NoteRow, NotesData, SearchHit } from "./types.ts";
 
-const OPEN: readonly string[] = ["open", "thinking", "started"];
 const HITS = 60;
 const SNIPPET = 160;
 
@@ -17,7 +16,7 @@ export const localDate = (at: number) => {
 
 const toRow = (n: Note): NoteRow => {
   const changedAt = statSync(join(NOTES_DIR, n.file)).mtimeMs;
-  return { file: n.file, title: n.title, kind: n.kind, isOpen: OPEN.includes(n.status), project: n.project ?? null, date: n.file.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? localDate(changedAt), due: n.due ?? null, changedAt };
+  return { file: n.file, title: n.title, kind: n.kind, status: n.status, project: n.project ?? null, date: n.file.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? localDate(changedAt), due: n.due ?? null, changedAt };
 };
 
 export function notesData(runs: OpenRun[], now: number): NotesData {
@@ -35,7 +34,7 @@ export const bodyOf = (text: string) => text.replace(/^---\n[\s\S]*?\n---\n/, ""
 export function noteDetail(file: string): NoteDetail | null {
   const note = readNotes().notes.find((n) => n.file === file);
   if (!note) return null;
-  return { note: toRow(note), status: note.status, source: note.source ?? null, html: toHtml(bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"))) };
+  return { note: toRow(note), source: note.source ?? null, html: toHtml(bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"))) };
 }
 
 function snippet(body: string, word: string): string {

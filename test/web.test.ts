@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isWebNews, webNewsText } from "../lib/webnews.ts";
 import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
@@ -266,6 +266,46 @@ test("notes are listed, searched in full and read, and no path reaches a file th
   expect(tea.html).toContain("<strong>jasmine</strong>");
   expect(tea.html).not.toContain("<script");
   for (const path of ["..%2Fsecret.md", "%2Fetc%2Fhosts", "2026-01-04-broken.md", ""]) expect((await fetch(`${web.url}/api/note/${path}`)).status).toBe(404);
+});
+
+test("the page closes, drops, reopens and puts back notes, touching only the status line, all of them or none", async () => {
+  const text = (status: string, body: string) => `---\nkind: todo\n${status}project: harbor\n---\n# Mend the net\n\n${body}`;
+  const body = "status: not this one\n\n---\nkind: idea\n---\n$& $1\n";
+  s.write("notes/2026-02-01-net.md", text("status: thinking\n", body));
+  s.write("notes/2026-02-02-bare.md", "---\nkind: idea\n---\n# Bare\n");
+  const read = (file: string) => readFileSync(join(s.repo, "notes", file), "utf8");
+  const act = async (...changes: unknown[]) => {
+    const r = await post("/api/notes", { changes });
+    return { status: r.status, body: await r.json() };
+  };
+  const net = (from: string, to: string) => ({ file: "2026-02-01-net.md", from, to });
+  const bare = (from: string, to: string) => ({ file: "2026-02-02-bare.md", from, to });
+
+  const notes = watch("notes");
+  expect((await act(net("thinking", "done"), bare("open", "dropped"))).body).toEqual({ ok: true });
+  expect(read("2026-02-01-net.md")).toBe(text("status: done\n", body));
+  expect(read("2026-02-02-bare.md")).toBe("---\nkind: idea\nstatus: dropped\n---\n# Bare\n");
+  await notes.until((m) => m.ok && m.data.notes.some((n) => n.title === "Mend the net" && n.status === "done"));
+  await notes.close();
+
+  expect(await act(net("done", "thinking"), bare("open", "done"))).toMatchObject({ status: 409, body: { ok: false, moved: true } });
+  expect(read("2026-02-01-net.md")).toBe(text("status: done\n", body));
+  expect((await act(net("done", "thinking"), bare("dropped", "open"))).body).toEqual({ ok: true });
+  expect(read("2026-02-01-net.md")).toBe(text("status: thinking\n", body));
+
+  s.write("elsewhere.md", "---\nkind: idea\nstatus: open\n---\n# Linked\n");
+  symlinkSync(join(s.repo, "elsewhere.md"), join(s.repo, "notes/2026-02-03-linked.md"));
+  expect((await act({ file: "2026-02-03-linked.md", from: "open", to: "done" })).body).toEqual({ ok: true });
+  expect(lstatSync(join(s.repo, "notes/2026-02-03-linked.md")).isSymbolicLink()).toBe(true);
+  expect(readFileSync(join(s.repo, "elsewhere.md"), "utf8")).toContain("status: done");
+
+  s.write("secret.md", "---\nkind: todo\n---\n# Not a note\n");
+  for (const file of ["../secret.md", "/etc/hosts", "2026-02-09-gone.md"]) expect((await act({ file, from: "open", to: "done" })).status).toBe(409);
+  expect(readFileSync(join(s.repo, "secret.md"), "utf8")).toBe("---\nkind: todo\n---\n# Not a note\n");
+  for (const bad of [[], [net("thinking", "deleted")], [{ file: "", from: "open", to: "done" }], [{ file: "2026-02-01-net.md", to: "done" }]]) expect((await act(...bad)).status).toBe(400);
+  expect((await post("/api/notes", { changes: [net("thinking", "done")] }, { origin: "http://evil.example" })).ok).toBe(false);
+  expect(read("2026-02-01-net.md")).toBe(text("status: thinking\n", body));
+  expect(readdirSync(join(s.repo, "notes")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
 });
 
 test("Profile says what is off or failed, and its buttons turn a source on and try it again", async () => {

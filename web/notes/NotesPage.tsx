@@ -1,13 +1,13 @@
 import { type ReactNode, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
-import { useFeed, useGet, useNow, useSent } from "../feed.ts";
+import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
 import { dayName, localDay, plural } from "../format.ts";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
-import { groups, heading, KIND, tabsOf, whenOf } from "./list.ts";
+import { type Changes, changesFor, groups, heading, isOpen, KIND, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, whenOf } from "./list.ts";
 
 const wide = matchMedia("(min-width:981px)");
 const useIsWide = () =>
@@ -28,14 +28,34 @@ function useLater<T>(value: T, ms: number): T {
   return late;
 }
 
-function Row({ note, line, isOn, now, onOpen }: { note: NoteRow; line?: string; isOn: boolean; now: number; onOpen(): void }) {
+type RowProps = { note: NoteRow; line?: string; isOn: boolean; isLeaving: boolean; now: number; onOpen(): void; pick: { isPicked: boolean; onPick(): void } | null };
+
+function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
   const when = whenOf(note, now);
-  const about = `${KIND[note.kind]}${note.project ? `, ${note.project}` : ""}${note.isOpen ? "" : ", closed"}`;
+  const isClosed = stateOf(note) === "closed";
+  const about = `${KIND[note.kind]}${note.project ? `, ${note.project}` : ""}${isClosed ? ", closed" : ""}`;
+  const look = ["nr", isClosed && "closed", isLeaving && "leaving"].filter(Boolean).join(" ");
+  const inside = (
+    <>
+      <b>{note.title}</b>
+      <em className={when.isLate ? "late" : ""}>{when.text}</em>
+      <span>{line || about}</span>
+    </>
+  );
+  if (pick)
+    return (
+      <li>
+        <label className={`${look} pick`}>
+          <input type="checkbox" checked={pick.isPicked} onChange={pick.onPick} />
+          {inside}
+        </label>
+      </li>
+    );
   return (
     <li>
       <a
         href={`/notes?note=${encodeURIComponent(note.file)}`}
-        className={`nr ${note.isOpen ? "" : "closed"}`}
+        className={look}
         aria-current={isOn ? "true" : undefined}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -43,9 +63,7 @@ function Row({ note, line, isOn, now, onOpen }: { note: NoteRow; line?: string; 
           onOpen();
         }}
       >
-        <b>{note.title}</b>
-        <em className={when.isLate ? "late" : ""}>{when.text}</em>
-        <span>{line || about}</span>
+        {inside}
       </a>
     </li>
   );
@@ -95,22 +113,26 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
   );
 }
 
-function Reading({ row, jobs, now, onJob, children }: { row: NoteRow; jobs: Job[]; now: number; onJob(id: string): void; children?: ReactNode }) {
+function Reading({ row, jobs, now, isBusy, onMove, onJob, children }: { row: NoteRow; jobs: Job[]; now: number; isBusy: boolean; onMove: ((move: Move) => void) | null; onJob(id: string): void; children?: ReactNode }) {
   const got = useGet<NoteDetail>(`/api/note/${encodeURIComponent(row.file)}`, row.changedAt);
   const when = whenOf(row, now);
+  const { canAct } = useMe();
   return (
     <article className="read" key={row.file}>
       {children}
       <h1>{row.title}</h1>
-      <p className="meta">
-        {[KIND[row.kind], row.project, row.due && row.isOpen ? `due ${dayName(localDay(row.due), now)}` : `written ${dayName(localDay(row.date), now)}`].filter(Boolean).join(", ")}
-        {when.isLate && (
-          <>
-            , <em>{when.text}</em>
-          </>
-        )}
-        {!row.isOpen && got.state === "ready" && `, ${got.data.status}`}
-      </p>
+      <div className="under">
+        <p className="meta">
+          {[KIND[row.kind], row.project, row.due && isOpen(row) ? `due ${dayName(localDay(row.due), now)}` : `written ${dayName(localDay(row.date), now)}`].filter(Boolean).join(", ")}
+          {when.isLate && (
+            <>
+              , <em>{when.text}</em>
+            </>
+          )}
+          {stateOf(row) === "closed" && `, ${row.status}`}
+        </p>
+        {canAct && onMove && <Moves notes={[row]} isBusy={isBusy} onMove={onMove} />}
+      </div>
       {jobs.map((j) => (
         <RelatedJob key={j.id} job={j} onOpen={() => onJob(j.id)} />
       ))}
@@ -144,6 +166,53 @@ function Reading({ row, jobs, now, onJob, children }: { row: NoteRow; jobs: Job[
       )}
     </article>
   );
+}
+
+function Moves({ notes, isBusy, onMove }: { notes: NoteRow[]; isBusy: boolean; onMove(move: Move): void }) {
+  return (
+    <div className="moves">
+      {MOVE_ORDER.flatMap((move) => {
+        const { length } = changesFor(move, notes);
+        return length
+          ? [
+              <button key={move} className="btn small" disabled={isBusy} onClick={() => onMove(move)}>
+                {length < notes.length ? `${MOVES[move].label} ${length}` : MOVES[move].label}
+              </button>,
+            ]
+          : [];
+      })}
+    </div>
+  );
+}
+
+type Told = { id: number; text: string; undo: Changes | null };
+const TOLD_MS = 12_000;
+
+function useMoves() {
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [told, setTold] = useState<Told | null>(null);
+  useEffect(() => {
+    if (!told) return;
+    const t = setTimeout(() => setTold(null), TOLD_MS);
+    return () => clearTimeout(t);
+  }, [told]);
+  const send = async (changes: Changes, text: string, after: { undo: Changes | null; retry: Changes | null }) => {
+    setLeaving(new Set(changes.map((c) => c.file)));
+    const result = await notesAct({ changes });
+    setLeaving(new Set());
+    setTold({ id: Date.now(), text: result.ok ? text : result.why, undo: result.ok ? after.undo : result.moved ? null : after.retry });
+    return result.ok;
+  };
+  return {
+    leaving,
+    told,
+    dismiss: () => setTold(null),
+    move: (move: Move, notes: NoteRow[]) => {
+      const changes = changesFor(move, notes);
+      return send(changes, saidOf(move, changes.length), { undo: undoOf(changes), retry: null });
+    },
+    undo: (changes: Changes) => send(changes, changes.length === 1 ? "Put back" : `${plural(changes.length, "note")} put back`, { undo: null, retry: changes }),
+  };
 }
 
 function Loading() {
@@ -192,19 +261,37 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const found = useGet<SearchHit[]>(query ? `/api/search?q=${encodeURIComponent(query)}` : null, data.notes.length);
 
   const { title, more } = heading(data.notes, data.today);
-  const { due, recent, closed } = groups(data.notes, kind);
+  const { due, recent, kept, closed } = groups(data.notes, kind);
+  const { canAct } = useMe();
+  const { leaving, told, dismiss, move, undo } = useMoves();
+  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   const rowOf = new Map(data.notes.map((n) => [n.file, n]));
   const hits = query && found.state === "ready" ? found.data.flatMap((h) => (rowOf.has(h.file) ? [{ row: rowOf.get(h.file)!, line: h.line }] : [])) : null;
-  const first = hits ? hits[0]?.row : (due[0] ?? recent[0] ?? closed[0]);
+  const first = hits ? hits[0]?.row : (due[0] ?? recent[0] ?? kept[0] ?? closed[0]);
   const picked = file ? rowOf.get(file) : undefined;
   const shown = !isWide ? picked : picked && (!hits || hits.some((h) => h.row === picked)) ? picked : file && !picked && !hits ? undefined : first;
   const isGone = file !== null && !picked;
   const job = data.jobs.find((j) => j.job.id === opened)?.job;
   const open = (row: NoteRow) => go("notes", { note: row.file });
-  const row = (n: NoteRow, line?: string) => <Row key={n.file} note={n} isOn={isWide && n === shown} now={now} onOpen={() => open(n)} {...(line ? { line } : {})} />;
+  const row = (n: NoteRow, line?: string) => (
+    <Row
+      key={n.file}
+      note={n}
+      isOn={isWide && n === shown}
+      isLeaving={leaving.has(n.file)}
+      now={now}
+      onOpen={() => open(n)}
+      pick={chosen && { isPicked: chosen.has(n.file), onPick: () => setChosen(chosen.has(n.file) ? new Set([...chosen].filter((f) => f !== n.file)) : new Set([...chosen, n.file])) }}
+      {...(line ? { line } : {})}
+    />
+  );
+  const listed = query ? (hits ?? []).map((h) => h.row) : [...due, ...recent, ...kept];
+  const chosenRows = chosen ? data.notes.filter((n) => chosen.has(n.file)) : [];
+  const inList = new Set(listed.map((n) => n.file));
+  const hasAll = listed.length > 0 && listed.every((n) => chosen?.has(n.file));
 
   const reading = shown && (
-    <Reading row={shown} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} onJob={setOpened}>
+    <Reading row={shown} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onJob={setOpened}>
       {!isWide && (
         <button className="btn plain back" onClick={() => go("notes")}>
           All notes
@@ -213,11 +300,19 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
     </Reading>
   );
   const sheet = job && <JobSheet job={job} onClose={() => setOpened(null)} />;
+  const toast = told && (
+    <div className="problem told" role="status" key={told.id}>
+      <span>{told.text}</span>
+      <button className="link" onClick={() => (told.undo ? void undo(told.undo) : dismiss())}>
+        {told.undo ? "Undo" : "OK"}
+      </button>
+    </div>
+  );
   if (!isWide && shown)
     return (
       <main className="page">
         {reading}
-        {problem}
+        {toast || problem}
         {sheet}
       </main>
     );
@@ -240,7 +335,14 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
             </button>
           ))}
         </div>
-        <input className="find" type="search" placeholder="Search every note" aria-label="Search every note" value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="seek">
+          <input className="find" type="search" placeholder="Search every note" aria-label="Search every note" value={text} onChange={(e) => setText(e.target.value)} />
+          {canAct && (
+            <button className="btn plain" aria-pressed={chosen !== null} onClick={() => setChosen(chosen ? null : new Set())}>
+              {chosen ? "Cancel" : "Select"}
+            </button>
+          )}
+        </div>
       </div>
       <div className="split">
         <div className="col">
@@ -256,7 +358,9 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
               <ul>{due.map((n) => row(n))}</ul>
               {recent.length > 0 && <h2>Recent</h2>}
               <ul>{recent.map((n) => row(n))}</ul>
-              {!due.length && !recent.length && <p className="none">No open notes of this kind.</p>}
+              {kept.length > 0 && <h2>Kept</h2>}
+              <ul>{kept.map((n) => row(n))}</ul>
+              {!due.length && !recent.length && !kept.length && <p className="none">No open notes of this kind.</p>}
               <More key={kind ?? "all"} rows={closed} label={`${plural(closed.length, "closed note")}`} render={(n) => row(n)} />
               {data.problems.length > 0 && (
                 <>
@@ -276,7 +380,20 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
         </div>
         {isWide && <div className="panel">{reading}</div>}
       </div>
-      {problem}
+      <div className="foot">
+        {toast || problem}
+        {chosen && (
+          <div className="problem picks" role="group" aria-label="Notes you selected">
+            <span aria-live="polite">{chosenRows.length ? `${chosenRows.length} selected` : "Pick the notes to close"}</span>
+            {listed.length > 0 && (
+              <button className="link" onClick={() => setChosen(hasAll ? new Set([...chosen].filter((f) => !inList.has(f))) : new Set([...chosen, ...inList]))}>
+                {hasAll ? "Clear" : `Select all ${listed.length}`}
+              </button>
+            )}
+            {chosenRows.length > 0 && <Moves notes={chosenRows} isBusy={leaving.size > 0} onMove={(m) => void move(m, chosenRows).then((isDone) => isDone && setChosen(null))} />}
+          </div>
+        )}
+      </div>
       {sheet}
     </main>
   );

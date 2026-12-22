@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
-import { Answer, answer, CollectorAct, runCollectorAct, stopCollectors } from "./act.ts";
+import { Answer, answer, changeNotes, CollectorAct, NotesAct, runCollectorAct, stopCollectors } from "./act.ts";
 import { jobDetail, stillFile } from "./detail.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import { ACT_HEADER, refuse, SECURITY_HEADERS } from "./guard.ts";
@@ -158,6 +158,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
         return result;
       });
       if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
+      if (kind === "notes") return act(req, NotesAct, changeNotes);
       if (kind === "stop") {
         setTimeout(idle.resolve, 50);
         return json({ ok: true });

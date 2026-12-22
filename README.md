@@ -97,7 +97,7 @@ From a terminal, `bun twin.ts web --open` does the same. `bun twin.ts web` print
 
 - **Live**: you, one face per chat, the workers it sent and the agents each worker sent, on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card
 - **Projects**: what waits in each project, its jobs over 30 days and what is next
-- **Notes**: what is due, what is recent, and search over every note
+- **Notes**: what is due, what is recent, and search over every note. Mark them done or drop them, one or many at a time, with undo; nothing is ever deleted
 - **Profile**: what is connected, how often each skill was used, and what the agent may do
 
 Answers go to the worker five seconds after you press, so you can undo. The page listens only on this computer and refuses requests from other websites. Another account signed in to the same computer could open it, so on a shared machine close it with `--stop` when you are done.

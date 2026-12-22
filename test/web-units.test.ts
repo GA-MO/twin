@@ -18,7 +18,7 @@ import type { Job, LiveData, NoteRow, Sub } from "../lib/web/types.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
-import { heading, tabsOf, whenOf } from "../web/notes/list.ts";
+import { changesFor, groups, heading, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, moodOf, tally, visible } from "../web/live/scene.ts";
 
@@ -293,20 +293,20 @@ test("a job lands on the day it started, the oldest and today's included, and a 
   expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
 
-const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", isOpen: true, project: null, date: "2026-03-01", due: null, changedAt: 0, ...over });
+const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, changedAt: 0, ...over });
 
 test("a note is late only after its day has passed and only while it is open", () => {
   const when = (over: Partial<NoteRow>) => whenOf(row(over), NOON);
   expect(when({ due: "2026-03-09" })).toEqual({ text: "1 day late", isLate: true });
   expect(when({ due: "2026-03-10" })).toEqual({ text: "Today", isLate: false });
   expect(when({ due: "2026-03-11" })).toEqual({ text: "Tomorrow", isLate: false });
-  expect(when({ due: "2026-03-09", isOpen: false })).toEqual({ text: "1 Mar", isLate: false });
+  expect(when({ due: "2026-03-09", status: "done" })).toEqual({ text: "1 Mar", isLate: false });
   const words = (...notes: NoteRow[]) => Object.values(heading(notes, "2026-03-10")).join(" ");
   expect(words(row({ due: "2026-03-09" }), row({ due: "2026-03-10" }), row({ due: "2026-03-08" }), row({ due: "2026-04-01" }))).toBe("3 notes are due. 2 of them are late.");
   expect(words(row({ due: "2026-03-09" }))).toBe("1 note is due. It is late.");
   expect(words(row({}))).toBe("Nothing is due. 1 note is open.");
   expect(words()).toBe("Nothing is due. No note is open.");
-  expect(tabsOf([row({}), row({ isOpen: false }), row({ kind: "meeting" })]).map((t) => `${t.name} ${t.count}`)).toEqual(["To do 1", "Decisions 0", "Ideas 0", "Facts 0", "Feedback 0", "Meetings 1"]);
+  expect(tabsOf([row({}), row({ status: "done" }), row({ kind: "meeting" })]).map((t) => `${t.name} ${t.count}`)).toEqual(["To do 1", "Decisions 0", "Ideas 0", "Facts 0", "Feedback 0", "Meetings 1"]);
 });
 
 const used = (id: string, at: number, name: string, input: Record<string, unknown>) => JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { content: [{ type: "tool_use", id, name, input }] } });
@@ -385,4 +385,32 @@ test("every level of trust has a column and only the levels that need a word get
   const category = (id: string, level: "observe" | "ask" | "draft" | "tell" | "silent") => ({ id, name: id, level, why: "w", source: "s", criteria: [], ledger: { predicted: 0, correct: 0 } });
   const may = mayOf({ autonomy: [category("a", "silent"), category("b", "tell"), category("c", "ask"), category("d", "draft"), category("e", "observe")], redLines: [{ id: "r", never: "r", why: "w", source: "s" }] });
   expect(may.map((m) => m.items.map((i) => i.text + (i.tag ? `:${i.tag}` : "")))).toEqual([["a"], ["b"], ["c", "d:Drafts it", "e:Only watches"], ["r"]]);
+});
+
+test("facts and decisions are kept, not open, until they are dropped or carry a day they are due", () => {
+  const files = (notes: NoteRow[]) => notes.map((n) => n.file);
+  const notes = [
+    row({ file: "todo" }),
+    row({ file: "fact", kind: "fact" }),
+    row({ file: "fact-done", kind: "fact", status: "done" }),
+    row({ file: "fact-due", kind: "fact", due: "2026-03-08" }),
+    row({ file: "fact-due-done", kind: "fact", due: "2026-03-08", status: "done" }),
+    row({ file: "fact-dropped", kind: "fact", status: "dropped" }),
+    row({ file: "idea-done", kind: "idea", status: "done" }),
+  ];
+  const all = groups(notes, null);
+  expect([files(all.due), files(all.recent), files(all.kept), files(all.closed)]).toEqual([["fact-due"], ["todo"], [], ["fact-due-done", "fact-dropped", "idea-done"]]);
+  const facts = groups(notes, "fact");
+  expect([files(facts.due), files(facts.kept), files(facts.closed)]).toEqual([["fact-due"], ["fact", "fact-done"], ["fact-due-done", "fact-dropped"]]);
+  expect(tabsOf(notes).map((t) => t.count)).toEqual([1, 0, 0, 3, 0]);
+});
+
+test("a move takes only the notes it fits, and undo puts each one back to what it was", () => {
+  const notes = [row({ file: "a", status: "thinking" }), row({ file: "b", kind: "fact" }), row({ file: "c", status: "done" })];
+  const done = changesFor("done", notes);
+  expect(done).toEqual([{ file: "a", from: "thinking", to: "done" }]);
+  expect(changesFor("drop", notes).map((c) => c.file)).toEqual(["a", "b"]);
+  expect(changesFor("reopen", notes).map((c) => c.file)).toEqual(["c"]);
+  expect(undoOf(done)).toEqual([{ file: "a", from: "done", to: "thinking" }]);
+  expect([saidOf("done", 1), saidOf("drop", 3)]).toEqual(["1 note done", "3 notes dropped"]);
 });
