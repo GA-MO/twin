@@ -355,6 +355,27 @@ export function openRunIds(): string[] {
   return readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, "run.json")) && !existsSync(join(RUNS, d, "closed.md")));
 }
 
+export type RunStart = { project: string; startedAt: string };
+const starts = new Map<string, RunStart | null>();
+
+export function runStarts(): RunStart[] {
+  if (!existsSync(RUNS)) return [];
+  return readdirSync(RUNS).flatMap((id) => {
+    let start = starts.get(id);
+    if (start === undefined) {
+      if (!existsSync(join(RUNS, id, "run.json"))) return [];
+      try {
+        const run = readRunFile(id);
+        start = run.probe || !existsSync(run.repo) ? null : { project: run.project, startedAt: run.startedAt };
+      } catch {
+        start = null;
+      }
+      starts.set(id, start);
+    }
+    return start ?? [];
+  });
+}
+
 export const briefOf = (id: string): string => {
   const file = join(turnDir(id, 1), "prompt.md");
   return existsSync(file) ? readFileSync(file, "utf8") : "";

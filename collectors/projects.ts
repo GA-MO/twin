@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
 import { readNotes, type Note } from "../lib/notes.ts";
+import { nextLine, renderRepos } from "../lib/repos.ts";
 import { hasLiveSession, liveSessionCwds } from "../lib/sessions.ts";
 
 const DAY = 86_400_000;
@@ -131,7 +132,7 @@ function detail(r: Repo, notes: Note[]): string {
   if (r.worktrees.length) lines.push("", "## worktrees", ...r.worktrees.map((w) => `- ${w.branch} · ${w.ageDays}d · ${w.path}`));
   for (const p of r.plans) {
     lines.push("", `## plan ${p.file}`, ...p.pending.map((x) => `- ค้าง: ${x}`));
-    if (p.next) lines.push(`- ถัดไป: ${p.next}`);
+    if (p.next) lines.push(nextLine(p.next));
   }
   if (notes.length) lines.push("", "## โน้ตที่ยังเปิด (อ่านก่อนเขียน brief)", ...notes.map((n) => `- ${n.kind} · ${n.title} (notes/${n.file})`));
   return lines.join("\n") + "\n";
@@ -170,13 +171,11 @@ export default defineCollector({
     const active = repos
       .filter((r) => isActive(r, now))
       .sort((a, b) => Number(b.liveSession) - Number(a.liveSession) || daysSince(a.lastCommitAt, now) - daysSince(b.lastCommitAt, now));
-    const index = [
-      "| project | branch | dirty | ↑ | last commit | session | remote |",
-      "|---|---|---|---|---|---|---|",
-      ...repos
+    const index = renderRepos(
+      repos
         .sort((a, b) => daysSince(a.lastCommitAt, now) - daysSince(b.lastCommitAt, now))
-        .map((r) => `| ${r.name} | ${r.branch} | ${r.dirty} | ${r.ahead} | ${daysSince(r.lastCommitAt, now)}d | ${r.liveSession ? "●" : ""} | ${r.remoteHost} |`),
-    ].join("\n");
+        .map((r) => ({ name: r.name, branch: r.branch, dirty: r.dirty, ahead: r.ahead, lastCommitDays: r.lastCommitAt ? daysSince(r.lastCommitAt, now) : null, hasSession: r.liveSession, remote: r.remoteHost })),
+    );
     const recent = active.filter((r) => r.liveSession || r.dirty > 0 || daysSince(r.lastCommitAt, now) <= BRIEF_DAYS);
     const files: Record<string, string> = { "index.md": `# โปรเจกต์ทั้งหมด (${repos.length})\n\n${index}\n` };
     const { notes } = readNotes();

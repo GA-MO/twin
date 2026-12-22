@@ -12,9 +12,8 @@ export function jobStatus(job: Job, now: number): string {
   if (job.state === "working") return `${job.isQuiet ? `Quiet for ${duration(now - job.activeAt)}` : "Working"}, ${duration(now - job.startedAt)} so far`;
   const at = job.finishedAt ?? job.activeAt;
   const day = dayName(at, now);
-  const isWaiting = job.state === "asking" || job.state === "stuck";
-  if (day === "Today") return isWaiting ? `Waiting for ${duration(now - at)}` : "Finished today";
-  return `${isWaiting ? "Waiting since" : "Finished"} ${day === "Yesterday" ? "yesterday" : day}`;
+  if (day === "Today") return `Waiting for ${duration(now - at)}`;
+  return `Waiting since ${day === "Yesterday" ? "yesterday" : day}`;
 }
 
 function InClaude({ title, why, text }: { title: string; why: string; text: string }) {

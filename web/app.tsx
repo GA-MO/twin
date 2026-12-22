@@ -1,21 +1,20 @@
 import "./tokens.css";
 import "./ui/ui.css";
 import "./live/live.css";
-import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
+import "./projects/projects.css";
+import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Me, type Page, PAGES } from "../lib/web/types.ts";
 import { useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
 import { LivePage } from "./live/LivePage.tsx";
 import { MeContext } from "./me.ts";
+import { ProjectsPage } from "./projects/ProjectsPage.tsx";
+import { type Go, GoContext } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
 
 const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", profile: "Profile" };
 const pageAt = (path: string): Page => PAGES.find((p) => path === `/${p}`) ?? "live";
-
-export type Go = (page: Page, query?: Record<string, string>) => void;
-const GoContext = createContext<Go>(() => {});
-export const useGo = () => useContext(GoContext);
 
 function useRoute(): [Page, URLSearchParams, Go] {
   const [at, setAt] = useState(() => location.pathname + location.search);
@@ -81,7 +80,8 @@ function App() {
       {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
       {me.state === "ready" && (
         <MeContext value={me.data}>
-          <LivePage key="live" job={query.get("job")} />
+          {page === "live" && <LivePage job={query.get("job")} />}
+          {page === "projects" && <ProjectsPage />}
         </MeContext>
       )}
     </GoContext>

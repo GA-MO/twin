@@ -7,6 +7,7 @@ import { jobDetail, stillFile } from "./detail.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import { refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
+import { projectsData } from "./projects.ts";
 import { createReader } from "./read.ts";
 import { type ActResult, type Me, type Page, PAGES } from "./types.ts";
 
@@ -94,7 +95,10 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
       const now = Date.now();
       return liveData(reader.open(now), (s) => reader.chatName(s, now));
     }, 2_000),
-    projects: createFeed(() => null, 5_000),
+    projects: createFeed(() => {
+      const now = Date.now();
+      return projectsData(reader.open(now), now);
+    }, 5_000),
     notes: createFeed(() => null, 5_000),
     profile: createFeed(() => null, 10_000),
   };

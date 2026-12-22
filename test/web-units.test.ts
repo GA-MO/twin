@@ -3,9 +3,12 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
+import type { Note } from "../lib/notes.ts";
+import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
 import { goalOf, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
+import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
 import type { Job, LiveData } from "../lib/web/types.ts";
 import { type ChatBox, jobPath, layout, pointAt, subPlaces } from "../web/live/geometry.ts";
@@ -141,4 +144,34 @@ test("a job that finished long ago leaves the board unless the owner asks for fi
   expect(ids(false, "old")).toEqual(["old", "new", "busy"]);
   expect(ids(true, null)).toEqual(["old", "new", "busy"]);
   expect(visible(data(job("old", "done", 0)), false, now, null)).toEqual([]);
+});
+
+test("the list of projects written by the collector reads back as it was", () => {
+  const repos = [
+    { name: "harbor", branch: "main", dirty: 3, ahead: 1, lastCommitDays: 0, hasSession: true, remote: "github" },
+    { name: "empty-one", branch: "", dirty: 0, ahead: 0, lastCommitDays: null, hasSession: false, remote: "none" },
+  ];
+  expect(parseRepos(`# title (2)\n\n${renderRepos(repos)}\n`)).toEqual(repos);
+  expect(parseRepos("")).toEqual([]);
+});
+
+const note = (file: string, over: Partial<Note>): Note => ({ file, title: file, kind: "todo", status: "open", project: "harbor", ...over });
+const NOON = new Date("2026-03-10T12:00:00").getTime();
+
+test("up next is the todo with the nearest date, then a todo, then the plan, then an idea, and only a past date is late", () => {
+  const plans = new Map([["harbor", "/go phase 2 ตาม docs/plans/harbor.md"]]);
+  const step = (...notes: Note[]) => nextStep("harbor", notes, plans, NOON);
+  expect(step(note("a.md", {}), note("b.md", { due: "2026-03-08", title: "harbor: Pay the invoice" }), note("c.md", { due: "2026-03-09" }))).toEqual({ text: "Pay the invoice", tag: "Late", days: 2, note: "b.md" });
+  expect(step(note("b.md", { due: "2026-03-10" }))).toMatchObject({ tag: "To do", days: 0 });
+  expect(step(note("d.md", { status: "done" }), note("e.md", { project: "lantern" }), note("i.md", { kind: "idea" }))).toEqual({ text: "phase 2", tag: "Next", days: null, note: null });
+  expect(nextStep("harbor", [note("i.md", { kind: "idea", status: "thinking" })], new Map(), NOON)).toMatchObject({ tag: "Idea", note: "i.md" });
+  expect(nextStep("harbor", [], new Map(), NOON)).toBeNull();
+});
+
+test("a job lands on the day it started, the oldest and today's included, and a project at work comes first", () => {
+  const at = (days: number, clock: string) => new Date(new Date(`2026-03-10T${clock}`).getTime() - days * 86_400_000).toISOString();
+  const start = (project: string, days: number, clock = "09:00:00") => ({ project, startedAt: at(days, clock) });
+  const rows = rowsOf([start("busy", 0, "00:00:01"), start("busy", 0), start("busy", 29, "23:59:00"), start("busy", 30), start("small", 3), { project: "bad", startedAt: "nonsense" }], ["small"], [], new Map(), NOON);
+  expect(rows.map((r) => r.project)).toEqual(["small", "busy"]);
+  expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
