@@ -2,6 +2,7 @@ import "./tokens.css";
 import "./ui/ui.css";
 import "./live/live.css";
 import "./projects/projects.css";
+import "./notes/notes.css";
 import { type MouseEvent, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Me, type Page, PAGES } from "../lib/web/types.ts";
@@ -9,6 +10,7 @@ import { useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
 import { LivePage } from "./live/LivePage.tsx";
 import { MeContext } from "./me.ts";
+import { NotesPage } from "./notes/NotesPage.tsx";
 import { ProjectsPage } from "./projects/ProjectsPage.tsx";
 import { type Go, GoContext } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
@@ -82,6 +84,7 @@ function App() {
         <MeContext value={me.data}>
           {page === "live" && <LivePage job={query.get("job")} />}
           {page === "projects" && <ProjectsPage />}
+          {page === "notes" && <NotesPage note={query.get("note")} />}
         </MeContext>
       )}
     </GoContext>

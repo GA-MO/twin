@@ -7,6 +7,7 @@ import { jobDetail, stillFile } from "./detail.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import { refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
+import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { projectsData } from "./projects.ts";
 import { createReader } from "./read.ts";
 import { type ActResult, type Me, type Page, PAGES } from "./types.ts";
@@ -99,7 +100,10 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
       const now = Date.now();
       return projectsData(reader.open(now), now);
     }, 5_000),
-    notes: createFeed(() => null, 5_000),
+    notes: createFeed(() => {
+      const now = Date.now();
+      return notesData(reader.open(now), now);
+    }, 5_000),
     profile: createFeed(() => null, 10_000),
   };
   const poke = () => PAGES.forEach((p) => feeds[p].poke());
@@ -147,6 +151,11 @@ export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { 
       const open = reader.one(rest[0] ?? "", Date.now());
       return open ? json(jobDetail(open)) : notFound();
     }
+    if (kind === "note") {
+      const note = noteDetail(rest[0] ?? "");
+      return note ? json(note) : notFound();
+    }
+    if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {
       const open = reader.one(rest[0] ?? "", Date.now());
       const file = open ? stillFile(open, rest[1] ?? "", Number(rest[2])) : null;

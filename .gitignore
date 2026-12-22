@@ -4,6 +4,8 @@ runs/
 profile/
 notes/
 journal/
+!/web/notes/
+!/web/profile/
 .claude/settings.local.json
 .claude/launch.json
 .twin-scratch/

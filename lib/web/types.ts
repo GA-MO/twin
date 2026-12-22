@@ -52,11 +52,11 @@ export type ProjectsData = { cards: ProjectCard[]; rows: ProjectRow[]; from: num
 
 export type NoteKind = "idea" | "todo" | "decision" | "fact" | "meeting" | "seed" | "feedback";
 
-export type NoteRow = { file: string; title: string; kind: NoteKind; isOpen: boolean; project: string | null; date: string; due: string | null };
+export type NoteRow = { file: string; title: string; kind: NoteKind; isOpen: boolean; project: string | null; date: string; due: string | null; changedAt: number };
 
-export type NotesData = { today: string; notes: NoteRow[]; problems: { file: string; problem: string }[] };
+export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 
-export type NoteDetail = { note: NoteRow; status: string; source: string | null; html: string; jobs: Job[] };
+export type NoteDetail = { note: NoteRow; status: string; source: string | null; html: string };
 
 export type SearchHit = { file: string; line: string };
 

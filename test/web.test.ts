@@ -125,6 +125,27 @@ test("a body the page would never send is refused", async () => {
   expect((await fetch(`${web.url}/../twin.ts`)).status).toBe(404);
 });
 
+test("notes are listed, searched in full and read, and no path reaches a file that is not a note", async () => {
+  s.write("notes/2026-01-02-tea.md", "---\nkind: idea\nproject: harbor\n---\n# Tea house\n\nSells **jasmine** tea near the pier\n\n<script>alert(1)</script>");
+  s.write("notes/2026-01-03-paint.md", "---\nkind: todo\ndue: 2026-01-09\n---\n# ทาสีประตู\n\nสีฟ้า");
+  s.write("notes/2026-01-04-broken.md", "---\nkind: nonsense\n---\n# Broken");
+  s.write("secret.md", "# not a note");
+  const get = async (path: string) => (await fetch(web.url + path)).json();
+  const notes = watch("notes");
+  const listed = await notes.until((m) => m.ok && m.data.notes.length === 2);
+  expect(listed.ok && listed.data.notes.map((n) => [n.title, n.kind, n.due])).toEqual([["ทาสีประตู", "todo", "2026-01-09"], ["Tea house", "idea", null]]);
+  expect(listed.ok && listed.data.problems.map((p) => p.file)).toEqual(["2026-01-04-broken.md"]);
+  await notes.close();
+  expect(await get("/api/search?q=JASMINE%20harbor")).toEqual([{ file: "2026-01-02-tea.md", line: "Sells jasmine tea near the pier" }]);
+  expect(await get(`/api/search?q=${encodeURIComponent("ฟ้า")}`)).toHaveLength(1);
+  expect(await get("/api/search?q=jasmine%20nowhere")).toEqual([]);
+  expect(await get("/api/search?q=%20")).toEqual([]);
+  const tea = await get("/api/note/2026-01-02-tea.md");
+  expect(tea.html).toContain("<strong>jasmine</strong>");
+  expect(tea.html).not.toContain("<script");
+  for (const path of ["..%2Fsecret.md", "%2Fetc%2Fhosts", "2026-01-04-broken.md", ""]) expect((await fetch(`${web.url}/api/note/${path}`)).status).toBe(404);
+});
+
 test("every page is served with a policy that keeps other origins out", async () => {
   for (const path of ["/", "/live", "/projects", "/notes", "/profile"]) {
     const r = await fetch(web.url + path);

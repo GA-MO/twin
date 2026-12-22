@@ -51,7 +51,10 @@
   .month header p{grid-column:1/-1}
   .month li{padding:12px 0 14px;grid-template-rows:auto}
   .days{margin:0 6px}
-  .next{grid-column:1;min-height:44px}
+  .month li{position:relative}
+  .next{grid-column:1;min-height:40px;padding-right:0}
+  .next em{position:absolute;right:0;top:13px}
+  .month li b{padding-right:96px}
   .next span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
   .btn.all{width:100%}
   .repos{padding:4px 14px}
