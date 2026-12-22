@@ -28,7 +28,7 @@ const CLIENT = join(CODE_ROOT, "web");
 
 type Asset = { body: Blob; type: string };
 
-async function bundle(): Promise<{ assets: Map<string, Asset>; build: string }> {
+export async function bundle(): Promise<{ assets: Map<string, Asset>; build: string }> {
   const out = await Bun.build({
     entrypoints: [join(CLIENT, "app.tsx")],
     target: "browser",

@@ -4,7 +4,7 @@ type Step = { title: string; body: string; code?: string };
 
 export type HomeCopy = {
   meta: { title: string; description: string };
-  eyebrows: { flow: string; brief: string; learn: string; work: string; data: string };
+  eyebrows: { flow: string; web: string; brief: string; learn: string; work: string; data: string };
   flow: {
     title: string;
     body: string;
@@ -31,6 +31,7 @@ export type HomeCopy = {
     band: { kind: string; ask: string; meta: string; primary: string; secondary: string };
     status: string;
   };
+  web: { title: string; body: string; more: string; label: string; caption: string; play: string; pause: string; pages: { name: string; body: string }[] };
   brief: { title: string; body: string; more: string; label: string; caption: string };
   learn: {
     title: string;
@@ -54,7 +55,7 @@ const en: HomeCopy = {
     description:
       'twin knows what is waiting for you before you type, decides the way you decide, and asks before it does anything you have not trusted it with. Everything it learns stays in files on your machine.',
   },
-  eyebrows: { flow: 'How it works', brief: 'Brief', learn: 'Identity', work: 'Dispatch', data: 'Your data' },
+  eyebrows: { flow: 'How it works', web: 'Web page', brief: 'Brief', learn: 'Identity', work: 'Dispatch', data: 'Your data' },
   flow: {
     title: 'You ask once and press one button. twin does the rest.',
     body: 'One piece of work across a day. Collectors and a morning plan get it ready before you open a session. twin hands it to a worker, sends the worker back to click what it changed, counts the commits itself, and stops for you only at the push. After the merge, it closes the run.',
@@ -93,6 +94,21 @@ const en: HomeCopy = {
       secondary: 'Report',
     },
     status: '1 waiting on you · 1 in progress',
+  },
+  web: {
+    title: 'See everything at once, in your browser.',
+    body: 'Press Web above the prompt. One page shows every chat, the workers it sent and what each one is doing now. A job that waits for you has its question and its button right on the card.',
+    more: 'Every page, with pictures',
+    label: 'The Live page. You are at the top, two chats under you, and three workers under them. One worker asks to push, with an Approve the push button. Light runs along the lines to the two that are working.',
+    caption: 'Sample data. The page runs on your computer only.',
+    play: 'Play',
+    pause: 'Pause',
+    pages: [
+      { name: 'Projects', body: 'What waits in each project, and what is next.' },
+      { name: 'Notes', body: 'What is due, what you decided and why.' },
+      { name: 'Growth', body: 'Whether your agent is getting better, and what to fix next.' },
+      { name: 'Profile', body: 'What it may do alone, and who it thinks you are.' },
+    ],
   },
   brief: {
     title: 'Every session starts with a brief.',
@@ -168,7 +184,7 @@ const th: HomeCopy = {
     description:
       'twin รู้ว่ามีงานอะไรรอคุณก่อนคุณพิมพ์คำแรก ตัดสินใจแบบที่คุณตัดสินใจ และขออนุญาตก่อนทำเรื่องที่คุณยังไม่ไว้ใจให้ทำ ทุกอย่างที่มันเรียนรู้เก็บเป็นไฟล์ในเครื่องของคุณ',
   },
-  eyebrows: { flow: 'ระบบทำงานอย่างไร', brief: 'Brief', learn: 'ตัวตน', work: 'Dispatch', data: 'ข้อมูลของคุณ' },
+  eyebrows: { flow: 'ระบบทำงานอย่างไร', web: 'หน้าเว็บ', brief: 'Brief', learn: 'ตัวตน', work: 'Dispatch', data: 'ข้อมูลของคุณ' },
   flow: {
     title: 'คุณสั่งครั้งเดียว กดปุ่มครั้งเดียว ที่เหลือ twin ทำ',
     body: 'งานหนึ่งชิ้นตลอดหนึ่งวัน collector กับ plan ตอนเช้าเตรียมงานไว้ก่อนคุณเปิด session twin ส่งงานให้ worker สั่งให้กลับไปคลิกทุกหน้าที่แก้ นับ commit เอง แล้วหยุดรอคุณแค่ตอน push พอ merge แล้วก็ปิดงานให้เอง',
@@ -207,6 +223,21 @@ const th: HomeCopy = {
       secondary: 'Report',
     },
     status: '1 waiting on you · 1 in progress',
+  },
+  web: {
+    title: 'เห็นทั้งหมดพร้อมกันในเบราว์เซอร์',
+    body: 'กด Web เหนือช่องพิมพ์ หน้าเดียวเห็นทุกแชต worker ที่แต่ละแชตส่งไป และตอนนี้แต่ละตัวทำอะไรอยู่ งานที่รอคุณมีคำถามกับปุ่มตอบอยู่บนการ์ดเลย',
+    more: 'ดูครบทุกหน้าพร้อมรูป',
+    label: 'หน้า Live คุณอยู่บนสุด ใต้คุณมีสองแชต และใต้แชตมี worker สามตัว ตัวหนึ่งขอ push มีปุ่ม Approve the push มีแสงวิ่งตามเส้นไปหาอีกสองตัวที่กำลังทำงาน',
+    caption: 'ข้อมูลตัวอย่าง หน้านี้รันในเครื่องคุณเท่านั้น',
+    play: 'เล่น',
+    pause: 'หยุด',
+    pages: [
+      { name: 'Projects', body: 'แต่ละโปรเจกต์มีอะไรรออยู่ และเรื่องถัดไป' },
+      { name: 'Notes', body: 'อะไรถึงกำหนด เคยตัดสินใจอะไรไว้ เพราะอะไร' },
+      { name: 'Growth', body: 'agent ดีขึ้นไหม และควรแก้อะไรต่อ' },
+      { name: 'Profile', body: 'ทำอะไรเองได้ และเข้าใจว่าคุณเป็นใคร' },
+    ],
   },
   brief: {
     title: 'เปิดคุยครั้งไหน ก็เริ่มจาก brief',

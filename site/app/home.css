@@ -124,6 +124,66 @@
   }
 }
 
+.home-film {
+  margin: 2.5rem 0 0;
+}
+
+.home-film > div {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 1rem;
+  background: #0b0d11;
+}
+
+.home-film img,
+.home-film video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.home-film video {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+}
+
+.home-film video[data-shown='true'] {
+  opacity: 1;
+}
+
+.home-film figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.home-film button {
+  flex: none;
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+}
+
+.home-film button:hover {
+  background: var(--color-fd-secondary);
+  color: var(--color-fd-foreground);
+}
+
+.home-film button:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+
 .home-onboard {
   margin: 0;
   padding: 1.25rem;

@@ -42,6 +42,25 @@ twin is a repository you clone once. Open it in Claude Code (the Code tab in Cla
 
 Nothing runs in the cloud. There is no daemon and no database, and the [web page](#see-everything-at-once-in-your-browser) is served from your own machine only while you keep it open. Your identity, notes and journal stay on your machine and never reach the repo you pull updates from.
 
+## See everything at once, in your browser
+
+Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, the workers it sent and what each one is doing now. A job that waits for you has its question and its button right on the card.
+
+<a href="https://ga-mo.github.io/twin/docs/web-page"><img alt="The Live page. You are at the top, two chats under you, and three workers under them. One worker is done and asks to push, with an Approve the push button. Two are working, with the agents they sent." src="site/public/web/live.webp"></a>
+
+<table>
+  <tr>
+    <td width="50%"><img alt="The Notes page: a timeline of what is due, with one note open beside it." src="site/public/web/notes.webp"></td>
+    <td width="50%"><img alt="The Growth page: the share of jobs that needed nothing more from you rises from 45% to 84% in eight weeks, with what to fix next." src="site/public/web/growth.webp"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Notes</b><br>What is due, what you decided and why. Search all of it, and mark things done.</td>
+    <td valign="top"><b>Growth</b><br>Whether your agent is getting better, what to fix next, and every answer it gave for you.</td>
+  </tr>
+</table>
+
+**Projects** shows what waits in each project, and **Profile** shows what your agent may do and who it thinks you are. The page runs on your computer only. [Every page, with pictures →](https://ga-mo.github.io/twin/docs/web-page)
+
 ## Every session starts with a brief
 
 Small collectors (calendar, projects, notes, runs, dependency advisories, disk, a daily news radar, a daily look at its own repeated mistakes) read your day in the background. When a session opens, one hook ranks what they found into a short list, so the first answer comes from your day instead of an empty context. Turn each collector on or off.
@@ -88,22 +107,6 @@ Press **Open** on the band or type `/twin`. A pane beside the chat lists:
 [How the band and the pane work →](https://ga-mo.github.io/twin/docs/daily-use)
 
 <br clear="right">
-
-### See everything at once, in your browser
-
-Press **Web** on the band above the prompt or in the `/twin` pane, or type `/twin-web`. It starts the page if it is not running and opens it in your browser. The page's server closes itself 30 minutes after you close the last page.
-
-From a terminal, `bun twin.ts web --open` does the same. `bun twin.ts web` prints the address and runs until you press Ctrl+C. `bun twin.ts web --stop` closes it, however it was started.
-
-- **Live**: you, one face per chat, the workers it sent and the agents each worker sent, on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card. Open a job to read the brief it got
-- **Projects**: what waits in each project, its jobs over 30 days and what is next
-- **Notes**: what is due, what is recent, and search over every note. Mark them done or drop them, one or many at a time, with undo; nothing is ever deleted. Pictures, video and sound kept with a note show inside it
-- **Growth**: whether the agent is getting better week by week, which of its mistakes to fix next, and every answer it gave for you with the question it was asked
-- **Profile**: what is connected, how often each skill was used, what the agent may do, who it thinks you are in full, and when your notes and code were last saved to git. Pick how the characters look here, Glass or Candy
-
-The version you run is at the top right of every page. When a newer one is out it turns into an **Update** button that says what changed before you press it.
-
-Answers go to the worker five seconds after you press, so you can undo. The page listens only on this computer and refuses requests from other websites. Another account signed in to the same computer could open it, so on a shared machine close it with `--stop` when you are done.
 
 ## Quick start
 

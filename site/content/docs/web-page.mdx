@@ -1,0 +1,72 @@
+---
+title: The web page
+description: Every chat, worker, project and note on one page in your browser, and what you can do from there.
+---
+
+The web page shows what your agent is doing across every chat and every project. You can answer a waiting job, close a note, and see whether the agent is getting better.
+
+The pictures on this page use sample data. The agent in them is called nok. Yours shows the name you gave it.
+
+## Open it
+
+Press **Web** on the band above the prompt or in the `/twin` panel, or type `/twin-web`. If the page is not running, twin starts it, and then your browser opens it.
+
+You do not need to close it. The server stops 30 minutes after you close the last page. For the terminal commands, see [`web`](/docs/reference/cli#web).
+
+## Live: who is doing what
+
+![The Live page. You are at the top, two chats are under you, and three workers are under the chats. One worker asks to push. Two are working, with the agents they sent.](/web/live.webp)
+
+You are at the top. Under you is one face for each chat, then the workers that the chat sent, then the agents that each worker sent. The board updates by itself. Drag it to move around and scroll to zoom.
+
+A job that waits for you has an orange line and a button on its card.
+
+- To approve or answer, press the button on the card. If the question needs your own words, the button opens the job so that you can write them. The answer goes to the worker five seconds after you send it, and until then you can press **Undo**.
+- To read more first, press **See what it asks**.
+- To read what a worker was told to do, open its card and choose **Brief**.
+
+## Projects: what waits in each one
+
+![The Projects page. Cards at the top show the jobs in progress. Under them, one line for each project shows its jobs over 30 days and what is next.](/web/projects.webp)
+
+The cards at the top are the jobs that wait for you or are still running. Under them, the projects that had jobs in the last 30 days have one line each, with a dot for every day that had jobs, and the next step. To see the rest, press **Show all projects** at the bottom. An orange label, such as **2 days late**, means that the due date has passed. If a next step comes from a note, press it to open that note.
+
+## Notes: what is due and what you decided
+
+![The Notes page. A timeline of what is due is on the left, and one open note is on the right.](/web/notes.webp)
+
+Notes that are due come first, then the recent ones. Choose a kind, such as **Decisions** or **Ideas**, or search every note, closed ones included.
+
+Press **Done** or **Drop** to close a note. To close many at once, press **Select** first. You can undo both, and twin never deletes the file. Pictures, video and sound that you kept with a note play inside it.
+
+## Growth: whether it is getting better
+
+![The Growth page. A line rises from 45% to 84% over eight weeks. Under it are what the agent did this week, what it is weakest at, and what to fix next.](/web/growth.webp)
+
+The line is the share of jobs that needed nothing more from you, week by week. The triangles mark the days you improved the agent, so you can see whether a change helped.
+
+- **Did for you this week** counts what the agent did in your place. Press **See all** to read each question it was asked and the answer it gave.
+- **Weakest at** shows the kinds of work it gets wrong most often.
+- **Fix next** lists fixes that the agent drafted from its own mistakes. Open one to read what you said at the time and what would change. **Fix this** opens a chat with the fix filled in, and **Not this one** sets it aside.
+
+## Profile: who it is and what it may do
+
+![The Profile page. The agent and its two looks are on the left. What it may do, its connections and its skills are on the right.](/web/profile.webp)
+
+The four columns show what the agent does quietly, what it does and then tells you, what it asks you first, and what it never does. Under them are its connections and its skills. If you let the agent read your Claude history, each skill also shows how often you used it.
+
+- To read everything it knows about how you work, press **Read who … is**, the button with your agent's name.
+- To see when your notes and your code were last saved to git, look under the agent's name.
+- To change how the characters look, choose **Glass** or **Candy**.
+
+## Update from any page
+
+The version you run is at the top right. When a newer version is out, an **Update** button takes its place. Press it to read what changed before you update.
+
+## Who can open it
+
+The server listens only on your computer and refuses requests that come from other websites. Someone signed in to another account on the same computer could still open the page. On a shared computer, close it when you are done:
+
+```bash
+bun twin.ts web --stop
+```

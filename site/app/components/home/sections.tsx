@@ -11,6 +11,7 @@ import { Rich } from '@/components/parts/rich';
 import { IsoScene } from './iso';
 import { copy as isoCopy } from '../../../iso/copy';
 import { LineField } from './line-field';
+import { LiveFilm } from './live-film';
 import { Terminal } from './terminal';
 
 const shell = 'mx-auto w-full max-w-[1160px] px-4 md:px-8';
@@ -60,6 +61,32 @@ export function HowItWorks({ c, eyebrow, lang }: { c: HomeCopy['flow']; eyebrow:
         <p className="mt-4 max-w-[44rem] text-[0.975rem] leading-relaxed text-fd-muted-foreground">{c.body}</p>
         <IsoScene id="flow" lang={lang} label={c.label} className="mt-10" />
         <p className="home-iso-note">{c.note}</p>
+      </div>
+    </section>
+  );
+}
+
+export function Web({ c, eyebrow, docs }: { c: HomeCopy['web']; eyebrow: string; docs: string }) {
+  return (
+    <section aria-labelledby="web" className="home-section">
+      <div className={`${shell} py-20 md:py-28`}>
+        <p className="home-eyebrow">{eyebrow}</p>
+        <h2 id="web" className="home-h2 max-w-[44rem]">
+          {c.title}
+        </h2>
+        <p className="mt-4 max-w-[44rem] text-[0.975rem] leading-relaxed text-fd-muted-foreground">{c.body}</p>
+        <Link to={`${docs}/web-page`} className="home-link mt-3">
+          {c.more}
+        </Link>
+        <LiveFilm c={c} />
+        <dl className="mt-10 grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+          {c.pages.map((page) => (
+            <div key={page.name}>
+              <dt className="font-display text-[1.1rem] font-semibold">{page.name}</dt>
+              <dd className="mt-1.5 text-[0.9rem] leading-relaxed text-fd-muted-foreground">{page.body}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </section>
   );

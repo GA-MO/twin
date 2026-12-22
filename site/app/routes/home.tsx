@@ -4,7 +4,7 @@ import { baseOptions } from '@/lib/layout.shared';
 import { localePrefix, toLocale } from '@/lib/i18n';
 import { siteUrl } from '@/lib/shared';
 import { copy } from '@/components/home/copy';
-import { Brief, Data, Footer, Hero, HowItWorks, Install, Learn, Work } from '@/components/home/sections';
+import { Brief, Data, Footer, Hero, HowItWorks, Install, Learn, Web, Work } from '@/components/home/sections';
 import { IsoRuntime } from '@/components/home/iso';
 import '../home.css';
 
@@ -42,6 +42,7 @@ export default function Home({ loaderData }: Route.ComponentProps) {
       <main className="flex-1">
         <Hero c={c} docs={docs} />
         <HowItWorks c={c.flow} eyebrow={c.eyebrows.flow} lang={locale} />
+        <Web c={c.web} eyebrow={c.eyebrows.web} docs={docs} />
         <Brief c={c.brief} eyebrow={c.eyebrows.brief} lang={locale} docs={docs} />
         <Learn c={c.learn} eyebrow={c.eyebrows.learn} lang={locale} docs={docs} />
         <Work c={c.work} eyebrow={c.eyebrows.work} lang={locale} docs={docs} />
