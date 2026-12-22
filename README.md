@@ -40,7 +40,7 @@
 
 twin is a repository you clone once. Open it in Claude Code (the Code tab in Claude Desktop, or `claude` in a terminal) and the session is your agent. It has read your meetings, projects, notes and running work before you type. It loads who you are from files only you own. It sends code work into your other repos as workers that cannot collide with what you are doing.
 
-Nothing runs in the cloud. There is no daemon, no database and no server. Your identity, notes and journal stay on your machine and never reach the repo you pull updates from.
+Nothing runs in the cloud. There is no daemon and no database, and the [web page](#see-everything-at-once-in-your-browser) is served from your own machine only while you keep it open. Your identity, notes and journal stay on your machine and never reach the repo you pull updates from.
 
 ## Every session starts with a brief
 
@@ -88,6 +88,21 @@ Press **Open** on the band or type `/twin`. A pane beside the chat lists:
 [How the band and the pane work →](https://ga-mo.github.io/twin/docs/daily-use)
 
 <br clear="right">
+
+### See everything at once, in your browser
+
+```bash
+bun twin.ts web
+```
+
+It prints an address such as `http://127.0.0.1:4700`. Open it on this computer. Press Ctrl+C to stop it.
+
+- **Live**: you, your chats, their jobs and subagents on a board you can drag and zoom. It updates by itself, and a job that waits shows its question and buttons on its card
+- **Projects**: what waits in each project, its jobs over 30 days and what is next
+- **Notes**: what is due, what is recent, and search over every note
+- **Profile**: what is connected, how often each skill was used, and what the agent may do
+
+Answers go to the worker five seconds after you press, so you can undo. The page listens only on this computer and refuses requests from other websites. Another account signed in to the same computer could open it, so stop it on a shared machine.
 
 ## Quick start
 
