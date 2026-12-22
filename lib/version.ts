@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { lang, tr } from "./lang.ts";
-import { ROOT } from "./profile.ts";
+import { CODE_ROOT } from "./profile.ts";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 const Package = z.object({ version: z.string().regex(SEMVER) });
@@ -18,7 +18,7 @@ export const parseVersion = (packageJson: string): string | null => {
 };
 
 function ownVersion(): string {
-  const version = parseVersion(readFileSync(join(ROOT, "package.json"), "utf8"));
+  const version = parseVersion(readFileSync(join(CODE_ROOT, "package.json"), "utf8"));
   if (!version) throw new Error(tr("package.json ของ twin ไม่มี version แบบ x.y.z: git checkout -- package.json แล้วลองใหม่", "twin's package.json has no x.y.z version: git checkout -- package.json, then try again"));
   return version;
 }
@@ -46,7 +46,7 @@ export function parseChangelog(text: string): Release[] {
 
 export const CHANGELOG = () => (lang() === "th" ? "CHANGELOG.th.md" : "CHANGELOG.md");
 
-export function changesBetween(from: string | null, to: string, root = ROOT): string[] {
+export function changesBetween(from: string | null, to: string, root = CODE_ROOT): string[] {
   const file = join(root, CHANGELOG());
   return existsSync(file) ? changesIn(readFileSync(file, "utf8"), from, to) : [];
 }

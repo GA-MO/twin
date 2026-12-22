@@ -1,10 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Lane, ReportSummary, Run, Snapshot, Subagent } from '../types'
+import { isQuiet, lane } from './lanes.ts'
 
 export const MAX_BARS = 2
 const SHOWN_AGENTS = 3
-const QUIET_MS = 10 * 60_000
 const SENT_FOR_MS = 10 * 60_000
 
 export type Ui = ReturnType<EngineInterface['ui']['resolve']>
@@ -73,14 +73,6 @@ export function since(ms: number, now: number) {
 export const ago = (ms: number, now: number) => (since(ms, now) === 'now' ? 'just now' : `${since(ms, now)} ago`)
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-const isQuiet = (run: Run, now: number) => run.status === 'running' && now - run.activeAt >= QUIET_MS
-
-function lane(run: Run): Lane {
-  if (run.status === 'running' || run.handling) return 'running'
-  if (run.status === 'crashed' || run.outcome !== 'done') return 'you'
-  return run.commits > 0 && !run.pushed ? 'ship' : 'done'
-}
 
 function split(runs: Run[]) {
   const of = (l: Lane) => runs.filter(r => lane(r) === l)

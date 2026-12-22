@@ -1,0 +1,58 @@
+import type { Chat, Job, LiveData } from "../../lib/web/types.ts";
+import type { Sent } from "../feed.ts";
+import { plural } from "../format.ts";
+import type { BoardModel } from "./board.ts";
+import type { Kind } from "./lights.ts";
+
+const RECENT_MS = 10 * 60_000;
+export const MAX_SUBS = 16;
+
+export type SentOf = (job: Job) => Sent | null;
+
+export const isOver = (j: Job) => j.state === "ship" || j.state === "done";
+export const isWaiting = (j: Job) => j.state === "asking" || j.state === "stuck";
+
+export function visible(data: LiveData, showsOver: boolean, now: number, asked: string | null): Chat[] {
+  const isShown = (j: Job) => showsOver || !isOver(j) || j.id === asked || (j.finishedAt !== null && now - j.finishedAt < RECENT_MS);
+  return data.chats.map((c) => ({ ...c, jobs: c.jobs.filter(isShown) })).filter((c) => c.jobs.length);
+}
+
+export type Tally = { waiting: number; working: number; over: number };
+
+export function tally(data: LiveData, sentOf: SentOf): Tally {
+  const jobs = data.chats.flatMap((c) => c.jobs);
+  const waiting = jobs.filter((j) => isWaiting(j) && (!sentOf(j) || sentOf(j)?.state === "failed")).length;
+  const over = jobs.filter(isOver).length;
+  return { waiting, over, working: jobs.length - waiting - over };
+}
+
+const are = (n: number) => (n === 1 ? "is" : "are");
+
+export function headline({ waiting, working, over }: Tally): { title: string; more: string | null; over: string | null } {
+  const finished = over ? `${over} ${are(over)} finished.` : null;
+  if (waiting) return { title: `${plural(waiting, "job")} ${waiting === 1 ? "needs" : "need"} you.`, more: working ? `${working} more ${are(working)} working.` : null, over: finished };
+  if (working) return { title: `${plural(working, "job")} ${are(working)} working.`, more: "Nobody is stuck.", over: finished };
+  return over ? { title: "Nothing is running.", more: null, over: finished } : { title: "Nothing is running.", more: null, over: null };
+}
+
+export function kindOf(job: Job, sent: Sent | null): Kind {
+  if (isOver(job)) return "done";
+  if (sent?.state === "held") return "held";
+  if (sent && sent.state !== "failed") return "live";
+  return isWaiting(job) ? "ask" : "live";
+}
+
+export const shownSubs = (job: Job) => job.subs.slice(0, MAX_SUBS);
+
+export const toModel = (chats: Chat[], opened: string | null, sentOf: SentOf): BoardModel => ({
+  opened,
+  chats: chats.map((c) => ({
+    key: c.id,
+    jobs: c.jobs.map((j) => ({
+      key: j.id,
+      kind: kindOf(j, sentOf(j)),
+      calls: j.pace,
+      subs: shownSubs(j).map((s) => ({ key: s.id, kind: s.isRunning ? "live" : "done", calls: s.calls })),
+    })),
+  })),
+});

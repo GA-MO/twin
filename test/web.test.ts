@@ -1,0 +1,150 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import type { AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
+import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
+
+let s: WebFixture;
+let web: WebServer;
+let project = "";
+
+beforeAll(async () => {
+  s = webFixture();
+  project = s.project("harbor");
+  s.chats([{ id: "chat-one", name: "Fix the harbor app" }]);
+  web = await s.serve();
+}, 60_000);
+
+afterAll(async () => {
+  await web.stop();
+  s.remove();
+});
+
+function watch<P extends Page>(page: P) {
+  const stop = new AbortController();
+  const seen: FeedMessage<P>[] = [];
+  const reading = fetch(`${web.url}/api/feed/${page}`, { signal: stop.signal }).then(async (r) => {
+    let text = "";
+    for await (const chunk of r.body!.pipeThrough(new TextDecoderStream())) {
+      text += chunk;
+      for (let cut = text.indexOf("\n\n"); cut >= 0; cut = text.indexOf("\n\n")) {
+        if (text.startsWith("data: ")) seen.push(JSON.parse(text.slice(6, cut)));
+        text = text.slice(cut + 2);
+      }
+    }
+  });
+  const done = reading.catch(() => {});
+  return {
+    async until(is: (message: FeedMessage<P>) => boolean, ms = 15_000): Promise<FeedMessage<P>> {
+      for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(40)) {
+        const last = seen.at(-1);
+        if (last && is(last)) return last;
+      }
+      throw new Error(`the page never showed it. Last: ${JSON.stringify(seen.at(-1))}`);
+    },
+    close: () => (stop.abort(), done),
+  };
+}
+
+const jobIn = (message: FeedMessage<"live">, id: string): Job | undefined => (message.ok ? message.data.chats.flatMap((c) => c.jobs).find((j) => j.id === id) : undefined);
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(web.url + path, { method: "POST", body: JSON.stringify(body), headers: { origin: web.url, "content-type": "application/json", "x-twin-act": "1", ...headers } });
+const answer = async (body: AnswerBody) => (await post("/api/answer", body)).json();
+
+test("a job starts, asks, is answered from the page and finishes, and the open page follows without a reload", async () => {
+  const live = watch("live");
+  const first = await live.until((m) => m.ok);
+  expect(first).toEqual({ ok: true, data: { chats: [] } satisfies LiveData });
+
+  const id = s.dispatch(project, "save-button", s.brief("The save button works"), "chat-one");
+  s.say(id, "Reading the form", [{ id: "agent-a", title: "Check the tests", isRunning: true, calls: 3 }]);
+  const started = await live.until((m) => (jobIn(m, id)?.subs.length ?? 0) > 0);
+  expect(started.ok && started.data.chats.map((c) => [c.name, c.isOpen])).toEqual([["Fix the harbor app", true]]);
+  expect(jobIn(started, id)).toMatchObject({ project: "harbor", title: "The save button works", state: "working", now: "Reading the form", need: null, subs: [{ title: "Check the tests", isRunning: true, calls: 3 }] });
+
+  s.finish("save-button", { outcome: "needs-input", question: "Save on blur or on click?", answers: ["On click", "On blur"] });
+  const reviewing = await live.until((m) => jobIn(m, id)?.now.includes("reviewing") === true);
+  expect(jobIn(reviewing, id)).toMatchObject({ state: "working", need: null, finishedAt: null });
+  await s.reviewed(id);
+  const asked = await live.until((m) => jobIn(m, id)?.state === "asking");
+  expect(jobIn(asked, id)?.need).toEqual({ kind: "question", text: "Save on blur or on click?", list: [], answers: ["On click", "On blur"] });
+
+  expect(await answer({ run: id, turn: 1, reply: { kind: "text", text: "On click, please" } })).toEqual({ ok: true });
+  await live.until((m) => jobIn(m, id)?.state === "working");
+  await Bun.sleep(400);
+  expect(s.prompts("save-button")).toContain("On click, please");
+
+  expect(await answer({ run: id, turn: 1, reply: { kind: "text", text: "Again" } })).toMatchObject({ ok: false, moved: true });
+
+  s.finish("save-button", { did: "The button saves", commits: 2 });
+  await s.reviewed(id);
+  const done = await live.until((m) => jobIn(m, id)?.state !== "working");
+  expect(jobIn(done, id)).toMatchObject({ turn: 2, commits: 2, need: null });
+  expect(["ship", "done"]).toContain(jobIn(done, id)!.state);
+  expect(s.prompts("save-button")).not.toContain("Again");
+  const detail = await (await fetch(`${web.url}/api/job/${id}`)).json();
+  expect(detail.rows).toContainEqual({ label: "Done", lines: ["The button saves"] });
+  await live.close();
+}, 60_000);
+
+test("answering from the page leaves the run with the chat that sent it", async () => {
+  const live = watch("live");
+  const id = s.dispatch(project, "owner-stays", s.brief("Owner stays"), "chat-one");
+  s.finish("owner-stays", { outcome: "needs-approval", question: "Push it?", gates_requested: ["push"] });
+  await s.reviewed(id);
+  await live.until((m) => jobIn(m, id)?.need?.kind === "approve");
+  expect(await answer({ run: id, turn: 1, reply: { kind: "approve" } })).toEqual({ ok: true });
+  const after = await live.until((m) => jobIn(m, id)?.state === "working");
+  expect(after.ok && after.data.chats.find((c) => c.jobs.some((j) => j.id === id))?.id).toBe("chat-one");
+  s.finish("owner-stays", {});
+  await s.reviewed(id);
+  await live.close();
+}, 60_000);
+
+test("a request another website could send is refused and changes nothing", async () => {
+  const body = { run: "x", turn: 1, reply: { kind: "text", text: "hi" } };
+  const status = async (headers: Record<string, string>) => (await post("/api/answer", body, headers)).status;
+  expect(await status({ origin: "https://evil.example" })).toBe(403);
+  expect(await status({ origin: "null" })).toBe(403);
+  expect(await status({ "x-twin-act": "" })).toBe(403);
+  expect(await status({ "content-type": "text/plain" })).toBe(415);
+  expect(await status({ "sec-fetch-site": "cross-site" })).toBe(403);
+  expect(await status({ "sec-fetch-site": "same-site" })).toBe(403);
+  expect(await status({ host: "evil.example" })).toBe(403);
+  expect((await fetch(`${web.url}/api/me`, { headers: { host: `rebind.example:${new URL(web.url).port}` } })).status).toBe(403);
+  expect((await fetch(`${web.url}/api/me`, { headers: { "sec-fetch-site": "cross-site" } })).status).toBe(403);
+  expect((await fetch(`${web.url}/api/me`, { method: "PUT", headers: { origin: web.url } })).status).toBe(405);
+  expect(await status({})).toBe(409);
+});
+
+test("a body the page would never send is refused", async () => {
+  const bad: unknown[] = [null, {}, { run: "../../etc", turn: 1, reply: { kind: "text", text: "a" } }, { run: "a", turn: 0, reply: { kind: "text", text: "a" } }, { run: "a", turn: 1.5, reply: { kind: "text", text: "a" } }, { run: "a", turn: 1, reply: { kind: "text", text: "  " } }, { run: "a", turn: 1, reply: { kind: "text", text: "a".repeat(20_001) } }, { run: "a", turn: 1, reply: { kind: "other" } }];
+  for (const b of bad) expect((await post("/api/answer", b)).status).toBe(400);
+  expect((await post("/api/collector", { name: "../x", act: "on" })).status).toBe(400);
+  expect((await fetch(`${web.url}/api/job/%E0%A4%A`)).status).toBe(404);
+  expect((await fetch(`${web.url}/api/job/nope`)).status).toBe(404);
+  expect((await fetch(`${web.url}/../twin.ts`)).status).toBe(404);
+});
+
+test("every page is served with a policy that keeps other origins out", async () => {
+  for (const path of ["/", "/live", "/projects", "/notes", "/profile"]) {
+    const r = await fetch(web.url + path);
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  }
+  expect(new URL(web.url).hostname).toBe("127.0.0.1");
+});
+
+test("stopping it leaves the port free, and a second start on the same port says where the first one is", async () => {
+  const own = await s.serve();
+  const port = Number(new URL(own.url).port);
+  const second = s.twin(["web", "--port", String(port)]);
+  expect(second.out).toContain(own.url);
+  expect(await own.stop()).toBe(0);
+  await expect(fetch(own.url)).rejects.toThrow();
+});
+
+test("reading another twin's folder is for the web page only", () => {
+  const r = s.twin(["runs"], "", { TWIN_READ_ROOT: s.work });
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("TWIN_READ_ROOT");
+});

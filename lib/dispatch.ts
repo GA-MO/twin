@@ -1,6 +1,6 @@
 import { $ } from "bun";
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, LOCK_MAX, LOCK_MIN, lockAsk, lockNote, mayTouchScreen, parseBrief, secretsNote } from "./briefs.ts";
@@ -56,10 +56,11 @@ const Report = z.object({
   }),
   locks: z.array(z.object({ lock: z.string().describe("The lock's id alone, such as l1"), options: z.array(z.object({ name: z.string().describe("A short label such as A"), file: z.string().describe("Absolute path of the still, table or diagram"), why: z.string() })) })),
   question: z.string().optional(),
+  answers: z.array(z.string()).max(4).describe("Short replies the owner can press to answer question, your recommendation first. Empty when question asks more than one thing or has no fixed choices"),
 });
 export type Report = z.infer<typeof Report>;
 
-const StoredReport = Report.extend({ clicked: Report.shape.clicked.default([]), inputs_tried: Report.shape.inputs_tried.default([]), design: Report.shape.design.default([]), removed: Report.shape.removed.default([]), ideas: Report.shape.ideas.default([]), ledger: Report.shape.ledger.default([]), review: Report.shape.review.default({ rounds: 0, findings: [] }), locks: Report.shape.locks.default([]) });
+const StoredReport = Report.extend({ clicked: Report.shape.clicked.default([]), inputs_tried: Report.shape.inputs_tried.default([]), design: Report.shape.design.default([]), removed: Report.shape.removed.default([]), ideas: Report.shape.ideas.default([]), ledger: Report.shape.ledger.default([]), review: Report.shape.review.default({ rounds: 0, findings: [] }), locks: Report.shape.locks.default([]), answers: Report.shape.answers.catch([]).default([]) });
 export const readsAsReport = (value: unknown) => StoredReport.safeParse(value).success;
 const { $schema: _draft, ...reportSchema } = z.toJSONSchema(Report);
 const REPORT_SCHEMA = JSON.stringify(reportSchema);
@@ -349,18 +350,64 @@ export function listRuns(): RunView[] {
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id));
 }
 
-function transcript(run: Run): string | null {
+export function openRunIds(): string[] {
+  if (!existsSync(RUNS)) return [];
+  return readdirSync(RUNS).filter((d) => existsSync(join(RUNS, d, "run.json")) && !existsSync(join(RUNS, d, "closed.md")));
+}
+
+export const briefOf = (id: string): string => {
+  const file = join(turnDir(id, 1), "prompt.md");
+  return existsSync(file) ? readFileSync(file, "utf8") : "";
+};
+
+export const hasQueued = (id: string): boolean => existsSync(queueDir(id)) && readdirSync(queueDir(id)).some((f) => f.endsWith(".json"));
+
+const transcripts = new Map<string, string>();
+
+export function transcriptOf(session: string): string | null {
+  const known = transcripts.get(session);
+  if (known && existsSync(known)) return known;
   const projects = join(HOME, ".claude/projects");
   if (!existsSync(projects)) return null;
   for (const d of readdirSync(projects)) {
-    const p = join(projects, d, `${run.session}.jsonl`);
-    if (existsSync(p)) return p;
+    const p = join(projects, d, `${session}.jsonl`);
+    if (!existsSync(p)) continue;
+    transcripts.set(session, p);
+    return p;
   }
   return null;
 }
 
+const transcript = (run: Pick<Run, "session">) => transcriptOf(run.session);
+
+const TAIL_BYTES = 256 * 1024;
+
+export function* tailLines(file: string): Generator<string> {
+  const fd = openSync(file, "r");
+  try {
+    let end = fstatSync(fd).size;
+    let rest = Buffer.alloc(0);
+    for (let step = TAIL_BYTES; end > 0; step *= 2) {
+      const start = Math.max(0, end - step);
+      const chunk = Buffer.alloc(end - start);
+      readSync(fd, chunk, 0, chunk.length, start);
+      const all = Buffer.concat([chunk, rest]);
+      const cut = start === 0 ? 0 : all.indexOf(10) + 1;
+      end = start;
+      if (start > 0 && cut === 0) {
+        rest = all;
+        continue;
+      }
+      rest = all.subarray(0, cut);
+      yield* all.subarray(cut).toString("utf8").split("\n").filter(Boolean).reverse();
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function lastText(file: string): string | null {
-  for (const l of readFileSync(file, "utf8").trim().split("\n").reverse()) {
+  for (const l of tailLines(file)) {
     try {
       const j = JSON.parse(l) as { type?: string; message?: { content?: { type: string; text?: string }[] } };
       const text = j.type === "assistant" ? j.message?.content?.find((c) => c.type === "text")?.text : undefined;
@@ -394,7 +441,7 @@ function subagents(dir: string): SubagentSummary[] {
           description: meta.data.description,
           model: meta.data.model ?? "",
           isRunning: meta.data.finished !== true,
-          doing: (lastText(log) ?? "").slice(0, 200),
+          doing: meta.data.finished === true ? "" : (lastText(log) ?? "").slice(0, 200),
           activeAt: statSync(log).mtimeMs,
         },
       ];

@@ -3,7 +3,9 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 
-export const ROOT = dirname(import.meta.dir);
+export const CODE_ROOT = dirname(import.meta.dir);
+export const READ_ROOT = process.env.TWIN_READ_ROOT || null;
+export const ROOT = READ_ROOT ? resolve(READ_ROOT) : CODE_ROOT;
 export const HOME = homedir();
 export const PROFILE_DIR = join(ROOT, "profile");
 export const PROFILE_FILE = join(PROFILE_DIR, "twin.json");

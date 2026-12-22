@@ -1,0 +1,112 @@
+import { isOpen } from "../briefs.ts";
+import type { RunSummary, RunView } from "../dispatch.ts";
+import { isQuiet, lane } from "../../mods/twin/hooks/lanes.ts";
+import type { Job, JobState, Need, ReportRow, Sub } from "./types.ts";
+
+const RECENT_MS = 10 * 60_000;
+const ITEM = /(?:^|\s)[([]?([1-9])[.)\]]\s*(?=\S)/g;
+const ASKS = /[?？]|ไหม|มั้ย|หรือ|อะไร|ไหน|เท่าไ|เมื่อไ|อย่างไร|ยังไง|\b(which|what|should|shall|do you|does|when|how|or)\b/i;
+
+const blank = (text: string | null | undefined) => ["", "-", "ไม่มี", "none"].includes((text ?? "").trim().toLowerCase());
+
+export function numbered(text: string): { intro: string; items: string[] } {
+  const marks = [...text.matchAll(ITEM)];
+  const run: { start: number; end: number }[] = [];
+  for (const m of marks) if (Number(m[1]) === run.length + 1) run.push({ start: m.index, end: m.index + m[0].length });
+  if (run.length < 2) return { intro: text, items: [] };
+  return {
+    intro: text.slice(0, run[0]!.start).trim(),
+    items: run.map((r, i) => text.slice(r.end, run[i + 1]?.start ?? text.length).trim().replace(/[,;]$/, "")),
+  };
+}
+
+export function questionsIn(text: string): { text: string; list: string[] } {
+  const { intro, items } = numbered(text);
+  return items.filter((q) => ASKS.test(q)).length * 2 > items.length ? { text: intro, list: items } : { text, list: [] };
+}
+
+export const briefHead = (prompt: string): string => prompt.trimStart().split(/\n\s*\n/)[0] ?? "";
+
+export const goalOf = (prompt: string): string | null => briefHead(prompt).match(/^\s*เป้าหมาย:\s*(\S.*)$/m)?.[1]?.trim() ?? null;
+
+export const noteOf = (prompt: string): string | null => briefHead(prompt).match(/\bnotes\/([^\s/,)]+\.md)\b/)?.[1] ?? null;
+
+export const planOf = (slug: string, prompt: string): string | null =>
+  prompt.match(/\bdocs\/plans\/([\w.-]+\.md)\b/)?.[0] ?? (slug.startsWith("plan-") ? `docs/plans/${slug}.md` : null);
+
+export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; subs: Sub[]; queued: boolean };
+
+function needOf(v: RunView, image: (lock: string, option: number) => string | null): Need | null {
+  if (v.status === "running" || v.status === "closed") return null;
+  if (v.status === "crashed") return { kind: "stuck", text: "The worker stopped before it could report. Send it a message to carry on." };
+  const report = v.report;
+  if (!report) return { kind: "stuck", text: v.answer ?? v.rawResult ?? "The worker finished without a report." };
+  const waiting = v.locks.filter(isOpen);
+  const picks = waiting.flatMap((l) => {
+    const options = report.locks.find((r) => r.lock.trim().toLowerCase() === l.id)?.options ?? [];
+    return options.length ? [{ id: l.id, part: l.part, options: options.map((o, i) => ({ name: o.name, why: o.why, image: image(l.id, i) })) }] : [];
+  });
+  if (picks.length) return { kind: "pick", text: blank(report.question) ? "Pick one to build from." : report.question!, locks: picks };
+  if (report.outcome === "needs-approval") {
+    const why = !blank(report.question) ? report.question! : !blank(report.pending) ? report.pending : report.did;
+    return { kind: "approve", text: why, gates: report.gates_requested };
+  }
+  if (report.outcome === "blocked") return { kind: "stuck", text: [report.question, report.pending, report.did].find((t) => !blank(t)) ?? "The worker is blocked." };
+  const text = !blank(report.question) ? report.question! : report.pending;
+  if (report.outcome === "needs-input") return { kind: "question", ...questionsIn(blank(text) ? report.did : text), answers: report.answers };
+  const asked = questionsIn(text);
+  return asked.list.length || !blank(report.question) ? { kind: "question", ...asked, answers: report.answers } : null;
+}
+
+const isWorking = (f: RunFacts) => f.queued || lane(f.summary) === "running";
+
+function stateOf(f: RunFacts, need: Need | null): JobState {
+  if (isWorking(f)) return "working";
+  if (need) return need.kind === "stuck" ? "stuck" : "asking";
+  return lane(f.summary) === "ship" ? "ship" : "done";
+}
+
+const tidy = (text: string) => text.replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
+
+export function toJob(f: RunFacts, now: number, image: (run: string, lock: string, option: number) => string | null): Job {
+  const v = f.view;
+  const need = isWorking(f) ? null : needOf(v, (lock, option) => image(v.id, lock, option));
+  return {
+    id: v.id,
+    turn: v.turn,
+    project: v.project,
+    title: f.title,
+    state: stateOf(f, need),
+    now: tidy(f.queued ? "Starting on your answer" : f.summary.doing),
+    need,
+    startedAt: f.startedAt,
+    activeAt: f.summary.activeAt,
+    finishedAt: isWorking(f) ? null : f.finishedAt,
+    isQuiet: isQuiet(f.summary, now),
+    pace: f.pace,
+    subs: f.subs,
+    commits: v.commits.length,
+  };
+}
+
+export const isRecent = (job: Job, now: number) => job.finishedAt !== null && now - job.finishedAt < RECENT_MS;
+
+const ROWS = [
+  ["did", "Done"],
+  ["pending", "Still to do"],
+  ["checked", "Checked"],
+  ["verified", "How it was checked"],
+  ["clicked", "Clicked"],
+  ["discovered", "Found on the way"],
+  ["commits", "Commits"],
+  ["ideas", "Ideas"],
+] as const;
+
+export function reportRows(report: RunSummary["report"]): ReportRow[] {
+  if (!report) return [];
+  return ROWS.flatMap(([key, label]) => {
+    const value = report[key];
+    const lines = (Array.isArray(value) ? value : [value]).filter((l) => !blank(l));
+    return lines.length ? [{ label, lines }] : [];
+  });
+}

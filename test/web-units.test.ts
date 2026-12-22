@@ -1,0 +1,144 @@
+import { afterAll, expect, test } from "bun:test";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { tailLines } from "../lib/dispatch.ts";
+import { createFeed } from "../lib/web/feed.ts";
+import { goalOf, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
+import { toHtml } from "../lib/web/markdown.ts";
+import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
+import type { Job, LiveData } from "../lib/web/types.ts";
+import { type ChatBox, jobPath, layout, pointAt, subPlaces } from "../web/live/geometry.ts";
+import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
+import { headline, tally, visible } from "../web/live/scene.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "twin-web-units-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+test("numbered questions become one question each, and a numbered list of finished work does not", () => {
+  expect(questionsIn("ต้องตอบก่อน: 1. ย้ายคืนนี้ไหม 2) เก็บกี่วัน หรือลบเลย (3) ใครกดปุ่ม?")).toEqual({ text: "ต้องตอบก่อน:", list: ["ย้ายคืนนี้ไหม", "เก็บกี่วัน หรือลบเลย", "ใครกดปุ่ม?"] });
+  expect(questionsIn("1. moved the files 2. ran the tests 3. pushed").list).toEqual([]);
+  expect(questionsIn("Use version 2. or stay?")).toEqual({ text: "Use version 2. or stay?", list: [] });
+  expect(questionsIn("")).toEqual({ text: "", list: [] });
+});
+
+test("the title, note and plan come from the head of the brief, not from text quoted below it", () => {
+  const brief = "ชนิด: plan\nเป้าหมาย: Plan the move\nอ้างอิง: notes/2026-01-02-move.md, src/a.ts\n\nเป้าหมาย: something quoted";
+  expect(goalOf(brief)).toBe("Plan the move");
+  expect(noteOf(brief)).toBe("2026-01-02-move.md");
+  expect(planOf("plan-move", brief)).toBe("docs/plans/plan-move.md");
+  expect(planOf("fix-it", brief)).toBeNull();
+  expect(goalOf("no head at all")).toBeNull();
+});
+
+test("markdown cannot run code, load a picture or link anywhere but the web and mail", () => {
+  const html = toHtml('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[a](javascript:alert(1)) [b](/api/me) [c](https://example.com) ![pic](https://example.com/a.png)\n\n| a | b |\n|---|---|\n| 1 | 2 |');
+  expect(html).not.toMatch(/<script|<img|javascript:|href="\/api/i);
+  expect(html).toContain('href="https://example.com"');
+  expect(html).toContain("<table>");
+});
+
+test("a transcript is read from its end, whole lines only, however long one line is", () => {
+  const file = join(dir, "long.jsonl");
+  const lines = ["first", "ก".repeat(300_000), "third", "x".repeat(700_000), "last"];
+  writeFileSync(file, `${lines.join("\n")}\n`);
+  expect([...tailLines(file)]).toEqual(lines.toReversed());
+  writeFileSync(file, "");
+  expect([...tailLines(file)]).toEqual([]);
+});
+
+test("tool calls are counted once each while a transcript grows, and only the last ten minutes set the pace", () => {
+  const file = join(dir, "calls.jsonl");
+  const now = Date.parse("2026-01-02T10:00:00Z");
+  const call = (at: number) => `{"timestamp":"${new Date(at).toISOString()}","content":[{"type":"tool_use"}]}\n`;
+  writeFileSync(file, call(now - 2 * PACE_MS) + call(now - 1_000));
+  const read = readPulses(null);
+  expect(read(file, now)).toEqual({ calls: 2, recent: 1, startedAt: now - 2 * PACE_MS });
+  const next = call(now);
+  appendFileSync(file, next.slice(0, 20));
+  expect(read(file, now).calls).toBe(2);
+  appendFileSync(file, next.slice(20));
+  expect(read(file, now)).toMatchObject({ calls: 3, recent: 2 });
+  expect(read(join(dir, "gone.jsonl"), now).calls).toBe(0);
+});
+
+test("a feed sends the latest state to a new page, stays silent when nothing changed, and reports a failure in words", async () => {
+  let value: unknown = "a";
+  const feed = createFeed(() => {
+    if (value instanceof Error) throw value;
+    return value;
+  }, 5);
+  const got: string[] = [];
+  const leave = feed.subscribe((m) => got.push(m));
+  await Bun.sleep(40);
+  expect(got).toEqual(['{"ok":true,"data":"a"}']);
+  value = new Error("disk is full");
+  await Bun.sleep(40);
+  expect(got.at(-1)).toBe('{"ok":false,"why":"disk is full"}');
+  leave();
+  const count = got.length;
+  value = "b";
+  await Bun.sleep(30);
+  expect(got).toHaveLength(count);
+});
+
+const edge = (key: string, chat: string, kind: Edge["kind"]): Edge => ({ ...newEdge({ key, chat, job: key, isSub: false, kind, calls: 40 }, 0, 0.1, false), length: 500 });
+
+test("a chat never has two lights on its lines at once, and every working or asking job gets its turn", () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const edges = [edge("a1", "a", "live"), edge("a2", "a", "ask"), edge("a3", "a", "live"), edge("b1", "b", "live"), edge("b2", "b", "done"), edge("b3", "b", "held")];
+  const lanes: Lanes = new Map();
+  const seen = new Set<string>();
+  for (let clock = 0, i = 0; clock < 120; clock += 1 / 60, i++) {
+    advance(edges, lanes, clock, 1 / 60, { opened: null, hover: null }, random);
+    if (i === 3000) changeKind(edges, edges[1]!, "held", clock);
+    if (i === 3300) changeKind(edges, edges[1]!, "live", clock);
+    for (const chat of ["a", "b"]) expect(edges.filter((e) => e.chat === chat).flatMap((e) => e.pulses).length).toBeLessThanOrEqual(1);
+    for (const e of edges) if (e.pulses.length) seen.add(e.key);
+  }
+  expect([...seen].sort()).toEqual(["a1", "a2", "a3", "b1"]);
+  expect(nextLight([edge("d", "d", "done")], new Map())).toBeNull();
+});
+
+const chats = (sizes: number[]): ChatBox[] => sizes.map((n, i) => ({ key: `c${i}`, w: 160, jobs: Array.from({ length: n }, (_, k) => ({ key: `c${i}j${k}`, w: k ? 244 : 304, h: 180, subs: Array.from({ length: 9 }, (_, s) => `s${s}`), subH: 60 })) }));
+
+test("no two cards overlap, with one job or forty, on a narrow or a wide window, open or closed", () => {
+  for (const sizes of [[1], [3, 2], [12, 9, 1, 18]])
+    for (const width of [760, 1440])
+      for (const opened of [null, "c0j0"]) {
+        const plan = layout(chats(sizes), opened, width);
+        const boxes = plan.jobs.map((j) => ({ l: j.x - j.w / 2, r: j.x + j.w / 2, t: j.y, b: j.y + j.h }));
+        const first = plan.jobs[0]!;
+        if (opened) for (const p of subPlaces(first, 9, 60)) boxes.push({ l: p.x, r: p.x + 244, t: p.y, b: p.y + 60 });
+        boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b).toBe(false)));
+        for (const j of plan.jobs) {
+          const path = jobPath(0, 1, plan.chats[j.chat]!, j);
+          const [x, y] = pointAt(path, path.len);
+          expect([Math.round(x), Math.round(y)]).toEqual([Math.round(j.x), Math.round(j.y)]);
+        }
+      }
+  expect(layout([], null, 1440).jobs).toEqual([]);
+});
+
+const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], commits: 0 });
+const data = (...jobs: Job[]): LiveData => ({ chats: [{ id: "c", name: "c", isOpen: true, jobs }] });
+
+test("the headline counts who waits, who works and who is finished, in plain grammar", () => {
+  const words = (d: LiveData) => Object.values(headline(tally(d, () => null))).filter(Boolean).join(" ");
+  expect(words(data(job("a", "asking"), job("b", "working"), job("c", "done"), job("d", "ship")))).toBe("1 job needs you. 1 more is working. 2 are finished.");
+  expect(words(data(job("a", "asking"), job("b", "stuck")))).toBe("2 jobs need you.");
+  expect(words(data(job("a", "working")))).toBe("1 job is working. Nobody is stuck.");
+  expect(words(data(job("a", "done")))).toBe("Nothing is running. 1 is finished.");
+  expect(words({ chats: [] })).toBe("Nothing is running.");
+});
+
+test("a job that finished long ago leaves the board unless the owner asks for finished ones or followed a link to it", () => {
+  const now = 100 * 60_000;
+  const d = data(job("old", "done", 0), job("new", "done", now - 1_000), job("busy", "working"));
+  const ids = (showsOver: boolean, asked: string | null) => visible(d, showsOver, now, asked).flatMap((c) => c.jobs.map((j) => j.id));
+  expect(ids(false, null)).toEqual(["new", "busy"]);
+  expect(ids(false, "old")).toEqual(["old", "new", "busy"]);
+  expect(ids(true, null)).toEqual(["old", "new", "busy"]);
+  expect(visible(data(job("old", "done", 0)), false, now, null)).toEqual([]);
+});

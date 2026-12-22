@@ -1,0 +1,139 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ACT_HEADER } from "../lib/web/guard.ts";
+import type { ActResult, AnswerBody, CollectorBody, FeedMessage, Page, PageData } from "../lib/web/types.ts";
+
+export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
+
+const LOST = "The page lost its connection to twin. Start it again with: bun twin.ts web";
+const last = new Map<Page, unknown>();
+
+export function useFeed<P extends Page>(page: P): Loaded<PageData[P]> {
+  const [data, setData] = useState<PageData[P] | null>((last.get(page) as PageData[P] | undefined) ?? null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const source = new EventSource(`/api/feed/${page}`);
+    source.onmessage = (e: MessageEvent<string>) => {
+      const message = JSON.parse(e.data) as FeedMessage<P>;
+      if (!message.ok) return setProblem(message.why);
+      last.set(page, message.data);
+      setData(message.data);
+      setProblem(null);
+    };
+    source.onerror = () => setProblem(LOST);
+    return () => source.close();
+  }, [page, attempt]);
+
+  const retry = () => {
+    setProblem(null);
+    setAttempt((n) => n + 1);
+  };
+  if (data !== null) return { state: "ready", data, problem, retry };
+  return problem === null ? { state: "loading" } : { state: "failed", why: problem, retry };
+}
+
+export function useGet<T>(path: string | null, stamp: unknown = null): Loaded<T> {
+  const [got, setGot] = useState<{ path: string; data: T } | null>(null);
+  const [why, setWhy] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (path === null) return;
+    const stop = new AbortController();
+    fetch(path, { signal: stop.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(r.status === 404 ? "It is not here any more." : `twin answered ${r.status}.`);
+        const data = (await r.json()) as T;
+        setGot({ path, data });
+        setWhy(null);
+      })
+      .catch((e: unknown) => {
+        if (!stop.signal.aborted) setWhy(e instanceof TypeError ? LOST : e instanceof Error ? e.message : String(e));
+      });
+    return () => stop.abort();
+  }, [path, stamp, attempt]);
+
+  const retry = () => {
+    setWhy(null);
+    setAttempt((n) => n + 1);
+  };
+  if (got && got.path === path) return { state: "ready", data: got.data, problem: why, retry };
+  return why === null ? { state: "loading" } : { state: "failed", why, retry };
+}
+
+async function post(path: string, body: AnswerBody | CollectorBody): Promise<ActResult> {
+  try {
+    const r = await fetch(path, { method: "POST", keepalive: true, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
+    return (await r.json()) as ActResult;
+  } catch {
+    return { ok: false, why: LOST, moved: false };
+  }
+}
+
+export const collectorAct = (body: CollectorBody) => post("/api/collector", body);
+const sendAnswer = (body: AnswerBody) => post("/api/answer", body);
+
+export const HOLD_MS = 5_000;
+
+export type Sent = { turn: number; label: string; body: AnswerBody } & ({ state: "held"; until: number } | { state: "sending" } | { state: "sent" } | { state: "failed"; why: string; moved: boolean });
+
+const answers = new Map<string, Sent>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const listeners = new Set<() => void>();
+let version = 0;
+
+function put(run: string, sent: Sent | null) {
+  if (sent) answers.set(run, sent);
+  else answers.delete(run);
+  version++;
+  for (const l of listeners) l();
+}
+
+async function release(run: string) {
+  const sent = answers.get(run);
+  if (sent?.state !== "held") return;
+  timers.delete(run);
+  const base = { turn: sent.turn, label: sent.label, body: sent.body };
+  put(run, { ...base, state: "sending" });
+  const result = await sendAnswer(sent.body);
+  put(run, result.ok ? { ...base, state: "sent" } : { ...base, state: "failed", why: result.why, moved: result.moved });
+}
+
+export function reply(body: AnswerBody, label: string) {
+  clearTimeout(timers.get(body.run));
+  put(body.run, { turn: body.turn, label, body, state: "held", until: Date.now() + HOLD_MS });
+  timers.set(body.run, setTimeout(() => void release(body.run), HOLD_MS));
+}
+
+export function undo(run: string) {
+  clearTimeout(timers.get(run));
+  timers.delete(run);
+  put(run, null);
+}
+
+addEventListener("pagehide", () => {
+  for (const run of timers.keys()) void release(run);
+});
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+
+export function useSent(): (job: { id: string; turn: number }) => Sent | null {
+  useSyncExternalStore(subscribe, () => version);
+  return ({ id, turn }) => {
+    const sent = answers.get(id);
+    return sent && sent.turn === turn ? sent : null;
+  };
+}
+
+export function useNow(everyMs = 30_000): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), everyMs);
+    return () => clearInterval(t);
+  }, [everyMs]);
+  return now;
+}

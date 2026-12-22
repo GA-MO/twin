@@ -1,0 +1,67 @@
+import { z } from "zod";
+import { readFragments } from "../collector.ts";
+import { approvedNote } from "../contract.ts";
+import { followup, hasQueued, readRun, SKIP_PICK } from "../dispatch.ts";
+import { CODE_ROOT } from "../profile.ts";
+import type { ActResult, AnswerBody, CollectorBody } from "./types.ts";
+
+const TEXT_MAX = 20_000;
+const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).max(200);
+const Text = z.string().trim().max(TEXT_MAX);
+
+export const Answer = z.object({
+  run: Id,
+  turn: z.number().int().positive(),
+  reply: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("text"), text: Text.min(1) }),
+    z.object({ kind: z.literal("approve") }),
+    z.object({ kind: z.literal("pick"), picks: z.record(z.string().regex(/^l\d+$/), z.string().min(1).max(200)), text: Text }),
+  ]),
+}) satisfies z.ZodType<AnswerBody>;
+
+export const CollectorAct = z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(60), act: z.enum(["on", "retry"]) }) satisfies z.ZodType<CollectorBody>;
+
+const moved = (why: string): ActResult => ({ ok: false, why, moved: true });
+const failed = (e: unknown): ActResult => ({ ok: false, why: e instanceof Error ? e.message : String(e), moved: false });
+
+const sending = new Set<string>();
+
+export async function answer({ run, turn, reply }: AnswerBody): Promise<ActResult> {
+  if (sending.has(run)) return moved("Another answer to this job is on its way.");
+  sending.add(run);
+  try {
+    const view = readRun(run);
+    if (view.status === "closed") return moved("This job was closed.");
+    if (view.status === "running" || hasQueued(run)) return moved("This job is already working again.");
+    if (view.turn !== turn) return moved("This job has moved on since you opened it.");
+    if (reply.kind === "approve") {
+      const gates = view.report?.gates_requested ?? [];
+      if (!gates.length) return moved("This job no longer asks for approval.");
+      await followup(run, gates, approvedNote("หน้าเว็บ"));
+    } else if (reply.kind === "pick") {
+      await followup(run, [], reply.text, { picks: Object.entries(reply.picks).map(([lock, option]) => `${lock}=${option || SKIP_PICK}`) });
+    } else await followup(run, [], reply.text);
+    return { ok: true };
+  } catch (e) {
+    return failed(e);
+  } finally {
+    sending.delete(run);
+  }
+}
+
+async function twin(...args: string[]): Promise<ActResult> {
+  const p = Bun.spawn([process.execPath, "twin.ts", ...args], { cwd: CODE_ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  return code === 0 ? { ok: true } : { ok: false, why: (err || out).trim().split("\n").at(-1) ?? "", moved: false };
+}
+
+export async function runCollectorAct({ name, act }: CollectorBody): Promise<ActResult> {
+  if (act === "on") {
+    const on = await twin("profile", `collector.${name}=on`);
+    if (!on.ok) return on;
+  }
+  const ran = await twin("sync", name);
+  if (!ran.ok) return ran;
+  const [row] = readFragments([name]);
+  return row?.status === "error" ? { ok: false, why: row.why ?? "", moved: false } : { ok: true };
+}

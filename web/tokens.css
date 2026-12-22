@@ -1,0 +1,29 @@
+@font-face{font-family:Geist;font-weight:100 900;font-display:block;src:url(/fonts/Geist-Variable.woff2)}
+@font-face{font-family:PlexThai;font-weight:400;font-display:block;unicode-range:U+0E00-0E7F;src:url(/fonts/PlexThai-400.woff2)}
+@font-face{font-family:PlexThai;font-weight:500;font-display:block;unicode-range:U+0E00-0E7F;src:url(/fonts/PlexThai-500.woff2)}
+@font-face{font-family:PlexThai;font-weight:600;font-display:block;unicode-range:U+0E00-0E7F;src:url(/fonts/PlexThai-600.woff2)}
+
+:root{
+  --ink:#0b0c10; --panel:#111318; --raised:#15171d; --selected:#1a1d25;
+  --fore:#eceef3; --body:#c3c8d3; --mut:#9196a3;
+  --live:#4fb3ff; --late:#ffb347;
+  --rain:linear-gradient(90deg,#ff5f6d,#ffb347,#f9e45b,#54d68a,#4fb3ff,#8a6cff,#e66bd6);
+  --line:rgb(255 255 255 / .1); --line-live:rgb(79 179 255 / .32);
+  --fill:rgb(255 255 255 / .07); --fill-hover:rgb(255 255 255 / .13); --fill-soft:rgb(255 255 255 / .055);
+  --card:linear-gradient(#171a21,#111318); --card-ask:linear-gradient(#1b1e27,#161920); --card-wait:linear-gradient(#1b1e27,#15181f);
+  --drop:0 24px 50px -20px #000; --glow:0 0 60px -14px rgb(138 108 255 / .45);
+  --out:cubic-bezier(.2,.8,.2,1);
+  --edge:28px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--ink)}
+body{color:var(--fore);font:400 14px/1.5 Geist,PlexThai,system-ui,sans-serif;-webkit-font-smoothing:antialiased;}
+body,button,input,textarea{font-feature-settings:"tnum"}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}
+ol,ul{list-style:none}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--live);outline-offset:3px}
+@media (max-width:720px){:root{--edge:16px}}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}}

@@ -1,0 +1,91 @@
+import "./tokens.css";
+import "./ui/ui.css";
+import "./live/live.css";
+import { createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { type Me, type Page, PAGES } from "../lib/web/types.ts";
+import { useGet, useNow } from "./feed.ts";
+import { clock } from "./format.ts";
+import { LivePage } from "./live/LivePage.tsx";
+import { MeContext } from "./me.ts";
+import { Failed } from "./ui/States.tsx";
+
+const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", profile: "Profile" };
+const pageAt = (path: string): Page => PAGES.find((p) => path === `/${p}`) ?? "live";
+
+export type Go = (page: Page, query?: Record<string, string>) => void;
+const GoContext = createContext<Go>(() => {});
+export const useGo = () => useContext(GoContext);
+
+function useRoute(): [Page, URLSearchParams, Go] {
+  const [at, setAt] = useState(() => location.pathname + location.search);
+  useEffect(() => {
+    const back = () => setAt(location.pathname + location.search);
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, []);
+  const url = new URL(at, location.origin);
+  const go: Go = (page, query = {}) => {
+    const search = new URLSearchParams(query).toString();
+    const to = `/${page}${search ? `?${search}` : ""}`;
+    if (to !== location.pathname + location.search) history.pushState(null, "", to);
+    scrollTo(0, 0);
+    setAt(to);
+  };
+  return [pageAt(url.pathname), url.searchParams, go];
+}
+
+function Nav({ page, go }: { page: Page; go: Go }) {
+  const press = (p: Page) => (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    go(p);
+  };
+  return (
+    <nav className="nav" aria-label="Pages">
+      {PAGES.map((p) => (
+        <a key={p} href={`/${p}`} aria-current={p === page ? "page" : undefined} onClick={press(p)}>
+          {TITLES[p]}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function Header({ name, children }: { name: string; children: ReactNode }) {
+  const now = useNow(1_000);
+  return (
+    <header className="bar">
+      <img src="/icon.svg" alt="" width={18} height={18} />
+      <b>{name}</b>
+      {children}
+      <time>{clock(now)}</time>
+    </header>
+  );
+}
+
+function App() {
+  const me = useGet<Me>("/api/me");
+  const [page, query, go] = useRoute();
+  const name = me.state === "ready" ? me.data.name : "";
+
+  useEffect(() => {
+    document.title = name ? `${TITLES[page]}, ${name}` : TITLES[page];
+  }, [page, name]);
+
+  return (
+    <GoContext value={go}>
+      <Header name={name}>
+        <Nav page={page} go={go} />
+      </Header>
+      {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
+      {me.state === "ready" && (
+        <MeContext value={me.data}>
+          <LivePage key="live" job={query.get("job")} />
+        </MeContext>
+      )}
+    </GoContext>
+  );
+}
+
+createRoot(document.getElementById("app")!).render(<App />);

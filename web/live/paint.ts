@@ -1,0 +1,193 @@
+import type { View } from "./camera.ts";
+import { type Path, pointAt } from "./geometry.ts";
+import type { Edge } from "./lights.ts";
+
+const BLUE = "79 179 255";
+const WHITE = "255 255 255";
+const GREY = "190 197 212";
+const RAIN = ["255 95 109", "255 179 71", "249 228 91", "84 214 138", "79 179 255", "138 108 255", "230 107 214"];
+const DOTS = 28;
+const LIGHT_R = 115;
+const RIPPLE_S = 0.9;
+
+type Beam = { e: Edge; path: Path; s: number; isUp: boolean; rgb: string; a: number; big: number };
+export type Scene = { edges: Edge[]; paths: Map<string, Path>; ripples: number[]; clock: number; isStill: boolean; hitWidth(e: Edge): number };
+
+function sprite(rgb: string): HTMLCanvasElement {
+  const e = document.createElement("canvas");
+  e.width = e.height = 128;
+  const g = e.getContext("2d")!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 0.8], [0.25, 0.26], [0.6, 0.06], [1, 0]] as const) r.addColorStop(at, `rgb(${rgb} / ${a})`);
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  return e;
+}
+
+const colour = (e: Edge) => (e.kind === "ask" ? WHITE : BLUE);
+const isQuietLine = (e: Edge) => e.kind === "done" || e.kind === "held";
+
+export function createPainter(canvas: HTMLCanvasElement) {
+  const c = canvas.getContext("2d")!;
+  const glow: Record<string, HTMLCanvasElement> = { [BLUE]: sprite(BLUE), [WHITE]: sprite(WHITE) };
+  let w = 0;
+  let h = 0;
+  let dpr = 1;
+
+  const line = (p: Path, a: number, b: number) => {
+    const s0 = Math.max(0, Math.min(a, b));
+    const s1 = Math.min(p.len, Math.max(a, b));
+    c.beginPath();
+    c.moveTo(...pointAt(p, s0));
+    for (let i = 0; i < p.s.length; i++) if (p.s[i]! > s0 && p.s[i]! < s1) c.lineTo(p.x[i]!, p.y[i]!);
+    c.lineTo(...pointAt(p, s1));
+    c.stroke();
+  };
+
+  const rain = (p: Path, a: number): CanvasGradient => {
+    const g = c.createLinearGradient(...pointAt(p, p.len), ...pointAt(p, 0));
+    RAIN.forEach((v, i) => g.addColorStop(i / (RAIN.length - 1), `rgb(${v} / ${Math.min(1, a)})`));
+    return g;
+  };
+
+  const grid = ({ x, y, k }: View) => {
+    const g = (k < 0.6 ? DOTS * 2 : DOTS) * k;
+    c.fillStyle = "rgb(255 255 255 / .085)";
+    c.beginPath();
+    for (let gx = ((x % g) + g) % g; gx < w; gx += g) for (let gy = ((y % g) + g) % g; gy < h; gy += g) c.rect(gx - 0.9, gy - 0.9, 1.8, 1.8);
+    c.fill();
+  };
+
+  const beamsOf = (s: Scene): Beam[] =>
+    s.edges.flatMap((e) => {
+      const path = s.paths.get(e.key);
+      if (!path) return [];
+      const a = Math.min(1, e.lit);
+      const rgb = colour(e);
+      const out: Beam[] = e.pulses.map((p) => ({ e, path, s: (p.isUp ? 1 - p.at : p.at) * path.len, isUp: p.isUp, rgb, a: a * Math.min(1, p.at * 12), big: p.isStrong ? 1.7 : 1 }));
+      if (e.grow > 0 && e.grow < 1 && !isQuietLine(e)) out.push({ e, path, s: e.grow * path.len, isUp: false, rgb, a, big: 1 });
+      if (s.isStill && !isQuietLine(e)) for (const at of [0.3, 0.8]) out.push({ e, path, s: at * path.len, isUp: e.kind === "ask", rgb, a, big: 1 });
+      return out;
+    });
+
+  const lightDots = (beams: Beam[], cell: number, z: number) => {
+    const spots = new Map<string, { x: number; y: number; l: number; rgb: string }>();
+    for (const b of beams) {
+      const [px, py] = pointAt(b.path, b.s);
+      for (let i = Math.ceil((px - LIGHT_R) / cell); i * cell < px + LIGHT_R; i++)
+        for (let j = Math.ceil((py - LIGHT_R) / cell); j * cell < py + LIGHT_R; j++) {
+          const l = (1 - Math.hypot(i * cell - px, j * cell - py) / LIGHT_R) * b.a;
+          const id = `${i},${j}`;
+          if (l > 0 && (spots.get(id)?.l ?? 0) < l) spots.set(id, { x: i * cell, y: j * cell, l, rgb: b.rgb });
+        }
+    }
+    for (const s of spots.values()) {
+      c.fillStyle = `rgb(${s.rgb} / ${s.l * 0.62})`;
+      c.beginPath();
+      c.arc(s.x, s.y, (1.05 + s.l * 0.7) * z, 0, 7);
+      c.fill();
+    }
+  };
+
+  const wire = (e: Edge, p: Path, z: number) => {
+    if (!e.grow) return;
+    const end = e.grow * p.len;
+    if (isQuietLine(e)) {
+      c.strokeStyle = `rgb(${GREY} / ${0.3 * Math.min(1.4, e.lit)})`;
+      c.lineWidth = 1.3 * z;
+      return line(p, 0, end);
+    }
+    const isAsk = e.kind === "ask";
+    c.strokeStyle = isAsk ? rain(p, 0.1 * e.lit) : `rgb(${BLUE} / ${0.06 * e.lit})`;
+    c.lineWidth = 8 * z;
+    line(p, 0, end);
+    c.strokeStyle = isAsk ? rain(p, 0.85 * e.lit) : `rgb(${BLUE} / ${0.42 * e.lit})`;
+    c.lineWidth = (isAsk ? 1.9 : 1.5) * z;
+    line(p, 0, end);
+  };
+
+  const beam = (b: Beam, z: number) => {
+    const tail = 110 * b.big;
+    const dir = b.isUp ? 1 : -1;
+    const [px, py] = pointAt(b.path, b.s);
+    c.lineCap = "butt";
+    for (const [width, alpha, n] of [[7, 0.03, 7], [2.3, 0.15, 14]] as const) {
+      c.strokeStyle = `rgb(${b.rgb} / ${alpha * b.a})`;
+      c.lineWidth = width * z;
+      for (let i = 1; i <= n; i++) line(b.path, b.s, b.s + dir * tail * (i / n) ** 1.8);
+    }
+    const r = 24 * z * b.big;
+    c.globalAlpha = b.a;
+    c.drawImage(glow[b.rgb]!, px - r, py - r, r * 2, r * 2);
+    c.fillStyle = b.rgb === WHITE ? "#fff" : "#dff1ff";
+    c.beginPath();
+    c.arc(px, py, 2.4 * z, 0, 7);
+    c.fill();
+    c.globalAlpha = 1;
+  };
+
+  const socket = (e: Edge, p: Path, z: number, half: number) => {
+    if (e.grow < 1 || isQuietLine(e)) return;
+    const rgb = colour(e);
+    const [px, py] = pointAt(p, p.len);
+    const m = Math.min(1, e.lit);
+    if (e.hit > 0.02) {
+      const q = half * (1 - e.hit ** 2);
+      const g = c.createLinearGradient(px - q, 0, px + q, 0);
+      g.addColorStop(0, `rgb(${rgb} / 0)`);
+      g.addColorStop(0.5, `rgb(${rgb} / ${e.hit * m})`);
+      g.addColorStop(1, `rgb(${rgb} / 0)`);
+      c.fillStyle = g;
+      c.fillRect(px - q, py - 1.6 * z, q * 2, 2.4 * z);
+      const r = 20 * z * (1 + e.hit);
+      c.globalAlpha = e.hit * m * 0.7;
+      c.drawImage(glow[rgb]!, px - r, py - r, r * 2, r * 2);
+      c.globalAlpha = 1;
+    }
+    c.fillStyle = `rgb(${rgb} / ${m})`;
+    c.beginPath();
+    c.arc(px, py - 1, 3.6, 0, 7);
+    c.fill();
+  };
+
+  return {
+    resize(width: number, height: number) {
+      w = width;
+      h = height;
+      dpr = devicePixelRatio;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+    },
+    draw(view: View, s: Scene) {
+      const z = 1 / Math.sqrt(view.k);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.globalCompositeOperation = "source-over";
+      c.globalAlpha = 1;
+      c.clearRect(0, 0, canvas.width, canvas.height);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      grid(view);
+      c.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.x, dpr * view.y);
+      const beams = beamsOf(s);
+      lightDots(beams, view.k < 0.6 ? DOTS * 2 : DOTS, z);
+      c.globalCompositeOperation = "lighter";
+      c.lineJoin = "round";
+      const wires = s.edges.flatMap((e) => {
+        const path = s.paths.get(e.key);
+        return path ? [{ e, path }] : [];
+      });
+      for (const { e, path } of wires) wire(e, path, z);
+      for (const b of beams) beam(b, z);
+      for (const { e, path } of wires) socket(e, path, z, s.hitWidth(e));
+      for (const at of s.ripples) {
+        const q = (s.clock - at) / RIPPLE_S;
+        c.strokeStyle = `rgb(255 255 255 / ${0.5 * (1 - q) ** 1.5})`;
+        c.lineWidth = 1.6 * z;
+        c.beginPath();
+        c.arc(0, 0, 38 + (1 - (1 - q) ** 3) * 34, 0, 7);
+        c.stroke();
+      }
+    },
+  };
+}
+
+export const isRippling = (at: number, clock: number) => clock - at < RIPPLE_S;

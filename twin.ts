@@ -8,7 +8,7 @@ import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
 import { loadOwnerCommand, runOwnerCommand } from "./lib/command.ts";
 import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, unmetRequirement } from "./lib/collector.ts";
-import { GATES, type Gate } from "./lib/contract.ts";
+import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
 import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, notifyDone, markVerify, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
 import { ownerFiles } from "./lib/extensions.ts";
@@ -17,7 +17,7 @@ import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoade
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
-import { MAX_RUNS_CEILING, PROFILE_FILE, ROOT, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
+import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
 import { exportFile } from "./lib/transcript.ts";
@@ -263,7 +263,6 @@ const BAND_ACTIONS: [RegExp, (m: RegExpMatchArray) => BandAction][] = [
   [new RegExp(`^Take ${RUN_ID} into this session and approve ${GATE_LIST}$`), (m) => ({ kind: "approve", id: m[1]!, take: true, gates: m[2]! })],
   [new RegExp(`^Take ${RUN_ID} into this session$`), (m) => ({ kind: "take", id: m[1]! })],
 ];
-const APPROVED = "เจ้าของกดอนุมัติจาก band: ทำขั้นที่รอ gate นี้ต่อตาม brief และ CLAUDE.md ของ project แล้วรายงาน SHA";
 
 function readBand(prompt: string): BandAction | null {
   for (const [pattern, read] of BAND_ACTIONS) {
@@ -280,7 +279,7 @@ async function act(a: BandAction): Promise<string> {
     claim(a.id, true);
     return `Run ${a.id} now belongs to this session (done by the UserPromptSubmit hook). Read its report with \`bun twin.ts runs\` and carry on per the dispatch skill.`;
   }
-  if (a.kind === "approve") return followup(a.id, parseGates(a.gates), APPROVED, { take: a.take }).then(sent(`The owner's approval of ${a.gates}`));
+  if (a.kind === "approve") return followup(a.id, parseGates(a.gates), approvedNote(" band"), { take: a.take }).then(sent(`The owner's approval of ${a.gates}`));
   if (!a.text) return `The owner pressed Answer for run ${a.id} but sent no text. Nothing was sent to the run: ask the owner for the answer.`;
   return followup(a.id, [], a.text, { take: a.take }).then(sent("The owner's answer"));
 }
@@ -439,6 +438,23 @@ async function readHidden(label: string): Promise<string> {
 }
 
 const SETUP_TIERS: Tier[] = [1, 2];
+
+async function web(args: string[]) {
+  const given = flag(args, "--port");
+  if (args.length) throw new Error(`web ไม่รู้จัก ${args.join(" ")} · ใช้ web [--port <n>]`);
+  if (given !== null && !(/^\d+$/.test(given) && Number(given) >= 1024 && Number(given) <= 65535)) throw new Error(`--port ต้องเป็นเลข 1024-65535 (ได้ "${given}")`);
+  delete process.env["CLAUDE_CODE_SESSION_ID"];
+  const { serveWeb, WEB_PORT } = await import("./lib/web/serve.ts");
+  const started = await serveWeb(given === null ? WEB_PORT : Number(given), given !== null);
+  const url = "already" in started ? started.already : started.url;
+  console.log("already" in started ? tr(`เปิดอยู่แล้ว: ${url}`, `Already open: ${url}`) : tr(`${url}\nกด Ctrl+C เพื่อปิด`, `${url}\nPress Ctrl+C to stop`));
+  if ("already" in started) return;
+  await new Promise<void>((done) => {
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, () => done());
+  });
+  await started.stop();
+  process.exit(0);
+}
 
 const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void> }> = {
   setup: {
@@ -693,6 +709,10 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       console.log(await evalNow(sub ? [sub, ...rest] : []));
     },
   },
+  web: {
+    help: "web [--port <n>]  เปิดหน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Profile) บอก address แล้วรันจนกด Ctrl+C",
+    run: web,
+  },
   guard: { help: "guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", run: guard },
   "band-hook": { help: "band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", run: bandHook },
 };
@@ -712,6 +732,7 @@ async function help(): Promise<string> {
 
 async function main(cmd: string | undefined, args: string[]) {
   if (cmd === "--version" || cmd === "-v") return console.log(VERSION);
+  if (READ_ROOT !== null && cmd !== "web") throw new Error(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`);
   const engine = cmd ? COMMANDS[cmd] : undefined;
   if (engine) {
     if (mine().problems.some((p) => p.startsWith(`profile/commands/${cmd}.ts `))) console.error(`⚠ profile/commands/${cmd}.ts ชื่อซ้ำกับคำสั่งของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`);

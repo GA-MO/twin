@@ -1,11 +1,11 @@
 {
   "compilerOptions": {
     "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler",
-    "types": ["bun"], "strict": true, "noUncheckedIndexedAccess": true,
+    "types": ["bun"], "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"], "jsx": "react-jsx", "strict": true, "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true, "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true, "skipLibCheck": true, "noEmit": true,
     "verbatimModuleSyntax": true, "allowImportingTsExtensions": true
   },
-  "include": ["twin.ts", "lib", "collectors", "test", "evals", "scripts"],
+  "include": ["twin.ts", "lib", "web", "collectors", "test", "evals", "scripts"],
   "exclude": ["evals/fixtures/*/**", "evals/fixtures-hard", "evals/fixtures-ui"]
 }

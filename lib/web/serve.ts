@@ -1,0 +1,181 @@
+import { existsSync, readdirSync } from "node:fs";
+import { basename, join } from "node:path";
+import { z } from "zod";
+import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
+import { Answer, answer, CollectorAct, runCollectorAct } from "./act.ts";
+import { jobDetail, stillFile } from "./detail.ts";
+import { createFeed, type Feed } from "./feed.ts";
+import { refuse, SECURITY_HEADERS } from "./guard.ts";
+import { liveData } from "./live.ts";
+import { createReader } from "./read.ts";
+import { type ActResult, type Me, type Page, PAGES } from "./types.ts";
+
+export const WEB_PORT = 4700;
+const PORT_TRIES = 20;
+const BODY_MAX = 64 * 1024;
+const HEARTBEAT_MS = 20_000;
+const CLIENT = join(CODE_ROOT, "web");
+
+type Asset = { body: Blob; type: string };
+
+async function bundle(): Promise<Map<string, Asset>> {
+  const out = await Bun.build({
+    entrypoints: [join(CLIENT, "app.tsx")],
+    target: "browser",
+    minify: true,
+    external: ["/fonts/*"],
+    naming: "[name].[ext]",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  if (!out.success) throw new Error(out.logs.map(String).join("\n"));
+  const fonts = readdirSync(join(CLIENT, "fonts")).filter((f) => f.endsWith(".woff2"));
+  return new Map<string, Asset>([
+    ...out.outputs.map((o): [string, Asset] => [`/${basename(o.path)}`, { body: o, type: o.type }]),
+    ...fonts.map((f): [string, Asset] => [`/fonts/${f}`, { body: Bun.file(join(CLIENT, "fonts", f)), type: "font/woff2" }]),
+    ["/icon.svg", { body: Bun.file(join(CLIENT, "icon.svg")), type: "image/svg+xml" }],
+  ]);
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: SECURITY_HEADERS });
+const decoded = (path: string): string[] | null => {
+  try {
+    return path.split("/").map((p) => decodeURIComponent(p));
+  } catch {
+    return null;
+  }
+};
+const notFound = () => json({ ok: false, why: "Not found" }, 404);
+
+function stream(feed: Feed): Response {
+  const text = new TextEncoder();
+  let stop = () => {};
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (chunk: string) => {
+        try {
+          controller.enqueue(text.encode(chunk));
+        } catch {
+          stop();
+        }
+      };
+      const leave = feed.subscribe((message) => send(`data: ${message}\n\n`));
+      const beat = setInterval(() => send(": here\n\n"), HEARTBEAT_MS);
+      stop = () => {
+        clearInterval(beat);
+        leave();
+      };
+    },
+    cancel: () => stop(),
+  });
+  return new Response(body, { headers: { ...SECURITY_HEADERS, "content-type": "text/event-stream" } });
+}
+
+async function readBody<T>(req: Request, shape: z.ZodType<T>): Promise<T | null> {
+  const raw = await req.text();
+  if (raw.length > BODY_MAX) return null;
+  try {
+    return shape.safeParse(JSON.parse(raw)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const READ_ONLY: ActResult = { ok: false, why: "This page is showing another twin's data, so it cannot change anything.", moved: false };
+const BAD_BODY: ActResult = { ok: false, why: "The page sent something this server does not understand. Reload the page.", moved: false };
+
+export type Web = { url: string; stop(): Promise<void> };
+
+export async function serveWeb(port: number, isFixed: boolean): Promise<Web | { already: string }> {
+  const me: Me = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null };
+  const assets = await bundle();
+  const reader = createReader();
+  const feeds: Record<Page, Feed> = {
+    live: createFeed(() => {
+      const now = Date.now();
+      return liveData(reader.open(now), (s) => reader.chatName(s, now));
+    }, 2_000),
+    projects: createFeed(() => null, 5_000),
+    notes: createFeed(() => null, 5_000),
+    profile: createFeed(() => null, 10_000),
+  };
+  const poke = () => PAGES.forEach((p) => feeds[p].poke());
+
+  const act = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<ActResult>): Promise<Response> => {
+    if (!me.canAct) return json(READ_ONLY, 403);
+    const body = await readBody(req, shape);
+    if (body === null) return json(BAD_BODY, 400);
+    const result = await run(body);
+    poke();
+    return json(result, result.ok ? 200 : 409);
+  };
+
+  async function handle(req: Request, server: Bun.Server<undefined>): Promise<Response> {
+    const no = refuse(req, server.port ?? port);
+    if (no) return json({ ok: false, why: no.why }, no.status);
+    const path = new URL(req.url).pathname;
+    const parts = decoded(path);
+    if (!parts) return notFound();
+    const [, api, kind, ...rest] = parts;
+    if (api !== "api") {
+      if (req.method !== "GET") return notFound();
+      const asset = assets.get(path);
+      if (asset) return new Response(asset.body, { headers: { ...SECURITY_HEADERS, "content-type": asset.type } });
+      const isPage = path === "/" || PAGES.some((p) => path === `/${p}`);
+      return isPage ? new Response(Bun.file(join(CLIENT, "index.html")), { headers: SECURITY_HEADERS }) : notFound();
+    }
+    if (req.method === "POST") {
+      if (kind === "answer") return act(req, Answer, async (body) => {
+        const result = await answer(body);
+        reader.forget(body.run);
+        return result;
+      });
+      if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
+      return notFound();
+    }
+    if (kind === "me") return json(me);
+    if (kind === "feed") {
+      const page = PAGES.find((p) => p === rest[0]);
+      if (!page) return notFound();
+      server.timeout(req, 0);
+      return stream(feeds[page]);
+    }
+    if (kind === "job") {
+      const open = reader.one(rest[0] ?? "", Date.now());
+      return open ? json(jobDetail(open)) : notFound();
+    }
+    if (kind === "still") {
+      const open = reader.one(rest[0] ?? "", Date.now());
+      const file = open ? stillFile(open, rest[1] ?? "", Number(rest[2])) : null;
+      return file ? new Response(Bun.file(file), { headers: SECURITY_HEADERS }) : notFound();
+    }
+    return notFound();
+  }
+
+  for (let p = port; p < port + (isFixed ? 1 : PORT_TRIES); p++) {
+    try {
+      const server = Bun.serve({
+        hostname: "127.0.0.1",
+        port: p,
+        maxRequestBodySize: BODY_MAX,
+        fetch: (req, s) => handle(req, s).catch((e: unknown) => json({ ok: false, why: e instanceof Error ? e.message : String(e) }, 500)),
+      });
+      return { url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
+    } catch (e) {
+      if (!(e instanceof Error && "code" in e && e.code === "EADDRINUSE")) throw e;
+      if (await isMine(p)) return { already: `http://127.0.0.1:${p}` };
+    }
+  }
+  throw new Error(isFixed ? `port ${port} ถูกใช้อยู่ · ใส่ --port อื่น` : `ไม่มี port ว่างใน ${port}-${port + PORT_TRIES - 1} · ใส่ --port`);
+}
+
+const Who = z.object({ folder: z.string() });
+
+async function isMine(port: number): Promise<boolean> {
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/me`, { signal: AbortSignal.timeout(1_000) });
+    const who = Who.safeParse(await r.json());
+    return who.success && who.data.folder === ROOT && existsSync(ROOT);
+  } catch {
+    return false;
+  }
+}
