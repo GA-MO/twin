@@ -1,16 +1,20 @@
-.face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--dx:6.25%;--dy:3.1%}
+@property --gx{syntax:"<number>";inherits:true;initial-value:0}
+@property --gy{syntax:"<number>";inherits:true;initial-value:0}
+@property --own{syntax:"<number>";inherits:true;initial-value:1}
+
+.face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
 .face svg{display:block;width:100%;height:100%;overflow:visible}
 .face .bob{position:absolute;inset:0;transform-origin:50% 87%}
 .face .body{fill:var(--face);stroke:var(--live)}
-.face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%}
-.face.twin{--dx:3.1%;--dy:1.6%}
+.face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%;--ex:calc(var(--gx)*var(--gaze-x));--ey:calc(var(--gy)*var(--gaze-y));translate:var(--ex) var(--ey)}
+.face.twin{--dx:3.1%;--dy:1.6%;--gaze-x:4%;--gaze-y:4%}
 .face.twin .eyes{transform-origin:50% 61%}
 .face.agent .body{stroke:var(--agent)}
 .face.done .body{stroke:var(--asleep)}
 .face.done .eyes{fill:none;stroke:var(--asleep-eye);stroke-width:3;stroke-linecap:round}
 .face.quiet .body{stroke:rgb(79 179 255 / .5)}
 .face.quiet .eyes{fill:var(--body)}
-.face.ask .eyes,.face.listen .eyes{translate:0 -6.2%}
+.face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - 6.2%*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}
 
 .face.work .bob{animation:bob 1.1s ease-in-out var(--at) infinite alternate}
@@ -23,7 +27,7 @@
 
 @keyframes blink{0%,94%,100%{scale:1}97%{scale:1 .12}}
 @keyframes bob{to{transform:translateY(-4%)}}
-@keyframes scan{0%,8%{translate:calc(-1*var(--dx)) var(--dy)}55%,62%{translate:var(--dx) var(--dy)}72%,100%{translate:calc(-1*var(--dx)) var(--dy)}}
-@keyframes look{0%,22%{translate:0 0}30%,48%{translate:calc(-1*var(--dx)) var(--dy)}58%,78%{translate:var(--dx) var(--dy)}88%,100%{translate:0 0}}
+@keyframes scan{0%,8%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}55%,62%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}72%,100%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}}
+@keyframes look{0%,22%{translate:var(--ex) var(--ey)}30%,48%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}58%,78%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}88%,100%{translate:var(--ex) var(--ey)}}
 @keyframes hop{0%,52%,100%{transform:none;animation-timing-function:ease-in}60%{transform:scale(1.1,.86);animation-timing-function:cubic-bezier(.2,.7,.3,1)}72%{transform:translateY(-17%) scale(.95,1.07);animation-timing-function:cubic-bezier(.6,0,.9,.5)}83%{transform:scale(1.08,.9);animation-timing-function:ease-out}91%{transform:scale(.98,1.03)}}
 @keyframes pop{0%,58%,100%{transform:none}74%{transform:translateY(-10px) scale(1.15)}86%{transform:scale(.95)}}

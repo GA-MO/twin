@@ -15,6 +15,7 @@ import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
 import type { Sent } from "../web/feed.ts";
 import type { Job, LiveData, NoteRow, Sub } from "../lib/web/types.ts";
+import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { firstSkills, heading as profileHeading } from "../web/profile/words.ts";
@@ -181,6 +182,16 @@ test("a worker's face says its state, and an answer on its way makes it listen",
   expect(moodOf(job("a", "asking"), sent("held"))).toBe("listen");
   expect(moodOf(job("a", "asking"), sent("failed"))).toBe("ask");
   expect(moodOf(job("a", "ship"), null)).toBe("done");
+});
+
+test("a face looks toward the mouse, fully from afar, less when it is close, and straight ahead when it is on the face", () => {
+  const face = { x: 500, y: 500 };
+  expect(gazeTo(face, { x: 900, y: 500 })).toEqual({ x: 1, y: 0 });
+  expect(gazeTo(face, { x: 500, y: 100 })).toEqual({ x: 0, y: -1 });
+  expect(gazeTo(face, { x: 420, y: 500 })).toEqual({ x: -0.5, y: 0 });
+  expect(gazeTo(face, face)).toEqual({ x: 0, y: 0 });
+  const far = gazeTo(face, { x: 5000, y: 3000 });
+  expect(Math.hypot(far.x, far.y)).toBeCloseTo(1);
 });
 
 test("a crew of any size stays short: three working agents in full, the rest counted", () => {

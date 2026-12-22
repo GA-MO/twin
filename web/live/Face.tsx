@@ -1,4 +1,5 @@
 import { type CSSProperties, useEffect, useId, useRef } from "react";
+import { followMouse } from "./gaze.ts";
 
 export type Who = "twin" | "worker" | "agent";
 export type Mood = "look" | "work" | "ask" | "stuck" | "listen" | "quiet" | "done";
@@ -19,7 +20,7 @@ const SHAPE = {
   agent: <circle cx={32} cy={33} r={24} strokeWidth={5} />,
 };
 const EYES = { twin: { y: 39, gap: 5.5, lid: 3 }, worker: { y: 33, gap: 9, lid: 4.5 }, agent: { y: 33, gap: 9, lid: 4.5 } };
-const MOVING: Mood[] = ["look", "work", "ask", "stuck"];
+const AWAKE: Mood[] = ["look", "work", "ask", "stuck", "listen"];
 
 const seen = new IntersectionObserver((entries) => {
   for (const e of entries) if (e.target instanceof HTMLElement) e.target.dataset["away"] = e.isIntersecting ? "" : "yes";
@@ -39,14 +40,18 @@ function Eyes({ who, mood }: { who: Who; mood: Mood }) {
 export function Face({ who, mood, size, id }: { who: Who; mood: Mood; size: number; id: string }) {
   const el = useRef<HTMLSpanElement>(null);
   const rain = useId();
-  const isMoving = MOVING.includes(mood);
+  const isAwake = AWAKE.includes(mood);
   const isRain = mood === "ask" || mood === "stuck" || (who === "twin" && mood !== "done");
   useEffect(() => {
     const e = el.current;
-    if (!isMoving || !e) return;
+    if (!isAwake || !e) return;
     seen.observe(e);
-    return () => seen.unobserve(e);
-  }, [isMoving]);
+    const unfollow = followMouse(e);
+    return () => {
+      seen.unobserve(e);
+      unfollow();
+    };
+  }, [isAwake]);
   const style: CSSProperties & Record<`--${string}`, string> = { "--s": `${size}px`, "--at": `-${offsetOf(id)}s` };
   return (
     <span ref={el} className={`face ${who} ${mood}`} style={style} aria-hidden="true">
