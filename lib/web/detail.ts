@@ -21,6 +21,7 @@ export function jobDetail(open: OpenRun): JobDetail {
     job: open.job,
     brief: briefOf(open.view.id),
     branch: open.view.branch,
+    answers: open.answers,
     rows: reportRows(summarize(open.view).report),
     plan: plan === null ? null : { title: title ?? open.plan!.split("/").at(-1)!, html: toHtml(title ? plan.replace(/^#\s+.+$/m, "") : plan) },
   };

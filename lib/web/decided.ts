@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { decidedIn } from "../dashboard.ts";
+import { CLOCK_SLACK_MS } from "../decisions.ts";
 import { readTurn, readRunFile, RUNS, type Run } from "../dispatch.ts";
 import { type LedgerDecision, WINDOW_DAYS } from "../ledger.ts";
 import { redact } from "../transcript.ts";
@@ -9,7 +10,6 @@ import { blank, briefHead, needOf } from "./jobs.ts";
 import type { Decided } from "./types.ts";
 
 const DAY = 86_400_000;
-const CLOCK_SLACK_MS = 2_000;
 
 function runOf({ run, action, at }: LedgerDecision, ids: string[]): Run | null {
   if (run === null) return null;
@@ -28,7 +28,7 @@ function runOf({ run, action, at }: LedgerDecision, ids: string[]): Run | null {
 type Words = Pick<Decided, "asked" | "reported" | "said" | "gates">;
 const NOTHING: Words = { asked: null, reported: null, said: null, gates: [] };
 
-function before(run: Run, turns: Turn[], end: number, at: number): Pick<Words, "asked" | "reported"> {
+export function before(run: Run, turns: Turn[], end: number, at: number): Pick<Words, "asked" | "reported"> {
   const last = turns[end - 1];
   const turn = last && readTurn(run, last.n);
   if (!turn || turn.finishedAt === null || turn.finishedAt > at + CLOCK_SLACK_MS) return NOTHING;

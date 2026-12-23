@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { CLOCK_SLACK_MS } from "../lib/decisions.ts";
 import { isWebNews, webNewsText } from "../lib/webnews.ts";
-import type { Decided, AnswerBody, FeedMessage, Job, LiveData, Page } from "../lib/web/types.ts";
+import type { Decided, AnswerBody, FeedMessage, Job, JobDetail, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 let s: WebFixture;
@@ -125,6 +126,63 @@ test("a working job shows what it did last and the step it is on, and drops word
   await s.reviewed(id);
   await live.close();
 }, 60_000);
+
+test("a job counts the answers the twin gave it by itself apart from the owner's, and shows both sides of each", async () => {
+  const live = watch("live");
+  expect(s.twin(["consent", "claudeCode", "on"]).code).toBe(0);
+  const id = s.dispatch(project, "who-answered", s.brief("The form asks first"), "chat-one");
+  const send = (cause: string, shell: string, ...args: string[]) => {
+    s.chatRow("chat-one", { type: "user", message: { content: cause } });
+    s.chatRow("chat-one", { type: "assistant", message: { content: [{ type: "tool_use", id: `t-${args.join()}`, name: "Bash", input: { command: shell } }] } });
+    expect(s.twin(["followup", id, ...args], "On click", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  };
+  const asks = async (question: string) => {
+    s.finish("who-answered", { outcome: "needs-input", question });
+    await s.reviewed(id);
+  };
+  const count = async (turn: number) => jobIn(await live.until((m) => jobIn(m, id)?.turn === turn), id)?.answers;
+
+  await asks("On blur or on click?");
+  expect(await count(1)).toEqual({ twin: 0, you: 0, unknown: 0, changed: 0 });
+  send("<task-notification>done</task-notification>", `R=${id}; bun twin.ts followup $R "On click"`);
+  expect(await count(2)).toEqual({ twin: 1, you: 0, unknown: 0, changed: 0 });
+
+  await asks("Which label?");
+  send("ไม่ใช่ ใช้ป้ายเดิม", `bun twin.ts followup ${id} "Keep the label"`, "--fix");
+  expect(await count(3)).toEqual({ twin: 1, you: 1, unknown: 0, changed: 1 });
+
+  await asks("Push it?");
+  expect(await answer({ run: id, turn: 3, reply: { kind: "text", text: "Not yet" } })).toEqual({ ok: true });
+  expect(await count(4)).toEqual({ twin: 1, you: 2, unknown: 0, changed: 1 });
+
+  await asks("Which colour?");
+  expect(s.twin(["followup", id], "Blue", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  expect(await count(5)).toEqual({ twin: 1, you: 2, unknown: 1, changed: 1 });
+
+  await asks("Which size?");
+  await Bun.sleep(CLOCK_SLACK_MS + 100);
+  s.chatRow("chat-one", { type: "user", message: { content: "<task-notification>done</task-notification>" } });
+  s.chatRow("chat-one", { type: "assistant", message: { content: [{ type: "tool_use", id: "asked-owner", name: "AskUserQuestion", input: {} }] } });
+  s.chatRow("chat-one", { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "asked-owner", content: "Small" }] } });
+  s.chatRow("chat-one", { type: "assistant", message: { content: [{ type: "tool_use", id: "t-size", name: "Bash", input: { command: `bun twin.ts followup ${id} "Small"` } }] } });
+  expect(s.twin(["followup", id], "Small", { CLAUDE_CODE_SESSION_ID: "chat-one" }).code).toBe(0);
+  expect(await count(6)).toEqual({ twin: 1, you: 3, unknown: 1, changed: 1 });
+
+  const { answers }: JobDetail = await (await fetch(`${web.url}/api/job/${id}`)).json();
+  expect(answers).toMatchObject([
+    { turn: 2, by: "twin", asked: { text: "On blur or on click?" }, said: { text: "On click" }, changed: { said: "ไม่ใช่ ใช้ป้ายเดิม" } },
+    { turn: 3, by: "you", asked: { text: "Which label?" }, changed: null },
+    { turn: 4, by: "you", asked: { text: "Push it?" }, said: { text: "Not yet" } },
+    { turn: 5, by: null, said: { text: "Blue" } },
+    { turn: 6, by: "you", asked: { text: "Which size?" } },
+  ]);
+  s.finish("who-answered", { did: "Done" });
+  await s.reviewed(id);
+  expect(s.twin(["consent", "claudeCode", "off"]).code).toBe(0);
+  const unread = await live.until((m) => jobIn(m, id)?.answers.unknown === 4);
+  expect(jobIn(unread, id)?.answers).toEqual({ twin: 0, you: 1, unknown: 4, changed: 0 });
+  await live.close();
+}, 90_000);
 
 test("a job that ended with nobody to handle it, or with nothing to say, tells the owner what happened", async () => {
   const live = watch("live");

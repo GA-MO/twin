@@ -129,6 +129,7 @@ const ownerFile = (id: string) => join(runDir(id), "owner");
 const handlingFile = (id: string) => join(runDir(id), "handling");
 const webFile = (id: string, n: number) => join(turnDir(id, n), "web.json");
 const toldFile = (id: string, n: number) => join(turnDir(id, n), "told");
+export const isFromWeb = (id: string, n: number) => existsSync(webFile(id, n));
 const WebAnswer = z.object({ said: z.string() });
 const Handling = z.object({ turn: z.number(), at: z.number(), note: z.string() });
 export const HANDLING_MS = 2 * 60 * 60_000;
@@ -522,7 +523,7 @@ function ownerSession(owner: string | null, live: LiveSession[] | null): OwnerSe
 
 export function summarize(v: RunView, live: LiveSession[] | null = null): RunSummary {
   const p = transcript(v);
-  const doing = v.status === "running" ? lastWords(v) : v.handling ? v.handling : v.report ? (v.report.question ?? (v.report.outcome === "blocked" && !["", "-"].includes(v.report.pending.trim()) ? v.report.pending : v.report.did)) : v.stop ? "Stopped before it finished" : v.rawResult;
+  const doing = v.status === "running" ? lastWords(v) : v.handling ? v.handling : v.report ? (v.report.question || (v.report.outcome === "blocked" && !["", "-"].includes(v.report.pending.trim()) ? v.report.pending : v.report.did)) : v.stop ? "Stopped before it finished" : v.rawResult;
   return {
     id: v.id,
     owner: v.owner,

@@ -111,7 +111,7 @@ export function mergeDays(stored: Day[], fresh: Day[], horizon: Date, excluded: 
       days.set(f.date, f);
       continue;
     }
-    const decided = new Set(f.decisions.map((d) => `${d.at} ${d.action} ${d.run}`));
+    const decided = new Set(f.decisions.flatMap((d) => [`${d.at} ${d.action} ${d.run}`, `${d.at} ${d.action} null`]));
     const asked = new Set(f.recommended.map((a) => a.at));
     const most = (pick: (d: Day) => number) => (f.date <= lostDate ? Math.max(pick(s), pick(f)) : pick(f));
     const runs = new Map([...s.runs, ...f.runs].map((r) => [r.id, r]));

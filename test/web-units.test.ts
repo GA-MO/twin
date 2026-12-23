@@ -19,6 +19,7 @@ import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
+import { historyOf } from "../lib/decisions.ts";
 import type { Task } from "../lib/steps.ts";
 import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
@@ -176,6 +177,20 @@ test("a sentence is dropped once the work is five minutes past it, or when it is
   expect(hasMovedOn({ startedAt, spokeAt: null, last: null })).toBe(true);
 });
 
+test("a sent answer finds its run in the text, in a variable set before it, or in each turn of a loop", () => {
+  const file = join(dir, "sent.jsonl");
+  const [a, b, c] = ["1223-1000-harbor-a", "1223-1000-harbor-b", "1223-1000-harbor-c"];
+  const ran = (command: string) => {
+    writeFileSync(file, JSON.stringify({ type: "assistant", timestamp: "2026-01-02T10:00:00Z", message: { content: [{ type: "tool_use", id: "x", name: "Bash", input: { command } }] } }));
+    return historyOf([file]).commands.map((x) => `${x.action} ${x.run}`);
+  };
+  expect(ran(`bun twin.ts followup ${a} "like ${b}"`)).toEqual([`answer ${a}`]);
+  expect(ran(`R="${a}"; bun twin.ts followup $R "like ${b}"; R=${c}; bun twin.ts status $R`)).toEqual([`answer ${a}`]);
+  expect(ran(`R=${a}\nbun twin.ts followup "$R" --approve push "ok"\nR=${b}\nbun twin.ts close \${R}`)).toEqual([`approve ${a}`, `close ${b}`]);
+  expect(ran(`for r in ${a} ${b}; do bun twin.ts followup $r "go"; done`)).toEqual([`answer ${a}`, `answer ${b}`]);
+  expect(ran('bun twin.ts followup $R "go"')).toEqual(["answer null"]);
+});
+
 test("the time of a last action reads as just now, minutes or hours", () => {
   const now = Date.parse("2026-01-02T10:00:00Z");
   expect([0, 59_000, 60_000, 26 * 60_000, 135 * 60_000, -5_000].map((ms) => sinceOf(now - ms, now))).toEqual(["Just now", "Just now", "1 min ago", "26 min ago", "2 h 15 min ago", "Just now"]);
@@ -275,7 +290,7 @@ test("one line runs from you to a chat however many jobs it sent, in the colour 
   expect(only?.e).toMatchObject({ kind: "ask", lit: 1.5 });
 });
 
-const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", last: null, steps: null, need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], landing: { in: null, next: null } });
+const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", last: null, steps: null, answers: { twin: 0, you: 0, unknown: 0, changed: 0 }, need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], landing: { in: null, next: null } });
 const sub = (id: string, isRunning: boolean): Sub => ({ id, role: "Reviewer", title: id, now: "", isRunning, calls: 1, startedAt: 0, activeAt: 0 });
 
 test("a worker's face says its state, and an answer on its way makes it listen", () => {

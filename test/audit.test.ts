@@ -114,7 +114,7 @@ test("follow-ups gamo sent on its own after a worker finished count as decisions
   utimesSync(join(sb.repo, "runs/1101-0900-shop-eval-t1-a/turn-2/pid"), at(75), at(75));
   const lines = [
     notified(301),
-    runs(300, 'bun twin.ts followup 1101-0900-shop-gamo-answered "ใช้ทางที่แนะนำ"'),
+    runs(300, 'S=/tmp/x; R="1101-0900-shop-gamo-answered"\nbun twin.ts followup $R --fix "$(cat $S/like-1101-0900-shop-queued.txt)"'),
     notified(251),
     runs(250, 'bun twin.ts followup 1101-0900-shop-owner-fixed --approve push "push"'),
     says(240, "ปุ่มแก้แล้ว"),

@@ -5,13 +5,14 @@ import { useGet, useNow, useSent } from "../feed.ts";
 import { dayName, doingNow, duration, plural } from "../format.ts";
 import { approvedOf, whenOf } from "../growth/words.ts";
 import { claudeLink, useMe } from "../me.ts";
+import { AnswersView } from "./Answers.tsx";
 import { FullAnswer } from "./Need.tsx";
 import { Bone, Failed } from "./States.tsx";
 import { Words } from "./Words.tsx";
 
 const CLOSE_MS = 180;
 
-export type Tab = "brief" | "report";
+export type Tab = "brief" | "report" | "answers";
 
 export function jobStatus(job: Job, now: number): string {
   if (job.state === "working") return `${job.isQuiet ? `Quiet for ${duration(now - job.activeAt)}` : "Working"}, ${duration(now - job.startedAt)} so far`;
@@ -77,15 +78,21 @@ function BriefView({ brief, name }: { brief: Brief; name: string }) {
 function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
   const { name } = useMe();
   const sentOf = useSent();
-  const { job, brief, rows, plan } = detail;
+  const now = useNow();
+  const { job, brief, rows, plan, answers } = detail;
   const [picked, setPicked] = useState(opensAt);
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (opensAt) tabs.current?.scrollIntoView();
   }, [opensAt]);
   const hasReport = rows.length > 0 || plan !== null;
+  const readable: { tab: Tab; label: string }[] = [
+    ...(hasReport ? [{ tab: "report" as const, label: plan ? "Plan" : "Report" }] : []),
+    ...(brief ? [{ tab: "brief" as const, label: "Brief" }] : []),
+    ...(answers.length ? [{ tab: "answers" as const, label: "Answers" }] : []),
+  ];
   const wanted = picked ?? (job.state === "working" ? "brief" : "report");
-  const tab = !brief ? "report" : hasReport ? wanted : "brief";
+  const tab = (readable.find((r) => r.tab === wanted) ?? readable[0])?.tab;
   return (
     <>
       {job.need && job.need.kind !== "land" && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
@@ -94,14 +101,13 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
       {!job.need && job.landing.next && job.state === "ship" && (
         <InClaude title={stepLabel(job.landing.next)} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it in ${job.landing.next}`} />
       )}
-      {brief && hasReport && (
+      {readable.length > 1 && (
         <div ref={tabs} className="tabs" role="group" aria-label="What to read">
-          <button aria-pressed={tab === "report"} onClick={() => setPicked("report")}>
-            {plan ? "Plan" : "Report"}
-          </button>
-          <button aria-pressed={tab === "brief"} onClick={() => setPicked("brief")}>
-            Brief
-          </button>
+          {readable.map((r) => (
+            <button key={r.tab} aria-pressed={r.tab === tab} onClick={() => setPicked(r.tab)}>
+              {r.label}
+            </button>
+          ))}
         </div>
       )}
       {tab === "brief" && brief && <BriefView brief={brief} name={name} />}
@@ -112,6 +118,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
         </section>
       )}
       {tab === "report" && <Rows rows={rows} />}
+      {tab === "answers" && <AnswersView answers={answers} count={job.answers} now={now} />}
       <p className="ref">
         {detail.branch}
       </p>

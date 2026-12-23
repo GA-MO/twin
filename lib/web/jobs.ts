@@ -2,7 +2,7 @@ import { isOpen } from "../briefs.ts";
 import type { RunSummary, RunView } from "../dispatch.ts";
 import { redact } from "../transcript.ts";
 import { isQuiet, lane } from "../../mods/twin/hooks/lanes.ts";
-import type { Did, Job, JobState, Need, ReportRow, Steps, Sub } from "./types.ts";
+import type { AnswerCount, Did, Job, JobState, Need, ReportRow, Steps, Sub } from "./types.ts";
 
 const RECENT_MS = 10 * 60_000;
 const STALE_MS = 5 * 60_000;
@@ -36,7 +36,7 @@ export const planOf = (slug: string, prompt: string): string | null =>
 
 export type TurnNow = { startedAt: number; last: Did | null; spokeAt: number | null; steps: Steps | null };
 
-export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; turnNow: TurnNow | null; subs: Sub[]; queued: boolean; isHeld: boolean };
+export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; turnNow: TurnNow | null; answers: AnswerCount; subs: Sub[]; queued: boolean; isHeld: boolean };
 
 export function needOf(v: Pick<RunView, "status" | "turn" | "agent" | "report" | "answer" | "rawResult" | "stop" | "locks">, image: (lock: string, option: number) => string | null): Need | null {
   if (v.status === "running" || v.status === "closed") return null;
@@ -101,6 +101,7 @@ export function toJob(f: RunFacts, now: number, image: (run: string, lock: strin
     now: nowIn(f),
     last: f.turnNow?.last ?? null,
     steps: f.turnNow?.steps ?? null,
+    answers: f.answers,
     need,
     startedAt: f.startedAt,
     activeAt: f.summary.activeAt,

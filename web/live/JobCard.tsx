@@ -3,7 +3,9 @@ import type { Job, Steps, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
 import { duration, plural, sinceOf } from "../format.ts";
 import type { Tab } from "../ui/JobSheet.tsx";
+import { answeredWords } from "../ui/Answers.tsx";
 import { QuickAnswers, Said } from "../ui/Need.tsx";
+import { useMe } from "../me.ts";
 import { Face } from "./Face.tsx";
 import { crewOf, isAsleep, isOver, isWaiting, moodOf } from "./scene.ts";
 
@@ -122,11 +124,23 @@ function Actions({ isWorking, onDetails, onClose }: { isWorking: boolean; onDeta
   );
 }
 
-export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job: Job; sent: Sent | null; isOpened: boolean; now: number; onToggle(): void; onDetails(at?: Tab): void }) {
+export function Helped({ job, isLine = false, onOpen }: { job: Job; isLine?: boolean; onOpen(): void }) {
+  const { name } = useMe();
+  if (!job.answers.twin) return null;
+  const words = answeredWords(name, job.answers);
+  return (
+    <button className={`helped ${isLine ? "line" : ""} ${job.answers.changed ? "changed" : ""}`} title={isLine ? undefined : `${words}${job.answers.changed ? `, and you changed ${job.answers.changed}` : ""}`} aria-label={`${words}. See what it said`} onClick={onOpen}>
+      <Face who="twin" mood="look" size={22} id={`${job.id} answers`} />
+      <span>{isLine ? words : job.answers.twin}</span>
+    </button>
+  );
+}
+
+export function JobCard({ job, sent, isOpened, now, isList = false, onToggle, onDetails }: { job: Job; sent: Sent | null; isOpened: boolean; now: number; isList?: boolean; onToggle(): void; onDetails(at?: Tab): void }) {
   const isAsking = isWaiting(job) && !sent;
   const hasCrew = job.subs.length > 0;
   const isBusy = job.state === "working" && !job.isQuiet && !sent;
-  const text = nowText(job) || "Starting";
+  const text = nowText(job);
   return (
     <>
       <article className={["card", isAsking ? "ask" : "", isBusy ? "busy" : "", isAsleep(job) && !sent ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
@@ -143,7 +157,7 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
             <span>{job.title}</span>
           </button>
         </h2>
-        {job.state === "working" && !sent ? <Doing job={job} now={now} /> : <p key={text}>{text}</p>}
+        {job.state === "working" && !sent ? <Doing job={job} now={now} /> : text && <p key={text}>{text}</p>}
         {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={() => onDetails()} />}
         {job.state === "paused" && !sent && (
           <div className="opts">
@@ -153,6 +167,7 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
           </div>
         )}
         {sent && <Said job={job} sent={sent} />}
+        {isList && <Helped job={job} isLine onOpen={() => onDetails("answers")} />}
         {isOpened && <Actions isWorking={job.state === "working"} onDetails={onDetails} onClose={onToggle} />}
       </article>
       {hasCrew && !isOpened && <Crew job={job} />}

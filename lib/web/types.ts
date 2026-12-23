@@ -25,6 +25,8 @@ export type Did = { text: string; at: number };
 
 export type Steps = { title: string | null; done: number; of: number };
 
+export type AnswerCount = { twin: number; you: number; unknown: number; changed: number };
+
 export type Job = {
   id: string;
   turn: number;
@@ -34,6 +36,7 @@ export type Job = {
   now: string;
   last: Did | null;
   steps: Steps | null;
+  answers: AnswerCount;
   need: Need | null;
   startedAt: number;
   activeAt: number;
@@ -56,7 +59,9 @@ export type Spoken = { text: string; list: string[] };
 
 export type Brief = { goal: string; rows: ReportRow[]; more: string; then: { at: number; gates: string[]; said: Spoken | null }[] };
 
-export type JobDetail = { job: Job; brief: Brief | null; branch: string; rows: ReportRow[]; plan: { title: string; html: string } | null };
+export type JobDetail = { job: Job; brief: Brief | null; branch: string; rows: ReportRow[]; plan: { title: string; html: string } | null; answers: Answer[] };
+
+export type Answer = { turn: number; at: number; by: "twin" | "you" | null; gates: string[]; asked: Spoken | null; reported: Spoken | null; said: Spoken | null; changed: { at: number; said: string } | null };
 
 export type ProjectCard = { project: string; job: Job; more: number; plan: string | null };
 

@@ -131,3 +131,9 @@ h2+.lately time{line-height:20px}
 .subs .sub,.list .crew{width:100%}
 .subs p{color:var(--mut);font-size:13px}
 @media (max-width:720px){.ghosts{inset:170px 16px auto;gap:20px;justify-items:stretch}.ghosts .round{display:none}.ghosts>div{display:grid;gap:12px}.ghosts .block{width:100%!important}}
+
+.helped{display:flex;align-items:center;gap:6px;translate:-50% -50%;padding:3px 11px 3px 6px;border-radius:99px;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line),0 6px 18px -4px #000;font-size:14px;line-height:22px;font-weight:600;white-space:nowrap;transition:background .15s}
+.helped.changed{box-shadow:inset 0 0 0 1.5px var(--late),0 6px 18px -4px #000}
+.helped.line{translate:none;width:100%;margin-top:13px;padding:11px 0 0;border-radius:0;border-top:1px solid var(--line);background:none;box-shadow:none;color:var(--body);font-size:13px;font-weight:400}
+.helped.line.changed{color:var(--late)}
+@media (hover:hover){.helped:hover{background:var(--selected)}.helped.line:hover{background:none;color:var(--fore)}}

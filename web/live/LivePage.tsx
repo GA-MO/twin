@@ -5,10 +5,10 @@ import { useMe } from "../me.ts";
 import { JobSheet, type Tab } from "../ui/JobSheet.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { AskCard } from "./AskCard.tsx";
-import { type Board, chatKey, createBoard } from "./board.ts";
+import { type Board, chatKey, createBoard, helpedKey } from "./board.ts";
 import { Face } from "./Face.tsx";
 import { FACE } from "./geometry.ts";
-import { JobCard, SubCard } from "./JobCard.tsx";
+import { Helped, JobCard, SubCard } from "./JobCard.tsx";
 import { chatNote, headline, isAsleep, isOver, isWaiting, MAX_SUBS, needsYou, type SentOf, shownSubs, tally, toModel, visible } from "./scene.ts";
 
 const PHONE = "(max-width:720px)";
@@ -215,7 +215,14 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
             </div>
           ))}
           {chats.flatMap((c) =>
-            c.jobs.map((j) => (
+            c.jobs.flatMap((j) => [
+              j.answers.twin > 0 && (
+                <div key={helpedKey(j.id)} className={`node dimmer ${opened && opened !== j.id ? "dim" : ""}`} data-node={helpedKey(j.id)} data-job={j.id}>
+                  <div className="in d2">
+                    <Helped job={j} onOpen={() => onDetails(j.id, "answers")} />
+                  </div>
+                </div>
+              ),
               <div
                 key={j.id}
                 className={`node dimmer ${opened && opened !== j.id ? "dim" : ""}`}
@@ -228,8 +235,8 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
                 <div className="in d2">
                   <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
                 </div>
-              </div>
-            )),
+              </div>,
+            ]),
           )}
           {chats
             .flatMap((c) => c.jobs)
@@ -296,7 +303,7 @@ function ListView({ data, chats, opened, setOpened, onDetails, sentOf, showsOver
                       else onDetails(j.id);
                     }}
                   >
-                    <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
+                    <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} isList onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
                     {opened === j.id && (
                       <div className="subs">
                         {shownSubs(j).map((s) => (

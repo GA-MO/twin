@@ -47,8 +47,9 @@ const SENT = /ส่งแล้ว \d{4}-\d{4}-|เข้าคิวแล้�
 const RUN_ID = /\b\d{4}-\d{4}-[\w.-]+/;
 const RUN_DATE = /^\d{4}-\d{4}-/;
 const NAME = /^\w[\w.-]*$/;
+const QUESTION = "AskUserQuestion";
 const CORRECTION_DAYS = 7;
-const CLOCK_SLACK_MS = 2_000;
+export const CLOCK_SLACK_MS = 2_000;
 
 const Part = z.looseObject({
   type: z.string(),
@@ -82,13 +83,23 @@ function causeOf(text: string): Cause | "same" | "owner-silent" {
   return "owner";
 }
 
+function runsIn(rest: string, before: string): (string | null)[] {
+  const variable = rest.match(/^\s*["']?\$\{?(\w+)/)?.[1];
+  if (!variable) return [rest.match(RUN_ID)?.[0] ?? null];
+  const given = [...before.matchAll(/(?:^|[\s;&])(?:for\s+(\w+)\s+in\s+([^;\n]+)|(\w+)=(\S+))/g)].findLast(([, loop, , name]) => (loop ?? name) === variable);
+  const runs = (given?.[2] ?? given?.[4] ?? "").match(new RegExp(RUN_ID, "g"));
+  return runs ?? [null];
+}
+
 function commandsIn(shell: string): { action: Action; run: string | null }[] {
-  return [...shell.replace(HEREDOC_BODY, "$1").matchAll(TWIN_COMMAND)].flatMap(([, verb, rest = ""]): { action: Action; run: string | null }[] => {
+  const text = shell.replace(HEREDOC_BODY, "$1");
+  return [...text.matchAll(TWIN_COMMAND)].flatMap(({ 1: verb, 2: rest = "", index }): { action: Action; run: string | null }[] => {
     if (verb === "dispatch") {
       const [project = "", slug = ""] = rest.trim().split(/\s+/);
       return NAME.test(project) && NAME.test(slug) ? [{ action: "dispatch", run: `${project}-${slug}` }] : [];
     }
-    return [{ action: verb === "close" ? "close" : /--approve\b/.test(rest) ? "approve" : "answer", run: rest.match(RUN_ID)?.[0] ?? null }];
+    const action = verb === "close" ? "close" : /--approve\b/.test(rest) ? "approve" : "answer";
+    return runsIn(rest, text.slice(0, index)).map((run) => ({ action, run }));
   });
 }
 
@@ -110,13 +121,14 @@ function readSession(path: string, { commands, exchanges, asks, seen }: Omit<His
   let lastText = "";
   let lastLines: string[] = [];
   const sent = new Map<string, Command[]>();
+  const questions = new Set<string>();
   const failed = new Set<Command>();
   const found: Command[] = [];
   for (const raw of readFileSync(path, "utf8").split("\n")) {
     if (!raw) continue;
     const result = raw.includes('"tool_result"');
-    if (result && ![...sent.keys()].some((id) => raw.includes(id))) continue;
-    if (raw.includes('"type":"assistant"') && !raw.includes('"type":"text"') && !raw.includes("twin.ts")) continue;
+    if (result && ![...sent.keys(), ...questions].some((id) => raw.includes(id))) continue;
+    if (raw.includes('"type":"assistant"') && !raw.includes('"type":"text"') && !raw.includes("twin.ts") && !raw.includes(QUESTION)) continue;
     let json: unknown;
     try {
       json = JSON.parse(raw);
@@ -132,6 +144,10 @@ function readSession(path: string, { commands, exchanges, asks, seen }: Omit<His
       if (typeof content === "string" || content === undefined) continue;
       for (const p of content) {
         if (p.type !== "tool_result" || !p.tool_use_id) continue;
+        if (questions.delete(p.tool_use_id) && !p.is_error) {
+          cause = "owner";
+          said = "";
+        }
         if (p.is_error && !SENT.test(JSON.stringify(p.content ?? ""))) for (const c of sent.get(p.tool_use_id) ?? []) failed.add(c);
         sent.delete(p.tool_use_id);
       }
@@ -147,6 +163,7 @@ function readSession(path: string, { commands, exchanges, asks, seen }: Omit<His
       }
       if (typeof content === "string") continue;
       for (const p of content) {
+        if (p.type === "tool_use" && p.name === QUESTION && p.id) questions.add(p.id);
         if (p.type !== "tool_use" || p.name !== "Bash" || typeof p.input?.command !== "string") continue;
         const ran = commandsIn(p.input.command).map((c) => ({ at, ...c, cause, said: cause === "owner" ? said : "" }));
         found.push(...ran);
@@ -183,12 +200,14 @@ function readSession(path: string, { commands, exchanges, asks, seen }: Omit<His
 
 const runKey = (run: string) => run.replace(RUN_DATE, "");
 
-export function readHistory(dir: string): History {
+export const readHistory = (dir: string): History => historyOf(existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".jsonl")).map((f) => join(dir, f)) : []);
+
+export function historyOf(files: string[]): History {
   const commands: Command[] = [];
   const exchanges: Exchange[] = [];
   const asks: Ask[] = [];
   const seen: Seen[] = [];
-  if (existsSync(dir)) for (const f of readdirSync(dir).filter((f) => f.endsWith(".jsonl"))) readSession(join(dir, f), { commands, exchanges, asks, seen });
+  for (const f of files) readSession(f, { commands, exchanges, asks, seen });
   const byTime = (a: { at: Date }, b: { at: Date }) => +a.at - +b.at;
   commands.sort(byTime);
   exchanges.sort(byTime);

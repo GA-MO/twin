@@ -14,7 +14,7 @@ export function sampleAt(now: number): Sample {
   };
 
   const sub = (id: string, role: string, title: string, doing: string | null, calls: number): Sub => ({ id, role, title, now: doing ?? "", isRunning: doing !== null, calls, startedAt: ago(20 * MINUTE), activeAt: ago(doing ? 4_000 : 8 * MINUTE) });
-  const job = (id: string, project: string, title: string, rest: Partial<Job>): Job => ({ id, project, title, turn: 1, state: "working", now: "", last: null, steps: null, need: null, startedAt: ago(30 * MINUTE), activeAt: ago(5_000), finishedAt: null, isQuiet: false, pace: 8, subs: [], landing: { in: null, next: null }, ...rest });
+  const job = (id: string, project: string, title: string, rest: Partial<Job>): Job => ({ id, project, title, turn: 1, state: "working", now: "", last: null, steps: null, answers: { twin: 0, you: 0, unknown: 0, changed: 0 }, need: null, startedAt: ago(30 * MINUTE), activeAt: ago(5_000), finishedAt: null, isQuiet: false, pace: 8, subs: [], landing: { in: null, next: null }, ...rest });
 
   const coupon = job("coupon", "checkout-web", "Fix coupon rounding", {
     state: "asking",
@@ -31,6 +31,7 @@ export function sampleAt(now: number): Sample {
     startedAt: ago(74 * MINUTE),
     landing: { in: null, next: "develop" },
     pace: 14,
+    answers: { twin: 2, you: 0, unknown: 0, changed: 0 },
     subs: [
       sub("c1", "reviewer", "Try to book a room twice", "Booking across midnight", 22),
       sub("c2", "explorer", "Find every date format", "Reading the booking form", 13),
@@ -66,7 +67,7 @@ export function sampleAt(now: number): Sample {
     more: "",
     then: [],
   };
-  const jobs = Object.fromEntries([coupon, calendar, login, invoice, footer].map((j): [string, JobDetail] => [j.id, { job: j, brief, branch: `nok/${j.id}`, rows: [], plan: null }]));
+  const jobs = Object.fromEntries([coupon, calendar, login, invoice, footer].map((j): [string, JobDetail] => [j.id, { job: j, brief, branch: `nok/${j.id}`, rows: [], plan: null, answers: [] }]));
 
   const days = (pattern: string) => [...pattern].map(Number);
   const projects: ProjectsData = {

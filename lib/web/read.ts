@@ -4,13 +4,14 @@ import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailL
 import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions, statusNow } from "../sessions.ts";
 import { redact } from "../transcript.ts";
+import { countOf, createAnswers } from "./answers.ts";
 import { type ChatStatus, type OpenAsk, openAskIn } from "./asks.ts";
 import { titleOf } from "./brief.ts";
 import { roleOf, shorten } from "./doing.ts";
 import { noteOf, planOf, type RunFacts, toJob, type TurnNow } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
 import { stepsOf, tasksSince } from "./steps.ts";
-import type { ChatAsk, Job } from "./types.ts";
+import type { Answer, ChatAsk, Job } from "./types.ts";
 
 const RUNNING_MAX_AGE = 10_000;
 const WAITING_MAX_AGE = 60_000;
@@ -23,7 +24,7 @@ const TITLE_LINES = 4_000;
 
 const mtime = (path: string) => (existsSync(path) ? statSync(path).mtimeMs : 0);
 
-export type OpenRun = { view: RunView; job: Job; note: string | null; plan: string | null };
+export type OpenRun = { view: RunView; job: Job; note: string | null; plan: string | null; answers: Answer[] };
 export type ChatName = { name: string; isOpen: boolean };
 
 function customTitle(session: string): string | null {
@@ -50,6 +51,7 @@ export function createReader() {
   const questions = new Map<string, { sign: string; ask: OpenAsk | null }>();
   const workerPulse = readPulses(TAIL);
   const subPulse = readPulses(null);
+  const answersOf = createAnswers();
   let sessions: { at: number; readAt: number; live: LiveSession[] | null } | null = null;
 
   const live = (now: number) => {
@@ -85,7 +87,7 @@ export function createReader() {
     return owner !== null && (open === null || open.some((s) => s.sessionId === owner));
   };
 
-  const facts = (v: RunView, now: number): RunFacts => {
+  const facts = (v: RunView, answers: Answer[], now: number): RunFacts => {
     const summary = summarize(v);
     const file = transcriptOf(v.session);
     const dir = join(ROOT, "runs", v.id, `turn-${v.turn}`);
@@ -104,6 +106,7 @@ export function createReader() {
       finishedAt: isRunning ? null : mtime(join(dir, "exit")) || summary.activeAt,
       pace: pulse?.recent ?? 0,
       turnNow: isRunning ? turnNow() : null,
+      answers: countOf(answers),
       queued: !isRunning && hasQueued(v.id),
       isHeld: isHeld(v.owner, now),
       subs: summary.agents.map((a) => {
@@ -121,7 +124,8 @@ export function createReader() {
           const isStarting = v.turn === 0 && now - Date.parse(v.startedAt) < STARTING_MS;
           if (v.probe || v.status === "closed" || isStarting) return [];
           const { note, plan } = brief(v);
-          return [{ view: v, job: toJob(facts(v, now), now, stillPath), note, plan }];
+          const answers = answersOf(v, now);
+          return [{ view: v, job: toJob(facts(v, answers, now), now, stillPath), note, plan, answers }];
         } catch {
           return [];
         }

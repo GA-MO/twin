@@ -1,5 +1,5 @@
 import { createCamera, type View } from "./camera.ts";
-import { type ChatBox, chatPath, FACE, type JobPlace, jobPath, layout, type Layout, type Path, SUB_W, subPlaces, type SubPlace, subsHeight, subsWidth, YOU_R } from "./geometry.ts";
+import { pointAt, type ChatBox, chatPath, FACE, type JobPlace, jobPath, layout, type Layout, type Path, SUB_W, subPlaces, type SubPlace, subsHeight, subsWidth, YOU_R } from "./geometry.ts";
 import { advance, changeKind, type Edge, goalLit, isMoving, type Kind, type Lanes, newEdge, nextLight } from "./lights.ts";
 import { createPainter, isRippling } from "./paint.ts";
 
@@ -13,12 +13,14 @@ type Place = { job: JobPlace; body: Body };
 type Wanted = Pick<Edge, "key" | "chat" | "job" | "part" | "kind" | "calls">;
 
 export const chatKey = (chat: string) => `chat:${chat}`;
+export const helpedKey = (job: string) => `helped:${job}`;
 
 const TOP = 126;
 const FOOT = 70;
 const HEAD_TOP = 72;
 const SPRING = 2 / 0.17;
 const FIRST = { edge: 0.15, lasts: 0.85 };
+const HELPED_UP = 24;
 const SUB_FIRST = { edge: 0.12, step: 0.03, lasts: 0.42 };
 
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -198,7 +200,11 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
       const b = chats.get(c.key)!;
       put(`chat:${c.key}`, b.x - FACE / 2, b.y - FACE / 2);
     }
-    for (const { job, body } of jobs.values()) put(job.key, body.x - job.w / 2, body.y);
+    for (const { job, body } of jobs.values()) {
+      put(job.key, body.x - job.w / 2, body.y);
+      const path = paths.get(job.key);
+      if (path) put(helpedKey(job.key), ...pointAt(path, path.len - HELPED_UP));
+    }
     const opened = openedJob();
     opened?.subs.forEach((q, i) => put(`${opened.key}/${q.key}`, subs[i]!.x, subs[i]!.y));
   };
