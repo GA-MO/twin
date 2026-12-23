@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Aside, Lane, ReportSummary, Run, Snapshot, Subagent } from '../types'
-import { isQuiet, lane } from './lanes.ts'
+import { isQuiet, isTrial, lane, stepLabel } from './lanes.ts'
 
 export const MAX_BARS = 2
 const SHOWN_AGENTS = 3
@@ -123,17 +123,9 @@ const closeJob = (run: Run): Action => ({ label: 'Close job', text: `Close ${run
 
 type Place = 'band' | 'pane' | 'aside'
 
-const TRIALS = ['sit', 'uat']
-
-const isTrial = (run: Run) => TRIALS.includes(run.landing.next ?? '')
-
-const shipAction = (run: Run): Action =>
-  isTrial(run)
-    ? { label: `Ship ${run.landing.next?.toUpperCase()}`, text: `ship ${run.landing.next} ${run.id}`, isPrimary: true }
-    : { label: `Land in ${run.landing.next}`, text: `Land ${run.id} in ${run.landing.next}`, isPrimary: true }
-
 function shipActions(run: Run, place: Place): Action[] {
-  const ship = shipAction(run)
+  const next = run.landing.next ?? ''
+  const ship: Action = { label: stepLabel(next), text: isTrial(next) ? `ship ${next} ${run.id}` : `Land ${run.id} in ${next}`, isPrimary: true }
   if (place === 'band') return [ship, NOT_NOW]
   return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, PUT_BACK, closeJob(run)]
 }
@@ -170,7 +162,7 @@ function card(run: Run, now: number, place: Place | 'elsewhere'): Card {
   return {
     run,
     key: run.id,
-    label: kind === 'ship' && !isTrial(run) ? COPY.toLand : KINDS[kind].label,
+    label: kind === 'ship' && !isTrial(run.landing.next ?? '') ? COPY.toLand : KINDS[kind].label,
     color: KINDS[kind].color,
     ask: question,
     detail: place === 'elsewhere' ? `Waiting in ${whereLabel(run)}` : run.doing === question ? '' : run.doing,

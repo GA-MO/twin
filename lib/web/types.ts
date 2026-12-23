@@ -35,7 +35,7 @@ export type Job = {
   isQuiet: boolean;
   pace: number;
   subs: Sub[];
-  commits: number;
+  landing: { in: string | null; next: string | null };
 };
 
 export type ChatAsk = { kind: "question" | "plan" | "permission" | "error"; text: string; more: number; at: number; desktopId: string | null };

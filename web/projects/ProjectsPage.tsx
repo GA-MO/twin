@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { stepLabel } from "../../mods/twin/hooks/lanes.ts";
 import type { Job, NextStep, ProjectCard, ProjectRow, ProjectsData, RepoRow } from "../../lib/web/types.ts";
 import { type Sent, useFeed, useNow, useSent } from "../feed.ts";
 import { dayName, isOnItsWay, plural } from "../format.ts";
@@ -26,7 +27,7 @@ function actionOf({ job, plan }: ProjectCard): string {
   if (job.state === "paused") return "Carry on";
   if (job.need) return openLabel(job.need);
   if (plan) return "Read the plan";
-  return job.state === "ship" ? `Land ${plural(job.commits, "commit")}` : "Read the report";
+  return job.state === "ship" && job.landing.next ? stepLabel(job.landing.next) : "Read the report";
 }
 
 function Card({ card, sent, now, onOpen }: { card: ProjectCard; sent: Sent | null; now: number; onOpen(): void }) {

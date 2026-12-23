@@ -348,7 +348,10 @@ export function readRun(id: string): RunView {
   const reviewing = owner && Date.now() - finishedAt < REVIEW_MS ? `${run.agent} is reviewing this turn before it asks you` : null;
   const handling = status === "finished" ? (handlingOf(id, n) ?? reviewing) : null;
   const verifying = isVerifying(dir, alive);
-  const landing = status === "finished" && commits.length ? landingOf(run.repo, run.branch) : NOT_LANDED;
+  const startedAt = join(turnDir(id, 1), "head");
+  const from = existsSync(startedAt) ? readFileSync(startedAt, "utf8").trim() : run.base;
+  const hasWork = status === "finished" && Number(git(["rev-list", "--count", `${from}..${run.branch}`])) > 0;
+  const landing = hasWork ? landingOf(run.repo, run.branch) : NOT_LANDED;
   return { ...run, landing, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir), verifying };
 }
 

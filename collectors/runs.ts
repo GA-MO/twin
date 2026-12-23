@@ -14,7 +14,7 @@ function attention(v: RunView): AttentionItem | null {
   if (r.outcome === "needs-input") return { ...base, title: `งาน ${v.slug} ถาม: ${r.question ?? r.pending}`, score: 70 };
   if (r.outcome === "blocked") return { ...base, title: `งาน ${v.slug} ติด: ${r.pending}`, score: 55 };
   const { in: at, next } = v.landing;
-  return { ...base, title: `งาน ${v.slug} เสร็จ ${at ? `อยู่ใน ${at} แล้ว ` : ""}${next ? `ยังไม่ลง ${next}` : "รอปิด"}`, score: 45 };
+  return { ...base, title: `งาน ${v.slug} เสร็จ ${at ? `อยู่ใน ${at} แล้ว ` : ""}${next ? `ยังไม่ลง ${next}` : !at && v.commits.length ? "ยังไม่ลง branch ไหน" : "รอปิด"}`, score: 45 };
 }
 
 const line = (v: RunView) => `- ${v.project}/${v.slug} · ${v.status}${v.report ? ` · ${v.report.outcome}` : ""} · ${v.commits.length} commits`;

@@ -231,7 +231,7 @@ test("one line runs from you to a chat however many jobs it sent, in the colour 
   expect(only?.e).toMatchObject({ kind: "ask", lit: 1.5 });
 });
 
-const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], commits: 0 });
+const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], landing: { in: null, next: null } });
 const sub = (id: string, isRunning: boolean): Sub => ({ id, role: "Reviewer", title: id, now: "", isRunning, calls: 1, startedAt: 0, activeAt: 0 });
 
 test("a worker's face says its state, and an answer on its way makes it listen", () => {

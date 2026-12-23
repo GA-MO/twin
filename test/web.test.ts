@@ -81,7 +81,7 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   s.finish("save-button", { did: "The button saves", commits: 2 });
   await s.reviewed(id);
   const done = await live.until((m) => jobIn(m, id)?.state !== "working");
-  expect(jobIn(done, id)).toMatchObject({ turn: 2, commits: 2, need: null });
+  expect(jobIn(done, id)).toMatchObject({ turn: 2, landing: { in: null, next: "main" }, need: null });
   expect(["ship", "done"]).toContain(jobIn(done, id)!.state);
   expect(s.prompts("save-button")).not.toContain("Again");
   const detail = await (await fetch(`${web.url}/api/job/${id}`)).json();
@@ -98,7 +98,7 @@ test("a job that ended with nobody to handle it, or with nothing to say, tells t
     { slug: "stopped-alone", chat: "gone-chat", report: { stop: true }, state: "stuck", says: /Stopped before it finished/ },
     { slug: "killed-early", chat: "chat-one", report: { kill: true }, state: "stuck", says: /The computer ended it/ },
     { slug: "failed-silent", chat: "chat-one", report: { crash: true }, state: "stuck", says: /finished without a report/ },
-    { slug: "done-alone", chat: "gone-chat", report: { commits: 1 }, state: "asking", says: /Finished with 1 commit\. No open chat/ },
+    { slug: "done-alone", chat: "gone-chat", report: { commits: 1 }, state: "asking", says: /Finished, not in main yet\. No open chat/ },
   ];
   for (const { slug, chat, report, state, says } of ends) {
     const run = s.dispatch(project, slug, s.brief("Save the draft"), chat);

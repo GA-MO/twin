@@ -93,7 +93,7 @@ agent จดโน้ตเป็นไฟล์ละเรื่องใน `
 | **Approval** | งานเสร็จแล้วและขออนุมัติ เช่น push | **Approve push**, **Report** |
 | **Question** | worker ต้องได้คำตอบก่อนทำต่อ | **Answer**, **Report** |
 | **Ready to land** | งานเสร็จแล้วแต่ commit ยังไม่อยู่ใน `develop` โปรเจกต์ที่ไม่มี `develop` หรือ branch ทดสอบจะใช้ `main` | **Land in develop**, **Not now** |
-| **Ready to ship** | commit อยู่ใน `develop` แล้ว และโปรเจกต์มี branch `sit` หรือ `uat` ที่ยังไม่มี commit นั้น | **Ship SIT** หรือ **Ship UAT**, **Not now** |
+| **Ready to ship** | commit อยู่ใน `develop` แล้ว และโปรเจกต์มี branch ทดสอบที่ยังไม่มี commit นั้น เริ่มจาก `uat` แล้วไป `sit`, `sit-2` หรือ `staging` ส่วน branch ทดสอบที่ตามหลัง `develop` ตั้งแต่ 60 วันขึ้นไปจะไม่ถูกเสนอ | **Ship UAT** หรือชื่อ branch อื่น, **Not now** |
 | **Needs attention** | worker หยุดกลางทาง ติดอยู่ หรือไม่มีรายงานที่อ่านได้ การ์ดที่ติดอยู่บอกว่าติดเรื่องอะไร | **Answer**, **Close job**, **Report** |
 
 - **Answer** ใส่ข้อความตั้งต้นในช่องพิมพ์ ให้คุณพิมพ์คำตอบต่อเอง

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { stepLabel } from "../../mods/twin/hooks/lanes.ts";
 import type { Brief, Job, JobDetail, ReportRow } from "../../lib/web/types.ts";
 import { useGet, useNow, useSent } from "../feed.ts";
 import { dayName, duration, plural } from "../format.ts";
@@ -90,8 +91,8 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
       {job.need && job.need.kind !== "land" && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
       {job.state === "working" && job.now && <p className="ask-text">{job.now}</p>}
       {job.need?.kind === "land" && <InClaude title="Land or close" why={job.need.text} text={`Take ${job.id} into this session, tell me what it did, then land it or close it as I say`} />}
-      {!job.need && job.state === "ship" && (
-        <InClaude title={`Land ${plural(job.commits, "commit")}`} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it`} />
+      {!job.need && job.landing.next && job.state === "ship" && (
+        <InClaude title={stepLabel(job.landing.next)} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it in ${job.landing.next}`} />
       )}
       {brief && hasReport && (
         <div ref={tabs} className="tabs" role="group" aria-label="What to read">
@@ -121,7 +122,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
 export function JobSheet({ job, opensAt = null, onClose }: { job: Job; opensAt?: Tab | null; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const now = useNow();
-  const got = useGet<JobDetail>(`/api/job/${encodeURIComponent(job.id)}`, `${job.turn} ${job.state} ${job.commits}`);
+  const got = useGet<JobDetail>(`/api/job/${encodeURIComponent(job.id)}`, `${job.turn} ${job.state} ${job.landing.next}`);
   const detail = got.state === "ready" ? { ...got.data, job } : null;
 
   useEffect(() => {

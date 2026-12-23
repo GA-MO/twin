@@ -432,6 +432,31 @@ test("a followup queued while a turn is ending starts one turn, never a second t
   }
 }, 120_000);
 
+test("a finished run asks for develop, then for the test branch once develop has it, and one without commits asks for neither", () => {
+  const origin = join(s.work, "steps-origin.git");
+  const client = join(s.work, "client");
+  s.git(s.work, "init", "-q", "--bare", origin);
+  s.git(s.work, "init", "-q", "-b", "main", client);
+  s.git(client, "commit", "-q", "--allow-empty", "-m", "base");
+  s.git(client, "remote", "add", "origin", origin);
+  s.git(client, "push", "-q", "origin", "main", "main:develop", "main:uat");
+  const landing = (id: string) => JSON.parse(s.twin(["runs", "--json"]).out).runs.find((r: { id: string }) => r.id === id).landing;
+  const idle = idFrom(s.twin(["dispatch", client, "idle"], BRIEF).out);
+  const id = idFrom(s.twin(["dispatch", client, "steps"], BRIEF).out);
+  s.twin(["wait", idle]);
+  s.twin(["wait", id]);
+  const wt = join(client, ".claude/worktrees/gamo-steps");
+  s.git(wt, "commit", "-q", "--allow-empty", "-m", "work");
+  expect(landing(id)).toEqual({ in: null, next: "develop" });
+  s.git(wt, "push", "-q", "origin", "HEAD:develop");
+  expect(landing(id)).toEqual({ in: "develop", next: "uat" });
+  s.git(wt, "push", "-q", "origin", "HEAD:uat");
+  expect(landing(id)).toEqual({ in: "uat", next: null });
+  expect(landing(idle)).toEqual({ in: null, next: null });
+  s.twin(["close", idle]);
+  s.twin(["close", id]);
+}, 60_000);
+
 test("close leaves nothing behind: processes in the worktree stop and a merged remote branch goes; clean sweeps what older runs left", async () => {
   const origin = join(s.work, "tidy-origin.git");
   s.git(s.work, "init", "-q", "--bare", origin);

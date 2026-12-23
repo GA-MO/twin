@@ -14,12 +14,12 @@ export function sampleAt(now: number): Sample {
   };
 
   const sub = (id: string, role: string, title: string, doing: string | null, calls: number): Sub => ({ id, role, title, now: doing ?? "", isRunning: doing !== null, calls, startedAt: ago(20 * MINUTE), activeAt: ago(doing ? 4_000 : 8 * MINUTE) });
-  const job = (id: string, project: string, title: string, rest: Partial<Job>): Job => ({ id, project, title, turn: 1, state: "working", now: "", need: null, startedAt: ago(30 * MINUTE), activeAt: ago(5_000), finishedAt: null, isQuiet: false, pace: 8, subs: [], commits: 0, ...rest });
+  const job = (id: string, project: string, title: string, rest: Partial<Job>): Job => ({ id, project, title, turn: 1, state: "working", now: "", need: null, startedAt: ago(30 * MINUTE), activeAt: ago(5_000), finishedAt: null, isQuiet: false, pace: 8, subs: [], landing: { in: null, next: null }, ...rest });
 
   const coupon = job("coupon", "checkout-web", "Fix coupon rounding", {
     state: "asking",
     turn: 2,
-    commits: 2,
+    landing: { in: null, next: "develop" },
     startedAt: ago(48 * MINUTE),
     activeAt: ago(4 * MINUTE),
     need: { kind: "approve", text: "The total is right with every coupon. All 214 tests pass. Push it to develop?", gates: ["push"] },
@@ -27,7 +27,7 @@ export function sampleAt(now: number): Sample {
   const calendar = job("calendar", "booking-site", "Add a room calendar", {
     now: "Checking the calendar on a phone screen",
     startedAt: ago(74 * MINUTE),
-    commits: 4,
+    landing: { in: null, next: "develop" },
     pace: 14,
     subs: [
       sub("c1", "reviewer", "Try to book a room twice", "Booking across midnight", 22),
@@ -38,12 +38,12 @@ export function sampleAt(now: number): Sample {
   const login = job("login", "api-gateway", "Update the login library", {
     now: "Running the login tests",
     startedAt: ago(16 * MINUTE),
-    commits: 1,
+    landing: { in: null, next: "develop" },
     pace: 9,
     subs: [sub("l1", "explorer", "List what the new version breaks", "Reading the release notes", 17)],
   });
-  const invoice = job("invoice", "billing-api", "Send invoices as PDF", { state: "ship", commits: 6, startedAt: ago(5 * HOUR), finishedAt: ago(2 * HOUR), activeAt: ago(2 * HOUR), pace: 0 });
-  const footer = job("footer", "company-site", "Fix the footer links", { state: "done", commits: 1, startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), activeAt: ago(25 * HOUR), pace: 0 });
+  const invoice = job("invoice", "billing-api", "Send invoices as PDF", { state: "ship", landing: { in: null, next: "develop" }, startedAt: ago(5 * HOUR), finishedAt: ago(2 * HOUR), activeAt: ago(2 * HOUR), pace: 0 });
+  const footer = job("footer", "company-site", "Fix the footer links", { state: "done", landing: { in: null, next: "develop" }, startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), activeAt: ago(25 * HOUR), pace: 0 });
 
   const live: LiveData = {
     seesChats: true,

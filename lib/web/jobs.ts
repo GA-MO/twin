@@ -70,7 +70,9 @@ function stateOf(f: RunFacts, need: Need | null): JobState {
 }
 
 const landing = (f: RunFacts): Need | null =>
-  f.view.landing.next && !f.isHeld ? { kind: "land", text: `Finished with ${f.view.commits.length} ${f.view.commits.length === 1 ? "commit" : "commits"}. No open chat is handling it.` } : null;
+  f.view.landing.next && !f.isHeld
+    ? { kind: "land", text: `Finished${f.view.landing.in ? ` and in ${f.view.landing.in}` : ""}, not in ${f.view.landing.next} yet. No open chat is handling it.` }
+    : null;
 
 const tidy = (text: string) => redact(text).replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
 
@@ -91,7 +93,7 @@ export function toJob(f: RunFacts, now: number, image: (run: string, lock: strin
     isQuiet: isQuiet(f.summary, now),
     pace: f.pace,
     subs: f.subs,
-    commits: v.commits.length,
+    landing: v.landing,
   };
 }
 
