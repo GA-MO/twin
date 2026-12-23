@@ -90,7 +90,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
       {job.need && job.need.kind !== "land" && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
       {job.state === "working" && job.now && <p className="ask-text">{job.now}</p>}
       {job.need?.kind === "land" && <InClaude title="Land or close" why={job.need.text} text={`Take ${job.id} into this session, tell me what it did, then land it or close it as I say`} />}
-      {!job.need && job.state !== "working" && job.commits > 0 && (
+      {!job.need && job.state === "ship" && (
         <InClaude title={`Land ${plural(job.commits, "commit")}`} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it`} />
       )}
       {brief && hasReport && (

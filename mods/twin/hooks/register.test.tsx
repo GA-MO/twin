@@ -5,11 +5,11 @@ const NOW = 1_800_000_000_000
 
 const RUNS = {
   runs: [
-    { id: 'a', project: 'booking-site', slug: 'tour-map', status: 'running', outcome: null, answered: false, gates: [], turn: 3, doing: 'merge popup branch', agents: [{ id: 's1', type: 'poteto-agent', description: 'Implement VAT breakdown', model: 'opus', isRunning: true, doing: 'writing the receipt test', activeAt: NOW - 60_000 }, { id: 's2', type: 'Explore', description: 'Map header surfaces', model: 'opus', isRunning: false, doing: 'done', activeAt: NOW - 300_000 }], commits: 5, pushed: false, activeAt: NOW - 120_000 },
-    { id: 'b', project: 'booking-site', slug: 'cms-error', status: 'finished', outcome: 'done', answered: false, gates: [], turn: 1, doing: 'fetchData throws', agents: [], commits: 1, pushed: false, activeAt: NOW - 600_000 },
-    { id: 'c', project: 'ops', slug: 'deploy', status: 'finished', outcome: 'needs-approval', answered: false, gates: ['push'], turn: 1, doing: '', agents: [], commits: 1, pushed: false, activeAt: NOW },
-    { id: 'd', project: 'nok', slug: 'stuck', status: 'running', outcome: null, answered: false, gates: [], turn: 1, doing: 'waiting on CI', agents: [], commits: 0, pushed: false, activeAt: NOW - 15 * 60_000 },
-    { id: 'e', project: 'demo', slug: 'cli-quote', status: 'finished', outcome: null, answered: true, gates: [], turn: 1, doing: 'bun test passes 38', agents: [], commits: 1, pushed: false, activeAt: NOW },
+    { id: 'a', project: 'booking-site', slug: 'tour-map', status: 'running', outcome: null, answered: false, gates: [], turn: 3, doing: 'merge popup branch', agents: [{ id: 's1', type: 'poteto-agent', description: 'Implement VAT breakdown', model: 'opus', isRunning: true, doing: 'writing the receipt test', activeAt: NOW - 60_000 }, { id: 's2', type: 'Explore', description: 'Map header surfaces', model: 'opus', isRunning: false, doing: 'done', activeAt: NOW - 300_000 }], commits: 5, landing: { in: null, next: null }, activeAt: NOW - 120_000 },
+    { id: 'b', project: 'booking-site', slug: 'cms-error', status: 'finished', outcome: 'done', answered: false, gates: [], turn: 1, doing: 'fetchData throws', agents: [], commits: 1, landing: { in: null, next: 'develop' }, activeAt: NOW - 600_000 },
+    { id: 'c', project: 'ops', slug: 'deploy', status: 'finished', outcome: 'needs-approval', answered: false, gates: ['push'], turn: 1, doing: '', agents: [], commits: 1, landing: { in: null, next: null }, activeAt: NOW },
+    { id: 'd', project: 'nok', slug: 'stuck', status: 'running', outcome: null, answered: false, gates: [], turn: 1, doing: 'waiting on CI', agents: [], commits: 0, landing: { in: null, next: null }, activeAt: NOW - 15 * 60_000 },
+    { id: 'e', project: 'demo', slug: 'cli-quote', status: 'finished', outcome: null, answered: true, gates: [], turn: 1, doing: 'bun test passes 38', agents: [], commits: 1, landing: { in: null, next: null }, activeAt: NOW },
   ],
 }
 
@@ -105,7 +105,7 @@ for (const surface of SURFACES) {
       filled.push(e.text)
       return { isFilled: true }
     })
-    const blocked = { id: 'f', project: 'shop', slug: 'qr-repay', status: 'finished', outcome: 'blocked', answered: false, gates: [], turn: 2, doing: 'paused until the backend fixes QR checkout', agents: [], commits: 0, pushed: false, activeAt: NOW }
+    const blocked = { id: 'f', project: 'shop', slug: 'qr-repay', status: 'finished', outcome: 'blocked', answered: false, gates: [], turn: 2, doing: 'paused until the backend fixes QR checkout', agents: [], commits: 0, landing: { in: null, next: null }, activeAt: NOW }
     await start($, on, '/dev/nok', { runs: [blocked] })
     const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
     expect(await ui.find({ type: 'Text', text: /paused until the backend fixes QR checkout/ })).toBeDefined()
@@ -164,7 +164,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Button', key: 'bar-e-Report' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Answer' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Close job' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeUndefined()
     await ui.unmount()
   })
 
@@ -174,7 +174,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /^3 waiting on you$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^2 in progress · 1 agent working$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^In progress$/ })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'b-Ship UAT' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'b-Land in develop' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'e-Answer' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'e-Close job' })).toBeDefined()
     await ui.unmount()
@@ -206,10 +206,10 @@ for (const surface of SURFACES) {
     await start($, on, '/dev/nok', data)
     expect([...stored.keys()]).toEqual([])
     const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
-    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-b-Close job' })).toBeUndefined()
     await ui.press({ key: 'bar-b-Not now' })
-    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /1 set aside/ })).toBeDefined()
     expect(sent).toEqual([])
     expect(stored.get('aside:b')).toBe(1)
@@ -226,10 +226,30 @@ for (const surface of SURFACES) {
     ready.turn = 2
     await $.session.start({ cwd: '/dev/nok', surface: 'desktop', isInteractive: true })
     const again = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
-    expect(await again.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
+    expect(await again.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeDefined()
     await again.unmount()
   })
 }
+
+test('a finished job offers the branch it goes to next, not UAT before it is in develop', async ($, on) => {
+  const sent: string[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+    return { text: e.text }
+  })
+  const at = (id: string, landing: object) => ({ ...RUNS.runs[1]!, id, landing })
+  await start($, on, '/dev/nok', { runs: [at('new', { in: null, next: 'develop' }), at('landed', { in: 'develop', next: 'uat' }), at('over', { in: 'uat', next: null })] })
+  const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface: 'desktop', props: BAND_PROPS })
+  expect(await ui.find({ type: 'Text', text: /2 waiting on you/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Ready to land$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /cms-error is done, not in develop yet/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /cms-error is in develop, not in uat yet/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'bar-new-Ship UAT' })).toBeUndefined()
+  await ui.press({ key: 'bar-new-Land in develop' })
+  await ui.press({ key: 'bar-landed-Ship UAT' })
+  expect(sent).toEqual(['Land new in develop', 'ship uat landed'])
+  await ui.unmount()
+})
 
 test('with nothing waiting on the user the frame is a rainbow of rasters on the terminal, status dots on desktop', async ($, on) => {
   const calm = { runs: RUNS.runs.filter(r => r.status === 'running') }
@@ -511,7 +531,7 @@ test('with no runs the pane still leads to the page', async ($, on) => {
   await ui.unmount()
 })
 
-const answered = (over: object) => ({ id: 'w', owner: 'me', project: 'ops', slug: 'clip', status: 'running', outcome: null, answered: false, gates: [], turn: 2, doing: '', news: 'The owner answered run w: "yes"', agents: [], commits: 0, pushed: false, activeAt: NOW, ...over })
+const answered = (over: object) => ({ id: 'w', owner: 'me', project: 'ops', slug: 'clip', status: 'running', outcome: null, answered: false, gates: [], turn: 2, doing: '', news: 'The owner answered run w: "yes"', agents: [], commits: 0, landing: { in: null, next: null }, activeAt: NOW, ...over })
 
 async function polled($: Parameters<TestBody>[0], on: Parameters<TestBody>[1], runs: object[], { drops = 0, states = [] as ('busy' | 'waiting' | 'idle')[] } = {}) {
   const toasts: string[] = []

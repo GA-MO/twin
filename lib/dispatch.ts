@@ -16,6 +16,7 @@ import { tr } from "./lang.ts";
 import { webNewsText } from "./webnews.ts";
 import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
 import { getSecret, workerEnv } from "./secrets.ts";
+import { type Landing, landingOf, NOT_LANDED } from "./landing.ts";
 import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSession } from "./sessions.ts";
 
 export const RUNS = join(ROOT, "runs");
@@ -117,6 +118,7 @@ export type RunView = Run & {
   handling: string | null;
   commits: string[];
   pushed: boolean;
+  landing: Landing;
 };
 
 const runDir = (id: string) => join(RUNS, id);
@@ -346,7 +348,8 @@ export function readRun(id: string): RunView {
   const reviewing = owner && Date.now() - finishedAt < REVIEW_MS ? `${run.agent} is reviewing this turn before it asks you` : null;
   const handling = status === "finished" ? (handlingOf(id, n) ?? reviewing) : null;
   const verifying = isVerifying(dir, alive);
-  return { ...run, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir), verifying };
+  const landing = status === "finished" && commits.length ? landingOf(run.repo, run.branch) : NOT_LANDED;
+  return { ...run, landing, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir), verifying };
 }
 
 export function listRuns(): RunView[] {
@@ -504,7 +507,7 @@ export type RunSummary = {
   news: string | null;
   agents: SubagentSummary[];
   commits: number;
-  pushed: boolean;
+  landing: Landing;
   activeAt: number;
 };
 
@@ -546,7 +549,7 @@ export function summarize(v: RunView, live: LiveSession[] | null = null): RunSum
     news: webNews(v.id, v.turn),
     agents: p ? subagents(p.replace(/\.jsonl$/, "/subagents")) : [],
     commits: v.commits.length,
-    pushed: v.pushed,
+    landing: v.landing,
     activeAt: p ? statSync(p).mtimeMs : Date.parse(v.startedAt),
   };
 }
@@ -1421,7 +1424,7 @@ function reviewLine(review: Report["review"]): string {
 }
 
 export function describe(v: RunView): string {
-  const head = `${v.id} · ${v.status} · turn ${v.turn} · ${v.commits.length} commits${v.pushed ? " · pushed" : ""}${v.handling ? ` · ${v.agent} จัดการอยู่: ${v.handling}` : ""}`;
+  const head = `${v.id} · ${v.status} · turn ${v.turn} · ${v.commits.length} commits${v.pushed ? " · pushed" : ""}${v.landing.in ? ` · อยู่ใน ${v.landing.in}` : ""}${v.landing.next ? ` · ยังไม่ลง ${v.landing.next}` : ""}${v.handling ? ` · ${v.agent} จัดการอยู่: ${v.handling}` : ""}`;
   if (v.status === "running") return `${head}\n  ล่าสุด: ${lastWords(v) ?? "-"}`;
   if (v.report) {
     const r = v.report;

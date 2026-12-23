@@ -13,7 +13,8 @@ function attention(v: RunView): AttentionItem | null {
   if (r.outcome === "needs-approval") return { ...base, title: `งาน ${v.slug} ขออนุมัติ ${r.gates_requested.join(",")} · ${v.commits.length} commits`, score: 70 };
   if (r.outcome === "needs-input") return { ...base, title: `งาน ${v.slug} ถาม: ${r.question ?? r.pending}`, score: 70 };
   if (r.outcome === "blocked") return { ...base, title: `งาน ${v.slug} ติด: ${r.pending}`, score: 55 };
-  return { ...base, title: `งาน ${v.slug} เสร็จ${v.pushed ? " (push แล้ว)" : ""} รอ ship หรือปิด`, score: 45 };
+  const { in: at, next } = v.landing;
+  return { ...base, title: `งาน ${v.slug} เสร็จ ${at ? `อยู่ใน ${at} แล้ว ` : ""}${next ? `ยังไม่ลง ${next}` : "รอปิด"}`, score: 45 };
 }
 
 const line = (v: RunView) => `- ${v.project}/${v.slug} · ${v.status}${v.report ? ` · ${v.report.outcome}` : ""} · ${v.commits.length} commits`;

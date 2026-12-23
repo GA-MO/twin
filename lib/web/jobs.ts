@@ -66,11 +66,11 @@ function stateOf(f: RunFacts, need: Need | null): JobState {
   if (isWorking(f)) return "working";
   if (f.view.stop === "stopped" && f.isHeld) return "paused";
   if (need) return need.kind === "stuck" ? "stuck" : "asking";
-  return f.view.commits.length ? "ship" : "done";
+  return f.view.landing.next ? "ship" : "done";
 }
 
 const landing = (f: RunFacts): Need | null =>
-  f.view.commits.length && !f.isHeld ? { kind: "land", text: `Finished with ${f.view.commits.length} ${f.view.commits.length === 1 ? "commit" : "commits"}. No open chat is handling it.` } : null;
+  f.view.landing.next && !f.isHeld ? { kind: "land", text: `Finished with ${f.view.commits.length} ${f.view.commits.length === 1 ? "commit" : "commits"}. No open chat is handling it.` } : null;
 
 const tidy = (text: string) => redact(text).replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
 

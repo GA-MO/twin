@@ -23,6 +23,7 @@ export const DOT = { live: '#3DB37A', quiet: '#E6A23C', idle: '#8F8D88' } as con
 export const COPY = {
   empty: 'Nothing open',
   elsewhere: 'Waiting in other sessions',
+  toLand: 'Ready to land',
   aside: 'Set aside',
   asideDone: 'Set aside. Nothing was closed; it waits in the pane',
   moving: 'In progress',
@@ -103,7 +104,7 @@ function ask(run: Run, kind: Kind) {
   if (run.outcome === 'blocked') return run.doing || `${run.slug} is blocked`
   if (kind === 'approve') return `Approve ${run.gates.join(' and ')} for ${run.slug}`
   if (kind === 'question') return run.doing || `${run.slug} has a question`
-  if (kind === 'ship') return `${run.slug} is ready to ship`
+  if (kind === 'ship') return run.landing.in ? `${run.slug} is in ${run.landing.in}, not in ${run.landing.next} yet` : `${run.slug} is done, not in ${run.landing.next} yet`
   return run.doing || `${run.slug} finished without a readable report`
 }
 
@@ -117,8 +118,17 @@ const closeJob = (run: Run): Action => ({ label: 'Close job', text: `Close ${run
 
 type Place = 'band' | 'pane' | 'aside'
 
+const TRIALS = ['sit', 'uat']
+
+const isTrial = (run: Run) => TRIALS.includes(run.landing.next ?? '')
+
+const shipAction = (run: Run): Action =>
+  isTrial(run)
+    ? { label: `Ship ${run.landing.next?.toUpperCase()}`, text: `ship ${run.landing.next} ${run.id}`, isPrimary: true }
+    : { label: `Land in ${run.landing.next}`, text: `Land ${run.id} in ${run.landing.next}`, isPrimary: true }
+
 function shipActions(run: Run, place: Place): Action[] {
-  const ship: Action = { label: 'Ship UAT', text: `ship uat ${run.id}`, isPrimary: true }
+  const ship = shipAction(run)
   if (place === 'band') return [ship, NOT_NOW]
   return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, closeJob(run)]
 }
@@ -155,7 +165,7 @@ function card(run: Run, now: number, place: Place | 'elsewhere'): Card {
   return {
     run,
     key: run.id,
-    label: KINDS[kind].label,
+    label: kind === 'ship' && !isTrial(run) ? COPY.toLand : KINDS[kind].label,
     color: KINDS[kind].color,
     ask: question,
     detail: place === 'elsewhere' ? `Waiting in ${whereLabel(run)}` : run.doing === question ? '' : run.doing,

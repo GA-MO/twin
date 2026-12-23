@@ -26,7 +26,7 @@ function actionOf({ job, plan }: ProjectCard): string {
   if (job.state === "paused") return "Carry on";
   if (job.need) return openLabel(job.need);
   if (plan) return "Read the plan";
-  return job.commits ? `Land ${plural(job.commits, "commit")}` : "Read the report";
+  return job.state === "ship" ? `Land ${plural(job.commits, "commit")}` : "Read the report";
 }
 
 function Card({ card, sent, now, onOpen }: { card: ProjectCard; sent: Sent | null; now: number; onOpen(): void }) {

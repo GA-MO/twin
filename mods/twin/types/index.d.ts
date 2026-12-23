@@ -32,7 +32,7 @@ export type Run = {
   news?: string | null
   agents: Subagent[]
   commits: number
-  pushed: boolean
+  landing: { in: string | null; next: string | null }
   activeAt: number
 }
 
