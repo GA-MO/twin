@@ -16,7 +16,7 @@ import { tr } from "./lang.ts";
 import { webNewsText } from "./webnews.ts";
 import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
 import { getSecret, workerEnv } from "./secrets.ts";
-import { type Landing, landingOf, NOT_LANDED } from "./landing.ts";
+import { hasOwnWork, type Landing, landingOf, NOT_LANDED } from "./landing.ts";
 import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSession } from "./sessions.ts";
 
 export const RUNS = join(ROOT, "runs");
@@ -349,9 +349,8 @@ export function readRun(id: string): RunView {
   const handling = status === "finished" ? (handlingOf(id, n) ?? reviewing) : null;
   const verifying = isVerifying(dir, alive);
   const startedAt = join(turnDir(id, 1), "head");
-  const from = existsSync(startedAt) ? readFileSync(startedAt, "utf8").trim() : run.base;
-  const hasWork = status === "finished" && Number(git(["rev-list", "--count", `${from}..${run.branch}`])) > 0;
-  const landing = hasWork ? landingOf(run.repo, run.branch) : NOT_LANDED;
+  const from = existsSync(startedAt) ? readFileSync(startedAt, "utf8").trim() || null : null;
+  const landing = status === "finished" && hasOwnWork(run.repo, from, run.branch) ? landingOf(run.repo, run.branch) : NOT_LANDED;
   return { ...run, landing, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir), verifying };
 }
 

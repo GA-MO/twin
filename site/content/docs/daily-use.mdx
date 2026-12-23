@@ -106,7 +106,7 @@ Each run that waits on you gets a card. The card names the kind, the project and
 | **Approval** | The run is done and asks for a gate, such as a push. | **Approve push**, **Report** |
 | **Question** | The worker needs an answer to go on. | **Answer**, **Report** |
 | **Ready to land** | The run is done and its commits are not in `develop` yet. A project without `develop` or a test branch uses `main`. | **Land in develop**, **Not now** |
-| **Ready to ship** | The commits are in `develop`, and the project has a test branch that does not have them: `uat` first, then `sit`, `sit-2` or `staging`. A test branch that is 60 days or more behind `develop` is left out. | **Ship UAT** or the like, **Not now** |
+| **Ready to ship** | The commits are in `develop`, and the project has a test branch that does not have them: `uat`, `sit`, `sit-2` or `staging`. The one closest to `develop` comes first, and `uat` wins a tie. A test branch that has been missing work from `develop` for 60 days or more is left out. | **Ship UAT** or the like, **Not now** |
 | **Needs attention** | The worker stopped, is blocked, or left no readable report. A blocked card says what it is stuck on. | **Answer**, **Close job**, **Report** |
 
 - **Answer** puts the start of a reply in the message box. You type the rest.

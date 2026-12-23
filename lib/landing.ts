@@ -7,38 +7,50 @@ const TRIALS = ["uat", "sit", "sit-2", "staging"];
 const RELEASED = ["main", "master"];
 const ABANDONED_S = 60 * 86_400;
 
-type Place = { name: string; at: number };
+const PULLED_IN = /^(branch: |pull\b|rebase\b|commit \(merge\)|(merge|reset: moving to) (refs\/(heads|remotes)\/)?(origin\/)?(develop|uat|sit|sit-2|staging|main|master|HEAD)\b)/;
 
-const git = (repo: string, ...args: string[]) => Bun.spawnSync(["git", "-C", repo, ...args]).stdout.toString().trim();
+const run = (repo: string, args: string[]) => Bun.spawnSync(["git", "-C", repo, ...args]);
+const lines = (repo: string, ...args: string[]) => run(repo, args).stdout.toString().split("\n").filter(Boolean);
 
-function placesUnder(repo: string, root: string, names: string[], containing: string[] = []): Place[] {
-  const lines = git(repo, "for-each-ref", "--format=%(committerdate:unix) %(refname)", ...containing, ...names.map((n) => root + n)).split("\n");
-  return names.flatMap((name) => {
-    const line = lines.find((l) => l.endsWith(` ${root}${name}`));
-    return line ? [{ name, at: Number(line.split(" ")[0]) }] : [];
-  });
+function present(repo: string, root: string, names: string[], containing: string[] = []): string[] {
+  const found = lines(repo, "for-each-ref", "--format=%(refname)", ...containing, ...names.map((n) => root + n));
+  return names.filter((n) => found.includes(root + n));
 }
 
-function placesOf(repo: string): { root: string; places: Place[] } {
+function placesOf(repo: string): { root: string; places: string[]; main: string | undefined } {
   const known = [TRUNK, ...TRIALS, ...RELEASED];
   const origin = "refs/remotes/origin/";
-  const shared = placesUnder(repo, origin, known);
-  if (shared.length) return { root: origin, places: shared };
-  const main = git(repo, "symbolic-ref", "-q", `${origin}HEAD`).slice(origin.length);
-  if (main) return { root: origin, places: placesUnder(repo, origin, [main]) };
-  return { root: "refs/heads/", places: placesUnder(repo, "refs/heads/", known) };
+  const head = lines(repo, "symbolic-ref", "-q", `${origin}HEAD`)[0]?.slice(origin.length);
+  const shared = present(repo, origin, [...new Set([...known, ...(head ? [head] : [])])]);
+  if (shared.length) return { root: origin, places: shared, main: head ?? shared.find((n) => RELEASED.includes(n)) };
+  const local = present(repo, "refs/heads/", known);
+  return { root: "refs/heads/", places: local, main: local.find((n) => RELEASED.includes(n)) };
+}
+
+function trialsAfter(repo: string, root: string, trials: string[]): string[] {
+  const newest = Number(lines(repo, "log", "-1", "--format=%ct", root + TRUNK)[0]);
+  return trials
+    .map((name) => ({ name, missing: lines(repo, "log", "--format=%ct", `${root}${name}..${root}${TRUNK}`).map(Number) }))
+    .filter((t) => t.missing.every((at) => newest - at < ABANDONED_S))
+    .sort((a, b) => a.missing.length - b.missing.length)
+    .map((t) => t.name);
+}
+
+export function hasOwnWork(repo: string, from: string | null, branch: string): boolean {
+  const ref = `refs/heads/${branch}`;
+  if (run(repo, ["rev-parse", "-q", "--verify", ref]).exitCode !== 0) return false;
+  const ahead = from ? run(repo, ["rev-list", "--count", `${from}..${ref}`]) : null;
+  if (ahead?.exitCode === 0 && ahead.stdout.toString().trim() === "0") return false;
+  const moves = lines(repo, "reflog", "show", "--format=%gs", ref);
+  return !moves.length || moves.some((m) => !PULLED_IN.test(m));
 }
 
 export function landingOf(repo: string, branch: string): Landing {
-  const { root, places } = placesOf(repo);
-  const names = places.map((p) => p.name);
-  const holds = placesUnder(repo, root, names, ["--contains", `refs/heads/${branch}`]).map((p) => p.name);
+  const { root, places, main } = placesOf(repo);
+  const holds = present(repo, root, places, ["--contains", `refs/heads/${branch}`]);
   const released = holds.find((n) => RELEASED.includes(n));
   if (released) return { in: released, next: null };
-  const trunk = places.find((p) => p.name === TRUNK);
-  const trials = places.filter((p) => TRIALS.includes(p.name) && (!trunk || trunk.at - p.at < ABANDONED_S)).map((p) => p.name);
-  const steps = trunk ? [TRUNK, ...trials] : trials.length ? trials : names.slice(0, 1);
-  const last = steps.findLastIndex((n) => holds.includes(n));
-  const isPastTrunk = !trunk || holds.includes(TRUNK);
-  return { in: steps[last] ?? null, next: (isPastTrunk ? steps[last + 1] : TRUNK) ?? null };
+  const trials = places.filter((n) => TRIALS.includes(n));
+  const steps = places.includes(TRUNK) ? [TRUNK, ...trialsAfter(repo, root, trials)] : trials.length ? trials : main ? [main] : [];
+  return { in: steps.findLast((n) => holds.includes(n)) ?? null, next: steps.find((n) => !holds.includes(n)) ?? null };
 }
