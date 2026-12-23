@@ -2,7 +2,7 @@
 @property --gy{syntax:"<number>";inherits:true;initial-value:0}
 @property --own{syntax:"<number>";inherits:true;initial-value:1}
 
-.face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
+.face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;--lift:6.2%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
 .face svg,.face .body{display:block;width:100%;height:100%;overflow:visible;-webkit-user-drag:none;user-select:none}
 .face .bob{position:absolute;inset:0;transform-origin:50% 87%}
 .face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%;--ex:calc(var(--gx)*var(--gaze-x));--ey:calc(var(--gy)*var(--gaze-y));translate:var(--ex) var(--ey)}
@@ -11,10 +11,16 @@
 .face.done .eyes{fill:none;stroke:var(--asleep-eye);stroke-width:3;stroke-linecap:round}
 .face.quiet .body{filter:brightness(.62) saturate(.7)}
 .face.quiet .eyes{fill:var(--body)}
-.face.candy .eyes{fill:#0b0d14}
-.face.candy .eyes circle{fill:#fff}
-.face.candy.done .eyes{fill:none;stroke:#14171f}
-.face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - 6.2%*var(--own))}
+.face.dark .eyes{fill:#0b0d14}
+.face.dark .eyes circle{fill:#fff}
+.face.dark.done .eyes{fill:none;stroke:#14171f}
+.face.glow:not(.done) .eyes{fill:#6cecff}
+.face.glow:not(.done,.quiet) .eyes g{filter:drop-shadow(0 0 2px #1fd9ff)}
+.face.own.done .body{filter:saturate(.2) brightness(.8)}
+.face.own.worker,.face.own.agent{--dx:4.5%;--gaze-x:5.5%;--gaze-y:5%}
+.face.retro.twin{--dx:1.6%;--dy:1%;--gaze-x:2%;--gaze-y:1.6%;--lift:1.8%}
+.face.flower.twin{--dx:2%;--gaze-x:2.6%}
+.face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - var(--lift)*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}
 
 .face.work .bob{animation:bob 1.1s ease-in-out var(--at) infinite alternate}

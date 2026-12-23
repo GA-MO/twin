@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { FaceLook } from "../lib/profile.ts";
+import type { FaceLook } from "../lib/looks.ts";
 import type { Me } from "../lib/web/types.ts";
 
 export const MeContext = createContext<Me>({ name: "twin", folder: "", canAct: false, build: "", look: "glass" });

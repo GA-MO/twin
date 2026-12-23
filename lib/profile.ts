@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
+import { DEFAULT_LOOK, LOOKS } from "./looks.ts";
 
 export const CODE_ROOT = dirname(import.meta.dir);
 export const READ_ROOT = process.env.TWIN_READ_ROOT || null;
@@ -16,10 +17,6 @@ export const AgentName = z.string().regex(/^[a-z][a-z0-9-]{1,19}$/, "ชื่�
 
 export const DEFAULT_MAX_RUNS = 3;
 export const MAX_RUNS_CEILING = 20;
-
-export const LOOKS = ["glass", "candy"] as const;
-export type FaceLook = (typeof LOOKS)[number];
-export const DEFAULT_LOOK: FaceLook = "glass";
 
 export const Browser = z.enum(["baton", "claude-in-chrome", "none"]);
 export type Browser = z.infer<typeof Browser>;

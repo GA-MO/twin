@@ -1,7 +1,7 @@
 import type { Action } from "../decisions.ts";
 import type { ROUTES } from "../fixes.ts";
 import type { Word } from "../ledger.ts";
-import type { FaceLook } from "../profile.ts";
+import type { FaceLook } from "../looks.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];

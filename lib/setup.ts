@@ -8,7 +8,8 @@ import { FILES, starterCoverage } from "./identity.ts";
 import { installSchedule, removeSchedule } from "./os.ts";
 import { MODE_FILE, MODE_HOOK_FILE, MODE_HOOKS, engineSkills, modeImported, modeReadRule, placeImport, writeMode } from "./mode.ts";
 import { inside } from "./paths.ts";
-import { AgentName, DEFAULT_LOOK, DEFAULT_MAX_RUNS, HOME, MODE_DIR, ROOT, defaultSources, isSandboxedHome, potetoDir, readProfile, writeProfile, type Browser, type Profile } from "./profile.ts";
+import { DEFAULT_LOOK } from "./looks.ts";
+import { AgentName, DEFAULT_MAX_RUNS, HOME, MODE_DIR, ROOT, defaultSources, isSandboxedHome, potetoDir, readProfile, writeProfile, type Browser, type Profile } from "./profile.ts";
 import { tr } from "./lang.ts";
 
 const CLAUDE_IN_CHROME = "fcoeoabgfenejglbffodgkkbkcdhcgfn";

@@ -5,7 +5,8 @@ import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { setDeclined } from "../fixes.ts";
 import { tr } from "../lang.ts";
 import { NOTE_STATUSES, NotesMoved, setNoteStatus } from "../notes.ts";
-import { CODE_ROOT, LOOKS } from "../profile.ts";
+import { LOOKS } from "../looks.ts";
+import { CODE_ROOT } from "../profile.ts";
 import { pushCode } from "./git.ts";
 import type { ActResult, AnswerBody, CollectorBody, FixBody, LookBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
 

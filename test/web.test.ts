@@ -3,7 +3,9 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { dirname, join } from "node:path";
 import { CLOCK_SLACK_MS } from "../lib/decisions.ts";
 import { isWebNews, webNewsText } from "../lib/webnews.ts";
+import { LOOKS } from "../lib/looks.ts";
 import type { Decided, AnswerBody, FeedMessage, Job, JobDetail, LiveData, Page } from "../lib/web/types.ts";
+import { bodyOf } from "../web/live/looks.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 let s: WebFixture;
@@ -550,12 +552,16 @@ test("the look chosen on Profile is kept for every page, and a look that does no
   expect(s.twin(["profile", "look=glass"]).code).toBe(0);
 });
 
-test("every character has its picture in both looks", async () => {
-  for (const look of ["glass", "candy"])
-    for (const body of ["twin-rain", "twin-grey", "worker-live", "worker-rain", "worker-amber", "worker-grey", "agent-live", "agent-grey"]) {
-      const r = await fetch(`${web.url}/faces/${look}-${body}.webp`);
-      expect([r.status, r.headers.get("content-type")]).toEqual([200, "image/webp"]);
-    }
+test("every look has a picture for each character in every mood", async () => {
+  const pictures = new Set<string>();
+  for (const look of LOOKS)
+    for (const who of ["twin", "worker", "agent"] as const)
+      for (const mood of ["look", "work", "ask", "stuck", "listen", "quiet", "done"] as const)
+        for (const isLow of [false, true]) pictures.add(bodyOf(look, who, mood, isLow).src);
+  for (const src of pictures) {
+    const r = await fetch(`${web.url}${src}`);
+    expect([src, r.status, r.headers.get("content-type")]).toEqual([src, 200, "image/webp"]);
+  }
 });
 
 test("Growth counts the week, shows each drafted fix with the owner's words, and Not this one is kept until it is undone", async () => {

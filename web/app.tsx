@@ -8,7 +8,7 @@ import "./notes/notes.css";
 import "./growth/growth.css";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { FaceLook } from "../lib/profile.ts";
+import type { FaceLook } from "../lib/looks.ts";
 import { type Me, type Page, PAGES } from "../lib/web/types.ts";
 import { lookAct, onMe, useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
