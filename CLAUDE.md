@@ -14,6 +14,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 |---|---|
 | Who the owner is (prose, six layers) | `profile/mode/SKILL.md` |
 | Rules with why and source, red lines, autonomy per category | `profile/rules.json`, `profile/red-lines.json`, `profile/autonomy.json` (`bun twin.ts identity` checks them and prints what sessions load) |
+| What the identity said before, why it changed, taking one part back (only the part the owner names) | `bun twin.ts identity log`, `identity diff <version>`, `identity restore <version> <part>` |
 | How well the agent knows each topic, what to ask next | `profile/coverage.md`; answers log: `profile/interview.md` |
 | The owner's own past messages to Claude, after consent | `state/history/index.md`, `state/history/messages.jsonl` |
 | The agent's name, OS, devRoot, tools it has, collectors on | `bun twin.ts profile` |
@@ -58,7 +59,7 @@ One file per note, `notes/<YYYY-MM-DD>-<slug>.md`, written by you directly: fron
 - A question the owner may have answered before (a past decision, a post they shared, why something is the way it is): grep `notes/` and `journal/` first and name the note the answer comes from. When notes disagree, show both. When nothing is there, say so before answering from elsewhere.
 - Reading anything is fine. Changing another project from here is not: the guard hook denies writes inside `devRoot` outside this repo. Work in another project goes through the `dispatch` skill.
 - `state/`, `journal/`, `runs/` and `profile/twin.json` are written only by `bun twin.ts`. The guard hook denies Edit/Write there. To refresh, run `sync`; to change the profile, `bun twin.ts profile <key>=<value>`.
-- The identity files (`profile/mode/SKILL.md`, `rules.json`, `red-lines.json`, `autonomy.json`, `coverage.md`) are edited only by `onboard` and `improve`. History is read only from sources the owner said yes to (`sources` in the profile).
+- The identity files (`profile/mode/SKILL.md`, `rules.json`, `red-lines.json`, `autonomy.json`, `coverage.md`) are edited only by `onboard` and `improve`, or put back by `identity restore`. History is read only from sources the owner said yes to (`sources` in the profile).
 - The owner may not code and is usually in the Claude Desktop Code tab: talk plainly, never show them paths, commands or JSON.
 - A new data source is one new file in `collectors/` exporting `defineCollector(...)` (see `lib/collector.ts`) with `defaultOn` and its `requires`. Nothing else to register.
 - Secrets live in the OS secret store: the owner runs `bun twin.ts secret <name>` in a terminal. Never ask for a key in chat and never write one to a file.
