@@ -6,7 +6,7 @@ const NOW = 1_800_000_000_000
 const RUNS = {
   runs: [
     { id: 'a', project: 'booking-site', slug: 'tour-map', status: 'running', outcome: null, answered: false, gates: [], turn: 3, doing: 'merge popup branch', agents: [{ id: 's1', type: 'poteto-agent', description: 'Implement VAT breakdown', model: 'opus', isRunning: true, doing: 'writing the receipt test', activeAt: NOW - 60_000 }, { id: 's2', type: 'Explore', description: 'Map header surfaces', model: 'opus', isRunning: false, doing: 'done', activeAt: NOW - 300_000 }], commits: 5, landing: { in: null, next: null }, activeAt: NOW - 120_000 },
-    { id: 'b', project: 'booking-site', slug: 'cms-error', status: 'finished', outcome: 'done', answered: false, gates: [], turn: 1, doing: 'fetchData throws', agents: [], commits: 1, landing: { in: null, next: 'develop' }, activeAt: NOW - 600_000 },
+    { id: 'b', project: 'booking-site', slug: 'cms-error', status: 'finished', outcome: 'done', answered: false, gates: [], turn: 1, doing: 'fetchData throws', agents: [], commits: 1, landing: { in: 'develop', next: 'uat' }, activeAt: NOW - 600_000 },
     { id: 'c', project: 'ops', slug: 'deploy', status: 'finished', outcome: 'needs-approval', answered: false, gates: ['push'], turn: 1, doing: '', agents: [], commits: 1, landing: { in: null, next: null }, activeAt: NOW },
     { id: 'd', project: 'nok', slug: 'stuck', status: 'running', outcome: null, answered: false, gates: [], turn: 1, doing: 'waiting on CI', agents: [], commits: 0, landing: { in: null, next: null }, activeAt: NOW - 15 * 60_000 },
     { id: 'e', project: 'demo', slug: 'cli-quote', status: 'finished', outcome: null, answered: true, gates: [], turn: 1, doing: 'bun test passes 38', agents: [], commits: 1, landing: { in: null, next: null }, activeAt: NOW },
@@ -164,7 +164,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Button', key: 'bar-e-Report' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Answer' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Close job' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
     await ui.unmount()
   })
 
@@ -174,7 +174,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /^3 waiting on you$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^2 in progress · 1 agent working$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^In progress$/ })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'b-Land in develop' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'b-Ship UAT' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'e-Answer' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'e-Close job' })).toBeDefined()
     await ui.unmount()
@@ -196,20 +196,20 @@ for (const surface of SURFACES) {
       sent.push(e.text)
       return { text: e.text }
     })
-    const stored = new Map<string, unknown>([['aside:elsewhere', '1 develop']])
+    const stored = new Map<string, unknown>([['aside:elsewhere', '1 uat']])
     on('store.get', (_, e) => ({ value: stored.get(e.key) }))
     on('store.set', (_, e) => (stored.set(e.key, e.value), { value: undefined }))
     const ready = { ...RUNS.runs[1]! }
     const data = { runs: [ready] }
     await start($, on, '/dev/nok', data)
     const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
-    expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-b-Close job' })).toBeUndefined()
     await ui.press({ key: 'bar-b-Not now' })
-    expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeUndefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /1 set aside/ })).toBeDefined()
     expect(sent).toEqual([])
-    expect(Object.fromEntries(stored)).toEqual({ 'aside:elsewhere': '1 develop', 'aside:b': '1 develop' })
+    expect(Object.fromEntries(stored)).toEqual({ 'aside:elsewhere': '1 uat', 'aside:b': '1 uat' })
     await ui.unmount()
 
     const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
@@ -228,39 +228,47 @@ for (const surface of SURFACES) {
     const still = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
     expect(await still.find({ type: 'Text', text: /1 set aside/ })).toBeDefined()
     await still.unmount()
-    ready.landing = { in: 'develop', next: 'uat' }
+    ready.landing = { in: 'uat', next: 'sit' }
     await restart()
     const landed = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
-    expect(await landed.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
+    expect(await landed.find({ type: 'Button', key: 'bar-b-Ship SIT' })).toBeDefined()
     await landed.unmount()
-    ready.landing = { in: null, next: 'develop' }
+    ready.landing = { in: 'develop', next: 'uat' }
     ready.turn = 2
     await restart()
     const again = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
-    expect(await again.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeDefined()
+    expect(await again.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
     await again.unmount()
   })
 }
 
-test('a finished job offers the branch it goes to next, not UAT before it is in develop', async ($, on) => {
-  const sent: string[] = []
-  on('prompt.submit', (_, e) => {
-    sent.push(e.text)
-    return { text: e.text }
+for (const surface of SURFACES) {
+  test(`on ${surface} a finished job gets a card only once it can ship, and the pane says which jobs are not in develop yet`, async ($, on) => {
+    const sent: string[] = []
+    on('prompt.submit', (_, e) => {
+      sent.push(e.text)
+      return { text: e.text }
+    })
+    const at = (id: string, landing: object, over: object = {}) => ({ ...RUNS.runs[1]!, id, landing, ...over })
+    const theirs = at('other', { in: null, next: 'develop' }, { owner: 'someone', ownerSession: { state: 'live', name: 'x', where: 'desktop', status: 'idle' } })
+    await start($, on, '/dev/nok', { runs: [at('new', { in: null, next: 'develop' }), at('trunkless', { in: null, next: 'main' }), at('landed', { in: 'develop', next: 'uat' }), at('over', { in: 'uat', next: null }), theirs] })
+    const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    expect(await ui.find({ type: 'Text', text: /1 waiting on you/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /waiting in other sessions/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /not in (develop|main) yet/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /cms-error is in develop, not in uat yet/ })).toBeDefined()
+    await ui.press({ key: 'bar-landed-Ship UAT' })
+    expect(sent).toEqual(['ship uat landed'])
+    await ui.unmount()
+
+    const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
+    await pane.press({ key: 'theirs' })
+    expect(await pane.find({ type: 'Text', text: /not in develop yet/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /not in main yet/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /fetchData throws/ })).toBeDefined()
+    await pane.unmount()
   })
-  const at = (id: string, landing: object) => ({ ...RUNS.runs[1]!, id, landing })
-  await start($, on, '/dev/nok', { runs: [at('new', { in: null, next: 'develop' }), at('landed', { in: 'develop', next: 'uat' }), at('over', { in: 'uat', next: null })] })
-  const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface: 'desktop', props: BAND_PROPS })
-  expect(await ui.find({ type: 'Text', text: /2 waiting on you/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /^Ready to land$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /cms-error is done, not in develop yet/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /cms-error is in develop, not in uat yet/ })).toBeDefined()
-  expect(await ui.find({ type: 'Button', key: 'bar-new-Ship UAT' })).toBeUndefined()
-  await ui.press({ key: 'bar-new-Land in develop' })
-  await ui.press({ key: 'bar-landed-Ship UAT' })
-  expect(sent).toEqual(['Land new in develop', 'ship uat landed'])
-  await ui.unmount()
-})
+}
 
 test('with nothing waiting on the user the frame is a rainbow of rasters on the terminal, status dots on desktop', async ($, on) => {
   const calm = { runs: RUNS.runs.filter(r => r.status === 'running') }

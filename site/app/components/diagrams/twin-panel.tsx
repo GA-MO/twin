@@ -17,7 +17,7 @@ type Copy = {
 const copy: Record<Locale, Copy> = {
   en: {
     label:
-      'The /twin panel in Claude Desktop, open beside the chat where /twin was typed. Its heading says 2 waiting on you, 1 in progress, 1 agent working. Then the Approval card for fix-coupon-rounding in checkout-web with Approve push and Report, and the Question card from booking-site with Answer and Report. Under Waiting in other sessions, faq-schema in help-center is ready to land and waits in the session named morning plan in a terminal, with Take here and Report. Under In progress, mobile-nav in marketing-site has a pulsing green dot and 1 of 2 agents working: a builder fixing the menu overlap, and a reviewer that finished 4 minutes ago. At the bottom, 1 done: dark-mode-toggle, merged 2 hours ago.',
+      'The /twin panel in Claude Desktop, open beside the chat where /twin was typed. Its heading says 2 waiting on you, 1 in progress, 1 agent working. Then the Approval card for fix-coupon-rounding in checkout-web with Approve push and Report, and the Question card from booking-site with Answer and Report. Under Waiting in other sessions, faq-schema in help-center is ready to ship and waits in the session named morning plan in a terminal, with Take here and Report. Under In progress, mobile-nav in marketing-site has a pulsing green dot and 1 of 2 agents working: a builder fixing the menu overlap, and a reviewer that finished 4 minutes ago. At the bottom, 1 done: dark-mode-toggle, merged 2 hours ago.',
     caption: 'The band and this panel draw one model, so a card says the same in both. The panel also has Close job for a finished run. In a terminal, `/twin` draws the same sections in text, in the same order.',
     approveDetail: 'Tests pass. 3 commits ready on nok/fix-coupon-rounding.',
     session: 'morning plan',
@@ -45,7 +45,7 @@ function board(lang: Locale, c: Copy): Board {
     summary: '1 in progress · 1 agent working',
     decide: [{ ...approveCard, detail: c.approveDetail }, questionCard(lang)],
     elsewhere: [
-      { tone: 'ship', label: 'Ready to land', ask: 'faq-schema is done, not in develop yet', meta: 'help-center · 25m ago', detail: `Waiting in ‘${c.session}’ in a terminal`, buttons: ['Take here', 'Report'] },
+      { tone: 'ship', label: 'Ready to ship', ask: 'faq-schema is in develop, not in uat yet', meta: 'help-center · 25m ago', detail: `Waiting in ‘${c.session}’ in a terminal`, buttons: ['Take here', 'Report'] },
     ],
     moving: [
       {

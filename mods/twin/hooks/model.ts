@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Aside, Lane, ReportSummary, Run, Snapshot, Subagent } from '../types'
-import { isQuiet, isTrial, lane, stepLabel } from './lanes.ts'
+import { isQuiet, lane, stepLabel } from './lanes.ts'
 
 export const MAX_BARS = 2
 const SHOWN_AGENTS = 3
@@ -23,7 +23,6 @@ export const DOT = { live: '#3DB37A', quiet: '#E6A23C', idle: '#8F8D88' } as con
 export const COPY = {
   empty: 'Nothing open',
   elsewhere: 'Waiting in other sessions',
-  toLand: 'Ready to land',
   aside: 'Set aside',
   asideDone: 'is set aside. Nothing was closed; it waits in the pane',
   asideUndone: 'is back on the band',
@@ -125,7 +124,7 @@ type Place = 'band' | 'pane' | 'aside'
 
 function shipActions(run: Run, place: Place): Action[] {
   const next = run.landing.next ?? ''
-  const ship: Action = { label: stepLabel(next), text: isTrial(next) ? `ship ${next} ${run.id}` : `Land ${run.id} in ${next}`, isPrimary: true }
+  const ship: Action = { label: stepLabel(next), text: `ship ${next} ${run.id}`, isPrimary: true }
   if (place === 'band') return [ship, NOT_NOW]
   return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, PUT_BACK, closeJob(run)]
 }
@@ -162,7 +161,7 @@ function card(run: Run, now: number, place: Place | 'elsewhere'): Card {
   return {
     run,
     key: run.id,
-    label: kind === 'ship' && !isTrial(run.landing.next ?? '') ? COPY.toLand : KINDS[kind].label,
+    label: KINDS[kind].label,
     color: KINDS[kind].color,
     ask: question,
     detail: place === 'elsewhere' ? `Waiting in ${whereLabel(run)}` : run.doing === question ? '' : run.doing,
@@ -218,6 +217,8 @@ function progress(run: Run, now: number, isOpen: boolean): Progress {
   }
 }
 
+const restDetail = (run: Run) => (lane(run) === 'done' && run.landing.next ? `not in ${run.landing.next} yet` : run.doing || run.project)
+
 export function board(snap: Snapshot | null, now: number, expanded: readonly string[], setAside: Aside): Board | null {
   if (!snap || snap.runs.length + snap.theirs.length === 0) return null
   const { decide, aside, moving, done } = split(snap.runs, setAside)
@@ -232,7 +233,7 @@ export function board(snap: Snapshot | null, now: number, expanded: readonly str
     elsewhere: elsewhere.map(r => card(r, now, 'elsewhere')),
     moving: moving.map(r => progress(r, now, expanded.includes(r.id))),
     footer: [...count(done.length, 'done'), ...count(quietTheirs.length, 'in other sessions')].map(f => f.text).join(' · '),
-    rest: [...done, ...quietTheirs].map(r => ({ run: r, detail: r.doing || r.project, age: ago(r.activeAt, now) })),
+    rest: [...done, ...quietTheirs].map(r => ({ run: r, detail: restDetail(r), age: ago(r.activeAt, now) })),
   }
 }
 

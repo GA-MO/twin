@@ -13,5 +13,5 @@ export const stepLabel = (branch: string) => (isTrial(branch) ? `Ship ${branch.t
 export function lane(run: Pick<Run, 'status' | 'handling' | 'outcome' | 'landing'>): Lane {
   if (run.status === 'running' || run.handling) return 'running'
   if (run.status === 'crashed' || run.outcome !== 'done') return 'you'
-  return run.landing.next ? 'ship' : 'done'
+  return run.landing.next && isTrial(run.landing.next) ? 'ship' : 'done'
 }
