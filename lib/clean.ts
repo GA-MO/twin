@@ -10,6 +10,7 @@ const CLOSED_RUN_DAYS = 30;
 const LOG = join(ROOT, "state/clean/log.md");
 const LOG_KEEP_LINES = 5000;
 const DAY = 86_400_000;
+const CLONE_MATCH_MS = 5 * 60_000;
 
 type Freed = { what: string; kb: number; isLeftover?: boolean };
 
@@ -82,6 +83,32 @@ async function cleanRepos(dry: boolean, devRoot: string | null): Promise<Freed[]
     }
   }
   return out;
+}
+
+type ChromeClone = { path: string; createdAt: number };
+
+export function staleChromeClones(clones: ChromeClone[], ps: string, now: number): string[] {
+  const starts = ps
+    .split("\n")
+    .filter((l) => /\/Google Chrome\.app\/Contents\/MacOS\/Google Chrome(\s|$)/.test(l))
+    .map((l) => Date.parse(l.trim().split(/\s+/).slice(0, 5).join(" ")));
+  if (!ps.trim() || starts.some(Number.isNaN)) return [];
+  const isInUse = (c: ChromeClone) => starts.some((s) => Math.abs(c.createdAt - s) < CLONE_MATCH_MS);
+  return clones.filter((c) => now - c.createdAt > DAY && !isInUse(c)).map((c) => c.path);
+}
+
+async function cleanChromeClones(dry: boolean): Promise<Freed[]> {
+  if (process.platform !== "darwin") return [];
+  const temp = (await $`getconf DARWIN_USER_TEMP_DIR`.quiet().nothrow()).text().trim();
+  const dir = join(temp, "../X/com.google.Chrome.code_sign_clone");
+  if (!temp || !existsSync(dir)) return [];
+  const clones = readdirSync(dir)
+    .filter((d) => d.startsWith("code_sign_clone."))
+    .map((d) => ({ path: join(dir, d), createdAt: statSync(join(dir, d)).birthtimeMs }));
+  const ps = await $`ps -axo lstart=,command=`.env({ ...process.env, LC_ALL: "C" }).quiet().nothrow();
+  const stale = ps.exitCode === 0 ? staleChromeClones(clones, ps.text(), Date.now()) : [];
+  if (!dry) for (const path of stale) rmSync(path, { recursive: true, force: true });
+  return stale.length ? [{ what: `สำเนา Chrome ที่ไม่ได้ใช้แล้ว ${stale.length} ชุด`, kb: 0, isLeftover: true }] : [];
 }
 
 async function cleanToolCaches(dry: boolean): Promise<Freed[]> {
@@ -180,7 +207,7 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
 }
 
 export async function clean(dry: boolean, devRoot: string | null, owned: "runs" | "all"): Promise<string> {
-  const theirs = owned === "all" ? [...(await cleanRepos(dry, devRoot)), ...(await cleanToolCaches(dry))] : [];
+  const theirs = owned === "all" ? [...(await cleanRepos(dry, devRoot)), ...(await cleanToolCaches(dry)), ...(await cleanChromeClones(dry))] : [];
   const closed = await closeMergedRuns(dry);
   const adopted = ((): Freed[] => {
     try {

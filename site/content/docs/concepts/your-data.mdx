@@ -115,6 +115,7 @@ bun twin.ts profile autoClean=on
 
 - Regenerable folders, such as `node_modules`, `.next`, `dist`, and `build`, in repositories under `devRoot` with no commit in the last 14 days. It removes a folder only when git ignores it, and it skips a repository that has a live Claude Code session.
 - The npm cache, npx caches older than 14 days, the Bun cache, and the Docker build cache.
+- On a Mac, the copies of itself that Chrome leaves in the system temp folder, when they are more than a day old and no open Chrome uses them.
 
 To see what a cleanup would remove without deleting anything, run:
 

@@ -93,7 +93,7 @@ worker ได้เฉพาะ secret ที่ brief ระบุ ในรู
 
 `daily` ปิดงานที่ merge แล้วและลบงานเก่าที่ปิดไปแล้วเสมอ เพราะ twin สร้างของพวกนั้นเอง
 
-การลบของในโฟลเดอร์ของคุณเป็นอีกเรื่อง `daily` ลบ build output เช่น `node_modules` ใน repo ที่ไม่ได้แตะ 14 วัน และ cache ของเครื่องมือ เฉพาะเมื่อคุณเปิดเอง
+การลบของในโฟลเดอร์ของคุณเป็นอีกเรื่อง `daily` ลบ build output เช่น `node_modules` ใน repo ที่ไม่ได้แตะ 14 วัน cache ของเครื่องมือ และสำเนาเก่าที่ Chrome ทิ้งค้างไว้ใน temp ของ Mac เฉพาะเมื่อคุณเปิดเอง
 
 ```bash
 bun twin.ts profile autoClean=on
