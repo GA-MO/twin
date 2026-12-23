@@ -2,6 +2,13 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.5.0 · 2026-12-23
+
+- Live shows every open chat that waits for you: a question, a plan to approve, a step that needs your OK, or an error that stopped it. One press opens that chat in the Claude app. This needs your yes to reading Claude Code chats.
+- A question stays on the page until you answer it, even when an agent reports back in the meantime.
+- A job that finished after its chat closed now asks you to land or close it, and a job that was stopped partway says so instead of showing an empty question.
+- Two computers, Mac or Windows, can share one identity, notes and journal through your private backup repo: `bun twin.ts machines join <url>` on the second one.
+
 ## 0.4.1 · 2026-12-23
 
 - The web page has its own guide on the docs site, with a picture of all five parts and what you can press in each.

@@ -44,7 +44,7 @@ Nothing runs in the cloud. There is no daemon and no database, and the [web page
 
 ## See everything at once, in your browser
 
-Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, the workers it sent and what each one is doing now. A job that waits for you has its question and its button right on the card.
+Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, the workers it sent and what each one is doing now. A job that waits for you has its question and its button right on the card. Once you let twin read your chats, an open chat that waits for you shows its question there too.
 
 <a href="https://ga-mo.github.io/twin/docs/web-page"><img alt="The Live page. You are at the top, two chats under you, and three workers under them. One worker is done and asks to push, with an Approve the push button. Two are working, with the agents they sent." src="site/public/web/live.webp"></a>
 
