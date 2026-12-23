@@ -112,7 +112,7 @@ export type RunView = Run & {
   report: Report | null;
   rawResult: string | null;
   answer: string | null;
-  wasStopped: boolean;
+  stop: "stopped" | "killed" | null;
   owner: string | null;
   handling: string | null;
   commits: string[];
@@ -295,10 +295,10 @@ const alive = (pidFile: string) => {
   }
 };
 
-const STOP_CODES = new Set(["129", "130", "137", "143"]);
-const NO_TURN = { report: null, rawResult: null, answer: null, wasStopped: false };
+const STOPS = new Map<string, "stopped" | "killed">([["129", "stopped"], ["130", "stopped"], ["143", "stopped"], ["137", "killed"]]);
+const NO_TURN = { report: null, rawResult: null, answer: null, stop: null };
 
-function parseTurn(dir: string): Pick<RunView, "report" | "rawResult" | "answer" | "wasStopped"> {
+function parseTurn(dir: string): Pick<RunView, "report" | "rawResult" | "answer" | "stop"> {
   const text = existsSync(join(dir, "result.json")) ? readFileSync(join(dir, "result.json"), "utf8") : "";
   const parsed = (() => {
     try {
@@ -311,8 +311,8 @@ function parseTurn(dir: string): Pick<RunView, "report" | "rawResult" | "answer"
   const report = r?.success ? r.data : null;
   const answer = parsed?.success ? (parsed.data.result ?? null) : null;
   const rawResult = report ? null : (answer ?? (text || readFileSync(join(dir, "err.log"), "utf8"))).slice(0, 2000);
-  const wasStopped = !report && STOP_CODES.has(readFileSync(join(dir, "exit"), "utf8").trim());
-  return { report, rawResult, answer, wasStopped };
+  const stop = report ? null : (STOPS.get(readFileSync(join(dir, "exit"), "utf8").trim()) ?? null);
+  return { report, rawResult, answer, stop };
 }
 
 export function readTurn(run: Pick<Run, "id">, n: number) {
@@ -327,7 +327,7 @@ export function readRun(id: string): RunView {
   const run = readRunFile(id);
   const n = lastTurn(id);
   const dir = turnDir(id, n);
-  const { report, rawResult, answer, wasStopped } = existsSync(join(dir, "exit")) ? parseTurn(dir) : NO_TURN;
+  const { report, rawResult, answer, stop } = existsSync(join(dir, "exit")) ? parseTurn(dir) : NO_TURN;
   const status: RunStatus = existsSync(join(runDir(id), "closed.md"))
     ? "closed"
     : existsSync(join(dir, "exit"))
@@ -346,7 +346,7 @@ export function readRun(id: string): RunView {
   const reviewing = owner && Date.now() - finishedAt < REVIEW_MS ? `${run.agent} is reviewing this turn before it asks you` : null;
   const handling = status === "finished" ? (handlingOf(id, n) ?? reviewing) : null;
   const verifying = isVerifying(dir, alive);
-  return { ...run, owner, handling, status, turn: n, report, rawResult, answer, wasStopped, commits, pushed, verify: readVerdict(dir), verifying };
+  return { ...run, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir), verifying };
 }
 
 export function listRuns(): RunView[] {
@@ -516,7 +516,7 @@ function ownerSession(owner: string | null, live: LiveSession[] | null): OwnerSe
 
 export function summarize(v: RunView, live: LiveSession[] | null = null): RunSummary {
   const p = transcript(v);
-  const doing = v.status === "running" ? lastWords(v) : v.handling ? v.handling : v.report ? (v.report.question ?? (v.report.outcome === "blocked" && !["", "-"].includes(v.report.pending.trim()) ? v.report.pending : v.report.did)) : v.wasStopped ? "Stopped before it finished" : v.rawResult;
+  const doing = v.status === "running" ? lastWords(v) : v.handling ? v.handling : v.report ? (v.report.question ?? (v.report.outcome === "blocked" && !["", "-"].includes(v.report.pending.trim()) ? v.report.pending : v.report.did)) : v.stop ? "Stopped before it finished" : v.rawResult;
   return {
     id: v.id,
     owner: v.owner,
@@ -1452,7 +1452,7 @@ export function describe(v: RunView): string {
       `  worktree: ${v.worktree} · takeover: cd ${v.worktree} && claude --resume ${v.session}`,
     ].join("\n");
   }
-  if (v.wasStopped) return `${head} · ถูกหยุดกลางทาง ส่ง followup เพื่อทำต่อ`;
+  if (v.stop) return `${head} · ถูกหยุดกลางทาง ส่ง followup เพื่อทำต่อ`;
   return v.rawResult ? `${head} · unparsed\n  ${v.rawResult.slice(0, 500)}` : head;
 }
 

@@ -9,6 +9,8 @@ const Row = z.looseObject({
   isMeta: z.boolean().nullish(),
   isSidechain: z.boolean().nullish(),
   isApiErrorMessage: z.boolean().nullish(),
+  isCompactSummary: z.boolean().nullish(),
+  origin: z.looseObject({ kind: z.string() }).nullish().catch(null),
   message: z.looseObject({ id: z.string().optional(), content: z.union([z.string(), z.array(Block)]) }),
 });
 const Result = z.looseObject({ type: z.literal("tool_result"), tool_use_id: z.string() });
@@ -26,7 +28,8 @@ export type ChatStatus = "busy" | "idle" | "waiting";
 
 const ROW = /"type":"(?:user|assistant)"/;
 const OWN_COMMAND = /^<(?:command-name|command-message|local-command-)/;
-const PICTURE = /^\[Image/;
+const SHELL = /^<bash-/;
+const RESULT = /"type":"tool_result"/;
 const WRAP_UP = "__wrap_up";
 const NEEDS_LOOK: Omit<OpenAsk, "at"> = { kind: "permission", text: "It needs your OK to go on.", more: 0 };
 
@@ -64,41 +67,56 @@ function pendingAsk(calls: CallBlock[], status: ChatStatus): Omit<OpenAsk, "at">
   return step ? { kind: "permission", text: `It needs your OK for this step: ${shorten(step)}`, more: 0 } : NEEDS_LOOK;
 }
 
+type Author = "owner" | "command" | "aside" | "machine";
+
+function authorOf(row: z.infer<typeof Row>, words: string): Author {
+  if (row.isCompactSummary || SHELL.test(words) || (row.origin?.kind ?? "human") !== "human") return "machine";
+  if (row.isMeta) return "aside";
+  return OWN_COMMAND.test(words) ? "command" : "owner";
+}
+
+const timeOf = (row: z.infer<typeof Row>) => Date.parse(row.timestamp ?? "") || 0;
+
 export function openAskIn(newestFirst: Iterable<string>, status: ChatStatus): OpenAsk | null {
   const answered = new Set<string>();
   const pending: CallBlock[] = [];
   let at = 0;
   let hasReplied = false;
+  let hasMovedOn = false;
+  let isPastCalls = status === "idle";
   let batch: { id: string | undefined } | null = null;
+  let closing: OpenAsk | null = null;
   for (const line of newestFirst) {
+    if (isPastCalls && hasReplied && RESULT.test(line)) continue;
     const row = rowOf(line);
     if (!row || row.isSidechain) continue;
     const { content } = row.message;
+    at ||= timeOf(row);
     if (row.type === "user") {
       const results = blocksOf(content).flatMap((b) => Result.safeParse(b).data?.tool_use_id ?? []);
       for (const id of results) answered.add(id);
-      const words = wordsIn(content);
-      if (results.length || (row.isMeta && PICTURE.test(words))) continue;
-      if (hasReplied || !(row.isMeta || OWN_COMMAND.test(words))) break;
+      if (results.length) continue;
+      const author = authorOf(row, wordsIn(content));
+      if (author === "owner" || (author === "command" && hasReplied)) break;
+      if (author !== "machine") continue;
+      hasReplied = false;
+      hasMovedOn = true;
       continue;
     }
-    at ||= Date.parse(row.timestamp ?? "") || 0;
-    if (status === "idle" && row.isApiErrorMessage && !hasReplied) return { kind: "error", text: `It stopped on an error. ${wordsIn(content)}`, more: 0, at };
+    if (row.isApiErrorMessage && !hasReplied && !hasMovedOn) return { kind: "error", text: `It stopped on an error. ${wordsIn(content)}`, more: 0, at: timeOf(row) };
     hasReplied = true;
     const calls = blocksOf(content).flatMap((b) => Call.safeParse(b).data ?? []);
-    if (status !== "idle") {
-      if (!calls.length) continue;
+    if (calls.length && !isPastCalls) {
       batch ??= { id: row.message.id };
-      if (batch.id !== row.message.id) break;
-      pending.unshift(...calls.filter((c) => !answered.has(c.id)));
-      continue;
+      if (batch.id === row.message.id) pending.unshift(...calls.filter((c) => !answered.has(c.id)));
+      else isPastCalls = true;
     }
-    for (const { name, input } of calls.toReversed()) {
-      if (!name.endsWith(WRAP_UP)) continue;
-      const ask = WrapUp.safeParse(input).data?.ask.trim();
-      return ask ? { kind: "question", text: ask, more: 0, at: Date.parse(row.timestamp ?? "") || at } : null;
-    }
+    const wrapUp = calls.findLast((c) => c.name.endsWith(WRAP_UP));
+    if (!wrapUp) continue;
+    const ask = WrapUp.safeParse(wrapUp.input).data?.ask.trim();
+    closing = ask ? { kind: "question", text: ask, more: 0, at: timeOf(row) || at } : null;
+    break;
   }
-  const ask = status === "idle" ? null : pendingAsk(pending, status);
-  return ask && { ...ask, at };
+  const blocking = status === "idle" ? null : pendingAsk(pending, status);
+  return blocking ? { ...blocking, at } : closing;
 }

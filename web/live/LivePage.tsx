@@ -62,6 +62,7 @@ function Head({ data, sentOf, showsOver, onShowOver, children }: { data: LiveDat
           </button>
         )}
       </p>
+      {!data.seesChats && <p>Could not check which chats are open, so their questions may be missing here.</p>}
       {children}
     </>
   );

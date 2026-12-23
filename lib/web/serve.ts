@@ -114,7 +114,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     live: createFeed(() => {
       const now = Date.now();
       const runs = reader.open(now);
-      return liveData(runs, (s) => reader.chatName(s, now), reader.asks(runs, now));
+      return liveData(runs, (s) => reader.chatName(s, now), reader.asks(runs, now), reader.seesChats(now));
     }, 2_000),
     projects: createFeed(() => {
       const now = Date.now();

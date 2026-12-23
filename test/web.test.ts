@@ -56,7 +56,7 @@ const answer = async (body: AnswerBody) => (await post("/api/answer", body)).jso
 test("a job starts, asks, is answered from the page and finishes, and the open page follows without a reload", async () => {
   const live = watch("live");
   const first = await live.until((m) => m.ok);
-  expect(first).toEqual({ ok: true, data: { chats: [] } satisfies LiveData });
+  expect(first).toEqual({ ok: true, data: { chats: [], seesChats: true } satisfies LiveData });
 
   const id = s.dispatch(project, "save-button", s.brief("The save button works"), "chat-one");
   s.say(id, "Reading the form", [{ id: "agent-a", title: "Check the tests", isRunning: true, calls: 3, type: "pstack:thermo-nuclear-review-subagent", now: "Read the changed form" }]);
@@ -96,6 +96,7 @@ test("a job that ended with nobody to handle it, or with nothing to say, tells t
   const ends = [
     { slug: "stopped-early", chat: "chat-one", report: { stop: true }, state: "paused", says: /Stopped before it finished/ },
     { slug: "stopped-alone", chat: "gone-chat", report: { stop: true }, state: "stuck", says: /Stopped before it finished/ },
+    { slug: "killed-early", chat: "chat-one", report: { kill: true }, state: "stuck", says: /The computer ended it/ },
     { slug: "failed-silent", chat: "chat-one", report: { crash: true }, state: "stuck", says: /finished without a report/ },
     { slug: "done-alone", chat: "gone-chat", report: { commits: 1 }, state: "asking", says: /Finished with 1 commit\. No open chat/ },
   ];
@@ -243,22 +244,37 @@ test("a closed chat's title is read only after the owner agreed to share past ch
 }, 60_000);
 
 test("a question in an open chat shows on the page until it is answered there, and only after the owner agreed to share chats", async () => {
+  const scope = (to: string) => expect(s.twin(["setup", "nova", "--scope", to, "--no-schedule", "--no-doctor"]).code).toBe(0);
+  scope("project");
+  const run = s.dispatch(project, "asks-nothing", s.brief("Ask nothing"), "chat-one");
+  const worker = s.sessionOf(run);
   const asks = (m: FeedMessage<"live">) => (m.ok ? m.data.chats.flatMap((c) => (c.ask ? [{ name: c.name, text: c.ask.text, jobs: c.jobs.length }] : [])) : []);
   s.chats([
     { id: "chat-one", name: "Fix the harbor app" },
     { id: "chat-two", name: "Plan the week" },
+    { id: worker, name: "A worker" },
+    { id: "chat-far", name: "Another folder", cwd: "/somewhere/else" },
   ]);
-  s.chatRow("chat-two", { type: "user", message: { content: "Plan my week" } });
-  s.chatRow("chat-two", { type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "mcp__ccd_turn__wrap_up", input: { ask: "Start on Monday?" } }] } });
+  for (const id of ["chat-two", worker, "chat-far"]) {
+    s.chatRow(id, { type: "user", message: { content: "Plan my week" } });
+    s.chatRow(id, { type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "mcp__ccd_turn__wrap_up", input: { ask: "Start on Monday?" } }] } });
+  }
   const live = watch("live");
   await live.until((m) => m.ok);
   await Bun.sleep(10_000);
   expect(asks(await live.until((m) => m.ok))).toEqual([]);
   s.twin(["consent", "claudeCode", "on"]);
   expect(asks(await live.until((m) => asks(m).length > 0))).toEqual([{ name: "Plan the week", text: "Start on Monday?", jobs: 0 }]);
+  s.hideChats();
+  await Bun.sleep(10_000);
+  expect(asks(await live.until((m) => m.ok))).toHaveLength(1);
   s.chatRow("chat-two", { type: "user", message: { content: "Yes" } });
   await live.until((m) => m.ok && !asks(m).length);
   s.twin(["consent", "claudeCode", "off"]);
+  s.chats([{ id: "chat-one", name: "Fix the harbor app" }]);
+  scope("global");
+  s.finish("asks-nothing", {});
+  await s.reviewed(run);
   await live.close();
 }, 60_000);
 

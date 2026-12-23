@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Job, NextStep, ProjectCard, ProjectRow, ProjectsData, RepoRow } from "../../lib/web/types.ts";
 import { type Sent, useFeed, useNow, useSent } from "../feed.ts";
-import { dayName, plural } from "../format.ts";
+import { dayName, isOnItsWay, plural } from "../format.ts";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { JobSheet, jobStatus } from "../ui/JobSheet.tsx";
@@ -12,13 +12,13 @@ const DAY = 86_400_000;
 const isWaiting = (j: Job) => j.state === "asking" || j.state === "stuck";
 
 export function heading(cards: ProjectCard[], repos: number | null, sentOf: (job: Job) => Sent | null): { title: string; more: string } {
-  const working = cards.filter((c) => c.job.state === "working" || sentOf(c.job)).length;
-  const paused = cards.filter((c) => c.job.state === "paused" && !sentOf(c.job)).length;
+  const working = cards.filter((c) => c.job.state === "working" || isOnItsWay(sentOf(c.job))).length;
+  const paused = cards.filter((c) => c.job.state === "paused" && !isOnItsWay(sentOf(c.job))).length;
   const waiting = cards.length - working - paused;
   const all = repos === null ? "" : `${plural(repos, "project")} in all.`;
   if (waiting) return { title: `${plural(waiting, "project")} ${waiting === 1 ? "is" : "are"} waiting for you.`, more: [working ? `${working} ${working === 1 ? "is" : "are"} working.` : "", all].filter(Boolean).join(" ") };
-  if (working) return { title: `${plural(working, "project")} ${working === 1 ? "is" : "are"} working.`, more: ["Nothing is waiting for you.", all].filter(Boolean).join(" ") };
-  return { title: "Nothing is waiting for you.", more: all };
+  if (working) return { title: `${plural(working, "project")} ${working === 1 ? "is" : "are"} working.`, more: ["No project is waiting for you.", all].filter(Boolean).join(" ") };
+  return { title: "No project is waiting for you.", more: all };
 }
 
 function actionOf({ job, plan }: ProjectCard): string {

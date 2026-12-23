@@ -1,6 +1,6 @@
 import type { Chat, Job, LiveData, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
-import { plural } from "../format.ts";
+import { isOnItsWay, plural } from "../format.ts";
 import type { BoardModel } from "./board.ts";
 import type { Mood } from "./Face.tsx";
 import type { Kind } from "./lights.ts";
@@ -17,7 +17,7 @@ export const isOver = (j: Job) => j.state === "ship" || j.state === "done";
 export const isAsleep = (j: Job) => isOver(j) || j.state === "paused";
 export const isWaiting = (j: Job) => j.state === "asking" || j.state === "stuck";
 
-export const needsYou = (c: Chat, sentOf: SentOf) => c.ask !== null || c.jobs.some((j) => isWaiting(j) && !sentOf(j));
+export const needsYou = (c: Chat, sentOf: SentOf) => c.ask !== null || c.jobs.some((j) => isWaiting(j) && !isOnItsWay(sentOf(j)));
 
 export function visible(data: LiveData, showsOver: boolean, now: number, asked: string | null): Chat[] {
   const isShown = (j: Job) => showsOver || !isOver(j) || j.id === asked || (j.finishedAt !== null && now - j.finishedAt < RECENT_MS);
@@ -28,9 +28,9 @@ export type Tally = { asking: number; waiting: number; working: number; paused: 
 
 export function tally(data: LiveData, sentOf: SentOf): Tally {
   const jobs = data.chats.flatMap((c) => c.jobs);
-  const waiting = jobs.filter((j) => isWaiting(j) && (!sentOf(j) || sentOf(j)?.state === "failed")).length;
+  const waiting = jobs.filter((j) => isWaiting(j) && !isOnItsWay(sentOf(j))).length;
   const over = jobs.filter(isOver).length;
-  const paused = jobs.filter((j) => j.state === "paused" && !sentOf(j)).length;
+  const paused = jobs.filter((j) => j.state === "paused" && !isOnItsWay(sentOf(j))).length;
   return { paused, asking: data.chats.filter((c) => c.ask).length, waiting, over, working: jobs.length - waiting - paused - over };
 }
 

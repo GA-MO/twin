@@ -315,9 +315,9 @@ test("a long step is cut between words, Thai too, and a role is named in plain w
   expect([roleOf("thermo-nuclear-review-subagent", "Round 2"), roleOf("general-purpose", "Design review round 3"), roleOf("general-purpose", ""), roleOf("db-migration-agent", "x")]).toEqual(["Reviewer", "Design review round 3", "Agent", "Db migration"]);
 });
 
-const data = (...jobs: Job[]): LiveData => ({ chats: [{ id: "c", name: "c", isOpen: true, ask: null, jobs }] });
+const data = (...jobs: Job[]): LiveData => ({ seesChats: true, chats: [{ id: "c", name: "c", isOpen: true, ask: null, jobs }] });
 
-const asking = (...jobs: Job[]): LiveData => ({ chats: [{ id: "c", name: "c", isOpen: true, ask: { kind: "question", text: "Ship it?", more: 0, at: 0, desktopId: null }, jobs }] });
+const asking = (...jobs: Job[]): LiveData => ({ seesChats: true, chats: [{ id: "c", name: "c", isOpen: true, ask: { kind: "question", text: "Ship it?", more: 0, at: 0, desktopId: null }, jobs }] });
 
 test("a chat with a question stays on the board without any job, and a paused job stays but asks for nothing", () => {
   expect(visible(asking(), false, 0, null)).toHaveLength(1);
@@ -333,7 +333,7 @@ test("the headline counts who waits, who works and who is finished, in plain gra
   expect(words(data(job("a", "asking"), job("b", "stuck")))).toBe("2 jobs need you.");
   expect(words(data(job("a", "working")))).toBe("1 job is working. Nobody is stuck.");
   expect(words(data(job("a", "done")))).toBe("Nothing is running. 1 is finished.");
-  expect(words({ chats: [] })).toBe("Nothing is running.");
+  expect(words({ seesChats: true, chats: [] })).toBe("Nothing is running.");
   expect(words(asking())).toBe("1 chat needs you.");
   expect(words(asking(job("b", "working")))).toBe("1 chat needs you. 1 job is working.");
   expect(words(asking(job("a", "stuck"), job("b", "working"), job("p", "paused")))).toBe("1 chat and 1 job need you. 1 more is working. 1 is paused.");
@@ -375,6 +375,19 @@ test("a chat's question is open from the moment it is asked until the owner says
   expect(chat("idle", ...asked, typed("Yes"))).toBeNull();
   expect(chat("busy", ...asked, typed("Yes"), closing)).toBeNull();
   expect(chat("idle", ...asked, typed("<command-name>/ship</command-name>"), typed("The skill", { isMeta: true }), closing)).toBeNull();
+  const notice = typed("<task-notification>done</task-notification>", { origin: { kind: "task-notification" } });
+  const peer = typed("Report", { isMeta: true, origin: { kind: "peer" } });
+  for (const status of ["idle", "busy"] as const) {
+    expect(chat(status, ...asked)?.text).toBe("Ship it?");
+    for (const row of [notice, peer, typed("<bash-input>ls</bash-input>", { origin: { kind: "human" } }), typed("Summary", { isCompactSummary: true })]) {
+      expect(chat(status, ...asked, row)?.text).toBe("Ship it?");
+      expect(chat(status, ...asked, row, says(call("b", "Bash", { command: "ls" })), result("b"), closing)?.text).toBe("Ship it?");
+    }
+    expect(chat(status, ...asked, notice, wrapUp({ ask: "Land it?" }), result("w"), closing)?.text).toBe("Land it?");
+    expect(chat(status, ...asked, notice, wrapUp({ recap: "Nothing left." }), result("w"), closing)).toBeNull();
+    expect(chat(status, ...asked, typed("<command-name>/reload-plugins</command-name>"), notice, closing)?.text).toBe("Ship it?");
+    expect(chat(status, ...asked, notice, typed("Yes", { origin: { kind: "human" } }), closing)).toBeNull();
+  }
   expect(chat("idle", ...asked, typed("Next"), wrapUp({ recap: "Nothing left." }), result("w"), closing)).toBeNull();
   expect(chat("idle", typed("Hi"), closing)).toBeNull();
   for (const damaged of ["", "{ half", '{"type":"user"}', '{"type":"assistant","message":{"content":[null]}}']) expect(chat("idle", ...asked, damaged)?.text).toBe("Ship it?");
@@ -391,13 +404,16 @@ test("a chat that stops for the owner says what it stopped for: a question, a pl
   expect(chat("waiting", typed("Go"), says(push), says(call("c", "Bash", { command: "ls" })))).toMatchObject({ kind: "permission", text: "It needs your OK to go on." });
   expect(chat("waiting", typed("Go"), says(push), says(call("c", "Bash", { command: "ls" })), result("c"))).toMatchObject({ text: "It needs your OK for this step: Push the branch" });
   expect(chat("busy", typed("Go"), says(ask).replace("m1", "m0"), result("q"), says(push))).toBeNull();
-  expect(chat("waiting", typed("Go"))).toMatchObject({ kind: "permission", text: "It needs your OK to go on." });
+  expect(chat("waiting", typed("Go"), says(push), result("b"), says(call("c", "Bash", { command: "ls", description: "List the files" })))).toMatchObject({ text: "It needs your OK for this step: List the files" });
+  expect(chat("waiting", typed("Go", { timestamp: AT }))).toEqual({ kind: "permission", text: "It needs your OK to go on.", more: 0, at: Date.parse(AT) });
   const offer = (initiation: string) => says(call("s", "mcp__ccd_session__start_session", { initiation, title: "Move the menu" }));
   expect(chat("busy", typed("Go"), offer("offer"))).toMatchObject({ kind: "question", text: "Start a new session for “Move the menu”?" });
   expect(chat("busy", typed("Go"), offer("user_asked"))).toBeNull();
   const failed = JSON.stringify({ type: "assistant", timestamp: AT, isApiErrorMessage: true, message: { content: [{ type: "text", text: "You've hit your weekly limit" }] } });
   expect(chat("idle", typed("Go"), failed)).toMatchObject({ kind: "error", text: "It stopped on an error. You've hit your weekly limit" });
   expect(chat("idle", typed("Go"), failed, typed("Again"), closing)).toBeNull();
+  expect(chat("busy", typed("Go"), failed)).toMatchObject({ kind: "error" });
+  expect(chat("busy", typed("Go"), failed, typed("done", { origin: { kind: "task-notification" } }))).toBeNull();
 });
 
 const note = (file: string, over: Partial<Note>): Note => ({ file, title: file, kind: "todo", status: "open", project: "harbor", ...over });

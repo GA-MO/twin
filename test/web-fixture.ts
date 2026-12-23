@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
 
@@ -20,11 +20,11 @@ else if (args.includes("--json-schema") && !args.includes("dontAsk")) {
     if (!existsSync(ctl) || Date.now() > until) process.exit(1);
     await Bun.sleep(80);
   }
-  const { commits = 0, crash = false, stop = false, ...report } = JSON.parse(readFileSync(next, "utf8"));
+  const { commits = 0, crash = false, stop = false, kill = false, ...report } = JSON.parse(readFileSync(next, "utf8"));
   rmSync(next);
   if (crash) process.exit(1);
-  if (stop) {
-    process.kill(process.pid, "SIGTERM");
+  if (stop || kill) {
+    process.kill(process.pid, kill ? "SIGKILL" : "SIGTERM");
     await Bun.sleep(5_000);
   }
   for (let i = 0; i < commits; i++) Bun.spawnSync(["git", "commit", "-q", "--allow-empty", "-m", "step " + (i + 1)], { env: { ...process.env, ...${JSON.stringify(GIT_ID)} } });
@@ -40,7 +40,7 @@ export const freePort = () => {
   return port ?? 0;
 };
 
-export type NextReport = { commits?: number; crash?: boolean; stop?: boolean; [field: string]: unknown };
+export type NextReport = { commits?: number; crash?: boolean; stop?: boolean; kill?: boolean; [field: string]: unknown };
 export type FakeSub = { id: string; title: string; isRunning: boolean; calls: number; type?: string; now?: string };
 export type WebServer = { url: string; stop(): Promise<number> };
 
@@ -51,8 +51,10 @@ export type WebFixture = Sandbox & {
   finish(slug: string, report: NextReport): void;
   reviewed(run: string): Promise<void>;
   prompts(slug: string): string;
+  sessionOf(run: string): string;
   say(run: string, text: string, subs?: FakeSub[]): void;
-  chats(open: { id: string; name: string }[]): void;
+  chats(open: { id: string; name: string; cwd?: string }[]): void;
+  hideChats(): void;
   chatRow(chat: string, row: { type: "user" | "assistant"; message: { content: unknown } }): void;
   serve(port?: number): Promise<WebServer>;
 };
@@ -68,6 +70,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
   const transcripts = join(s.home, ".claude/projects/fixture");
   mkdirSync(transcripts, { recursive: true });
   const at = () => new Date().toISOString();
+  const sessionOf = (run: string): string => JSON.parse(readFileSync(join(s.repo, "runs", run, "run.json"), "utf8")).session;
 
   return {
     ...s,
@@ -97,9 +100,10 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       const old = new Date(Date.now() - 3_600_000);
       utimesSync(exit(), old, old);
     },
+    sessionOf,
     prompts: (slug) => (existsSync(join(ctl, `${slug}.prompts`)) ? readFileSync(join(ctl, `${slug}.prompts`), "utf8") : ""),
     say(run, text, subs = []) {
-      const { session } = JSON.parse(readFileSync(join(s.repo, "runs", run, "run.json"), "utf8"));
+      const session = sessionOf(run);
       const line = (content: unknown[]) => `${JSON.stringify({ type: "assistant", timestamp: at(), message: { content } }).replaceAll('"type": "', '"type":"')}\n`;
       writeFileSync(join(transcripts, `${session}.jsonl`), line([{ type: "tool_use", name: "Read" }]) + line([{ type: "text", text }]));
       const dir = join(transcripts, session, "subagents");
@@ -110,9 +114,10 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       }
     },
     chats: (open) => {
-      writeFileSync(join(ctl, "agents.json"), JSON.stringify(open.map((c, i) => ({ pid: 900_000 + i, sessionId: c.id, name: c.name, status: "idle", cwd: s.repo, kind: "interactive" }))));
+      writeFileSync(join(ctl, "agents.json"), JSON.stringify(open.map((c, i) => ({ pid: 900_000 + i, sessionId: c.id, name: c.name, status: "idle", cwd: c.cwd ?? realpathSync(s.repo), kind: "interactive" }))));
       for (const c of open) writeFileSync(join(transcripts, `${c.id}.jsonl`), `${JSON.stringify({ type: "custom-title", customTitle: c.name })}\n`);
     },
+    hideChats: () => writeFileSync(join(ctl, "agents.json"), "{ half"),
     chatRow: (chat, row) => appendFileSync(join(transcripts, `${chat}.jsonl`), `${JSON.stringify({ timestamp: at(), ...row })}\n`),
     async serve(port = freePort()) {
       const p = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(port)], {

@@ -46,6 +46,7 @@ export function sampleAt(now: number): Sample {
   const footer = job("footer", "company-site", "Fix the footer links", { state: "done", commits: 1, startedAt: ago(26 * HOUR), finishedAt: ago(25 * HOUR), activeAt: ago(25 * HOUR), pace: 0 });
 
   const live: LiveData = {
+    seesChats: true,
     chats: [
       { id: "shop", name: "Shop release", isOpen: true, ask: null, jobs: [coupon, login] },
       { id: "booking", name: "Booking site", isOpen: true, ask: null, jobs: [calendar] },

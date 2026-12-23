@@ -42,7 +42,7 @@ export type ChatAsk = { kind: "question" | "plan" | "permission" | "error"; text
 
 export type Chat = { id: string; name: string; isOpen: boolean; ask: ChatAsk | null; jobs: Job[] };
 
-export type LiveData = { chats: Chat[] };
+export type LiveData = { chats: Chat[]; seesChats: boolean };
 
 export type ReportRow = { label: string; lines: string[] };
 

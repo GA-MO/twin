@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailLines, transcriptOf } from "../dispatch.ts";
 import { loadProfile, ROOT } from "../profile.ts";
-import { type LiveSession, liveSessions } from "../sessions.ts";
+import { type LiveSession, liveSessions, statusNow } from "../sessions.ts";
 import { redact } from "../transcript.ts";
 import { type ChatStatus, type OpenAsk, openAskIn } from "./asks.ts";
 import { titleOf } from "./brief.ts";
@@ -14,6 +14,7 @@ import type { ChatAsk, Job } from "./types.ts";
 const RUNNING_MAX_AGE = 10_000;
 const WAITING_MAX_AGE = 60_000;
 const SESSIONS_MAX_AGE = 8_000;
+const SESSIONS_KEPT = 5 * 60_000;
 const NAME_MAX_AGE = 60_000;
 const STARTING_MS = 60_000;
 const TAIL = 4 * 1024 * 1024;
@@ -48,10 +49,13 @@ export function createReader() {
   const questions = new Map<string, { sign: string; ask: OpenAsk | null }>();
   const workerPulse = readPulses(TAIL);
   const subPulse = readPulses(null);
-  let sessions: { at: number; live: LiveSession[] | null } | null = null;
+  let sessions: { at: number; readAt: number; live: LiveSession[] | null } | null = null;
 
   const live = (now: number) => {
-    if (!sessions || now - sessions.at > SESSIONS_MAX_AGE) sessions = { at: now, live: liveSessions(5_000) };
+    if (sessions && now - sessions.at <= SESSIONS_MAX_AGE) return sessions.live;
+    const fresh = liveSessions(5_000);
+    const last = sessions;
+    sessions = fresh || !last || now - last.readAt > SESSIONS_KEPT ? { at: now, readAt: now, live: fresh } : { ...last, at: now };
     return sessions.live;
   };
 
@@ -143,7 +147,8 @@ export function createReader() {
     return new Map(
       (live(now) ?? []).flatMap((s): [string, ChatAsk][] => {
         if (workers.has(s.sessionId) || !isOwn(s.cwd)) return [];
-        const ask = askOf(s.sessionId, s.status === "busy" || s.status === "waiting" ? s.status : "idle");
+        const status = statusNow(s);
+        const ask = askOf(s.sessionId, status === "busy" || status === "waiting" ? status : "idle");
         return ask ? [[s.sessionId, { ...ask, text: redact(ask.text), desktopId: s.desktopId }]] : [];
       }),
     );
@@ -151,7 +156,7 @@ export function createReader() {
 
   const one = (id: string, now: number): OpenRun | null => open(now).find((r) => r.view.id === id) ?? null;
 
-  return { open, one, asks, chatName, forget: (id: string) => void views.delete(id) };
+  return { open, one, asks, chatName, seesChats: (now: number) => live(now) !== null, forget: (id: string) => void views.delete(id) };
 }
 
 export type Reader = ReturnType<typeof createReader>;

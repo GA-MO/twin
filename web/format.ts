@@ -1,3 +1,5 @@
+import type { Sent } from "./feed.ts";
+
 const DAY = 86_400_000;
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -36,3 +38,5 @@ export const clock = (now: number) => {
   const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
   return `${day}, ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 };
+
+export const isOnItsWay = (sent: Sent | null) => sent !== null && sent.state !== "failed";
