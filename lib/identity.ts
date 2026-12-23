@@ -170,26 +170,20 @@ export const forbid = (r: Identity["redLines"][number]) => `ห้าม${/^[A-Z
 
 export function renderIdentity(id: Identity): string {
   const out: string[] = [];
-  if (id.redLines.length) out.push("## เส้นห้ามข้าม", "", ...id.redLines.map((r) => `- ${forbid(r)} เพราะ ${r.why} (${r.source})`), "");
+  if (id.redLines.length) out.push("## เส้นห้ามข้าม", "", ...id.redLines.map((r) => `- ${forbid(r)}`), "");
   if (id.autonomy.length)
     out.push(
       "## ระดับการทำแทน",
       "",
-      "| หมวด | ระดับ | เกณฑ์ | ทำไม |",
-      "|---|---|---|---|",
-      ...id.autonomy.map((c) => `| ${c.name} | ${LEVELS[c.level]}${c.ceiling ? ` (สูงสุด: ${LEVELS[c.ceiling]})` : ""} | ${c.criteria.join("; ") || "-"} | ${c.why} |`),
+      "| หมวด | ระดับ | เกณฑ์ |",
+      "|---|---|---|",
+      ...id.autonomy.map((c) => `| ${c.name} | ${LEVELS[c.level]}${c.ceiling ? ` (สูงสุด: ${LEVELS[c.ceiling]})` : ""} | ${c.criteria.join("; ") || "-"} |`),
       "",
       `ระดับ: ${Object.values(LEVELS).join(" → ")}. หมวดที่ไม่อยู่ในตาราง: ถามก่อนทุกครั้ง. เลื่อนขึ้นเมื่อเจ้าของบอกเท่านั้น; ทำผิดเรื่องใหญ่ในหมวดไหน ลดหมวดนั้นลงหนึ่งระดับแล้วบอกเจ้าของ. เส้นห้ามชนะทุกระดับ.`,
       "",
     );
-  if (id.rules.length) {
-    out.push("## กฎ", "");
-    for (const [layer, label] of Object.entries(LAYERS)) {
-      const rules = id.rules.filter((r) => r.layer === layer);
-      if (!rules.length) continue;
-      out.push(`### ${label}`, ...rules.map((r) => `- ${r.rule} เพราะ ${r.why} (${r.source}${r.status === "observed" ? ", เห็นจากหลักฐาน" : ""})`), "");
-    }
-  }
+  if (id.rules.length) out.push("## กฎ", "", ...id.rules.map((r) => `- ${r.rule}${r.status === "observed" ? " (เห็นจากหลักฐาน)" : ""}`), "");
+  if (out.length) out.splice(2, 0, "เหตุผลและที่มาของแต่ละข้อ รวมทั้งหัวข้อถัดไป อยู่ใน ../red-lines.json, ../autonomy.json, ../rules.json (นับจาก Base directory) เปิดอ่านเมื่อไม่แน่ใจว่าข้อไหนใช้กับกรณีตรงหน้า", "");
   if (id.problems.length) out.push(`⚠ ไฟล์ตัวตนบางไฟล์อ่านไม่ได้ ให้แก้ก่อนเชื่อส่วนนั้น: ${id.problems.join(" · ")}`);
   return out.join("\n").trim();
 }

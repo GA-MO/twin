@@ -80,6 +80,8 @@ Update `profile/coverage.md` as you go: per topic, `มั่นใจ` 0 not kn
 
 Write four files. Every rule, line and level cites its source: `ข้อ <n>` for an interview answer, `<source> <date>` with a quote for history. Nothing goes in that the owner did not say or that their history does not show, and no taste borrowed from anyone else.
 
+Sessions load only `rule`, `never`, and each category's `name`, `level`, `criteria` and `ceiling`. An exception, a definition or what to do instead goes in those fields; `why` and `source` hold the story and are opened only on doubt.
+
 `profile/rules.json`, one entry per rule, the reason always filled:
 
 ```json

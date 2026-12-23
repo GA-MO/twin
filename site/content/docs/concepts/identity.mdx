@@ -85,7 +85,7 @@ A rule can also carry `confirmed`, the day you last confirmed it, and `"about": 
 
 Every category starts at `ask`, unless your history shows you already let others do it. A category can also hold `criteria` (the flip points onboard found), a `ceiling` (the highest level you will ever allow), and a `ledger` of predictions.
 
-`profile/mode/SKILL.md` is the prose: who you are, one short section per layer, and the open questions. It is linked into `~/.claude/skills/<name>-mode`. It is rendered in full into `state/mode.md`, followed by the red lines, autonomy table, and rules from the JSON files, and that file is imported through `~/.claude/CLAUDE.md` and this repo's `CLAUDE.md`. Keep it under 40,000 characters. To check what a session sees and its size, run:
+`profile/mode/SKILL.md` is the prose: who you are, one short section per layer, and the open questions. It is linked into `~/.claude/skills/<name>-mode`. It is rendered in full into `state/mode.md`, followed by the red lines, autonomy table, and rules from the JSON files (their reasons and sources stay in the files, for the agent to open when it needs them), and that file is imported through `~/.claude/CLAUDE.md` and this repo's `CLAUDE.md`. Keep it under 40,000 characters. To check what a session sees and its size, run:
 
 ```bash
 bun twin.ts identity

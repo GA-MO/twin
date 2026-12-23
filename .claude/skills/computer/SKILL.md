@@ -49,6 +49,8 @@ osascript -e 'tell application "Mail" to make new outgoing message with properti
 
 Open a file/app/URL: `open -a "<App>" <path>` · `open "<url>"` · reveal in Finder: `open -R <path>`.
 
+Chat in a desktop app (Teams, LINE), when the browser is not signed in to it: computer use on the app. Read the recent messages first (the other person's own question shapes the reply), click the message box, then `type` the text: Thai goes in fine that way, while a clipboard paste has left the box empty. Stop before Return and wait for "ส่ง".
+
 ## Windows (`os: win32`)
 
 Open a file/app/URL: `start "" "<path or url>"` (through `cmd /c`). Calendar, mail and reminders live in Outlook or a web app: use the browser, or draft the text for the owner to paste. No recipe here is tested yet.

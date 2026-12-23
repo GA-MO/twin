@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { parseCoverage, starterCoverage, todaysQuestions, type CoverageRow } from "../lib/identity.ts";
+import { parseCoverage, renderIdentity, starterCoverage, todaysQuestions, type CoverageRow } from "../lib/identity.ts";
 import { cueOf, importLine, quotes, tailLine } from "../lib/mode.ts";
 
 test("the starter coverage lists every layer and reads back as unknown", () => {
@@ -41,4 +41,20 @@ test("the identity probe expects the mode's last line and accepts it quoted loos
   expect(quotes(want, "")).toBe(false);
   expect(quotes("", "anything")).toBe(false);
   expect(tailLine("no marker\nlast line\n")).toBe("last line");
+});
+
+test("every session loads each red line, level and rule, and only the files keep why and where they came from", () => {
+  const text = renderIdentity({
+    redLines: [{ id: "a", never: "ลบ production", why: "WHY-LINE", source: "SRC-LINE" }],
+    autonomy: [{ id: "b", name: "ลงงานลูกค้า", level: "ask", why: "WHY-LEVEL", source: "SRC-LEVEL", criteria: ["เกณฑ์หนึ่ง"], ceiling: "tell", ledger: { predicted: 0, correct: 0 } }],
+    rules: [
+      { id: "c", layer: "work", rule: "ตอบสั้น", why: "WHY-RULE", source: "SRC-RULE", status: "stated", confirmations: 0, about: "owner" },
+      { id: "d", layer: "tools", rule: "ใช้ glab", why: "WHY-SEEN", source: "SRC-SEEN", status: "observed", confirmations: 0, about: "owner" },
+    ],
+    coverage: [],
+    problems: ["rules.json: พัง"],
+  });
+  for (const part of ["- ห้ามลบ production", "| ลงงานลูกค้า | ถามก่อนทุกครั้ง (สูงสุด: ทำแล้วบอก) | เกณฑ์หนึ่ง |", "- ตอบสั้น\n", "- ใช้ glab (เห็นจากหลักฐาน)", "../rules.json", "rules.json: พัง"]) expect(text).toContain(part);
+  expect(text).not.toMatch(/WHY-|SRC-/);
+  expect(renderIdentity({ redLines: [], autonomy: [], rules: [], coverage: [], problems: [] })).toBe("");
 });

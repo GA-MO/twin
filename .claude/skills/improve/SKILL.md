@@ -38,7 +38,7 @@ Read `docs/design.md` first: its decisions hold unless the evidence below breaks
    | cause | fix in |
    |---|---|
    | who the owner is, their tools, work, life, how they want help | `profile/mode/SKILL.md` (prose) and `profile/coverage.md` |
-   | a rule about how to decide, talk or work | `profile/rules.json`: change the rule and its `why`, set `source` to the feedback note and `confirmed` to today, keep every other rule; a rule the owner confirms again gets `confirmations` + 1 and `confirmed` today |
+   | a rule about how to decide, talk or work | `profile/rules.json`: change the rule and its `why` (sessions load only the `rule` text, so it must stand alone; the story goes in `why`), set `source` to the feedback note and `confirmed` to today, keep every other rule; a rule the owner confirms again gets `confirmations` + 1 and `confirmed` today |
    | something the agent must never do | `profile/red-lines.json` |
    | how far the agent may act in a category | `profile/autonomy.json`, only on the owner's word, or one level down after a wrong call in that category |
    | wrong or missing data, brief noise, ranking | `collectors/*.ts`, `lib/brief.ts`, or `bun twin.ts profile collector.<name>=on|off` |

@@ -273,7 +273,7 @@ test("the audit shows the mode against its budget, rules with no new evidence fo
   expect(sb.twin(["sync", "audit"]).err).toBe("");
   const index = readFileSync(join(sb.repo, "state/audit/index.md"), "utf8");
   const changed = `${date(0).slice(8)}/${date(0).slice(5, 7)}`;
-  expect(index).toMatch(/- nok-mode ที่ทุก session โหลด: 3[34],\d{3} \/ 40,000 ตัวอักษร \(8\d%\) · prose 33,\d{3} · กฎ เส้นห้าม และระดับการทำแทน \d{3}\n- หัวข้อยาวสุด: Verify 33,\d{3} · กฎ \d{3} · Talk \d{2}\n/);
+  expect(index).toMatch(/- nok-mode ที่ทุก session โหลด: 3[34],\d{3} \/ 40,000 ตัวอักษร \(8\d%\) · prose 33,\d{3} · กฎ เส้นห้าม และระดับการทำแทน \d{3}\n- หัวข้อยาวสุด: Verify 33,\d{3} · กฎ \d{2,3} · Talk \d{2}\n/);
   expect(index).toContain("- กฎ 3 ข้อ · ไม่มีหลักฐานใหม่เกิน 60 วัน 1 (old) · ยังไม่มีวันที่ยืนยัน 1 (undated)");
   expect(index).toContain(`- กฎที่มีไว้แก้นิสัยของ model: 1 (for-the-model) · model หลักเปลี่ยนเป็น claude-newer ตั้งแต่ ${changed} ควรลองใหม่ 1 (for-the-model)`);
   expect(items()).toContain("เกิน 80% ของงบ: improve รอบถัดไปเพิ่มกฎได้เมื่อรวมหรือลบกฎเก่า");

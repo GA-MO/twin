@@ -13,7 +13,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | Need | Look at |
 |---|---|
 | Who the owner is (prose, six layers) | `profile/mode/SKILL.md` |
-| Rules with why and source, red lines, autonomy per category | `profile/rules.json`, `profile/red-lines.json`, `profile/autonomy.json` (`bun twin.ts identity` prints and checks them) |
+| Rules with why and source, red lines, autonomy per category | `profile/rules.json`, `profile/red-lines.json`, `profile/autonomy.json` (`bun twin.ts identity` checks them and prints what sessions load) |
 | How well the agent knows each topic, what to ask next | `profile/coverage.md`; answers log: `profile/interview.md` |
 | The owner's own past messages to Claude, after consent | `state/history/index.md`, `state/history/messages.jsonl` |
 | The agent's name, OS, devRoot, tools it has, collectors on | `bun twin.ts profile` |
@@ -44,33 +44,13 @@ Why the engine is built this way: `docs/design.md`. Read it before changing the 
 
 ## The owner's own additions
 
-When the owner asks for a command, a data source, a skill or a standing instruction of their own ("เพิ่มคำสั่ง X ของผมเอง"), write it under `profile/`, never in the engine: `profile/` is theirs and gitignored, so `git pull` of a new engine never touches it, and backup keeps it.
-
-- A command is `profile/commands/<name>.ts` exporting `defineCommand({ usage?, help, run(args, { profile, secret }) })` from `../../lib/command.ts`. `bun twin.ts <name>` runs it at once and `bun twin.ts` lists it.
-- A collector is `profile/collectors/<name>.ts` exporting `defineCollector(...)` from `../../lib/collector.ts`, the same shape as `collectors/`. Its files go to `state/<name>/` and its brief section shows next sync: `bun twin.ts sync <name>`.
-- A skill is `profile/skills/<name>/SKILL.md`; run `bun twin.ts setup` so Claude Code sees it.
-- Standing instructions for this repo go in `profile/CLAUDE.md`, loaded below.
-
-Names are a-z 0-9 -; a file starting with `_` is a helper, not a command. A name the engine already uses is the engine's, and the brief says so. A broken file breaks only itself: run it once and fix what its error names. Import only from `lib/command.ts` and `lib/collector.ts`; the rest of the engine may change on any pull.
+A command, collector, skill or standing instruction the owner asks for goes under `profile/` (`commands/<name>.ts`, `collectors/<name>.ts`, `skills/<name>/SKILL.md`, `CLAUDE.md`), never in the engine. Read `docs/owner-files.md` for the shapes first.
 
 @profile/CLAUDE.md
 
 ## Notes format
 
-One file per note, `notes/<YYYY-MM-DD>-<slug>.md`, written by you directly:
-
-```
----
-kind: idea | todo | decision | fact | meeting | seed | feedback
-status: open | thinking | started | done | dropped
-project: <optional, a name from state/projects/index.md>
-due: <optional, YYYY-MM-DD>
-source: <optional, url or notes-inbox:<id>>
----
-# <title>
-```
-
-Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/`, the folder named after the note that uses them; a folder with no note of that name shows in the brief, and closing a run that named it writes that note (kind fact, status done, the runs and notes that use it). A note with a bad frontmatter shows as ⚠ in the brief. `จำไว้ว่า…` → `kind: fact`; `ตัดสินใจแล้วว่า…` → `kind: decision`; `เตือน/ต้องทำ…` → `kind: todo`.
+One file per note, `notes/<YYYY-MM-DD>-<slug>.md`, written by you directly: frontmatter `kind` (idea | todo | decision | fact | meeting | seed | feedback), `status` (open | thinking | started | done | dropped), optional `project` (a name from `state/projects/index.md`), `due` (YYYY-MM-DD) and `source`, then `# <title>`. Attachments go in the folder of the same name. `จำไว้ว่า…` → fact; `ตัดสินใจแล้วว่า…` → decision; `เตือน/ต้องทำ…` → todo. More: `docs/owner-files.md`.
 
 ## Rules
 
@@ -82,6 +62,6 @@ Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/
 - The owner may not code and is usually in the Claude Desktop Code tab: talk plainly, never show them paths, commands or JSON.
 - A new data source is one new file in `collectors/` exporting `defineCollector(...)` (see `lib/collector.ts`) with `defaultOn` and its `requires`. Nothing else to register.
 - Secrets live in the OS secret store: the owner runs `bun twin.ts secret <name>` in a terminal. Never ask for a key in chat and never write one to a file.
-- `notes/`, `journal/` and `profile/` are gitignored. Every hour `sync` snapshots them into the private ref `refs/twin/backup` (never a branch) and pushes it only to a remote named `backup`, as branch `twin-backup` (`git remote add backup <private repo>`), never to `origin`. Images and video under `notes/` stay out of the snapshot: git keeps every version forever, and the evidence they hold already lives on the card or MR. Images in `profile/` (a signature, eval cases) are kept.
+- `notes/`, `journal/` and `profile/` are gitignored and backed up only to a remote named `backup`, never `origin` (`docs/owner-files.md`).
 - `daily` deletes regenerable build output and caches only when the owner turned it on: `bun twin.ts profile autoClean=on`. `bun twin.ts clean --dry` shows what it would remove.
 - Code: Bun + strict TypeScript, zod at boundaries, no comments. `bunx tsc --noEmit -p .` and `bun test` must pass.
