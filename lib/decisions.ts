@@ -222,7 +222,9 @@ export function historyOf(files: string[]): History {
 }
 
 export function turnSender(commands: Command[], run: string, afterMs: number, startedMs: number): "owner" | "twin" | null {
-  const sent = commands.filter((c) => (c.action === "answer" || c.action === "approve") && c.run === run && +c.at > afterMs && +c.at <= startedMs + CLOCK_SLACK_MS);
-  if (!sent.length) return null;
+  const near = commands.filter((c) => (c.action === "answer" || c.action === "approve") && c.run === run && +c.at > afterMs && +c.at <= startedMs + CLOCK_SLACK_MS);
+  if (!near.length) return null;
+  const before = near.filter((c) => +c.at <= startedMs);
+  const sent = before.length ? before : near;
   return sent.some((c) => c.cause === "owner") ? "owner" : "twin";
 }

@@ -19,7 +19,7 @@ import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
-import { historyOf } from "../lib/decisions.ts";
+import { CLOCK_SLACK_MS, historyOf, turnSender } from "../lib/decisions.ts";
 import { readLines } from "../lib/transcript.ts";
 import type { Task } from "../lib/steps.ts";
 import { stepsOf } from "../lib/web/steps.ts";
@@ -220,6 +220,17 @@ test("a change splits into its headline and the rest", () => {
   expect(changeOf("Run bun twin.ts update, e.g. now. Then open Live.")).toEqual({ head: "Run bun twin.ts update, e.g. now", more: "Then open Live." });
   expect(changeOf("One line only")).toEqual({ head: "One line only", more: null });
   expect(changeOf("…2 more in CHANGELOG.md")).toEqual({ head: "…2 more in CHANGELOG.md", more: null });
+});
+
+test("a turn belongs to who sent it, not to the next one sent a moment later, and a clock a little behind is forgiven", () => {
+  const sent = (at: number, cause: "owner" | "notification") => ({ at: new Date(at), action: "answer" as const, run: "r", cause, said: "" });
+  const [first, second] = [100_000, 101_000];
+  const both = [sent(first - 200, "notification"), sent(second - 200, "owner")];
+  expect(turnSender(both, "r", 0, first)).toBe("twin");
+  expect(turnSender(both, "r", first, second)).toBe("owner");
+  expect(turnSender([sent(first + 500, "owner")], "r", 0, first)).toBe("owner");
+  expect(turnSender([sent(first + CLOCK_SLACK_MS + 1, "owner")], "r", 0, first)).toBeNull();
+  expect(turnSender(both, "other", 0, first)).toBeNull();
 });
 
 test("the time of a last action reads as just now, minutes or hours", () => {
