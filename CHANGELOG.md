@@ -2,6 +2,12 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.5.1 · 2026-12-23
+
+- A finished job on the band offers the branch it goes to next, read from git: develop first, then the test branches your project has, such as uat and sit. It used to say Ship UAT for every job, even in a project without a uat branch.
+- Not now takes a finished job off the band without closing it. The job waits under Set aside in the side panel and comes back when it has something new, or when you press Put back.
+- The button that ends a job is now called Close job, and for a finished job it is only in the side panel. Type `/reload-plugins` in an open chat to see the new buttons.
+
 ## 0.5.0 · 2026-12-23
 
 - Live shows every open chat that waits for you: a question, a plan to approve, a step that needs your OK, or an error that stopped it. One press opens that chat in the Claude app. This needs your yes to reading Claude Code chats.
