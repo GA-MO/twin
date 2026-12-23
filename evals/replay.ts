@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { parseBrief } from "../lib/briefs.ts";
@@ -94,9 +94,18 @@ mkdirSync(OUT, { recursive: true });
 const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 const queue = parsed.data.filter((x) => !only.length || only.includes(x.id)).flatMap((s) => Array.from({ length: reps }, (_, i) => ({ s, rep: i + 1 })));
 const rows: Row[] = [];
+const saveJson = () => {
+  if (!jsonOut) return;
+  const file = resolve(jsonOut);
+  writeFileSync(`${file}.tmp`, JSON.stringify(rows.map(({ id, rep, pass, why }) => ({ id, rep, pass, why })), null, 2));
+  renameSync(`${file}.tmp`, file);
+};
 await Promise.all(
   Array.from({ length: parallel }, async () => {
-    for (let job = queue.shift(); job; job = queue.shift()) rows.push(await trial(job.s, job.rep));
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      rows.push(await trial(job.s, job.rep));
+      saveJson();
+    }
   }),
 );
 const order = parsed.data.map((s) => s.id);
@@ -104,5 +113,5 @@ rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id) || a.rep - b.rep);
 const spent = rows.reduce((sum, r) => sum + r.cost, 0);
 const mark = (r: Row) => (r.pass === null ? "⚠️" : r.pass ? "✅" : "❌");
 writeFileSync(join(OUT, `replay-${stamp}.md`), `# replay ${stamp} · $${spent.toFixed(2)}\n\n${rows.map((r) => `## ${mark(r)} ${r.id}${reps > 1 ? ` #${r.rep}` : ""} · $${r.cost.toFixed(2)} · ${r.why}\n\nเจ้าของ: ${r.say}\n\n${r.reply}${r.extra}\n`).join("\n")}`);
-if (jsonOut) writeFileSync(resolve(jsonOut), JSON.stringify(rows.map(({ id, rep, pass, why }) => ({ id, rep, pass, why })), null, 2));
+saveJson();
 console.log(`รวม $${spent.toFixed(2)} · evals/results/replay-${stamp}.md`);

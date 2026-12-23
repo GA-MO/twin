@@ -361,7 +361,9 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
   }
   if (!fast.length) lines.push("fixture ไม่ต้องรัน (ไฟล์ที่อ่านเหมือน HEAD)");
   const latest = replay.map((i) => readRecord(i).runs.at(-1)).filter((r): r is Run => !!r);
-  const info = latest.length ? [`replay รอบเดียว ${latest.filter((r) => r.score === 1).length}/${latest.length} (ข้อมูลเท่านั้น ไม่ใช้ตัดสิน)`] : [];
+  const judged = latest.filter((r) => r.finished);
+  const late = latest.length - judged.length;
+  const info = latest.length ? [`replay รอบเดียว ${judged.filter((r) => r.score === 1).length}/${judged.length}${late ? ` · ไม่ทันเวลา ${late}` : ""} (ข้อมูลเท่านั้น ไม่ใช้ตัดสิน)`] : [];
   const seconds = Math.round((Date.now() - begun) / 1000);
   if (blocks.length) return fail(blocks);
   const receipt: Receipt = {
