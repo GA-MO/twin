@@ -1,44 +1,14 @@
-import { useState } from "react";
-import type { Answer, AnswerCount, Spoken } from "../../lib/web/types.ts";
+import type { Answer, AnswerCount } from "../../lib/web/types.ts";
 import { plural } from "../format.ts";
 import { approvedOf, momentOf, whenOf } from "../growth/words.ts";
-import { Face, type Who } from "../live/Face.tsx";
 import { useMe } from "../me.ts";
-
-const LONG = 260;
+import { Bubble } from "./Bubble.tsx";
 
 export const answeredWords = (name: string, { twin }: AnswerCount) => `${name} answered ${plural(twin, "time")}`;
 
-function Bubble({ from, spoken }: { from: Who | "you" | null; spoken: Spoken }) {
-  const isLong = [spoken.text, ...spoken.list].join(" ").length > LONG;
-  const [isOpen, setOpen] = useState(!isLong);
-  return (
-    <div className={`bubble ${from === "worker" ? "" : "reply"}`}>
-      {from === "you" ? <span className="me">You</span> : from ? <Face who={from} mood={from === "twin" ? "look" : "listen"} size={30} id={from} /> : <span />}
-      <div>
-        <div className={isOpen ? "" : "cut"}>
-          {spoken.text && <p>{spoken.text}</p>}
-          {spoken.list.length > 0 && (
-            <ol>
-              {spoken.list.map((item, i) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ol>
-          )}
-        </div>
-        {isLong && (
-          <button className="link" onClick={() => setOpen(!isOpen)}>
-            {isOpen ? "Show less" : "Show all"}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
+const deedOf = (a: Pick<Answer, "gates">) => (a.gates.length ? `approved ${approvedOf(a.gates)}` : "answered");
 
-const deedOf = (a: Answer) => (a.gates.length ? `approved ${approvedOf(a.gates)}` : "answered");
-
-function deedBy(a: Answer, name: string): string {
+export function deedBy(a: Pick<Answer, "by" | "gates">, name: string): string {
   const deed = deedOf(a);
   if (a.by === null) return deed.charAt(0).toUpperCase() + deed.slice(1);
   return `${a.by === "you" ? "You" : name} ${deed}`;
@@ -64,13 +34,9 @@ export function AnswersView({ answers, count, now }: { answers: Answer[]; count:
                 {deedBy(a, name)}
                 <time>{momentOf(a.at, now)}</time>
               </h3>
-              {heard && <Bubble from="worker" spoken={heard} />}
-              {a.said && <Bubble from={a.by} spoken={a.said} />}
-              {a.changed && (
-                <p className="changed">
-                  You changed it {whenOf(a.changed.at, now)}: {a.changed.said}
-                </p>
-              )}
+              {heard && <Bubble from="worker" said={heard} />}
+              {a.said && <Bubble from={a.by} said={a.said} />}
+              {a.changed && <Bubble from="you" title={`You changed it ${whenOf(a.changed.at, now)}`} said={a.changed.said} isLate />}
             </li>
           );
         })}

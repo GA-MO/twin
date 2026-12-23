@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { stepLabel } from "../../mods/twin/hooks/lanes.ts";
-import type { Brief, Job, JobDetail, ReportRow } from "../../lib/web/types.ts";
+import type { Answer, Brief, Job, JobDetail, ReportRow } from "../../lib/web/types.ts";
 import { useGet, useNow, useSent } from "../feed.ts";
 import { dayName, doingNow, duration, plural } from "../format.ts";
-import { approvedOf, whenOf } from "../growth/words.ts";
+import { whenOf } from "../growth/words.ts";
 import { claudeLink, useMe } from "../me.ts";
-import { AnswersView } from "./Answers.tsx";
+import { Face } from "../live/Face.tsx";
+import { moodOf } from "../live/scene.ts";
+import { AnswersView, deedBy } from "./Answers.tsx";
+import { Bubble } from "./Bubble.tsx";
 import { FullAnswer } from "./Need.tsx";
 import { Bone, Failed } from "./States.tsx";
-import { Words } from "./Words.tsx";
 
 const CLOSE_MS = 180;
 
@@ -59,13 +61,14 @@ function Rows({ rows }: { rows: ReportRow[] }) {
   );
 }
 
-function BriefView({ brief, name }: { brief: Brief; name: string }) {
+function BriefView({ brief, answers, name }: { brief: Brief; answers: Answer[]; name: string }) {
   const now = useNow();
   return (
     <>
       {brief.then.map((t) => {
-        const deed = t.gates.length ? `${name} approved ${approvedOf(t.gates)}` : `${name} added`;
-        return t.said ? <Words key={t.at} title={`${deed} ${whenOf(t.at, now)}`} spoken={t.said} /> : <p key={t.at} className="goal">{`${deed} ${whenOf(t.at, now)}.`}</p>;
+        const by = answers.find((a) => a.at === t.at)?.by ?? null;
+        const title = `${deedBy({ by, gates: t.gates }, name)} ${whenOf(t.at, now)}`;
+        return t.said ? <Bubble key={t.at} from={by} title={title} said={t.said} isWhole /> : <Bubble key={t.at} from={by} said={`${title}.`} />;
       })}
       {brief.then.length > 0 && <h2 className="origin">The first brief</h2>}
       {brief.goal && <p className="goal">{brief.goal}</p>}
@@ -110,7 +113,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
           ))}
         </div>
       )}
-      {tab === "brief" && brief && <BriefView brief={brief} name={name} />}
+      {tab === "brief" && brief && <BriefView brief={brief} answers={answers} name={name} />}
       {tab === "report" && plan && (
         <section className="prose">
           <h2>{plan.title}</h2>
@@ -128,6 +131,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
 
 export function JobSheet({ job, opensAt = null, onClose }: { job: Job; opensAt?: Tab | null; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const sentOf = useSent();
   const now = useNow();
   const got = useGet<JobDetail>(`/api/job/${encodeURIComponent(job.id)}`, `${job.turn} ${job.state} ${job.landing.next}`);
   const detail = got.state === "ready" ? { ...got.data, job } : null;
@@ -157,7 +161,10 @@ export function JobSheet({ job, opensAt = null, onClose }: { job: Job; opensAt?:
       <div className="sheet-in">
         <header>
           <div>
-            <span>{job.project}</span>
+            <span className="from">
+              <Face who="worker" mood={moodOf(job, sentOf(job))} size={36} id={job.id} />
+              {job.project}
+            </span>
             <button className="btn plain small" onClick={close}>
               Close
             </button>

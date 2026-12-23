@@ -120,7 +120,7 @@
 .back{margin:0 0 8px -14px}
 .box{margin-top:22px;border-radius:14px;padding:18px 20px;background:var(--fill-soft)}
 .box.ask{border:1.5px solid transparent;background:linear-gradient(#1a1d25,#1a1d25) padding-box,var(--rain) border-box}
-.box h3{font-size:15px;line-height:23px;font-weight:600}
+.box h3{display:flex;align-items:center;gap:12px;font-size:15px;line-height:23px;font-weight:600}
 .box>p{margin-top:8px;color:var(--body);line-height:23px;overflow-wrap:anywhere;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
 .box ol{margin-top:10px;display:grid;gap:7px;font-size:14.5px;line-height:23px;color:#dde1ea}
 .box li{display:grid;grid-template-columns:22px 1fr;overflow-wrap:anywhere}

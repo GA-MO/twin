@@ -3,6 +3,8 @@ import { stepLabel } from "../../mods/twin/hooks/lanes.ts";
 import type { Job, NextStep, ProjectCard, ProjectRow, ProjectsData, RepoRow } from "../../lib/web/types.ts";
 import { type Sent, useFeed, useNow, useSent } from "../feed.ts";
 import { dayName, isOnItsWay, plural } from "../format.ts";
+import { Face } from "../live/Face.tsx";
+import { moodOf } from "../live/scene.ts";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { JobSheet, jobStatus } from "../ui/JobSheet.tsx";
@@ -35,7 +37,10 @@ function Card({ card, sent, now, onOpen }: { card: ProjectCard; sent: Sent | nul
   const isAsking = isWaiting(job) && !sent;
   return (
     <article className={`pc ${isAsking ? "ask" : job.state === "working" ? "live" : ""}`}>
-      <h2>{card.project}</h2>
+      <header>
+        <Face who="worker" mood={moodOf(job, sent)} size={38} id={job.id} />
+        <h2>{card.project}</h2>
+      </header>
       <p>{job.title}</p>
       <small>
         {jobStatus(job, now)}

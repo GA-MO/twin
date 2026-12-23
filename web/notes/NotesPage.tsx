@@ -2,6 +2,8 @@ import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
 import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
 import { doingNow, plural } from "../format.ts";
+import { Face } from "../live/Face.tsx";
+import { moodOf } from "../live/scene.ts";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
@@ -82,7 +84,10 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
               : "A job on this note is finished.";
   return (
     <section className={`box ${isAsking ? "ask" : ""}`}>
-      <h3>{title}</h3>
+      <h3>
+        <Face who="worker" mood={moodOf(job, sent)} size={34} id={job.id} />
+        {title}
+      </h3>
       {questions.length ? (
         <ol>
           {questions.map((q, i) => (

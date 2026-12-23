@@ -3,7 +3,7 @@ import { useGet } from "../feed.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
-import { Words } from "../ui/Words.tsx";
+import { Bubble } from "../ui/Bubble.tsx";
 import { useIsWide } from "../ui/wide.ts";
 import { approvedOf, changedOf, changePrompt, DEEDS, type Kind, KINDS_DONE, momentOf, total, whenOf } from "./words.ts";
 
@@ -39,12 +39,12 @@ function Sheet({ d, now, onBack }: { d: Decided; now: number; onBack: (() => voi
         </div>
       </header>
       <h1>{d.title}</h1>
-      {d.asked && <Words title="The worker asked" spoken={d.asked} />}
-      {d.reported && <Words title="The worker reported" spoken={d.reported} />}
-      {d.said ? <Words title={d.gates.length ? `${name} approved ${approvedOf(d.gates)} and said` : `${name} ${d.action === "dispatch" ? "sent this job" : "answered"}`} spoken={d.said} /> : d.gates.length > 0 && <p className="deed">{`${name} approved ${approvedOf(d.gates)}.`}</p>}
-      {d.action === "close" && <p className="deed">{name} closed the job.</p>}
+      {d.asked && <Bubble from="worker" title="The worker asked" said={d.asked} isWhole />}
+      {d.reported && <Bubble from="worker" title="The worker reported" said={d.reported} isWhole />}
+      {d.said ? <Bubble from="twin" title={d.gates.length ? `${name} approved ${approvedOf(d.gates)} and said` : `${name} ${d.action === "dispatch" ? "sent this job" : "answered"}`} said={d.said} isWhole /> : d.gates.length > 0 && <Bubble from="twin" said={`${name} approved ${approvedOf(d.gates)}.`} />}
+      {d.action === "close" && <Bubble from="twin" said={`${name} closed the job.`} />}
       {isBare && d.action !== "close" && <p className="deed">What was said is no longer on this computer.</p>}
-      {d.changed && <Words title={`You changed it ${whenOf(d.changed.at, now)}`} spoken={{ text: d.changed.said, list: [] }} isLate />}
+      {d.changed && <Bubble from="you" title={`You changed it ${whenOf(d.changed.at, now)}`} said={d.changed.said} isWhole isLate />}
     </article>
   );
 }

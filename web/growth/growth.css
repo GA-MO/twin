@@ -101,7 +101,8 @@
 .paper h1{font-size:26px;line-height:40px;font-weight:600;letter-spacing:-.015em;margin-top:18px;text-wrap:balance;overflow-wrap:anywhere}
 .paper h2{font-size:14px;line-height:22px;font-weight:400;color:var(--mut);margin:26px 0 9px}
 .paper>p{font-size:15.5px;line-height:28px;color:#dde1ea;overflow-wrap:anywhere;white-space:pre-line}
-.paper>.deed{margin-top:26px}
+.paper>h1+*,.paper>.deed+.bubble{margin-top:26px}
+.paper .bubble>div{font-size:15px;line-height:26px}
 .growth .tabs{margin-top:16px}
 .paper header .btn:not(.main){color:var(--fore)}
 .tabs :disabled{cursor:default;opacity:.45}

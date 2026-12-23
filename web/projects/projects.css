@@ -1,7 +1,9 @@
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,228px),1fr));gap:16px;margin-top:26px}
 .pc{min-height:188px;border-radius:16px;padding:18px 18px 16px;background:var(--card-wait);box-shadow:var(--drop);display:flex;flex-direction:column;min-width:0;animation:in .42s var(--out) backwards}
 .pc:nth-child(2){animation-delay:.05s}.pc:nth-child(3){animation-delay:.1s}.pc:nth-child(4){animation-delay:.15s}.pc:nth-child(n+5){animation-delay:.2s}
-.pc h2{font-size:16px;line-height:22px;font-weight:600;overflow-wrap:anywhere}
+.pc header{display:flex;align-items:center;gap:12px;min-width:0}
+.pc h2{min-width:0;font-size:16px;line-height:22px;font-weight:600;overflow-wrap:anywhere}
+.pc header+p{margin-top:13px}
 .pc p{margin-top:8px;font-size:14px;line-height:21px;color:var(--body);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .pc small{font-size:13px;color:var(--mut);margin:5px 0 14px}
 .pc>.btn,.pc>.said{margin-top:auto}
