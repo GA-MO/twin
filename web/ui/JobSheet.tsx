@@ -16,8 +16,9 @@ export function jobStatus(job: Job, now: number): string {
   if (job.state === "working") return `${job.isQuiet ? `Quiet for ${duration(now - job.activeAt)}` : "Working"}, ${duration(now - job.startedAt)} so far`;
   const at = job.finishedAt ?? job.activeAt;
   const day = dayName(at, now);
-  if (day === "Today") return `Waiting for ${duration(now - at)}`;
-  return `Waiting since ${day === "Yesterday" ? "yesterday" : day}`;
+  const word = job.state === "paused" ? "Paused" : "Waiting";
+  if (day === "Today") return `${word} for ${duration(now - at)}`;
+  return `${word} since ${day === "Yesterday" ? "yesterday" : day}`;
 }
 
 function InClaude({ title, why, text }: { title: string; why: string; text: string }) {
@@ -86,8 +87,9 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
   const tab = !brief ? "report" : hasReport ? wanted : "brief";
   return (
     <>
-      {job.need && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
+      {job.need && job.need.kind !== "land" && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
       {job.state === "working" && job.now && <p className="ask-text">{job.now}</p>}
+      {job.need?.kind === "land" && <InClaude title="Land or close" why={job.need.text} text={`Take ${job.id} into this session, tell me what it did, then land it or close it as I say`} />}
       {!job.need && job.state !== "working" && job.commits > 0 && (
         <InClaude title={`Land ${plural(job.commits, "commit")}`} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it`} />
       )}

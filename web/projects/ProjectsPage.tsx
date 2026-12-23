@@ -13,7 +13,8 @@ const isWaiting = (j: Job) => j.state === "asking" || j.state === "stuck";
 
 export function heading(cards: ProjectCard[], repos: number | null, sentOf: (job: Job) => Sent | null): { title: string; more: string } {
   const working = cards.filter((c) => c.job.state === "working" || sentOf(c.job)).length;
-  const waiting = cards.length - working;
+  const paused = cards.filter((c) => c.job.state === "paused" && !sentOf(c.job)).length;
+  const waiting = cards.length - working - paused;
   const all = repos === null ? "" : `${plural(repos, "project")} in all.`;
   if (waiting) return { title: `${plural(waiting, "project")} ${waiting === 1 ? "is" : "are"} waiting for you.`, more: [working ? `${working} ${working === 1 ? "is" : "are"} working.` : "", all].filter(Boolean).join(" ") };
   if (working) return { title: `${plural(working, "project")} ${working === 1 ? "is" : "are"} working.`, more: ["Nothing is waiting for you.", all].filter(Boolean).join(" ") };
@@ -22,6 +23,7 @@ export function heading(cards: ProjectCard[], repos: number | null, sentOf: (job
 
 function actionOf({ job, plan }: ProjectCard): string {
   if (job.state === "working") return "See it live";
+  if (job.state === "paused") return "Carry on";
   if (job.need) return openLabel(job.need);
   if (plan) return "Read the plan";
   return job.commits ? `Land ${plural(job.commits, "commit")}` : "Read the report";

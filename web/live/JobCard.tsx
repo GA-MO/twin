@@ -5,13 +5,14 @@ import { duration, plural } from "../format.ts";
 import type { Tab } from "../ui/JobSheet.tsx";
 import { QuickAnswers, Said } from "../ui/Need.tsx";
 import { Face } from "./Face.tsx";
-import { crewOf, isOver, isWaiting, moodOf } from "./scene.ts";
+import { crewOf, isAsleep, isOver, isWaiting, moodOf } from "./scene.ts";
 
 const doing = (s: Sub) => s.now || (s.role === s.title ? "Just started" : s.title);
 const waited = (ms: number) => (ms < 60_000 ? "Just now" : `Waiting ${duration(ms)}`);
 
 function timeOf(job: Job, now: number): string {
   if (isOver(job)) return "Finished";
+  if (job.state === "paused") return "Paused";
   if (isWaiting(job) && job.finishedAt !== null) return waited(now - job.finishedAt);
   if (job.isQuiet) return `Quiet ${duration(now - job.activeAt)}`;
   return now - job.startedAt < 60_000 ? "Just now" : duration(now - job.startedAt);
@@ -98,7 +99,7 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
   const text = nowText(job) || "Starting";
   return (
     <>
-      <article className={["card", isAsking ? "ask" : "", isBusy ? "busy" : "", isOver(job) ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
+      <article className={["card", isAsking ? "ask" : "", isBusy ? "busy" : "", isAsleep(job) && !sent ? "over" : "", sent ? "held" : "", isOpened ? "opened" : ""].filter(Boolean).join(" ")}>
         <header>
           <Face who="worker" mood={moodOf(job, sent)} size={46} id={job.id} />
           <div>
@@ -114,6 +115,13 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
         </h2>
         <p key={text}>{text}</p>
         {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={() => onDetails()} />}
+        {job.state === "paused" && !sent && (
+          <div className="opts">
+            <button className="btn" onClick={() => onDetails()}>
+              Carry on
+            </button>
+          </div>
+        )}
         {sent && <Said job={job} sent={sent} />}
         {isOpened && <Actions isWorking={job.state === "working"} onDetails={onDetails} onClose={onToggle} />}
       </article>

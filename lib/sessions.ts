@@ -20,10 +20,10 @@ export function liveSessionCwds(): string[] | null {
 
 export const hasLiveSession = (repo: string, live: string[] | null) => (live ?? []).some((cwd) => cwd === repo || cwd.startsWith(`${repo}/`));
 
-const Agent = z.looseObject({ pid: z.number(), sessionId: z.string(), name: z.string().optional(), status: z.string().optional() });
-const SessionFile = z.looseObject({ entrypoint: z.string().optional() });
+const Agent = z.looseObject({ pid: z.number(), sessionId: z.string(), cwd: z.string().default(""), name: z.string().optional(), status: z.string().optional() });
+const SessionFile = z.looseObject({ entrypoint: z.string().optional(), hostSessionId: z.string().regex(/^local_[A-Za-z0-9-]{1,64}$/).optional().catch(undefined) });
 
-export type LiveSession = { sessionId: string; name: string; status: string; where: "desktop" | "terminal" };
+export type LiveSession = { sessionId: string; name: string; status: string; cwd: string; where: "desktop" | "terminal"; desktopId: string | null };
 
 export function liveSessions(timeoutMs = 15_000): LiveSession[] | null {
   const claude = Bun.which("claude");
@@ -36,7 +36,7 @@ export function liveSessions(timeoutMs = 15_000): LiveSession[] | null {
     return parsed.data.map((a) => {
       const file = join(HOME, ".claude/sessions", `${a.pid}.json`);
       const entry = SessionFile.safeParse(existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
-      return { sessionId: a.sessionId, name: a.name ?? a.sessionId.slice(0, 8), status: a.status ?? "idle", where: entry.success && entry.data.entrypoint === "claude-desktop" ? "desktop" : "terminal" };
+      return { sessionId: a.sessionId, name: a.name ?? a.sessionId.slice(0, 8), status: a.status ?? "idle", cwd: a.cwd, desktopId: entry.data?.hostSessionId ?? null, where: entry.success && entry.data.entrypoint === "claude-desktop" ? "desktop" : "terminal" };
     });
   } catch {
     return null;

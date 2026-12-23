@@ -4,11 +4,12 @@ import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailL
 import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions } from "../sessions.ts";
 import { redact } from "../transcript.ts";
+import { type ChatStatus, type OpenAsk, openAskIn } from "./asks.ts";
 import { titleOf } from "./brief.ts";
 import { roleOf, shorten } from "./doing.ts";
 import { noteOf, planOf, type RunFacts, toJob } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
-import type { Job } from "./types.ts";
+import type { ChatAsk, Job } from "./types.ts";
 
 const RUNNING_MAX_AGE = 10_000;
 const WAITING_MAX_AGE = 60_000;
@@ -44,6 +45,7 @@ export function createReader() {
   const views = new Map<string, { sign: string; at: number; view: RunView }>();
   const briefs = new Map<string, { title: string; note: string | null; plan: string | null }>();
   const names = new Map<string, { at: number; name: string | null }>();
+  const questions = new Map<string, { sign: string; ask: OpenAsk | null }>();
   const workerPulse = readPulses(TAIL);
   const subPulse = readPulses(null);
   let sessions: { at: number; live: LiveSession[] | null } | null = null;
@@ -73,6 +75,11 @@ export function createReader() {
     return made;
   };
 
+  const isHeld = (owner: string | null, now: number) => {
+    const open = live(now);
+    return owner !== null && (open === null || open.some((s) => s.sessionId === owner));
+  };
+
   const facts = (v: RunView, now: number): RunFacts => {
     const summary = summarize(v);
     const file = transcriptOf(v.session);
@@ -86,6 +93,7 @@ export function createReader() {
       finishedAt: isRunning ? null : mtime(join(dir, "exit")) || summary.activeAt,
       pace: isRunning && file ? workerPulse(file, now).recent : 0,
       queued: !isRunning && hasQueued(v.id),
+      isHeld: isHeld(v.owner, now),
       subs: summary.agents.map((a) => {
         const p = file ? subPulse(join(file.replace(/\.jsonl$/, "/subagents"), `${a.id}.jsonl`), now) : { calls: 0, startedAt: null, doing: null };
         return { id: a.id, role: shorten(roleOf(a.type, a.description), 60), title: redact(a.description), now: p.doing ?? shorten(a.doing), isRunning: isRunning && a.isRunning, calls: p.calls, startedAt: p.startedAt ?? a.activeAt, activeAt: a.activeAt };
@@ -116,9 +124,34 @@ export function createReader() {
     return { name: name ?? isOpen?.name ?? "Closed chat", isOpen: isOpen !== undefined };
   };
 
+  const askOf = (session: string, status: ChatStatus): OpenAsk | null => {
+    const file = transcriptOf(session);
+    if (!file) return null;
+    const sign = `${status} ${statSync(file).size}`;
+    const known = questions.get(session);
+    if (known?.sign === sign) return known.ask;
+    const ask = openAskIn(tailLines(file), status);
+    questions.set(session, { sign, ask });
+    return ask;
+  };
+
+  const asks = (runs: OpenRun[], now: number): Map<string, ChatAsk> => {
+    const { sources, scope } = loadProfile();
+    if (!sources.claudeCode) return new Map();
+    const workers = new Set(runs.map((r) => r.view.session));
+    const isOwn = (cwd: string) => scope === "global" || cwd === ROOT || cwd.startsWith(`${ROOT}/`);
+    return new Map(
+      (live(now) ?? []).flatMap((s): [string, ChatAsk][] => {
+        if (workers.has(s.sessionId) || !isOwn(s.cwd)) return [];
+        const ask = askOf(s.sessionId, s.status === "busy" || s.status === "waiting" ? s.status : "idle");
+        return ask ? [[s.sessionId, { ...ask, text: redact(ask.text), desktopId: s.desktopId }]] : [];
+      }),
+    );
+  };
+
   const one = (id: string, now: number): OpenRun | null => open(now).find((r) => r.view.id === id) ?? null;
 
-  return { open, one, chatName, forget: (id: string) => void views.delete(id) };
+  return { open, one, asks, chatName, forget: (id: string) => void views.delete(id) };
 }
 
 export type Reader = ReturnType<typeof createReader>;

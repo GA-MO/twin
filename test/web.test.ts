@@ -91,17 +91,19 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   await live.close();
 }, 60_000);
 
-test("a job that ended with nothing to say still tells the owner what happened, stopped or failed", async () => {
+test("a job that ended with nobody to handle it, or with nothing to say, tells the owner what happened", async () => {
   const live = watch("live");
   const ends = [
-    { slug: "stopped-early", report: { stop: true }, says: /was stopped before it finished/ },
-    { slug: "failed-silent", report: { crash: true }, says: /finished without a report/ },
+    { slug: "stopped-early", chat: "chat-one", report: { stop: true }, state: "paused", says: /Stopped before it finished/ },
+    { slug: "stopped-alone", chat: "gone-chat", report: { stop: true }, state: "stuck", says: /Stopped before it finished/ },
+    { slug: "failed-silent", chat: "chat-one", report: { crash: true }, state: "stuck", says: /finished without a report/ },
+    { slug: "done-alone", chat: "gone-chat", report: { commits: 1 }, state: "asking", says: /Finished with 1 commit\. No open chat/ },
   ];
-  for (const { slug, report, says } of ends) {
-    const run = s.dispatch(project, slug, s.brief("Save the draft"), "chat-one");
+  for (const { slug, chat, report, state, says } of ends) {
+    const run = s.dispatch(project, slug, s.brief("Save the draft"), chat);
     s.finish(slug, report);
     await s.reviewed(run);
-    const job = jobIn(await live.until((m) => jobIn(m, run)?.state === "stuck"), run)!;
+    const job = jobIn(await live.until((m) => jobIn(m, run)?.state === state), run)!;
     expect(job.need?.text).toMatch(says);
   }
   await live.close();
@@ -237,6 +239,26 @@ test("a closed chat's title is read only after the owner agreed to share past ch
   expect(seen.ok && seen.data.chats.find((c) => c.jobs.some((j) => j.id === id))?.name).toBe("Closed chat");
   s.finish("quiet-chat", {});
   await s.reviewed(id);
+  await live.close();
+}, 60_000);
+
+test("a question in an open chat shows on the page until it is answered there, and only after the owner agreed to share chats", async () => {
+  const asks = (m: FeedMessage<"live">) => (m.ok ? m.data.chats.flatMap((c) => (c.ask ? [{ name: c.name, text: c.ask.text, jobs: c.jobs.length }] : [])) : []);
+  s.chats([
+    { id: "chat-one", name: "Fix the harbor app" },
+    { id: "chat-two", name: "Plan the week" },
+  ]);
+  s.chatRow("chat-two", { type: "user", message: { content: "Plan my week" } });
+  s.chatRow("chat-two", { type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "mcp__ccd_turn__wrap_up", input: { ask: "Start on Monday?" } }] } });
+  const live = watch("live");
+  await live.until((m) => m.ok);
+  await Bun.sleep(10_000);
+  expect(asks(await live.until((m) => m.ok))).toEqual([]);
+  s.twin(["consent", "claudeCode", "on"]);
+  expect(asks(await live.until((m) => asks(m).length > 0))).toEqual([{ name: "Plan the week", text: "Start on Monday?", jobs: 0 }]);
+  s.chatRow("chat-two", { type: "user", message: { content: "Yes" } });
+  await live.until((m) => m.ok && !asks(m).length);
+  s.twin(["consent", "claudeCode", "off"]);
   await live.close();
 }, 60_000);
 

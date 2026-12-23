@@ -33,14 +33,14 @@ export const noteOf = (prompt: string): string | null => briefHead(prompt).match
 export const planOf = (slug: string, prompt: string): string | null =>
   prompt.match(/\bdocs\/plans\/([\w.-]+\.md)\b/)?.[0] ?? (slug.startsWith("plan-") ? `docs/plans/${slug}.md` : null);
 
-export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; subs: Sub[]; queued: boolean };
+export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; subs: Sub[]; queued: boolean; isHeld: boolean };
 
 export function needOf(v: Pick<RunView, "status" | "turn" | "agent" | "report" | "answer" | "rawResult" | "wasStopped" | "locks">, image: (lock: string, option: number) => string | null): Need | null {
   if (v.status === "running" || v.status === "closed") return null;
   if (v.turn === 0) return { kind: "stuck", text: `It never started. Ask ${v.agent} in Claude to send it again.`, canReply: false };
   if (v.status === "crashed") return { kind: "stuck", canReply: true, text: "The worker stopped before it could report. Send it a message to carry on." };
   const report = v.report;
-  if (v.wasStopped) return { kind: "stuck", canReply: true, text: "This job was stopped before it finished. It asked nothing. Send a message to carry on from where it was." };
+  if (v.wasStopped) return { kind: "stuck", canReply: true, text: "Stopped before it finished. It asked nothing." };
   if (!report) return { kind: "stuck", canReply: true, text: [v.answer, v.rawResult].find((t) => !blank(t)) ?? "The worker finished without a report." };
   const waiting = v.locks.filter(isOpen);
   const picks = waiting.flatMap((l) => {
@@ -63,15 +63,19 @@ const isWorking = (f: RunFacts) => f.queued || lane(f.summary) === "running";
 
 function stateOf(f: RunFacts, need: Need | null): JobState {
   if (isWorking(f)) return "working";
+  if (f.view.wasStopped && f.isHeld) return "paused";
   if (need) return need.kind === "stuck" ? "stuck" : "asking";
-  return lane(f.summary) === "ship" ? "ship" : "done";
+  return f.view.commits.length ? "ship" : "done";
 }
+
+const landing = (f: RunFacts): Need | null =>
+  f.view.commits.length && !f.isHeld ? { kind: "land", text: `Finished with ${f.view.commits.length} ${f.view.commits.length === 1 ? "commit" : "commits"}. No open chat is handling it.` } : null;
 
 const tidy = (text: string) => redact(text).replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
 
 export function toJob(f: RunFacts, now: number, image: (run: string, lock: string, option: number) => string | null): Job {
   const v = f.view;
-  const need = isWorking(f) ? null : needOf(v, (lock, option) => image(v.id, lock, option));
+  const need = isWorking(f) ? null : (needOf(v, (lock, option) => image(v.id, lock, option)) ?? landing(f));
   return {
     id: v.id,
     turn: v.turn,

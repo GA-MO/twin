@@ -162,7 +162,9 @@ export function createPainter(canvas: HTMLCanvasElement) {
         const path = s.paths.get(e.key);
         return path ? [{ e, path }] : [];
       });
-      for (const { e, path } of trunks(wires)) wire(e, path, 0, path.trunk, z);
+      const asking = new Set(wires.filter((w) => w.e.part === "chat").map((w) => w.e.chat));
+      for (const { e, path } of trunks(wires)) wire(e, path, asking.has(e.chat) ? path.top : 0, path.trunk, z);
+      for (const { e, path } of wires) if (e.part === "chat") wire(e, path, 0, path.len, z);
       for (const { e, path } of wires) wire(e, path, path.trunk, path.len, z);
       for (const b of beams) beam(b, z);
       for (const { e, path } of wires) socket(e, path, z, s.hitSpan(e));
@@ -183,7 +185,7 @@ const RANK = { ask: 3, live: 2, held: 1, done: 0 };
 export function trunks(wires: { e: Edge; path: Path }[]): { e: Edge; path: Path }[] {
   const best = new Map<string, { e: Edge; path: Path }>();
   for (const { e, path } of wires) {
-    if (e.isSub) continue;
+    if (e.part !== "job") continue;
     const top = best.get(e.chat);
     const [strong, weak] = !top || RANK[e.kind] > RANK[top.e.kind] ? [{ e, path }, top] : [top, { e, path }];
     best.set(e.chat, { path: strong.path, e: { ...strong.e, lit: Math.max(strong.e.lit, weak?.e.lit ?? 0), grow: Math.max(strong.e.grow, weak?.e.grow ?? 0) } });

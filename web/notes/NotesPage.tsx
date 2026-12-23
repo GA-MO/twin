@@ -66,18 +66,20 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
   const sent = useSent()(job);
   const go = useGo();
   const { need } = job;
-  const isAsking = need !== null && !sent;
+  const isAsking = need !== null && job.state !== "paused" && !sent;
   const questions = need?.kind === "question" ? need.list : [];
   const title =
     job.state === "working"
       ? "A job is working on this note."
-      : questions.length
-        ? `A job on this note needs ${plural(questions.length, "answer")}.`
-        : need?.kind === "stuck"
-          ? "A job on this note is stuck."
-          : need
-            ? "A job on this note needs you."
-            : "A job on this note is finished.";
+      : job.state === "paused"
+        ? "A job on this note is paused."
+        : questions.length
+          ? `A job on this note needs ${plural(questions.length, "answer")}.`
+          : need?.kind === "stuck"
+            ? "A job on this note is stuck."
+            : need
+              ? "A job on this note needs you."
+              : "A job on this note is finished.";
   return (
     <section className={`box ${isAsking ? "ask" : ""}`}>
       <h3>{title}</h3>
@@ -98,7 +100,7 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
       ) : (
         <div className="row">
           <button className={`btn ${isAsking ? "main" : ""}`} onClick={() => (job.state === "working" ? go("live", { job: job.id }) : onOpen())}>
-            {job.state === "working" ? "See it live" : need ? openLabel(need) : "See what it did"}
+            {job.state === "working" ? "See it live" : job.state === "paused" ? "Carry on" : need ? openLabel(need) : "See what it did"}
           </button>
         </div>
       )}

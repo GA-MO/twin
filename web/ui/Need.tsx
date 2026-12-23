@@ -19,6 +19,7 @@ export function openLabel(need: Need): string {
   if (need.kind === "question") return need.list.length ? `Answer ${plural(need.list.length, "question")}` : "Write an answer";
   if (need.kind === "pick") return need.locks.length > 1 ? `Pick ${need.locks.length} designs` : "Pick a design";
   if (need.kind === "approve") return "See what it asks";
+  if (need.kind === "land") return "Land or close";
   return need.canReply ? "Reply" : "See what happened";
 }
 
@@ -170,7 +171,7 @@ function Pick({ job, locks }: { job: Job; locks: LockPick[] }) {
   );
 }
 
-export function FullAnswer({ job, need, sent }: { job: Job; need: Need; sent: Sent | null }) {
+export function FullAnswer({ job, need, sent }: { job: Job; need: Exclude<Need, { kind: "land" }>; sent: Sent | null }) {
   const { canAct } = useMe();
   const hasQuick = need.kind === "approve" || need.kind === "pick" || (need.kind === "question" && !need.list.length && need.answers.length > 0);
   return (

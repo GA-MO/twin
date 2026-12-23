@@ -8,7 +8,7 @@ export type Page = (typeof PAGES)[number];
 
 export type Me = { name: string; folder: string; canAct: boolean; build: string; look: FaceLook };
 
-export type JobState = "working" | "asking" | "stuck" | "ship" | "done";
+export type JobState = "working" | "asking" | "stuck" | "paused" | "ship" | "done";
 
 export type LockPick = { id: string; part: string; options: { name: string; why: string; image: string | null }[] };
 
@@ -16,7 +16,8 @@ export type Need =
   | { kind: "question"; text: string; list: string[]; answers: string[] }
   | { kind: "approve"; text: string; gates: string[] }
   | { kind: "pick"; text: string; locks: LockPick[] }
-  | { kind: "stuck"; text: string; canReply: boolean };
+  | { kind: "stuck"; text: string; canReply: boolean }
+  | { kind: "land"; text: string };
 
 export type Sub = { id: string; role: string; title: string; now: string; isRunning: boolean; calls: number; startedAt: number; activeAt: number };
 
@@ -37,7 +38,9 @@ export type Job = {
   commits: number;
 };
 
-export type Chat = { id: string; name: string; isOpen: boolean; jobs: Job[] };
+export type ChatAsk = { kind: "question" | "plan" | "permission" | "error"; text: string; more: number; at: number; desktopId: string | null };
+
+export type Chat = { id: string; name: string; isOpen: boolean; ask: ChatAsk | null; jobs: Job[] };
 
 export type LiveData = { chats: Chat[] };
 

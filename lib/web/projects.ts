@@ -8,7 +8,7 @@ export const DAYS = 30;
 const ROWS = 7;
 const DAY = 86_400_000;
 const OPEN: readonly string[] = ["open", "thinking", "started"];
-const ORDER: Record<JobState, number> = { asking: 0, stuck: 1, ship: 2, done: 3, working: 4 };
+const ORDER: Record<JobState, number> = { asking: 0, stuck: 1, ship: 2, done: 3, working: 4, paused: 5 };
 
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 const daysBetween = (from: number, to: number) => Math.round((midnight(to) - midnight(from)) / DAY);

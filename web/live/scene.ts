@@ -14,41 +14,50 @@ const MAX_ASLEEP = 5;
 export type SentOf = (job: Job) => Sent | null;
 
 export const isOver = (j: Job) => j.state === "ship" || j.state === "done";
+export const isAsleep = (j: Job) => isOver(j) || j.state === "paused";
 export const isWaiting = (j: Job) => j.state === "asking" || j.state === "stuck";
+
+export const needsYou = (c: Chat, sentOf: SentOf) => c.ask !== null || c.jobs.some((j) => isWaiting(j) && !sentOf(j));
 
 export function visible(data: LiveData, showsOver: boolean, now: number, asked: string | null): Chat[] {
   const isShown = (j: Job) => showsOver || !isOver(j) || j.id === asked || (j.finishedAt !== null && now - j.finishedAt < RECENT_MS);
-  return data.chats.map((c) => ({ ...c, jobs: c.jobs.filter(isShown) })).filter((c) => c.jobs.length);
+  return data.chats.map((c) => ({ ...c, jobs: c.jobs.filter(isShown) })).filter((c) => c.jobs.length || c.ask);
 }
 
-export type Tally = { waiting: number; working: number; over: number };
+export type Tally = { asking: number; waiting: number; working: number; paused: number; over: number };
 
 export function tally(data: LiveData, sentOf: SentOf): Tally {
   const jobs = data.chats.flatMap((c) => c.jobs);
   const waiting = jobs.filter((j) => isWaiting(j) && (!sentOf(j) || sentOf(j)?.state === "failed")).length;
   const over = jobs.filter(isOver).length;
-  return { waiting, over, working: jobs.length - waiting - over };
+  const paused = jobs.filter((j) => j.state === "paused" && !sentOf(j)).length;
+  return { paused, asking: data.chats.filter((c) => c.ask).length, waiting, over, working: jobs.length - waiting - paused - over };
 }
 
 const are = (n: number) => (n === 1 ? "is" : "are");
 
-export function headline({ waiting, working, over }: Tally): { title: string; more: string | null; over: string | null } {
+export function headline({ asking, waiting, working, paused, over }: Tally): { title: string; more: string | null; over: string | null } {
   const finished = over ? `${over} ${are(over)} finished.` : null;
-  if (waiting) return { title: `${plural(waiting, "job")} ${waiting === 1 ? "needs" : "need"} you.`, more: working ? `${working} more ${are(working)} working.` : null, over: finished };
-  if (working) return { title: `${plural(working, "job")} ${are(working)} working.`, more: "Nobody is stuck.", over: finished };
-  return over ? { title: "Nothing is running.", more: null, over: finished } : { title: "Nothing is running.", more: null, over: null };
+  const stopped = paused ? `${paused} ${are(paused)} paused.` : "";
+  const more = (words: string) => [words, stopped].filter(Boolean).join(" ") || null;
+  const needy = [asking && plural(asking, "chat"), waiting && plural(waiting, "job")].filter(Boolean).join(" and ");
+  if (needy) return { title: `${needy} ${asking + waiting === 1 ? "needs" : "need"} you.`, more: more(working ? `${waiting ? `${working} more` : plural(working, "job")} ${are(working)} working.` : ""), over: finished };
+  if (working) return { title: `${plural(working, "job")} ${are(working)} working.`, more: more("Nobody is stuck."), over: finished };
+  return { title: "Nothing is running.", more: more(""), over: finished };
 }
 
 export function kindOf(job: Job, sent: Sent | null): Kind {
   if (isOver(job)) return "done";
   if (sent?.state === "held") return "held";
   if (sent && sent.state !== "failed") return "live";
+  if (job.state === "paused") return "done";
   return isWaiting(job) ? "ask" : "live";
 }
 
 export function moodOf(job: Job, sent: Sent | null): Mood {
   if (isOver(job)) return "done";
   if (sent && sent.state !== "failed") return "listen";
+  if (job.state === "paused") return "done";
   if (isWaiting(job)) return job.state === "stuck" ? "stuck" : "ask";
   if (job.isQuiet) return "quiet";
   return job.now ? "work" : "listen";
@@ -63,6 +72,7 @@ export function crewOf(job: Job): { working: Sub[]; moreWorking: Faces; done: Fa
 }
 
 export function chatNote(jobs: Job[]): string {
+  if (!jobs.length) return "";
   const over = jobs.filter(isOver).length;
   return `Sent ${plural(jobs.length, "worker")}${over ? `, ${over} finished` : ""}`;
 }
@@ -73,6 +83,7 @@ export const toModel = (chats: Chat[], opened: string | null, sentOf: SentOf): B
   opened,
   chats: chats.map((c) => ({
     key: c.id,
+    isAsking: c.ask !== null,
     jobs: c.jobs.map((j) => ({
       key: j.id,
       kind: kindOf(j, sentOf(j)),

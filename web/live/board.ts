@@ -1,15 +1,18 @@
 import { createCamera, type View } from "./camera.ts";
-import { type ChatBox, FACE, type JobPlace, jobPath, layout, type Layout, type Path, SUB_W, subPlaces, type SubPlace, subsHeight, subsWidth, YOU_R } from "./geometry.ts";
+import { type ChatBox, chatPath, FACE, type JobPlace, jobPath, layout, type Layout, type Path, SUB_W, subPlaces, type SubPlace, subsHeight, subsWidth, YOU_R } from "./geometry.ts";
 import { advance, changeKind, type Edge, goalLit, isMoving, type Kind, type Lanes, newEdge, nextLight } from "./lights.ts";
 import { createPainter, isRippling } from "./paint.ts";
 
 export type BoardSub = { key: string; kind: Kind; calls: number };
 export type BoardJob = { key: string; kind: Kind; calls: number; subs: BoardSub[] };
-export type BoardModel = { chats: { key: string; jobs: BoardJob[] }[]; opened: string | null };
+export type BoardModel = { chats: { key: string; isAsking: boolean; jobs: BoardJob[] }[]; opened: string | null };
 export type BoardEvents = { onZoom(percent: number): void; onCrowded(isCrowded: boolean): void; onAway(isAway: boolean): void; onUsed(): void };
 
 type Body = { x: number; y: number; vx: number; vy: number; tx: number; ty: number };
 type Place = { job: JobPlace; body: Body };
+type Wanted = Pick<Edge, "key" | "chat" | "job" | "part" | "kind" | "calls">;
+
+export const chatKey = (chat: string) => `chat:${chat}`;
 
 const TOP = 126;
 const FOOT = 70;
@@ -74,7 +77,23 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     return { k, x: size.w / 2 - ((left + right) / 2) * k, y: TOP + YOU_R * k + Math.max(0, size.h - TOP - FOOT - (bottom + YOU_R) * k) * 0.2 - (size.h >= 900 ? 15 : 0) };
   };
 
+  const boxOf = (key: string) => {
+    const chat = plan.chats.find((c) => chatKey(c.key) === key);
+    const at = chat && chats.get(chat.key);
+    if (chat && at) return { x: at.x - FACE / 2, y: at.y - FACE / 2, w: chat.w, h: chat.h };
+    const p = jobs.get(key);
+    return p ? { x: p.body.x - p.job.w / 2, y: p.body.y, w: p.job.w, h: p.job.h } : null;
+  };
+
+  const focusOnChat = (key: string) => (): View => {
+    const box = boxOf(key);
+    if (!box) return fit();
+    const k = Math.min(1, (size.w - 80) / box.w, (size.h - 230) / box.h);
+    return { k, x: size.w / 2 - (box.x + box.w / 2) * k, y: Math.max(200, (size.h - box.h * k) / 2) - box.y * k };
+  };
+
   const focusOn = (key: string) => (): View => {
+    if (key.startsWith(chatKey(""))) return focusOnChat(key)();
     const p = jobs.get(key);
     if (!p) return fit();
     const job = allJobs().find((j) => j.key === key);
@@ -119,17 +138,18 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
   };
 
   const rewire = () => {
-    const wanted = model.chats.flatMap((c) =>
-      c.jobs.flatMap((j) => [
-        { key: j.key, chat: c.key, job: j.key, isSub: false, kind: j.kind, calls: j.calls },
-        ...(j.key === model.opened ? j.subs.map((s) => ({ key: `${j.key}/${s.key}`, chat: c.key, job: j.key, isSub: true, kind: s.kind, calls: s.calls })) : []),
+    const wanted = model.chats.flatMap((c): Wanted[] => [
+      ...(c.isAsking ? [{ key: chatKey(c.key), chat: c.key, job: chatKey(c.key), part: "chat" as const, kind: "ask" as const, calls: 0 }] : []),
+      ...c.jobs.flatMap((j): Wanted[] => [
+        { key: j.key, chat: c.key, job: j.key, part: "job", kind: j.kind, calls: j.calls },
+        ...(j.key === model.opened ? j.subs.map((s): Wanted => ({ key: `${j.key}/${s.key}`, chat: c.key, job: j.key, part: "sub", kind: s.kind, calls: s.calls })) : []),
       ]),
-    );
+    ]);
     const known = new Map(edges.map((e) => [e.key, e]));
     let newSubs = 0;
     edges = wanted.map((w) => {
       const e = known.get(w.key);
-      if (!e) return w.isSub ? newEdge(w, clock + SUB_FIRST.edge + newSubs++ * SUB_FIRST.step, SUB_FIRST.lasts, still) : newEdge(w, clock + (isFirst ? FIRST.edge : 0), FIRST.lasts, still);
+      if (!e) return w.part === "sub" ? newEdge(w, clock + SUB_FIRST.edge + newSubs++ * SUB_FIRST.step, SUB_FIRST.lasts, still) : newEdge(w, clock + (isFirst ? FIRST.edge : 0), FIRST.lasts, still);
       e.calls = w.calls;
       e.chat = w.chat;
       return e;
@@ -140,6 +160,7 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
 
   const trace = () => {
     paths = new Map();
+    for (const c of model.chats) if (c.isAsking) paths.set(chatKey(c.key), chatPath(chats.get(c.key)!));
     plan.jobs.forEach((j) => {
       const chat = plan.chats[j.chat]!;
       const at = chats.get(chat.key)!;
@@ -203,12 +224,12 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
 
   const hidden = (): string | null => {
     const { x, y, k } = camera.view;
-    for (const j of allJobs()) {
-      if (j.kind !== "ask") continue;
-      const p = jobs.get(j.key)!;
-      const l = x + (p.body.x - p.job.w / 2) * k;
-      const t = y + p.body.y * k;
-      if (l < -40 || l + p.job.w * k > size.w + 40 || t < 0 || t + p.job.h * k > size.h + 60 || k < 0.55) return j.key;
+    const asking = [...model.chats.flatMap((c) => (c.isAsking ? [chatKey(c.key)] : [])), ...allJobs().flatMap((j) => (j.kind === "ask" ? [j.key] : []))];
+    for (const key of asking) {
+      const box = boxOf(key)!;
+      const l = x + box.x * k;
+      const t = y + box.y * k;
+      if (l < -40 || l + box.w * k > size.w + 40 || t < 0 || t + box.h * k > size.h + 60 || k < 0.55) return key;
     }
     return null;
   };
@@ -228,7 +249,8 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
     camera.isMoving || ripples.length > 0 || [...chats.values(), ...[...jobs.values()].map((p) => p.body)].some((b) => !settled(b)) || (!still && isMoving(edges, { opened: model.opened, hover }));
 
   const hitSpan = (e: Edge): [number, number] => {
-    const job = e.isSub ? undefined : jobs.get(e.key)?.job;
+    if (e.part === "chat") return [-FACE / 2, FACE / 2];
+    const job = e.part === "job" ? jobs.get(e.key)?.job : undefined;
     const half = (job?.w ?? SUB_W) / 2 - 14;
     return [-half - (job?.port ?? 0), half - (job?.port ?? 0)];
   };
@@ -346,12 +368,12 @@ export function createBoard(root: HTMLElement, canvas: HTMLCanvasElement, world:
       wake();
     },
     isVisible(key: string) {
-      const p = jobs.get(key);
-      if (!p) return true;
+      const box = boxOf(key);
+      if (!box) return true;
       const { x, y, k } = camera.view;
-      const l = x + (p.body.x - p.job.w / 2) * k;
-      const t = y + p.body.y * k;
-      return l > 0 && l + p.job.w * k < size.w && t > 60 && t + p.job.h * k < size.h;
+      const l = x + box.x * k;
+      const t = y + box.y * k;
+      return l > 0 && l + box.w * k < size.w && t > 60 && t + box.h * k < size.h;
     },
     destroy() {
       cancelAnimationFrame(frame);

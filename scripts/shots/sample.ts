@@ -47,8 +47,8 @@ export function sampleAt(now: number): Sample {
 
   const live: LiveData = {
     chats: [
-      { id: "shop", name: "Shop release", isOpen: true, jobs: [coupon, login] },
-      { id: "booking", name: "Booking site", isOpen: true, jobs: [calendar] },
+      { id: "shop", name: "Shop release", isOpen: true, ask: null, jobs: [coupon, login] },
+      { id: "booking", name: "Booking site", isOpen: true, ask: null, jobs: [calendar] },
     ],
   };
 

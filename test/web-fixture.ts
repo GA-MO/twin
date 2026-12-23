@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
 
@@ -53,6 +53,7 @@ export type WebFixture = Sandbox & {
   prompts(slug: string): string;
   say(run: string, text: string, subs?: FakeSub[]): void;
   chats(open: { id: string; name: string }[]): void;
+  chatRow(chat: string, row: { type: "user" | "assistant"; message: { content: unknown } }): void;
   serve(port?: number): Promise<WebServer>;
 };
 
@@ -112,6 +113,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       writeFileSync(join(ctl, "agents.json"), JSON.stringify(open.map((c, i) => ({ pid: 900_000 + i, sessionId: c.id, name: c.name, status: "idle", cwd: s.repo, kind: "interactive" }))));
       for (const c of open) writeFileSync(join(transcripts, `${c.id}.jsonl`), `${JSON.stringify({ type: "custom-title", customTitle: c.name })}\n`);
     },
+    chatRow: (chat, row) => appendFileSync(join(transcripts, `${chat}.jsonl`), `${JSON.stringify({ timestamp: at(), ...row })}\n`),
     async serve(port = freePort()) {
       const p = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(port)], {
         cwd: s.repo,

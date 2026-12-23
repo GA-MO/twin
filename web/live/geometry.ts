@@ -91,8 +91,8 @@ export function layout(chats: ChatBox[], opened: string | null, width: number): 
   return out;
 }
 
-export type Path = { x: number[]; y: number[]; s: number[]; len: number; trunk: number };
-const newPath = (): Path => ({ x: [], y: [], s: [], len: 0, trunk: 0 });
+export type Path = { x: number[]; y: number[]; s: number[]; len: number; top: number; trunk: number };
+const newPath = (): Path => ({ x: [], y: [], s: [], len: 0, top: 0, trunk: 0 });
 
 function curve(p: Path, x0: number, y0: number, x1: number, y1: number, n = 36): Path {
   const m = (y0 + y1) / 2;
@@ -113,11 +113,17 @@ function curve(p: Path, x0: number, y0: number, x1: number, y1: number, n = 36):
 
 const spread = (i: number, n: number, step: number, room: number) => (i - (n - 1) / 2) * (n > 1 ? Math.min(step, room / (n - 1)) : 0);
 
+export function chatPath(chat: Point): Path {
+  const p = curve(newPath(), 0, YOU_R - 2, chat.x, chat.y - FACE / 2 + 2);
+  p.top = p.trunk = p.len;
+  return p;
+}
+
 export function jobPath(chat: Point & { h: number; rowY: number }, job: Point & { port: number; gutter: number | null }): Path {
   const top = chat.y - FACE / 2 + 2;
   const out = chat.y - FACE / 2 + Math.max(FACE, chat.h) - UNDER_NAME;
   const end = job.x + job.port;
-  const p = curve(curve(newPath(), 0, YOU_R - 2, chat.x, top), chat.x, top, chat.x, out, 4);
+  const p = curve(chatPath(chat), chat.x, top, chat.x, out, 4);
   p.trunk = p.len;
   if (job.gutter === null) return curve(p, chat.x, out, end, job.y);
   const enter = chat.rowY - 6;

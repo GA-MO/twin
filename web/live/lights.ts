@@ -1,10 +1,11 @@
 export type Kind = "live" | "ask" | "held" | "done";
 export type Pulse = { at: number; isUp: boolean; isStrong: boolean };
+export type Part = "chat" | "job" | "sub";
 export type Edge = {
   key: string;
   chat: string;
   job: string;
-  isSub: boolean;
+  part: Part;
   kind: Kind;
   calls: number;
   length: number;
@@ -29,7 +30,7 @@ export type Lanes = Map<string, number>;
 const every = (e: Edge) => (e.kind === "ask" ? ASK_EVERY : 12 / Math.sqrt(Math.max(2, e.calls)));
 const isLit = (e: Edge) => e.kind === "live" || e.kind === "ask";
 
-export const newEdge = (from: Pick<Edge, "key" | "chat" | "job" | "isSub" | "kind" | "calls">, growAt: number, growFor: number, isStill: boolean): Edge => ({
+export const newEdge = (from: Pick<Edge, "key" | "chat" | "job" | "part" | "kind" | "calls">, growAt: number, growFor: number, isStill: boolean): Edge => ({
   ...from,
   length: 1,
   grow: isStill ? 1 : 0,

@@ -4,11 +4,12 @@ import { useFeed, useNow, useSent } from "../feed.ts";
 import { useMe } from "../me.ts";
 import { JobSheet, type Tab } from "../ui/JobSheet.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
-import { type Board, createBoard } from "./board.ts";
+import { AskCard } from "./AskCard.tsx";
+import { type Board, chatKey, createBoard } from "./board.ts";
 import { Face } from "./Face.tsx";
 import { FACE } from "./geometry.ts";
 import { JobCard, SubCard } from "./JobCard.tsx";
-import { chatNote, headline, isOver, isWaiting, MAX_SUBS, type SentOf, shownSubs, tally, toModel, visible } from "./scene.ts";
+import { chatNote, headline, isAsleep, isOver, isWaiting, MAX_SUBS, needsYou, type SentOf, shownSubs, tally, toModel, visible } from "./scene.ts";
 
 const PHONE = "(max-width:720px)";
 const phone = matchMedia(PHONE);
@@ -23,12 +24,12 @@ const useIsPhone = () =>
     () => phone.matches,
   );
 
-function Boss({ chat, sent, size }: { chat: Chat; sent: Job[]; size: number }) {
+function Boss({ chat, sent, size, now }: { chat: Chat; sent: Job[]; size: number; now: number }) {
   const { name } = useMe();
   const isShut = !chat.isOpen && chat.id !== "none" && chat.name !== "Closed chat";
   return (
     <div className="boss">
-      <Face who="twin" mood={chat.isOpen ? "look" : "done"} size={size} id={chat.id} />
+      <Face who="twin" mood={chat.ask ? "ask" : chat.isOpen ? "look" : "done"} size={size} id={chat.id} />
       <div>
         <b>{name}</b>
         <span className="chat" title={chat.name}>
@@ -38,6 +39,7 @@ function Boss({ chat, sent, size }: { chat: Chat; sent: Job[]; size: number }) {
           {isShut && "Closed chat. "}
           {chatNote(sent)}
         </span>
+        {chat.ask && <AskCard ask={chat.ask} now={now} />}
       </div>
     </div>
   );
@@ -205,9 +207,9 @@ function BoardView({ data, chats, opened, setOpened, onDetails, sentOf, showsOve
             <div className="you in">You</div>
           </div>
           {chats.map((c) => (
-            <div key={c.id} className={`node dimmer ${opened && c !== openedChat ? "dim" : ""}`} data-node={`chat:${c.id}`}>
+            <div key={c.id} className={`node dimmer ${opened && c !== openedChat ? "dim" : ""}`} data-node={chatKey(c.id)}>
               <div className="in d1">
-                <Boss chat={c} sent={sentBy(data, c)} size={FACE} />
+                <Boss chat={c} sent={sentBy(data, c)} size={FACE} now={now} />
               </div>
             </div>
           ))}
@@ -275,35 +277,37 @@ function ListView({ data, chats, opened, setOpened, onDetails, sentOf, showsOver
       <div className="top">
         <Head data={data} sentOf={sentOf} showsOver={showsOver} onShowOver={onShowOver} />
       </div>
-      {chats.map((c) => (
+      {chats.toSorted((a, b) => Number(needsYou(b, sentOf)) - Number(needsYou(a, sentOf))).map((c) => (
         <section key={c.id}>
-          <Boss chat={c} sent={sentBy(data, c)} size={44} />
-          <ul className="branch">
-            {c.jobs
-              .toSorted((a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || Number(isOver(a)) - Number(isOver(b)))
-              .map((j) => (
-                <li
-                  key={j.id}
-                  data-job={j.id}
-                  className={isWaiting(j) && !sentOf(j) ? "ask" : isOver(j) ? "over" : "live"}
-                  onClick={(e) => {
-                    if (isControl(e.target)) return;
-                    if (j.subs.length) setOpened(opened === j.id ? null : j.id);
-                    else onDetails(j.id);
-                  }}
-                >
-                  <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
-                  {opened === j.id && (
-                    <div className="subs">
-                      {shownSubs(j).map((s) => (
-                        <SubCard key={s.id} sub={s} />
-                      ))}
-                      {j.subs.length > MAX_SUBS && <p>{j.subs.length - MAX_SUBS} older ones finished before these.</p>}
-                    </div>
-                  )}
-                </li>
-              ))}
-          </ul>
+          <Boss chat={c} sent={sentBy(data, c)} size={44} now={now} />
+          {c.jobs.length > 0 && (
+            <ul className="branch">
+              {c.jobs
+                .toSorted((a, b) => Number(isWaiting(b)) - Number(isWaiting(a)) || Number(isAsleep(a)) - Number(isAsleep(b)))
+                .map((j) => (
+                  <li
+                    key={j.id}
+                    data-job={j.id}
+                    className={isWaiting(j) && !sentOf(j) ? "ask" : isAsleep(j) ? "over" : "live"}
+                    onClick={(e) => {
+                      if (isControl(e.target)) return;
+                      if (j.subs.length) setOpened(opened === j.id ? null : j.id);
+                      else onDetails(j.id);
+                    }}
+                  >
+                    <JobCard job={j} sent={sentOf(j)} isOpened={opened === j.id} now={now} onToggle={() => setOpened(opened === j.id ? null : j.id)} onDetails={(at) => onDetails(j.id, at)} />
+                    {opened === j.id && (
+                      <div className="subs">
+                        {shownSubs(j).map((s) => (
+                          <SubCard key={s.id} sub={s} />
+                        ))}
+                        {j.subs.length > MAX_SUBS && <p>{j.subs.length - MAX_SUBS} older ones finished before these.</p>}
+                      </div>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          )}
         </section>
       ))}
     </main>
@@ -362,7 +366,7 @@ export function LivePage({ job: asked }: { job: string | null }) {
   return (
     <>
       {isPhone ? <ListView {...props} /> : <BoardView {...props} />}
-      {!all.length && <Empty title="No jobs right now.">Ask {name} in Claude to do something in one of your projects. The job shows up here by itself.</Empty>}
+      {!all.length && !chats.length && <Empty title="No jobs right now.">Ask {name} in Claude to do something in one of your projects. The job shows up here by itself.</Empty>}
       {feed.problem && <Problem why={feed.problem} retry={feed.retry} />}
       {detail && <JobSheet job={detail} opensAt={details?.at ?? null} onClose={() => setDetails(null)} />}
     </>
