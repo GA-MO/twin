@@ -20,9 +20,13 @@ else if (args.includes("--json-schema") && !args.includes("dontAsk")) {
     if (!existsSync(ctl) || Date.now() > until) process.exit(1);
     await Bun.sleep(80);
   }
-  const { commits = 0, crash = false, ...report } = JSON.parse(readFileSync(next, "utf8"));
+  const { commits = 0, crash = false, stop = false, ...report } = JSON.parse(readFileSync(next, "utf8"));
   rmSync(next);
   if (crash) process.exit(1);
+  if (stop) {
+    process.kill(process.pid, "SIGTERM");
+    await Bun.sleep(5_000);
+  }
   for (let i = 0; i < commits; i++) Bun.spawnSync(["git", "commit", "-q", "--allow-empty", "-m", "step " + (i + 1)], { env: { ...process.env, ...${JSON.stringify(GIT_ID)} } });
   const ledger = [...prompt.matchAll(/^- ([dsrkcml]\\d+): /gm)].map((m) => ({ ask: m[1], where: "stub", how: "stub", evidence: "measured", result: "pass" }));
   print({ subtype: "success", is_error: false, result: "ok", structured_output: { outcome: "done", did: "Done", pending: "-", discovered: "-", verified: "-", clicked: [], removed: [], ideas: [], gates_requested: [], ledger, ...report } });
@@ -36,7 +40,7 @@ export const freePort = () => {
   return port ?? 0;
 };
 
-export type NextReport = { commits?: number; crash?: boolean; [field: string]: unknown };
+export type NextReport = { commits?: number; crash?: boolean; stop?: boolean; [field: string]: unknown };
 export type FakeSub = { id: string; title: string; isRunning: boolean; calls: number; type?: string; now?: string };
 export type WebServer = { url: string; stop(): Promise<number> };
 

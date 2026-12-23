@@ -35,12 +35,13 @@ export const planOf = (slug: string, prompt: string): string | null =>
 
 export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; subs: Sub[]; queued: boolean };
 
-export function needOf(v: Pick<RunView, "status" | "turn" | "agent" | "report" | "answer" | "rawResult" | "locks">, image: (lock: string, option: number) => string | null): Need | null {
+export function needOf(v: Pick<RunView, "status" | "turn" | "agent" | "report" | "answer" | "rawResult" | "wasStopped" | "locks">, image: (lock: string, option: number) => string | null): Need | null {
   if (v.status === "running" || v.status === "closed") return null;
   if (v.turn === 0) return { kind: "stuck", text: `It never started. Ask ${v.agent} in Claude to send it again.`, canReply: false };
   if (v.status === "crashed") return { kind: "stuck", canReply: true, text: "The worker stopped before it could report. Send it a message to carry on." };
   const report = v.report;
-  if (!report) return { kind: "stuck", canReply: true, text: v.answer ?? v.rawResult ?? "The worker finished without a report." };
+  if (v.wasStopped) return { kind: "stuck", canReply: true, text: "This job was stopped before it finished. It asked nothing. Send a message to carry on from where it was." };
+  if (!report) return { kind: "stuck", canReply: true, text: [v.answer, v.rawResult].find((t) => !blank(t)) ?? "The worker finished without a report." };
   const waiting = v.locks.filter(isOpen);
   const picks = waiting.flatMap((l) => {
     const options = report.locks.find((r) => r.lock.trim().toLowerCase() === l.id)?.options ?? [];

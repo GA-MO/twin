@@ -91,6 +91,22 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   await live.close();
 }, 60_000);
 
+test("a job that ended with nothing to say still tells the owner what happened, stopped or failed", async () => {
+  const live = watch("live");
+  const ends = [
+    { slug: "stopped-early", report: { stop: true }, says: /was stopped before it finished/ },
+    { slug: "failed-silent", report: { crash: true }, says: /finished without a report/ },
+  ];
+  for (const { slug, report, says } of ends) {
+    const run = s.dispatch(project, slug, s.brief("Save the draft"), "chat-one");
+    s.finish(slug, report);
+    await s.reviewed(run);
+    const job = jobIn(await live.until((m) => jobIn(m, run)?.state === "stuck"), run)!;
+    expect(job.need?.text).toMatch(says);
+  }
+  await live.close();
+}, 60_000);
+
 test("answering from the page leaves the run with the chat that sent it", async () => {
   const live = watch("live");
   const id = s.dispatch(project, "owner-stays", s.brief("Owner stays"), "chat-one");
