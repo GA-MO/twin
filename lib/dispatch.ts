@@ -285,7 +285,7 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
   writeFileSync(join(dir, "pid"), String(worker.pid ?? ""));
 }
 
-function lastTurn(id: string): number {
+export function lastTurn(id: string): number {
   return Math.max(0, ...readdirSync(runDir(id)).filter((f) => f.startsWith("turn-") && existsSync(join(runDir(id), f, "pid"))).map((f) => Number(f.slice(5))));
 }
 

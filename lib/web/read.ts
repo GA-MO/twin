@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { briefOf, hasQueued, openRunIds, readRun, type RunView, summarize, tailLines, transcriptOf } from "../dispatch.ts";
+import { briefOf, hasQueued, lastTurn, openRunIds, readRun, type RunView, summarize, tailLines, transcriptOf } from "../dispatch.ts";
 import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions, statusNow } from "../sessions.ts";
 import { redact } from "../transcript.ts";
@@ -67,8 +67,9 @@ export function createReader() {
     const known = views.get(id);
     const sign = (turn: number) => [dir, join(dir, `turn-${turn}`), join(dir, `turn-${turn}`, "exit"), join(dir, `turn-${turn + 1}`, "pid"), join(dir, "owner"), join(dir, "handling"), join(dir, "run.json")].map(mtime).join(" ");
     if (known && known.sign === sign(known.view.turn) && now - known.at < (known.view.status === "running" ? RUNNING_MAX_AGE : WAITING_MAX_AGE)) return known.view;
+    const before = sign(lastTurn(id));
     const fresh = readRun(id);
-    views.set(id, { sign: sign(fresh.turn), at: now, view: fresh });
+    views.set(id, { sign: before, at: now, view: fresh });
     return fresh;
   };
 
