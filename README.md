@@ -44,7 +44,7 @@ Nothing runs in the cloud. There is no daemon and no database, and the [web page
 
 ## See everything at once, in your browser
 
-Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, the workers it sent and what each one is doing now. A job that waits for you has its question and its button right on the card. Once you let twin read your chats, an open chat that waits for you shows its question there too.
+Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, the workers it sent and what each one is doing now. A working job shows what it did last and the step it is on, and a job that waits for you has its question and its button right on the card. A number on the line to a job counts the answers your agent gave it for you. Once you let twin read your chats, an open chat that waits for you shows its question there too.
 
 <a href="https://ga-mo.github.io/twin/docs/web-page"><img alt="The Live page. You are at the top, two chats under you, and three workers under them. One worker is done and asks to push, with an Approve the push button. Two are working, with the agents they sent." src="site/public/web/live.webp"></a>
 
@@ -72,7 +72,7 @@ Small collectors (calendar, projects, notes, runs, dependency advisories, disk, 
 
 ## It learns how you decide
 
-Type `onboard` on day one. With your yes, it reads your past Claude conversations, your claude.ai export or your commits, and proposes rules from what you actually did, one at a time, each with the quote it came from. With little history, it asks about real recent situations instead, five at a time. What it may do alone is set per category of work, and red lines are asked directly, never guessed.
+Type `onboard` on day one. With your yes, it reads your past Claude conversations, your claude.ai export or your commits, and proposes rules from what you actually did, one at a time, each with the quote it came from. With little history, it asks about real recent situations instead, five at a time. What it may do alone is set per category of work, and red lines are asked directly, never guessed. Every version of who it thinks you are is kept with its reason, so you can take one part back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/readme/learn-dark.webp">
