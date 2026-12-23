@@ -25,7 +25,8 @@ export const COPY = {
   elsewhere: 'Waiting in other sessions',
   toLand: 'Ready to land',
   aside: 'Set aside',
-  asideDone: 'Set aside. Nothing was closed; it waits in the pane',
+  asideDone: 'is set aside. Nothing was closed; it waits in the pane',
+  asideUndone: 'is back on the band',
   moving: 'In progress',
   show: 'Show',
   hide: 'Hide',
@@ -40,7 +41,7 @@ export const COPY = {
   noReport: 'No report yet: the worker has not finished a turn.',
 }
 
-export type Action = { label: string; text: string; isPrimary?: boolean; isReport?: boolean; isFill?: boolean; isAside?: boolean }
+export type Action = { label: string; text: string; isPrimary?: boolean; isReport?: boolean; isFill?: boolean; aside?: 'set' | 'back' }
 
 export type Card = { run: Run; key: string; label: string; color: string; ask: string; detail: string; meta: string; actions: Action[] }
 
@@ -58,7 +59,7 @@ export type Board = { title: string; summary: string; decide: Card[]; aside: Car
 
 export type ReportRow = { key: keyof ReportSummary; label: string; lines: string[] }
 
-export type Sent = { label: string; at: number; turn: number; status: Run['status'] }
+export type Sent = { label: string; at: number; stage: string; status: Run['status'] }
 
 export type Ctl = {
   act: (text: string) => void
@@ -67,7 +68,7 @@ export type Ctl = {
   markSent: (run: Run, label: string) => void
   expanded: readonly string[]
   toggle: (id: string) => void
-  setAside: (run: Run) => void
+  setAside: (run: Run, isAside: boolean) => void
   showTheirs: boolean
   setShowTheirs: (v: boolean) => void
   openWeb: (() => void) | null
@@ -85,9 +86,11 @@ export const ago = (ms: number, now: number) => (since(ms, now) === 'now' ? 'jus
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-function split(runs: Run[], aside: Aside = {}) {
+export const stageOf = (run: Run) => `${run.turn} ${run.landing.next}`
+
+function split(runs: Run[], aside: Aside) {
   const of = (l: Lane) => runs.filter(r => lane(r) === l)
-  const isAside = (r: Run) => aside[r.id] === r.turn
+  const isAside = (r: Run) => aside[r.id] === stageOf(r)
   const ship = of('ship')
   return { decide: [...of('you'), ...ship.filter(r => !isAside(r))], aside: ship.filter(isAside), moving: of('running'), done: of('done') }
 }
@@ -112,7 +115,9 @@ const REPORT: Action = { label: 'Report', text: '', isReport: true }
 
 const answer = (run: Run): Action => ({ label: 'Answer', text: `Answer for ${run.id}: `, isPrimary: true, isFill: true })
 
-const NOT_NOW: Action = { label: 'Not now', text: '', isAside: true }
+const NOT_NOW: Action = { label: 'Not now', text: '', aside: 'set' }
+
+const PUT_BACK: Action = { label: 'Put back', text: '', aside: 'back' }
 
 const closeJob = (run: Run): Action => ({ label: 'Close job', text: `Close ${run.id}` })
 
@@ -130,7 +135,7 @@ const shipAction = (run: Run): Action =>
 function shipActions(run: Run, place: Place): Action[] {
   const ship = shipAction(run)
   if (place === 'band') return [ship, NOT_NOW]
-  return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, closeJob(run)]
+  return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, PUT_BACK, closeJob(run)]
 }
 
 function actions(run: Run, kind: Kind, place: Place): Action[] {
@@ -179,7 +184,7 @@ const count = (n: number, text: string, isStrong = false): Fact[] => (n > 0 ? [{
 export function band(snap: Snapshot | null, now: number, setAside: Aside): Band | null {
   if (!snap) return null
   const { decide, aside, moving } = split(snap.runs, setAside)
-  const elsewhere = split(snap.theirs).decide
+  const elsewhere = split(snap.theirs, setAside).decide
   if (decide.length + aside.length + moving.length + elsewhere.length === 0) return null
   return {
     cards: decide.slice(0, MAX_BARS).map(r => card(r, now, 'band')),
@@ -224,7 +229,7 @@ function progress(run: Run, now: number, isOpen: boolean): Progress {
 export function board(snap: Snapshot | null, now: number, expanded: readonly string[], setAside: Aside): Board | null {
   if (!snap || snap.runs.length + snap.theirs.length === 0) return null
   const { decide, aside, moving, done } = split(snap.runs, setAside)
-  const elsewhere = split(snap.theirs).decide
+  const elsewhere = split(snap.theirs, setAside).decide
   const quietTheirs = snap.theirs.filter(r => !elsewhere.includes(r))
   const live = moving.flatMap(r => r.agents).filter(a => a.isRunning).length
   return {
@@ -268,12 +273,12 @@ export const buttonLabel = (ctl: Ctl, run: Run, b: Action) => (b.isReport && isR
 
 export function sentNote(run: Run, ctl: Ctl, now: number): string | null {
   const s = ctl.sent[run.id]
-  return s && s.turn === run.turn && s.status === run.status && now - s.at < SENT_FOR_MS ? `Sent: ${s.label}. Waiting for ${ctl.name}` : null
+  return s && s.stage === stageOf(run) && s.status === run.status && now - s.at < SENT_FOR_MS ? `Sent: ${s.label}. Waiting for ${ctl.name}` : null
 }
 
 export function press(ctl: Ctl, run: Run, b: Action) {
   if (b.isReport) return ctl.toggle(reportKey(run.id))
-  if (b.isAside) return ctl.setAside(run)
+  if (b.aside) return ctl.setAside(run, b.aside === 'set')
   if (b.isFill) return ctl.fill(b.text)
   ctl.markSent(run, b.label)
   ctl.act(b.text)

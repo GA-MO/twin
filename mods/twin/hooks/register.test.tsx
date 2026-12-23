@@ -196,15 +196,12 @@ for (const surface of SURFACES) {
       sent.push(e.text)
       return { text: e.text }
     })
-    const stored = new Map<string, unknown>([['aside:gone', 1]])
+    const stored = new Map<string, unknown>([['aside:elsewhere', '1 develop']])
     on('store.get', (_, e) => ({ value: stored.get(e.key) }))
     on('store.set', (_, e) => (stored.set(e.key, e.value), { value: undefined }))
-    on('store.delete', (_, e) => (stored.delete(e.key), { value: undefined }))
-    on('store.keys', () => ({ value: [...stored.keys()] }))
     const ready = { ...RUNS.runs[1]! }
     const data = { runs: [ready] }
     await start($, on, '/dev/nok', data)
-    expect([...stored.keys()]).toEqual([])
     const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
     expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-b-Close job' })).toBeUndefined()
@@ -212,19 +209,33 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeUndefined()
     expect(await ui.find({ type: 'Text', text: /1 set aside/ })).toBeDefined()
     expect(sent).toEqual([])
-    expect(stored.get('aside:b')).toBe(1)
+    expect(Object.fromEntries(stored)).toEqual({ 'aside:elsewhere': '1 develop', 'aside:b': '1 develop' })
     await ui.unmount()
 
     const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
     expect(await pane.find({ type: 'Text', text: /Nothing waiting on you/ })).toBeDefined()
     expect(await pane.find({ type: 'Text', text: /^Set aside$/ })).toBeDefined()
     expect(await pane.find({ type: 'Button', key: 'b-Not now' })).toBeUndefined()
+    await pane.press({ key: 'b-Put back' })
+    expect(await pane.find({ type: 'Text', text: /1 waiting on you/ })).toBeDefined()
+    await pane.press({ key: 'b-Not now' })
     await pane.press({ key: 'b-Close job' })
     expect(sent).toEqual(['Close b'])
     await pane.unmount()
 
+    const restart = () => $.session.start({ cwd: '/dev/nok', surface: 'desktop', isInteractive: true })
+    await restart()
+    const still = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    expect(await still.find({ type: 'Text', text: /1 set aside/ })).toBeDefined()
+    await still.unmount()
+    ready.landing = { in: 'develop', next: 'uat' }
+    await restart()
+    const landed = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    expect(await landed.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
+    await landed.unmount()
+    ready.landing = { in: null, next: 'develop' }
     ready.turn = 2
-    await $.session.start({ cwd: '/dev/nok', surface: 'desktop', isInteractive: true })
+    await restart()
     const again = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
     expect(await again.find({ type: 'Button', key: 'bar-b-Land in develop' })).toBeDefined()
     await again.unmount()

@@ -4,7 +4,7 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { Aside, Run, Snapshot } from '../types'
 import { DASH_COPY, DASHBOARD_FILE, DASHBOARD_PANE, dashboardView, parseDashboard } from './dashboard.ts'
 import { DesktopBand, DesktopBoard, DesktopDashboard } from './desktop.tsx'
-import { COPY, band, board, isBusy, type Ctl, type Sent } from './model.ts'
+import { COPY, band, board, isBusy, stageOf, type Ctl, type Sent } from './model.ts'
 import { TerminalBand, TerminalBoard, TerminalDashboard, frameBlits, frameRows, nextStep } from './terminal.tsx'
 
 const PANE = 'twin'
@@ -77,21 +77,16 @@ async function refresh($: EngineInterface) {
 const ASIDE = 'aside:'
 
 async function loadAside($: EngineInterface, open: string[]) {
-  const keys = (await $.store.keys().catch(() => [])).filter(key => key.startsWith(ASIDE))
-  const kept: Aside = {}
-  for (const key of keys) {
-    const id = key.slice(ASIDE.length)
-    const turn = open.includes(id) ? await $.store.get(key).catch(() => undefined) : undefined
-    if (typeof turn === 'number') kept[id] = turn
-    else if (!open.includes(id)) await $.store.delete(key).catch(() => undefined)
-  }
-  if (Object.keys(kept).length) await update($, asideAtom, all => ({ ...all, ...Object.fromEntries(Object.entries(kept).map(([id, turn]) => [id, Math.max(turn, all[id] ?? 0)])) }))
+  const kept = await Promise.all(open.map(async id => [id, await $.store.get(ASIDE + id).catch(() => undefined)] as const))
+  const known = kept.flatMap(([id, stage]) => (typeof stage === 'string' ? [[id, stage] as const] : []))
+  if (known.length) await update($, asideAtom, all => ({ ...all, ...Object.fromEntries(known) }))
 }
 
-async function setAside($: EngineInterface, run: Run) {
-  await update($, asideAtom, all => ({ ...all, [run.id]: run.turn }))
-  $.ui.toast(COPY.asideDone)
-  await $.store.set(ASIDE + run.id, run.turn).catch(() => undefined)
+async function setAside($: EngineInterface, run: Run, isAside: boolean) {
+  const stage = isAside ? stageOf(run) : ''
+  $.ui.toast(isAside ? `${run.slug} ${COPY.asideDone}` : `${run.slug} ${COPY.asideUndone}`)
+  await $.store.set(ASIDE + run.id, stage).catch(() => undefined)
+  await update($, asideAtom, all => ({ ...all, [run.id]: stage }))
 }
 
 async function tellNews($: EngineInterface) {
@@ -169,10 +164,10 @@ async function controls($: EngineInterface, surface: string, toggleReport?: (key
     act: text => void $.prompt.submit({ text }),
     fill: text => void $.prompt.fill({ text }),
     sent,
-    markSent: (run, label) => void $.clock.now().then(at => update($, sentAtom, all => ({ ...all, [run.id]: { label, at, turn: run.turn, status: run.status } }))),
+    markSent: (run, label) => void $.clock.now().then(at => update($, sentAtom, all => ({ ...all, [run.id]: { label, at, stage: stageOf(run), status: run.status } }))),
     expanded,
     toggle: id => (toggleReport && id.startsWith('report:') ? toggleReport(id) : toggle(id)),
-    setAside: run => void setAside($, run),
+    setAside: (run, isAside) => void setAside($, run, isAside),
     showTheirs,
     setShowTheirs: next => void update($, theirsAtom, () => next),
     openWeb: surface === 'mobile' ? null : () => void pressWeb($),

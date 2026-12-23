@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { DASH_COPY, dashboardView } from "../twin/hooks/dashboard.ts";
 import { DesktopBand, DesktopBoard, DesktopDashboard, type Ctl } from "../twin/hooks/desktop.tsx";
-import { band, board, type Sent, type Ui } from "../twin/hooks/model.ts";
+import { band, board, stageOf, type Sent, type Ui } from "../twin/hooks/model.ts";
 import { DASHBOARDS, SCENARIOS } from "./fixture.ts";
 import { HoverScopes, desktopUi } from "./ui.tsx";
 
@@ -54,7 +54,7 @@ function App() {
   const [showTheirs, setShowTheirs] = useState(false);
   const [sent, setSent] = useState<string[]>([]);
   const [marked, setMarked] = useState<Record<string, Sent>>({});
-  const [aside, setAside] = useState<Record<string, number>>({});
+  const [aside, setAside] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState("");
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -70,10 +70,10 @@ function App() {
     act,
     fill: setDraft,
     sent: marked,
-    markSent: (run, label) => setMarked((m) => ({ ...m, [run.id]: { label, at: Date.now(), turn: run.turn, status: run.status } })),
+    markSent: (run, label) => setMarked((m) => ({ ...m, [run.id]: { label, at: Date.now(), stage: stageOf(run), status: run.status } })),
     expanded,
     toggle: (id) => setExpanded((x) => (x.includes(id) ? x.filter((i) => i !== id) : [...x, id])),
-    setAside: (run) => setAside((a) => ({ ...a, [run.id]: run.turn })),
+    setAside: (run, isAside) => setAside((a) => ({ ...a, [run.id]: isAside ? stageOf(run) : "" })),
     showTheirs,
     setShowTheirs,
     openWeb: () => setSent((x) => [...x, "bun twin.ts web --open"]),
