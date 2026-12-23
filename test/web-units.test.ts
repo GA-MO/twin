@@ -20,6 +20,7 @@ import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from 
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
 import { historyOf } from "../lib/decisions.ts";
+import { readLines } from "../lib/transcript.ts";
 import type { Task } from "../lib/steps.ts";
 import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
@@ -189,6 +190,15 @@ test("a sent answer finds its run in the text, in a variable set before it, or i
   expect(ran(`R=${a}\nbun twin.ts followup "$R" --approve push "ok"\nR=${b}\nbun twin.ts close \${R}`)).toEqual([`approve ${a}`, `close ${b}`]);
   expect(ran(`for r in ${a} ${b}; do bun twin.ts followup $r "go"; done`)).toEqual([`answer ${a}`, `answer ${b}`]);
   expect(ran('bun twin.ts followup $R "go"')).toEqual(["answer null"]);
+});
+
+test("a file is read line by line, across chunks, inside a long line and without a last newline", () => {
+  const file = join(dir, "lines.jsonl");
+  const lines = ["first", "", "ก".repeat(900_000), "x".repeat(1024 * 1024 - 7), "last"];
+  writeFileSync(file, lines.join("\n"));
+  expect([...readLines(file)]).toEqual(lines);
+  writeFileSync(file, "");
+  expect([...readLines(file)]).toEqual([]);
 });
 
 test("the time of a last action reads as just now, minutes or hours", () => {

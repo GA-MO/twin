@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { readLines } from "./transcript.ts";
 import { isWebNews } from "./webnews.ts";
 
 export const ACTIONS = ["answer", "approve", "close", "dispatch"] as const;
@@ -124,7 +125,7 @@ function readSession(path: string, { commands, exchanges, asks, seen }: Omit<His
   const questions = new Set<string>();
   const failed = new Set<Command>();
   const found: Command[] = [];
-  for (const raw of readFileSync(path, "utf8").split("\n")) {
+  for (const raw of readLines(path)) {
     if (!raw) continue;
     const result = raw.includes('"tool_result"');
     if (result && ![...sent.keys(), ...questions].some((id) => raw.includes(id))) continue;

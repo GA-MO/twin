@@ -45,9 +45,9 @@ function deedBy(a: Answer, name: string): string {
 }
 
 function countWords(name: string, count: AnswerCount): string {
-  const said = [count.twin && answeredWords(name, count), count.you && `you answered ${plural(count.you, "time")}`].filter(Boolean).join(", ");
+  const said = [count.twin && answeredWords(name, count), count.you && `${count.twin ? "you" : "You"} answered ${plural(count.you, "time")}`].filter(Boolean).join(", ");
   const rest = count.unknown ? `${said ? " " : ""}It is not known who gave ${plural(count.unknown, "answer")}.` : count.you ? "" : " You have not had to answer this job.";
-  return `${said ? `${said.charAt(0).toUpperCase() + said.slice(1)}.` : ""}${rest}`;
+  return `${said && `${said}.`}${rest}`;
 }
 
 export function AnswersView({ answers, count, now }: { answers: Answer[]; count: AnswerCount; now: number }) {

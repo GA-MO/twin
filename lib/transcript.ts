@@ -1,5 +1,27 @@
-import { existsSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+const CHUNK_BYTES = 1024 * 1024;
+
+export function* readLines(file: string): Generator<string> {
+  const fd = openSync(file, "r");
+  try {
+    const chunk = Buffer.allocUnsafe(CHUNK_BYTES);
+    let parts: Buffer[] = [];
+    for (let n = readSync(fd, chunk); n > 0; n = readSync(fd, chunk)) {
+      let from = 0;
+      for (let at = chunk.indexOf(10); at >= 0 && at < n; at = chunk.indexOf(10, from)) {
+        yield Buffer.concat([...parts, chunk.subarray(from, at)]).toString("utf8");
+        parts = [];
+        from = at + 1;
+      }
+      parts.push(Buffer.from(chunk.subarray(from, n)));
+    }
+    if (parts.length) yield Buffer.concat(parts).toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export const NOTHING_SAID = "No response requested.";
 
