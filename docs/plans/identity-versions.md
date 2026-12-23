@@ -1,6 +1,6 @@
 # Identity versions: name what the backup already keeps, compare it, take one part back
 
-ค้าง: Phase 2 (ผูกรุ่นกับผลงาน) หลัง Phase 1 ใช้จริงแล้วอย่างน้อยหนึ่ง improve
+ค้าง: Phase 2 (ผูกรุ่นกับผลงาน ใน identity log และหน้า Growth) หลัง Phase 1 ใช้จริงแล้วอย่างน้อยหนึ่ง improve
 
 Owner, 23 Dec, after the mode was cut by 44%: "แล้วสิ่งที่เคย improve ไปก่อนหน้านี้จะยังอยู่ไหม" → "ตัวตนควรเก็บ version ได้คิดว่าไง" → "ใส่ plan".
 
@@ -39,7 +39,7 @@ A version is a commit on `refs/twin/backup` where any of the four differs from i
 
 The owner asks in words ("เอากฎวิดีโออันเก่ากลับมา", "ตัวตนเปลี่ยนอะไรไปบ้าง") and the agent runs these. The `improve` skill gets one line: on "แย่ลง", start from `identity diff` and take back the entries the owner picks.
 
-Not in: a web page, branches of an identity, trying two identities side by side, and rewriting old backup commits.
+Not in: a web page (Phase 2 adds to the Growth page), branches of an identity, trying two identities side by side, and rewriting old backup commits.
 
 **Files.** `lib/versions.ts` (list, compare, restore), `lib/backup.ts` (a message on `commit`, an exported local save under the same lock), `lib/evalgate.ts` (save after a pass), `twin.ts` (`identity log|diff|restore`), the `improve` skill, `docs/design.md`, the CLI reference on the site in both languages.
 
@@ -60,7 +60,17 @@ Size: กลาง. One run, one reviewer.
 
 One limit has to be on the line: a verdict is about the week, not only the version. When the main model or the Claude Code version changed in the same window, the line says so instead of giving credit. The 23 Dec cut is already such a case: the main model changed to claude-opus-5-6 on 22 Dec.
 
-Done when: a version older than 7 days shows its verdict, a newer one shows the days left, and the 23 Dec version carries the model change beside its verdict.
+**On the Growth page.** Owner, 24 Dec: "ต้องแก้ ui web ไหม" → "ใส่ plan". The page already lists each improve round with its result before and after, but not what the round changed, so the result and its cause are in two places.
+- Clicking a round opens the sheet a drafted fix already opens there, with what changed in it: each rule, red line, autonomy level or prose section, old text beside new. A changed autonomy level or red line comes first. No new page, no new entry in the menu.
+- What a round changed is the identity just before its first commit against the identity at its last one. Rounds from before versions had names are matched by time, so their list may hold an edit made the same day outside the round; the sheet says so for those.
+- A round that changed only engine code says nothing about the owner changed, and lists its commits.
+- The page only shows. Taking a part back stays in chat, where the agent can say what else it touches; there is no button for it.
+- The model-change note above appears here too, beside the result.
+- Before building: one still of the opened sheet with the real 23 Dec round (11 rules, 5 red lines, 3 levels and 17 sections changed), the longest case there is, for the owner's yes.
+
+Done when: a version older than 7 days shows its verdict, a newer one shows the days left, and the 23 Dec version carries the model change beside its verdict. On the Growth page the 23 Dec round opens to the same entries as `identity diff`, an engine-only round says so, and the sheet is checked in Chrome at 375, 768 and 1280.
+
+Size: กลาง. One run, one reviewer.
 
 Stop here unless it is used. If nobody has run `log`, `diff` or `restore` in the 30 days after Phase 1, Phase 2 is dropped.
 
@@ -68,3 +78,4 @@ Stop here unless it is used. If nobody has run `log`, `diff` or `restore` in the
 
 - 23 Dec: plan written. Nothing built.
 - 23 Dec: Phase 1 built on the owner's "ทำ Phase 1". Differences from the plan: `--all` stops at the list of entries it would remove and needs `--yes`; an `improve:` names its version even when the hourly backup already took the files; `receive` keeps local commits whose changes were undone; a name that is there twice is refused. On this machine `log` lists 15 versions, and `diff 0cde153` names the same 11 rules, 5 red lines and 3 categories as a separate comparison of the JSON in git. Restore was tried on a sandbox copy of the real identity. One independent review: no blocker, two ways a restore could drop live text, both fixed with a test that fails without the fix.
+- 24 Dec: Phase 2 gained the Growth page. Nothing of it built.
