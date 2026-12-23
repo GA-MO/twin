@@ -25,6 +25,7 @@ import { exportFile } from "./lib/transcript.ts";
 import { update, whatsNew } from "./lib/update.ts";
 import { doctor, doctorAlert, doctorUsage, parseTiers, type Tier } from "./lib/doctor.ts";
 import { VERSION } from "./lib/version.ts";
+import { diff as versionDiff, log as versionLog, restore as restoreVersion } from "./lib/versions.ts";
 import { stepsReport } from "./collectors/audit.ts";
 import { liveSessions, ownerIsGone } from "./lib/sessions.ts";
 import { tr } from "./lib/lang.ts";
@@ -235,6 +236,22 @@ async function joinMachine(url: string, isMain: boolean) {
   const { log } = await setup({ name, devRoot: null, schedule: here.schedule ?? true, scope: null });
   for (const l of log) console.log(`- ${l}`);
   console.log(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`);
+}
+
+async function identityVersions(sub: string, args: string[]) {
+  const [version, ...rest] = args;
+  if (sub === "log" && !version) return console.log(await versionLog());
+  if (sub === "diff" && version && rest.length <= 1) return console.log(await versionDiff(version, rest[0]));
+  const isAll = rest.includes("--all");
+  const isValid = isAll ? rest.every((a) => a === "--all" || a === "--yes") : rest.length > 0 && !rest.some((a) => a.startsWith("--"));
+  if (sub !== "restore" || !version || !isValid) throw new Error("ใช้: identity log · identity diff <รุ่น> [<รุ่น>] · identity restore <รุ่น> <id ของข้อ หรือชื่อหัวข้อ> · identity restore <รุ่น> --all [--yes]");
+  const result = await restoreVersion(version, isAll ? { all: true, isSure: rest.includes("--yes") } : { part: rest.join(" ") });
+  if (result.state === "same") return console.log("เหมือนที่ใช้อยู่แล้ว ไม่ได้เปลี่ยนอะไร");
+  if (result.state === "unsure") throw new Error(["ยังไม่ได้ย้อน: ข้อที่เพิ่มหลังรุ่นนั้นจะหายไป", ...result.lines, "ถ้าเจ้าของตกลง ให้รันคำสั่งเดิมแล้วเติม --yes"].join("\n"));
+  for (const line of result.lines) console.log(line);
+  const { text } = writeMode();
+  const tooLong = text ? oversize(text) : null;
+  if (tooLong) console.error(tooLong);
 }
 
 async function machines(args: string[]) {
@@ -606,8 +623,9 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   identity: {
-    help: "identity  ตรวจไฟล์ตัวตน (rules.json, red-lines.json, autonomy.json, coverage.md) แล้วพิมพ์สิ่งที่ session จะเห็น",
-    run: async () => {
+    help: "identity · identity log · identity diff <รุ่น> [<รุ่น>] · identity restore <รุ่น> <id ของข้อ หรือชื่อหัวข้อ | --all [--yes]>  ตรวจไฟล์ตัวตน (rules.json, red-lines.json, autonomy.json, coverage.md) แล้วพิมพ์สิ่งที่ session จะเห็น · log รุ่นที่เก็บไว้พร้อมเหตุผล · diff เทียบเป็นรายข้อ กับที่ใช้อยู่ถ้าให้รุ่นเดียว · restore เอาข้อเดียวกลับมา หรือทั้งฉบับด้วย --all โดยเก็บของปัจจุบันไว้ก่อน",
+    run: async ([sub, ...rest]) => {
+      if (sub) return identityVersions(sub, rest);
       const id = readIdentity();
       console.log(renderIdentity(id) || "ยังไม่มีกฎ เส้นห้าม หรือระดับการทำแทน");
       console.log(`\ncoverage: ${id.coverage.length} หัวข้อ · มั่นใจเฉลี่ย ${(id.coverage.reduce((s, r) => s + r.confidence, 0) / Math.max(id.coverage.length, 1)).toFixed(1)}/3`);

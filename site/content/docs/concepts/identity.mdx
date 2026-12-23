@@ -93,6 +93,8 @@ bun twin.ts identity
 
 The command exits with code 1 and names the problem when a file does not parse or the mode is over 40,000 characters.
 
+Every past version of the identity is in the backup. Ask the agent what changed, or to bring back an old rule, and it uses [`identity log`, `diff` and `restore`](/docs/reference/cli#identity). One rule or section comes back without losing what you added since.
+
 ## Getting better over time
 
 You teach the agent with feedback notes and the `improve` skill (see [Teaching it](/docs/daily-use#teaching-it)). An improve routes each cause to the one place that fixes it. A fact about you goes to the mode prose. A rule goes to `rules.json`. A level change goes to `autonomy.json`, and only on your word. A data problem goes to a collector.

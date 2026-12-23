@@ -136,16 +136,26 @@ export function renderCoverage(rows: CoverageRow[]): string {
 export const starterCoverage = () =>
   renderCoverage(Object.entries(STARTER_TOPICS).flatMap(([layer, topics]) => topics.map((topic) => ({ layer: layer as Layer, topic, confidence: 0, evidence: 0, lastAsked: null }))));
 
-function readJson<T>(file: string, schema: z.ZodType<T>, problems: string[]): T | null {
-  if (!existsSync(file)) return null;
+function parseJson<T>(name: string, read: () => string, schema: z.ZodType<T>, problems: string[]): T | null {
   try {
-    const r = schema.safeParse(JSON.parse(readFileSync(file, "utf8")));
+    const r = schema.safeParse(JSON.parse(read()));
     if (r.success) return r.data;
-    problems.push(`${file.slice(PROFILE_DIR.length + 1)}: ${r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+    problems.push(`${name}: ${r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
   } catch (e) {
-    problems.push(`${file.slice(PROFILE_DIR.length + 1)}: ${e instanceof Error ? e.message : String(e)}`);
+    problems.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
   }
   return null;
+}
+
+const readJson = <T>(file: string, schema: z.ZodType<T>, problems: string[]): T | null =>
+  existsSync(file) ? parseJson(file.slice(PROFILE_DIR.length + 1), () => readFileSync(file, "utf8"), schema, problems) : null;
+
+const SCHEMAS = { "rules.json": Rules, "red-lines.json": RedLines, "autonomy.json": Autonomy };
+
+export function problemsIn(name: keyof typeof SCHEMAS, text: string): string[] {
+  const problems: string[] = [];
+  parseJson<unknown>(name, () => text, SCHEMAS[name], problems);
+  return problems;
 }
 
 export function readIdentity(): Identity {

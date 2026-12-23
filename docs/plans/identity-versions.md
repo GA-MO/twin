@@ -1,6 +1,5 @@
 # Identity versions: name what the backup already keeps, compare it, take one part back
 
-ค้าง: Phase 1 (เก็บรุ่นพร้อมเหตุผล ดูรายการ เทียบ และย้อนทีละข้อ) รอเจ้าของสั่ง "ทำ"
 ค้าง: Phase 2 (ผูกรุ่นกับผลงาน) หลัง Phase 1 ใช้จริงแล้วอย่างน้อยหนึ่ง improve
 
 Owner, 23 Dec, after the mode was cut by 44%: "แล้วสิ่งที่เคย improve ไปก่อนหน้านี้จะยังอยู่ไหม" → "ตัวตนควรเก็บ version ได้คิดว่าไง" → "ใส่ plan".
@@ -68,3 +67,4 @@ Stop here unless it is used. If nobody has run `log`, `diff` or `restore` in the
 ## Progress
 
 - 23 Dec: plan written. Nothing built.
+- 23 Dec: Phase 1 built on the owner's "ทำ Phase 1". Differences from the plan: `--all` stops at the list of entries it would remove and needs `--yes`; an `improve:` names its version even when the hourly backup already took the files; `receive` keeps local commits whose changes were undone; a name that is there twice is refused. On this machine `log` lists 15 versions, and `diff 0cde153` names the same 11 rules, 5 red lines and 3 categories as a separate comparison of the JSON in git. Restore was tried on a sandbox copy of the real identity. One independent review: no blocker, two ways a restore could drop live text, both fixed with a test that fails without the fix.

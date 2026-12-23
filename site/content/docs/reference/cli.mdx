@@ -251,9 +251,24 @@ Creates a new project in `devRoot` from a template repository there. With no arg
 
 ```bash
 bun twin.ts identity
+bun twin.ts identity log
+bun twin.ts identity diff <version> [<version>]
+bun twin.ts identity restore <version> <part>
+bun twin.ts identity restore <version> --all [--yes]
 ```
 
-Checks the identity files (`rules.json`, `red-lines.json`, `autonomy.json`, and `coverage.md`) and prints the red lines, autonomy levels and rules a session sees, the coverage summary, and the size every session loads. Exits with code 1 when a file does not parse or the mode is over 40,000 characters.
+With no arguments, checks the identity files (`rules.json`, `red-lines.json`, `autonomy.json`, and `coverage.md`) and prints the red lines, autonomy levels and rules a session sees, the coverage summary, and the size every session loads. Exits with code 1 when a file does not parse or the mode is over 40,000 characters.
+
+A version is one state of `mode/SKILL.md`, `rules.json`, `red-lines.json` and `autonomy.json` in the hourly backup. An `improve:` commit names its version with the commit subject; any other version shows what changed in it.
+
+| Form | Effect |
+|---|---|
+| `log` | Lists the versions, newest first: date, short hash, reason, and the length of the prose. |
+| `diff` | Compares by rule, red line, category and prose section. With one version, compares it with what is in use now. |
+| `restore <version> <part>` | Brings back one rule, red line or category by its `id`, or one prose section by its title. Everything else stays. When a name fits more than one, add the kind: `rule:`, `redline:`, `autonomy:` or `prose:`. |
+| `restore <version> --all` | Brings back all four files. When that would remove entries added since, it names them and stops; `--yes` goes ahead. |
+
+A restore saves the current state first, so it can be undone the same way. It writes nothing when the version, the part or the result cannot be read.
 
 ### `audit`
 

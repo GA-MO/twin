@@ -30,7 +30,7 @@ const SKIPPED = [`:(exclude,glob)${MACHINE_REL}*`, ":(exclude)profile/imports", 
 type GitOptions = { env?: Record<string, string>; stdin?: string | Uint8Array<ArrayBuffer>; timeout?: number };
 type GitResult = { ok: boolean; bytes: Uint8Array<ArrayBuffer>; text: string; err: string; why: string };
 
-async function git(args: string[], { env, stdin, timeout }: GitOptions = {}): Promise<GitResult> {
+export async function git(args: string[], { env, stdin, timeout }: GitOptions = {}): Promise<GitResult> {
   const p = Bun.spawn(["git", "-C", ROOT, "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "core.protectNTFS=false", ...args], {
     env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", ...env },
     stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
@@ -42,7 +42,7 @@ async function git(args: string[], { env, stdin, timeout }: GitOptions = {}): Pr
   return { ok: code === 0, bytes, text: new TextDecoder().decode(bytes), err: err.trim(), why: err.trim().split("\n")[0] || `git ${args[0]} exit ${code}` };
 }
 
-async function must(what: string, args: string[], options?: GitOptions): Promise<GitResult> {
+export async function must(what: string, args: string[], options?: GitOptions): Promise<GitResult> {
   const r = await git(args, options);
   if (!r.ok) throw new Error(`${what} ล้ม: ${r.why}`);
   return r;
@@ -287,7 +287,7 @@ function isFolderInUse(path: string): boolean {
   return false;
 }
 
-function writeFile(path: string, mode: string, bytes: Uint8Array) {
+export function writeFile(path: string, mode: string, bytes: Uint8Array) {
   const file = join(ROOT, path);
   const tmp = join(ROOT, "state", `incoming-${process.pid}`);
   writeFileSync(tmp, bytes);
@@ -355,8 +355,9 @@ async function apply(before: Tree, after: Tree, m: Machine): Promise<number> {
   return changed.filter((path) => !isCopy(path)).length;
 }
 
-async function commit(tree: Tree, parents: string[]): Promise<string> {
-  const message = `daily ${new Date().toLocaleDateString("sv-SE")}`;
+export const UNNAMED = /^daily \d{4}-\d{2}-\d{2}$/;
+
+async function commit(tree: Tree, parents: string[], message = `daily ${new Date().toLocaleDateString("sv-SE")}`): Promise<string> {
   return (await must("commit", ["commit-tree", await writeTree(tree), ...parents.flatMap((p) => ["-p", p]), "-m", message], { env: await identity() })).text.trim();
 }
 
@@ -388,15 +389,19 @@ export async function fetchBackup(): Promise<{ state: "ok" | "empty" } | { state
 export type Snapshot = { line: string; offsite: "pushed" | "failed" | "none" };
 type Round = { isChanged: boolean; received: number; conflicts: string[] };
 
-async function save(m: Machine, isShared: boolean): Promise<{ head: string; tree: Tree; isChanged: boolean }> {
+async function save(m: Machine, isShared: boolean, reason?: string): Promise<{ head: string; tree: Tree; isChanged: boolean }> {
   const parent = await revision(BACKUP_REF);
   const last = await readTree(parent);
   const tree = await onDisk(m, last, isShared || m.joinedAt !== null || hasMachines(last));
-  if (parent && sameTree(tree, last)) return { head: parent, tree, isChanged: false };
-  const head = await commit(tree, parent ? [parent] : []);
+  if (!reason && parent && sameTree(tree, last)) return { head: parent, tree, isChanged: false };
+  const head = await commit(tree, parent ? [parent] : [], reason);
   await moveRef(head, parent);
   return { head, tree, isChanged: true };
 }
+
+export type SaveHere = (reason?: string) => Promise<string>;
+export const withSave = <T>(work: (saveHere: SaveHere) => Promise<T>, waitMs?: number): Promise<T> =>
+  locked(() => work(async (reason) => (await save(await knownMachine(), (await backupRemote()) !== null, reason)).head), waitMs);
 
 const NOT_JOINED = "ข้อมูลใน repo สำรองมาจากเครื่องอื่นที่ยังไม่ได้เชื่อมกับเครื่องนี้ จึงเก็บไว้ในเครื่องอย่างเดียว · เชื่อมด้วย bun twin.ts machines join <url> (เติม --main ถ้าเครื่องนี้มาแทนเครื่องเดิม)";
 
@@ -414,7 +419,8 @@ async function receive(remote: string): Promise<Round | "stranger"> {
   const base = (await git(["merge-base", saved.head, remote])).text.trim() || null;
   const isBlank = !readProfile()?.onboarded;
   const { tree, conflicts } = await merge(await readTree(base), saved.tree, theirs, m, isRelated ? null : { isBlank, profileWinner: m.isMain && !isBlank ? "ours" : "theirs" });
-  const next = sameTree(tree, theirs) ? remote : await commit(tree, [saved.head, remote]);
+  const isNothingLost = !isRelated || base === saved.head;
+  const next = isNothingLost && sameTree(tree, theirs) ? remote : await commit(tree, [saved.head, remote]);
   const received = await apply(saved.tree, tree, m);
   await moveRef(next, saved.head);
   return { isChanged: saved.isChanged, received, conflicts };
@@ -422,7 +428,7 @@ async function receive(remote: string): Promise<Round | "stranger"> {
 
 const REJECTED = /rejected|non-fast-forward|fetch first|cannot lock ref|failed to update ref/i;
 
-async function locked<T>(work: () => Promise<T>): Promise<T> {
+async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS): Promise<T> {
   mkdirSync(join(ROOT, "state"), { recursive: true });
   const isHeld = () => {
     const stat = statSync(LOCK, { throwIfNoEntry: false });
@@ -437,7 +443,7 @@ async function locked<T>(work: () => Promise<T>): Promise<T> {
       return e instanceof Error && "code" in e && e.code === "EPERM";
     }
   };
-  for (const until = Date.now() + LOCK_WAIT_MS; ; await Bun.sleep(250)) {
+  for (const until = Date.now() + waitMs; ; await Bun.sleep(250)) {
     try {
       writeFileSync(LOCK, String(process.pid), { flag: "wx" });
       break;

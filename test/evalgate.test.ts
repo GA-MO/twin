@@ -106,6 +106,31 @@ test("an engine change whose fixtures still pass fully commits, and amending it 
   sb.git(sb.repo, "reset", "-q", "--hard");
 });
 
+test("an improve names the version it made, even when the hourly backup already kept those files, and one that leaves the identity alone names none", () => {
+  const log = () => sb.twin(["identity", "log"]).out.trim().split("\n");
+  const rule = (text: string) => sb.write("profile/rules.json", JSON.stringify({ rules: [{ id: "x", layer: "collab", rule: text, why: "w", source: "s", status: "stated", confirmations: 0 }] }));
+  rule("kept by the hourly backup first");
+  expect(sb.twin(["machines"]).code).toBe(0);
+  const first = commit("improve: say it shorter", "--allow-empty");
+  expect(first.err).toContain("เก็บรุ่นของตัวตนแล้ว");
+  expect(first.body).not.toContain("เก็บรุ่น");
+  expect(log()[0]).toContain("improve: say it shorter");
+  const named = log();
+  expect(commit("improve: nothing about the owner", "--allow-empty").code).toBe(0);
+  expect(log()).toEqual(named);
+  rule("while a backup runs");
+  const lock = join(sb.repo, "state/backup.lock");
+  writeFileSync(lock, String(process.pid));
+  const blocked = commit("improve: during a backup", "--allow-empty");
+  rmSync(lock);
+  expect(blocked.code).toBe(0);
+  expect(blocked.body).toContain("improve: during a backup");
+  expect(blocked.err).toContain("รอบสำรองรายชั่วโมงจะเก็บให้");
+  expect(log()).toEqual(named);
+  expect(sb.twin(["machines"]).code).toBe(0);
+  expect(log()[0]).toContain("~x");
+}, 60_000);
+
 test("identity files that no longer parse refuse a profile improve", () => {
   sb.write("profile/rules.json", `{ "rules": [{ "id": "x", "layer": "decide", "rule": "r", "why": "w", "source": "s", "status": "stated", "confirmations": 0 }] }\n`);
   const r = commit("improve: a bad rule", "--allow-empty");

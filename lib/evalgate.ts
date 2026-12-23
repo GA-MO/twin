@@ -10,6 +10,7 @@ import { oversize, renderMode } from "./mode.ts";
 import { PROFILE_DIR, ROOT, loadProfile } from "./profile.ts";
 import { tr } from "./lang.ts";
 import { checkSkills } from "./skills.ts";
+import { keepVersion } from "./versions.ts";
 
 const DIR = join(ROOT, "state/evals");
 const ITEMS = join(DIR, "items");
@@ -402,11 +403,21 @@ export async function before(): Promise<string> {
 
 export async function gate(messageFile: string): Promise<string> {
   const message = readFileSync(messageFile, "utf8");
-  if (!/^improve:/.test(message.split("\n")[0] ?? "")) return "";
+  const subject = message.split("\n")[0]?.trim() ?? "";
+  if (!/^improve:/.test(subject)) return "";
   const r = await check();
   if (!r.ok) throw new Error(`commit improve: ไม่ได้ (${r.seconds} วินาที)\n${r.blocks.map((b) => `- ${b}`).join("\n")}`);
   writeFileSync(messageFile, withTrailer(message, r.trailer));
-  return r.trailer.join("\n");
+  return [...r.trailer, ...(await keptLine(subject))].join("\n");
+}
+
+async function keptLine(subject: string): Promise<string[]> {
+  try {
+    const kept = await keepVersion(subject);
+    return kept ? [`เก็บรุ่นของตัวตนแล้ว: ${kept} (bun twin.ts identity log)`] : [];
+  } catch (e) {
+    return [`⚠ เก็บรุ่นของตัวตนพร้อมเหตุผลไม่ได้ (${e instanceof Error ? e.message : String(e)}) commit ผ่านตามปกติ และรอบสำรองรายชั่วโมงจะเก็บให้`];
+  }
 }
 
 function withTrailer(message: string, trailer: string[]): string {
