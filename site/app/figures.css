@@ -233,7 +233,10 @@
 
 .term-tbtns {
   display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
+  justify-content: flex-end;
+  max-width: 100%;
   gap: 0.6rem;
   color: var(--t-fg);
 }

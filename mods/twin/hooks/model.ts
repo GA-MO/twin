@@ -90,8 +90,8 @@ export const stageOf = (run: Run) => `${run.turn} ${run.landing.next}`
 function split(runs: Run[], aside: Aside) {
   const of = (l: Lane) => runs.filter(r => lane(r) === l)
   const isAside = (r: Run) => aside[r.id] === stageOf(r)
-  const ship = of('ship')
-  return { decide: [...of('you'), ...ship.filter(r => !isAside(r))], aside: ship.filter(isAside), moving: of('running'), done: of('done') }
+  const waiting = [...of('you'), ...of('ship')]
+  return { decide: waiting.filter(r => !isAside(r)), aside: waiting.filter(isAside), moving: of('running'), done: of('done') }
 }
 
 function kindOf(run: Run): Kind {
@@ -122,19 +122,17 @@ const closeJob = (run: Run): Action => ({ label: 'Close job', text: `Close ${run
 
 type Place = 'band' | 'pane' | 'aside'
 
-function shipActions(run: Run, place: Place): Action[] {
+function primary(run: Run, kind: Kind): Action {
+  const gates = run.gates.join(', ')
   const next = run.landing.next ?? ''
-  const ship: Action = { label: stepLabel(next), text: `ship ${next} ${run.id}`, isPrimary: true }
-  if (place === 'band') return [ship, NOT_NOW]
-  return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, PUT_BACK, closeJob(run)]
+  if (kind === 'approve') return { label: `Approve ${gates}`, text: `ok ${gates} ${run.id}`, isPrimary: true }
+  if (kind === 'ship') return { label: stepLabel(next), text: `ship ${next} ${run.id}`, isPrimary: true }
+  return answer(run)
 }
 
 function actions(run: Run, kind: Kind, place: Place): Action[] {
-  const gates = run.gates.join(', ')
-  if (kind === 'approve') return [{ label: `Approve ${gates}`, text: `ok ${gates} ${run.id}`, isPrimary: true }, REPORT]
-  if (kind === 'question') return [answer(run), REPORT]
-  if (kind === 'ship') return shipActions(run, place)
-  return [answer(run), closeJob(run), REPORT]
+  const canClose = place !== 'band' && (kind === 'ship' || kind === 'stuck')
+  return [primary(run, kind), ...(kind === 'ship' ? [] : [REPORT]), place === 'aside' ? PUT_BACK : NOT_NOW, ...(canClose ? [closeJob(run)] : [])]
 }
 
 function hereActions(run: Run, kind: Kind): Action[] {

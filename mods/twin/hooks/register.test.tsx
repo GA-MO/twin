@@ -113,9 +113,12 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Button', key: 'bar-f-Report' })).toBeDefined()
     await ui.press({ key: 'bar-f-Answer' })
     expect(filled).toEqual(['Answer for f: '])
-    await ui.press({ key: 'bar-f-Close job' })
-    expect(sent).toEqual(['Close f'])
+    expect(await ui.find({ type: 'Button', key: 'bar-f-Close job' })).toBeUndefined()
     await ui.unmount()
+    const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
+    await pane.press({ key: 'f-Close job' })
+    expect(sent).toEqual(['Close f'])
+    await pane.unmount()
   })
 }
 
@@ -163,7 +166,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /^Needs attention$/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Report' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Answer' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'bar-e-Close job' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-e-Close job' })).toBeUndefined()
     expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
     await ui.unmount()
   })
@@ -239,6 +242,29 @@ for (const surface of SURFACES) {
     const again = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
     expect(await again.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
     await again.unmount()
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`on ${surface} Not now clears every kind of card off the band and sends nothing`, async ($, on) => {
+    const sent: string[] = []
+    on('prompt.submit', (_, e) => {
+      sent.push(e.text)
+      return { text: e.text }
+    })
+    const card = (id: string, over: object) => ({ ...RUNS.runs[1]!, id, slug: id, ...over })
+    const runs = [card('approve', { outcome: 'needs-approval', gates: ['push'] }), card('ask', { outcome: 'needs-input' }), card('stuck', { outcome: 'blocked' }), card('dead', { status: 'crashed', outcome: null }), card('ship', {})]
+    await start($, on, '/dev/nok', { runs })
+    const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    for (const { id } of runs) await ui.press({ key: `bar-${id}-Not now` })
+    expect(await ui.find({ type: 'Text', text: /waiting on you/ })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /5 set aside/ })).toBeDefined()
+    expect(sent).toEqual([])
+    await ui.unmount()
+    const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
+    await pane.press({ key: 'ask-Put back' })
+    expect(await pane.find({ type: 'Text', text: /1 waiting on you/ })).toBeDefined()
+    await pane.unmount()
   })
 }
 
