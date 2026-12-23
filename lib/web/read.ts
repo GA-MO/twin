@@ -7,8 +7,9 @@ import { redact } from "../transcript.ts";
 import { type ChatStatus, type OpenAsk, openAskIn } from "./asks.ts";
 import { titleOf } from "./brief.ts";
 import { roleOf, shorten } from "./doing.ts";
-import { noteOf, planOf, type RunFacts, toJob } from "./jobs.ts";
+import { noteOf, planOf, type RunFacts, toJob, type TurnNow } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
+import { stepsOf, tasksSince } from "./steps.ts";
 import type { ChatAsk, Job } from "./types.ts";
 
 const RUNNING_MAX_AGE = 10_000;
@@ -89,18 +90,25 @@ export function createReader() {
     const file = transcriptOf(v.session);
     const dir = join(ROOT, "runs", v.id, `turn-${v.turn}`);
     const isRunning = v.status === "running";
+    const pulse = isRunning && file ? workerPulse(file, now) : null;
+    const turnNow = (): TurnNow => {
+      const startedAt = mtime(join(dir, "pid"));
+      const last = pulse?.last ?? null;
+      return { startedAt, last: last && last.at >= startedAt ? last : null, spokeAt: pulse?.spokeAt ?? null, steps: stepsOf(tasksSince(v.session, startedAt)) };
+    };
     return {
       view: v,
       summary,
       title: brief(v).title,
       startedAt: Date.parse(v.startedAt),
       finishedAt: isRunning ? null : mtime(join(dir, "exit")) || summary.activeAt,
-      pace: isRunning && file ? workerPulse(file, now).recent : 0,
+      pace: pulse?.recent ?? 0,
+      turnNow: isRunning ? turnNow() : null,
       queued: !isRunning && hasQueued(v.id),
       isHeld: isHeld(v.owner, now),
       subs: summary.agents.map((a) => {
-        const p = file ? subPulse(join(file.replace(/\.jsonl$/, "/subagents"), `${a.id}.jsonl`), now) : { calls: 0, startedAt: null, doing: null };
-        return { id: a.id, role: shorten(roleOf(a.type, a.description), 60), title: redact(a.description), now: p.doing ?? shorten(a.doing), isRunning: isRunning && a.isRunning, calls: p.calls, startedAt: p.startedAt ?? a.activeAt, activeAt: a.activeAt };
+        const p = file ? subPulse(join(file.replace(/\.jsonl$/, "/subagents"), `${a.id}.jsonl`), now) : null;
+        return { id: a.id, role: shorten(roleOf(a.type, a.description), 60), title: redact(a.description), now: p?.last?.text ?? shorten(a.doing), isRunning: isRunning && a.isRunning, calls: p?.calls ?? 0, startedAt: p?.startedAt ?? a.activeAt, activeAt: a.activeAt };
       }),
     };
   };

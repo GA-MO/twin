@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import type { Job, Sub } from "../../lib/web/types.ts";
+import type { Job, Steps, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
-import { duration, plural } from "../format.ts";
+import { duration, plural, sinceOf } from "../format.ts";
 import type { Tab } from "../ui/JobSheet.tsx";
 import { QuickAnswers, Said } from "../ui/Need.tsx";
 import { Face } from "./Face.tsx";
@@ -21,6 +21,36 @@ function timeOf(job: Job, now: number): string {
 function nowText(job: Job): string {
   if (job.need?.kind === "question" && job.need.list.length) return job.need.list[0]!;
   return job.need?.text || job.now;
+}
+
+const MOST_SEGMENTS = 24;
+
+function StepBar({ title, done, of }: Steps) {
+  const at = title === null ? done : done + 1;
+  return (
+    <div className="stepbar" role="img" aria-label={`Step ${at} of ${of}`}>
+      {of <= MOST_SEGMENTS && Array.from({ length: of }, (_, i) => <i key={i} className={i < done ? "past" : i < at ? "here" : ""} />)}
+      <span>
+        {at} of {of}
+      </span>
+    </div>
+  );
+}
+
+function Doing({ job, now }: { job: Job; now: number }) {
+  const said = job.steps?.title ?? job.now;
+  return (
+    <>
+      {(said || !job.last) && <p key={said}>{said || "Starting"}</p>}
+      {job.steps && <StepBar {...job.steps} />}
+      {job.last && (
+        <div className="lately">
+          <span>{job.last.text}</span>
+          <time>{sinceOf(job.last.at, now)}</time>
+        </div>
+      )}
+    </>
+  );
 }
 
 export const SubCard = ({ sub }: { sub: Sub }) => (
@@ -113,7 +143,7 @@ export function JobCard({ job, sent, isOpened, now, onToggle, onDetails }: { job
             <span>{job.title}</span>
           </button>
         </h2>
-        <p key={text}>{text}</p>
+        {job.state === "working" && !sent ? <Doing job={job} now={now} /> : <p key={text}>{text}</p>}
         {isAsking && job.need && <QuickAnswers job={job} need={job.need} onOpen={() => onDetails()} />}
         {job.state === "paused" && !sent && (
           <div className="opts">

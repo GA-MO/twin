@@ -1,6 +1,6 @@
 import type { Chat, Job, LiveData, Sub } from "../../lib/web/types.ts";
 import type { Sent } from "../feed.ts";
-import { isOnItsWay, plural } from "../format.ts";
+import { doingNow, isOnItsWay, plural } from "../format.ts";
 import type { BoardModel } from "./board.ts";
 import type { Mood } from "./Face.tsx";
 import type { Kind } from "./lights.ts";
@@ -60,7 +60,7 @@ export function moodOf(job: Job, sent: Sent | null): Mood {
   if (job.state === "paused") return "done";
   if (isWaiting(job)) return job.state === "stuck" ? "stuck" : "ask";
   if (job.isQuiet) return "quiet";
-  return job.now ? "work" : "listen";
+  return doingNow(job) ? "work" : "listen";
 }
 
 export type Faces = { count: number; faces: Sub[] };

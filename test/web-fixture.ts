@@ -53,6 +53,8 @@ export type WebFixture = Sandbox & {
   prompts(slug: string): string;
   sessionOf(run: string): string;
   say(run: string, text: string, subs?: FakeSub[]): void;
+  worked(run: string, turn: { startedMinutesAgo: number; rows: { minutesAgo: number; says?: string; runs?: string }[] }): void;
+  steps(run: string, tasks: { subject: string; status: "pending" | "in_progress" | "completed" }[], minutesAgo?: number): void;
   chats(open: { id: string; name: string; cwd?: string }[]): void;
   hideChats(): void;
   chatRow(chat: string, row: { type: "user" | "assistant"; message: { content: unknown } }): void;
@@ -111,6 +113,23 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       for (const a of subs) {
         writeFileSync(join(dir, `${a.id}.meta.json`), JSON.stringify({ agentType: a.type ?? "general-purpose", description: a.title, finished: !a.isRunning }));
         writeFileSync(join(dir, `${a.id}.jsonl`), line([{ type: "text", text: "Reading" }]) + Array.from({ length: a.calls }, (_, i) => line([{ type: "tool_use", name: "Bash", input: a.now && i === a.calls - 1 ? { command: "true", description: a.now } : { command: "true" } }])).join(""));
+      }
+    },
+    worked(run, { startedMinutesAgo, rows }) {
+      const turns = join(s.repo, "runs", run);
+      const started = new Date(Date.now() - startedMinutesAgo * 60_000);
+      utimesSync(join(turns, readdirSync(turns).filter((f) => existsSync(join(turns, f, "pid"))).sort().at(-1)!, "pid"), started, started);
+      const line = (minutesAgo: number, content: unknown) => `${JSON.stringify({ type: "assistant", timestamp: new Date(Date.now() - minutesAgo * 60_000).toISOString(), message: { content: [content] } })}\n`;
+      writeFileSync(join(transcripts, `${sessionOf(run)}.jsonl`), rows.map((r) => line(r.minutesAgo, r.says ? { type: "text", text: r.says } : { type: "tool_use", name: "Bash", input: { command: r.runs } })).join(""));
+    },
+    steps(run, tasks, minutesAgo = 0) {
+      const dir = join(s.home, ".claude/tasks", sessionOf(run));
+      mkdirSync(dir, { recursive: true });
+      const at = new Date(Date.now() - minutesAgo * 60_000);
+      for (const [i, t] of tasks.entries()) {
+        const file = join(dir, `${i + 1}.json`);
+        writeFileSync(file, JSON.stringify({ id: `${i + 1}`, ...t }));
+        utimesSync(file, at, at);
       }
     },
     chats: (open) => {

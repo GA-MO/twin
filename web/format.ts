@@ -1,3 +1,4 @@
+import type { Job } from "../lib/web/types.ts";
 import type { Sent } from "./feed.ts";
 
 const DAY = 86_400_000;
@@ -11,6 +12,10 @@ export function duration(ms: number): string {
   if (hours < 24) return minutes % 60 && hours < 10 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
   return plural(Math.floor(hours / 24), "day");
 }
+
+export const doingNow = (job: Pick<Job, "now" | "last">) => job.now || job.last?.text || "";
+
+export const sinceOf = (at: number, now: number) => (now - at < 60_000 ? "Just now" : `${duration(now - at)} ago`);
 
 export function agoOf(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000);

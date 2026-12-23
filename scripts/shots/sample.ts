@@ -14,7 +14,7 @@ export function sampleAt(now: number): Sample {
   };
 
   const sub = (id: string, role: string, title: string, doing: string | null, calls: number): Sub => ({ id, role, title, now: doing ?? "", isRunning: doing !== null, calls, startedAt: ago(20 * MINUTE), activeAt: ago(doing ? 4_000 : 8 * MINUTE) });
-  const job = (id: string, project: string, title: string, rest: Partial<Job>): Job => ({ id, project, title, turn: 1, state: "working", now: "", need: null, startedAt: ago(30 * MINUTE), activeAt: ago(5_000), finishedAt: null, isQuiet: false, pace: 8, subs: [], landing: { in: null, next: null }, ...rest });
+  const job = (id: string, project: string, title: string, rest: Partial<Job>): Job => ({ id, project, title, turn: 1, state: "working", now: "", last: null, steps: null, need: null, startedAt: ago(30 * MINUTE), activeAt: ago(5_000), finishedAt: null, isQuiet: false, pace: 8, subs: [], landing: { in: null, next: null }, ...rest });
 
   const coupon = job("coupon", "checkout-web", "Fix coupon rounding", {
     state: "asking",
@@ -26,6 +26,8 @@ export function sampleAt(now: number): Sample {
   });
   const calendar = job("calendar", "booking-site", "Add a room calendar", {
     now: "Checking the calendar on a phone screen",
+    last: { text: "Checking in the browser", at: ago(2 * MINUTE) },
+    steps: { title: "Check the calendar on a phone screen", done: 2, of: 5 },
     startedAt: ago(74 * MINUTE),
     landing: { in: null, next: "develop" },
     pace: 14,
@@ -36,7 +38,8 @@ export function sampleAt(now: number): Sample {
     ],
   });
   const login = job("login", "api-gateway", "Update the login library", {
-    now: "Running the login tests",
+    now: "Checking who can still sign in",
+    last: { text: "Running the tests", at: ago(20_000) },
     startedAt: ago(16 * MINUTE),
     landing: { in: null, next: "develop" },
     pace: 9,

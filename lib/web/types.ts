@@ -21,6 +21,10 @@ export type Need =
 
 export type Sub = { id: string; role: string; title: string; now: string; isRunning: boolean; calls: number; startedAt: number; activeAt: number };
 
+export type Did = { text: string; at: number };
+
+export type Steps = { title: string | null; done: number; of: number };
+
 export type Job = {
   id: string;
   turn: number;
@@ -28,6 +32,8 @@ export type Job = {
   title: string;
   state: JobState;
   now: string;
+  last: Did | null;
+  steps: Steps | null;
   need: Need | null;
   startedAt: number;
   activeAt: number;

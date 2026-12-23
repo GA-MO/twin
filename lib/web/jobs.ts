@@ -2,9 +2,10 @@ import { isOpen } from "../briefs.ts";
 import type { RunSummary, RunView } from "../dispatch.ts";
 import { redact } from "../transcript.ts";
 import { isQuiet, lane } from "../../mods/twin/hooks/lanes.ts";
-import type { Job, JobState, Need, ReportRow, Sub } from "./types.ts";
+import type { Did, Job, JobState, Need, ReportRow, Steps, Sub } from "./types.ts";
 
 const RECENT_MS = 10 * 60_000;
+const STALE_MS = 5 * 60_000;
 const ITEM = /(?:^|\s)[([]?([1-9])(?:\.(?=[\sก-๙])|[)\]])\s*(?=\S)/g;
 const ASKS = /[?？]|ไหม|มั้ย|หรือ|อะไร|ไหน|เท่าไ|เมื่อไ|อย่างไร|ยังไง|\b(which|what|should|shall|do you|does|when|how|or)\b/i;
 
@@ -33,7 +34,9 @@ export const noteOf = (prompt: string): string | null => briefHead(prompt).match
 export const planOf = (slug: string, prompt: string): string | null =>
   prompt.match(/\bdocs\/plans\/([\w.-]+\.md)\b/)?.[0] ?? (slug.startsWith("plan-") ? `docs/plans/${slug}.md` : null);
 
-export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; subs: Sub[]; queued: boolean; isHeld: boolean };
+export type TurnNow = { startedAt: number; last: Did | null; spokeAt: number | null; steps: Steps | null };
+
+export type RunFacts = { view: RunView; summary: RunSummary; title: string; startedAt: number; finishedAt: number | null; pace: number; turnNow: TurnNow | null; subs: Sub[]; queued: boolean; isHeld: boolean };
 
 export function needOf(v: Pick<RunView, "status" | "turn" | "agent" | "report" | "answer" | "rawResult" | "stop" | "locks">, image: (lock: string, option: number) => string | null): Need | null {
   if (v.status === "running" || v.status === "closed") return null;
@@ -76,6 +79,16 @@ const landing = (f: RunFacts): Need | null =>
 
 const tidy = (text: string) => redact(text).replace(/[*_`]+/g, "").replace(/\s+/g, " ").trim();
 
+export function hasMovedOn({ startedAt, last, spokeAt }: Omit<TurnNow, "steps">): boolean {
+  const spoke = spokeAt ?? 0;
+  return spoke < startedAt || (last !== null && last.at - spoke > STALE_MS);
+}
+
+function nowIn(f: RunFacts): string {
+  if (f.queued) return "Starting on your answer";
+  return f.turnNow && hasMovedOn(f.turnNow) ? "" : tidy(f.summary.doing);
+}
+
 export function toJob(f: RunFacts, now: number, image: (run: string, lock: string, option: number) => string | null): Job {
   const v = f.view;
   const need = isWorking(f) ? null : (needOf(v, (lock, option) => image(v.id, lock, option)) ?? landing(f));
@@ -85,7 +98,9 @@ export function toJob(f: RunFacts, now: number, image: (run: string, lock: strin
     project: v.project,
     title: f.title,
     state: stateOf(f, need),
-    now: tidy(f.queued ? "Starting on your answer" : f.summary.doing),
+    now: nowIn(f),
+    last: f.turnNow?.last ?? null,
+    steps: f.turnNow?.steps ?? null,
     need,
     startedAt: f.startedAt,
     activeAt: f.summary.activeAt,

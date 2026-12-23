@@ -1,7 +1,7 @@
 import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
 import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
-import { plural } from "../format.ts";
+import { doingNow, plural } from "../format.ts";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
@@ -93,7 +93,7 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
           ))}
         </ol>
       ) : (
-        <p>{need?.text || job.now}</p>
+        <p>{need?.text || doingNow(job)}</p>
       )}
       {sent ? (
         <Said job={job} sent={sent} />

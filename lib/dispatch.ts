@@ -15,6 +15,7 @@ import { renderMode } from "./mode.ts";
 import { tr } from "./lang.ts";
 import { webNewsText } from "./webnews.ts";
 import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
+import { NOTHING_SAID } from "./transcript.ts";
 import { getSecret, workerEnv } from "./secrets.ts";
 import { hasOwnWork, type Landing, landingOf, NOT_LANDED } from "./landing.ts";
 import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSession } from "./sessions.ts";
@@ -451,7 +452,7 @@ function lastText(file: string): string | null {
     try {
       const j = JSON.parse(l) as { type?: string; message?: { content?: { type: string; text?: string }[] } };
       const text = j.type === "assistant" ? j.message?.content?.find((c) => c.type === "text")?.text : undefined;
-      if (text && text !== "No response requested.") return text.replace(/\s+/g, " ").slice(0, 300);
+      if (text && text !== NOTHING_SAID) return text.replace(/\s+/g, " ").slice(0, 300);
     } catch {}
   }
   return null;

@@ -91,6 +91,41 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   await live.close();
 }, 60_000);
 
+test("a working job shows what it did last and the step it is on, and drops words it said long before that", async () => {
+  const live = watch("live");
+  const id = s.dispatch(project, "fresh-card", s.brief("The card stays fresh"), "chat-one");
+  s.worked(id, { startedMinutesAgo: 60, rows: [{ minutesAgo: 50, says: "Reading the form first" }, { minutesAgo: 2, runs: "bun test" }] });
+  const moved = jobIn(await live.until((m) => jobIn(m, id)?.last != null), id);
+  expect(moved).toMatchObject({ state: "working", now: "", last: { text: "Running the tests" }, steps: null });
+  expect(Date.now() - (moved?.last?.at ?? 0)).toBeGreaterThan(110_000);
+
+  s.worked(id, { startedMinutesAgo: 60, rows: [{ minutesAgo: 3, says: "Now the save button" }, { minutesAgo: 1, runs: "bun test" }] });
+  s.steps(id, [
+    { subject: "1. `how` over the affected subsystem.", status: "completed" },
+    { subject: "Move the form", status: "completed" },
+    { subject: "Save on click", status: "in_progress" },
+    { subject: "Check at three widths", status: "pending" },
+    { subject: "deslop", status: "pending" },
+  ]);
+  const onStep = await live.until((m) => jobIn(m, id)?.steps != null && jobIn(m, id)?.now !== "");
+  expect(jobIn(onStep, id)).toMatchObject({ now: "Now the save button", steps: { title: "Save on click", done: 1, of: 3 } });
+
+  s.finish("fresh-card", { outcome: "needs-input", question: "Save on blur too?" });
+  await s.reviewed(id);
+  const asked = await live.until((m) => jobIn(m, id)?.state === "asking");
+  expect(jobIn(asked, id)).toMatchObject({ last: null, steps: null });
+
+  s.steps(id, ["Move the form", "Save on click", "Check at three widths"].map((subject) => ({ subject, status: "completed" })), 20);
+  expect(await answer({ run: id, turn: 1, reply: { kind: "text", text: "Yes" } })).toEqual({ ok: true });
+  await live.until((m) => jobIn(m, id)?.turn === 2 && jobIn(m, id)?.state === "working");
+  s.worked(id, { startedMinutesAgo: 1, rows: [{ minutesAgo: 4, says: "All saved" }, { minutesAgo: 3, runs: "bun test" }, { minutesAgo: 0.5, says: "No response requested." }] });
+  const resumed = await live.until((m) => jobIn(m, id)?.now === "");
+  expect(jobIn(resumed, id)).toMatchObject({ turn: 2, last: null, steps: null });
+  s.finish("fresh-card", { did: "Done" });
+  await s.reviewed(id);
+  await live.close();
+}, 60_000);
+
 test("a job that ended with nobody to handle it, or with nothing to say, tells the owner what happened", async () => {
   const live = watch("live");
   const ends = [

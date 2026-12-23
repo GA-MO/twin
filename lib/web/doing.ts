@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { redact } from "../transcript.ts";
+import { NOTHING_SAID, redact } from "../transcript.ts";
 
 const MAX = 90;
 const words = new Intl.Segmenter("th", { granularity: "word" });
@@ -82,6 +82,17 @@ export function doingIn(line: string): string | null {
     if (said) return shorten(said);
   }
   return null;
+}
+
+const Spoken = z.looseObject({ type: z.literal("assistant"), message: z.looseObject({ content: z.array(z.unknown()) }) });
+const Text = z.looseObject({ type: z.literal("text"), text: z.string().trim().min(1).refine((t) => t !== NOTHING_SAID) });
+
+export function isSpoken(line: string): boolean {
+  try {
+    return Spoken.safeParse(JSON.parse(line)).data?.message.content.some((c) => Text.safeParse(c).success) ?? false;
+  } catch {
+    return false;
+  }
 }
 
 const NO_ROLE = /^(general|general-purpose|poteto-agent|claude|fork|agent|subagent)$/;

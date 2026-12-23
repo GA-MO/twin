@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { stepLabel } from "../../mods/twin/hooks/lanes.ts";
 import type { Brief, Job, JobDetail, ReportRow } from "../../lib/web/types.ts";
 import { useGet, useNow, useSent } from "../feed.ts";
-import { dayName, duration, plural } from "../format.ts";
+import { dayName, doingNow, duration, plural } from "../format.ts";
 import { approvedOf, whenOf } from "../growth/words.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { FullAnswer } from "./Need.tsx";
@@ -89,7 +89,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
   return (
     <>
       {job.need && job.need.kind !== "land" && <FullAnswer key={job.turn} job={job} need={job.need} sent={sentOf(job)} />}
-      {job.state === "working" && job.now && <p className="ask-text">{job.now}</p>}
+      {job.state === "working" && doingNow(job) && <p className="ask-text">{doingNow(job)}</p>}
       {job.need?.kind === "land" && <InClaude title="Land or close" why={job.need.text} text={`Take ${job.id} into this session, tell me what it did, then land it or close it as I say`} />}
       {!job.need && job.landing.next && job.state === "ship" && (
         <InClaude title={stepLabel(job.landing.next)} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it in ${job.landing.next}`} />

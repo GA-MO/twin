@@ -35,6 +35,18 @@
 .card h2 button{display:block;width:100%;text-align:left;font-weight:inherit;text-wrap:pretty}
 .card>p{margin-top:6px;color:var(--body);line-height:20px;font-size:13.5px}
 .card h2 span,.card>p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.stepbar{display:flex;align-items:center;gap:4px;margin-top:12px}
+.stepbar i{flex:1;height:4px;border-radius:4px;background:var(--fill-hover)}
+.stepbar .past{background:var(--live)}
+.stepbar .here{background:linear-gradient(90deg,var(--live) 45%,var(--line-live) 45%)}
+.stepbar i+span{margin-left:7px}
+.stepbar span{color:var(--mut);font-size:12.5px;line-height:18px;white-space:nowrap}
+.lately{display:flex;justify-content:space-between;gap:12px;margin-top:9px;color:var(--mut);font-size:12.5px;line-height:18px}
+.lately span{min-width:0;color:var(--body);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;overflow-wrap:anywhere}
+.lately time{flex:none;white-space:nowrap}
+h2+.lately{margin-top:6px}
+h2+.lately span{font-size:13.5px;line-height:20px;-webkit-line-clamp:2}
+h2+.lately time{line-height:20px}
 .card footer{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 .chip{border-radius:8px;padding:4px 10px;color:var(--fore);background:var(--fill);white-space:nowrap;transition:background .15s}
 .card.opened{--rim:rgb(79 179 255 / .55)}

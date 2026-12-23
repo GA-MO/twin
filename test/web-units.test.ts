@@ -13,13 +13,16 @@ import { repoName } from "../lib/web/git.ts";
 import { ownerWords } from "../lib/web/growth.ts";
 import { partsOf } from "../lib/web/self.ts";
 import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
-import { noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
+import { hasMovedOn, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
 import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
+import type { Task } from "../lib/steps.ts";
+import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
+import { sinceOf } from "../web/format.ts";
 import type { GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
 import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
@@ -128,13 +131,54 @@ test("tool calls are counted once each while a transcript grows, and only the la
   const call = (at: number) => `{"timestamp":"${new Date(at).toISOString()}","content":[{"type":"tool_use"}]}\n`;
   writeFileSync(file, call(now - 2 * PACE_MS) + call(now - 1_000));
   const read = readPulses(null);
-  expect(read(file, now)).toEqual({ calls: 2, recent: 1, startedAt: now - 2 * PACE_MS, doing: null });
+  expect(read(file, now)).toEqual({ calls: 2, recent: 1, startedAt: now - 2 * PACE_MS, last: null, spokeAt: null });
   const next = call(now);
   appendFileSync(file, next.slice(0, 20));
   expect(read(file, now).calls).toBe(2);
   appendFileSync(file, next.slice(20));
   expect(read(file, now)).toMatchObject({ calls: 3, recent: 2 });
   expect(read(join(dir, "gone.jsonl"), now).calls).toBe(0);
+});
+
+test("a worker's last action and last words keep their own times while its transcript grows", () => {
+  const file = join(dir, "words.jsonl");
+  const now = Date.parse("2026-01-02T10:00:00Z");
+  const row = (minutes: number, type: string, content: unknown) => `${JSON.stringify({ type, timestamp: new Date(now - minutes * 60_000).toISOString(), message: { content: [content] } })}\n`;
+  const text = { type: "text", text: "Reading the form" };
+  const tests = { type: "tool_use", name: "Bash", input: { command: "bun test" } };
+  writeFileSync(file, row(50, "assistant", text) + row(40, "assistant", tests) + row(30, "user", text));
+  const read = readPulses(null);
+  expect(read(file, now)).toMatchObject({ last: { text: "Running the tests", at: now - 40 * 60_000 }, spokeAt: now - 50 * 60_000 });
+  appendFileSync(file, row(5, "assistant", { type: "tool_use", name: "TaskUpdate", input: {} }) + "not json\n");
+  expect(read(file, now)).toMatchObject({ last: { text: "Running the tests", at: now - 40 * 60_000 }, spokeAt: now - 50 * 60_000 });
+  appendFileSync(file, row(1, "assistant", text));
+  expect(read(file, now).spokeAt).toBe(now - 60_000);
+});
+
+test("the step bar counts the worker's own steps in order, never the routine ones, and stays away when they are few", () => {
+  const task = (id: string, subject: string, status = "pending"): Task => ({ id, subject, status, description: "" });
+  const routine = ["1. `how` over the affected subsystem.", "3a. Blocking first steps.", "Bug fix 2. Binary-search the cause", "`architect` for parallel design exploration.", "Verify on the matching surface.", "Run **Opening a PR**.", "Skill: tdd", "Skills: deslop, verify", "no-comments before review", "Independent review (someone)", "Checkpoint: Blocking first steps"].map((s, i) => task(`${i + 20}`, s, "in_progress"));
+  expect(stepsOf([...routine, task("10", "Push the branch"), task("2", "Move the form", "completed"), task("9", "Save on `click`", "in_progress")])).toEqual({ title: "Save on click", done: 1, of: 3 });
+  expect(stepsOf([...routine, task("1", "Move the form", "completed"), task("2", "Save on click", "completed"), task("3", "Push", "completed")])).toEqual({ title: null, done: 3, of: 3 });
+  expect(stepsOf([...routine, task("1", "Move the form"), task("2", "Push")])).toBeNull();
+  expect(stepsOf(["However long the title, clamp it", "Architecture note in docs", "Push"].map((s, i) => task(`${i}`, s)))).toMatchObject({ of: 3 });
+  expect(stepsOf([])).toBeNull();
+});
+
+test("a sentence is dropped once the work is five minutes past it, or when it is from an earlier turn", () => {
+  const startedAt = 1_000_000;
+  const spokeAt = startedAt + 1_000;
+  const after = (ms: number) => ({ text: "Running the tests", at: spokeAt + ms });
+  expect(hasMovedOn({ startedAt, spokeAt, last: after(5 * 60_000) })).toBe(false);
+  expect(hasMovedOn({ startedAt, spokeAt, last: after(5 * 60_000 + 1) })).toBe(true);
+  expect(hasMovedOn({ startedAt, spokeAt, last: null })).toBe(false);
+  expect(hasMovedOn({ startedAt, spokeAt: startedAt - 1, last: null })).toBe(true);
+  expect(hasMovedOn({ startedAt, spokeAt: null, last: null })).toBe(true);
+});
+
+test("the time of a last action reads as just now, minutes or hours", () => {
+  const now = Date.parse("2026-01-02T10:00:00Z");
+  expect([0, 59_000, 60_000, 26 * 60_000, 135 * 60_000, -5_000].map((ms) => sinceOf(now - ms, now))).toEqual(["Just now", "Just now", "1 min ago", "26 min ago", "2 h 15 min ago", "Just now"]);
 });
 
 test("a feed sends the latest state to a new page, stays silent when nothing changed, and reports a failure in words", async () => {
@@ -231,7 +275,7 @@ test("one line runs from you to a chat however many jobs it sent, in the colour 
   expect(only?.e).toMatchObject({ kind: "ask", lit: 1.5 });
 });
 
-const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], landing: { in: null, next: null } });
+const job = (id: string, state: Job["state"], finishedAt: number | null = null): Job => ({ id, state, finishedAt, turn: 1, project: "p", title: id, now: "", last: null, steps: null, need: null, startedAt: 0, activeAt: 0, isQuiet: false, pace: 0, subs: [], landing: { in: null, next: null } });
 const sub = (id: string, isRunning: boolean): Sub => ({ id, role: "Reviewer", title: id, now: "", isRunning, calls: 1, startedAt: 0, activeAt: 0 });
 
 test("a worker's face says its state, and an answer on its way makes it listen", () => {
