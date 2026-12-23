@@ -13,6 +13,7 @@ import { type Me, type Page, PAGES } from "../lib/web/types.ts";
 import { lookAct, onMe, useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
 import { GrowthPage } from "./growth/GrowthPage.tsx";
+import { Face } from "./live/Face.tsx";
 import { LivePage } from "./live/LivePage.tsx";
 import { type ChooseLook, ChooseLookContext, MeContext } from "./me.ts";
 import { NotesPage } from "./notes/NotesPage.tsx";
@@ -60,11 +61,11 @@ function Nav({ page, go }: { page: Page; go: Go }) {
   );
 }
 
-function Header({ name, children }: { name: string; children: ReactNode }) {
+function Header({ name, look, children }: { name: string; look: FaceLook | null; children: ReactNode }) {
   const now = useNow(1_000);
   return (
     <header className="bar">
-      <img src="/icon.svg" alt="" width={18} height={18} />
+      <span className="logo">{look && <Face who="twin" mood="look" size={30} id="logo" look={look} />}</span>
       <b>{name}</b>
       {children}
       <time>{clock(now)}</time>
@@ -105,7 +106,7 @@ function App() {
 
   return (
     <GoContext value={go}>
-      <Header name={name}>
+      <Header name={name} look={me.state === "ready" ? me.data.look : null}>
         <Nav page={page} go={go} />
         {me.state === "ready" && (
           <MeContext value={me.data}>
