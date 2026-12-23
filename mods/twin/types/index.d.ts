@@ -38,6 +38,8 @@ export type Run = {
 
 export type Lane = 'you' | 'running' | 'ship' | 'done'
 
+export type Aside = Record<string, number>
+
 export type Snapshot = { name: string; runs: Run[]; theirs: Run[]; readAt: number }
 
 export type Rate = { runs: number; untouched: number; fixed: number; more: number; dropped: number; waiting: number }
@@ -56,6 +58,6 @@ export type Dashboard = {
 
 declare module 'claude-code' {
   interface PluginState {
-    twin: { snapshot: Snapshot | null; dashboard: Dashboard | null; expanded: string[]; showTheirs: boolean; nudge: number; sent: Record<string, { label: string; at: number; turn: number; status: RunStatus }> }
+    twin: { snapshot: Snapshot | null; dashboard: Dashboard | null; expanded: string[]; aside: Aside; showTheirs: boolean; nudge: number; sent: Record<string, { label: string; at: number; turn: number; status: RunStatus }> }
   }
 }

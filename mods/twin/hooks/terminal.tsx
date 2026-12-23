@@ -196,10 +196,10 @@ export function TerminalBand({ ui, band, ctl, now, name, width, step, open }: { 
 
 export const frameRows = (band: Band) => Math.max(1, band.cards.length * 2 - 1)
 
-function CardBox({ ui, card, ctl, now, isElsewhere = false }: { ui: Ui; card: Card; ctl: Ctl; now: number; isElsewhere?: boolean }) {
+function CardBox({ ui, card, ctl, now, isMuted = false }: { ui: Ui; card: Card; ctl: Ctl; now: number; isMuted?: boolean }) {
   const { Box, Text } = ui
   return (
-    <Box flexDirection="column" marginTop={1} paddingX={1} borderStyle="round" borderColor={isElsewhere ? 'inactive' : card.color}>
+    <Box flexDirection="column" marginTop={1} paddingX={1} borderStyle="round" borderColor={isMuted ? 'inactive' : card.color}>
       <Box justifyContent="space-between" gap={1}>
         <Text color={card.color} bold>
           {card.label}
@@ -278,13 +278,23 @@ export function TerminalBoard({ ui, board, now, ctl }: { ui: Ui; board: Board; n
       {board.decide.map(card => (
         <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} />
       ))}
+      {board.aside.length > 0 && (
+        <Box flexDirection="column" marginTop={1}>
+          <Text bold dimColor>
+            {COPY.aside}
+          </Text>
+          {board.aside.map(card => (
+            <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} isMuted />
+          ))}
+        </Box>
+      )}
       {board.elsewhere.length > 0 && (
         <Box flexDirection="column" marginTop={1}>
           <Text bold dimColor>
             {COPY.elsewhere}
           </Text>
           {board.elsewhere.map(card => (
-            <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} isElsewhere />
+            <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} isMuted />
           ))}
         </Box>
       )}

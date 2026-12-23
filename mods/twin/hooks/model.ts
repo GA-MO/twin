@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-import type { Lane, ReportSummary, Run, Snapshot, Subagent } from '../types'
+import type { Aside, Lane, ReportSummary, Run, Snapshot, Subagent } from '../types'
 import { isQuiet, lane } from './lanes.ts'
 
 export const MAX_BARS = 2
@@ -23,6 +23,8 @@ export const DOT = { live: '#3DB37A', quiet: '#E6A23C', idle: '#8F8D88' } as con
 export const COPY = {
   empty: 'Nothing open',
   elsewhere: 'Waiting in other sessions',
+  aside: 'Set aside',
+  asideDone: 'Set aside. Nothing was closed; it waits in the pane',
   moving: 'In progress',
   show: 'Show',
   hide: 'Hide',
@@ -37,7 +39,7 @@ export const COPY = {
   noReport: 'No report yet: the worker has not finished a turn.',
 }
 
-export type Action = { label: string; text: string; isPrimary?: boolean; isReport?: boolean; isFill?: boolean }
+export type Action = { label: string; text: string; isPrimary?: boolean; isReport?: boolean; isFill?: boolean; isAside?: boolean }
 
 export type Card = { run: Run; key: string; label: string; color: string; ask: string; detail: string; meta: string; actions: Action[] }
 
@@ -51,7 +53,7 @@ export type Progress = { run: Run; isQuiet: boolean; age: string; doing: string;
 
 export type Line = { run: Run; detail: string; age: string }
 
-export type Board = { title: string; summary: string; decide: Card[]; elsewhere: Card[]; moving: Progress[]; footer: string; rest: Line[] }
+export type Board = { title: string; summary: string; decide: Card[]; aside: Card[]; elsewhere: Card[]; moving: Progress[]; footer: string; rest: Line[] }
 
 export type ReportRow = { key: keyof ReportSummary; label: string; lines: string[] }
 
@@ -64,6 +66,7 @@ export type Ctl = {
   markSent: (run: Run, label: string) => void
   expanded: readonly string[]
   toggle: (id: string) => void
+  setAside: (run: Run) => void
   showTheirs: boolean
   setShowTheirs: (v: boolean) => void
   openWeb: (() => void) | null
@@ -81,9 +84,11 @@ export const ago = (ms: number, now: number) => (since(ms, now) === 'now' ? 'jus
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-function split(runs: Run[]) {
+function split(runs: Run[], aside: Aside = {}) {
   const of = (l: Lane) => runs.filter(r => lane(r) === l)
-  return { decide: [...of('you'), ...of('ship')], moving: of('running'), done: of('done') }
+  const isAside = (r: Run) => aside[r.id] === r.turn
+  const ship = of('ship')
+  return { decide: [...of('you'), ...ship.filter(r => !isAside(r))], aside: ship.filter(isAside), moving: of('running'), done: of('done') }
 }
 
 function kindOf(run: Run): Kind {
@@ -106,12 +111,24 @@ const REPORT: Action = { label: 'Report', text: '', isReport: true }
 
 const answer = (run: Run): Action => ({ label: 'Answer', text: `Answer for ${run.id}: `, isPrimary: true, isFill: true })
 
-function actions(run: Run, kind: Kind): Action[] {
+const NOT_NOW: Action = { label: 'Not now', text: '', isAside: true }
+
+const closeJob = (run: Run): Action => ({ label: 'Close job', text: `Close ${run.id}` })
+
+type Place = 'band' | 'pane' | 'aside'
+
+function shipActions(run: Run, place: Place): Action[] {
+  const ship: Action = { label: 'Ship UAT', text: `ship uat ${run.id}`, isPrimary: true }
+  if (place === 'band') return [ship, NOT_NOW]
+  return place === 'pane' ? [ship, NOT_NOW, closeJob(run)] : [ship, closeJob(run)]
+}
+
+function actions(run: Run, kind: Kind, place: Place): Action[] {
   const gates = run.gates.join(', ')
   if (kind === 'approve') return [{ label: `Approve ${gates}`, text: `ok ${gates} ${run.id}`, isPrimary: true }, REPORT]
   if (kind === 'question') return [answer(run), REPORT]
-  if (kind === 'ship') return [{ label: 'Ship UAT', text: `ship uat ${run.id}`, isPrimary: true }, { label: 'Close', text: `Close ${run.id}` }]
-  return [answer(run), { label: 'Close', text: `Close ${run.id}` }, REPORT]
+  if (kind === 'ship') return shipActions(run, place)
+  return [answer(run), closeJob(run), REPORT]
 }
 
 function hereActions(run: Run, kind: Kind): Action[] {
@@ -132,7 +149,7 @@ function whereLabel(run: Run) {
   return `‘${o.name}’ in ${o.where === 'desktop' ? 'Claude Desktop' : 'a terminal'}${o.status === 'busy' ? ', busy' : ''}`
 }
 
-function card(run: Run, now: number, isElsewhere = false): Card {
+function card(run: Run, now: number, place: Place | 'elsewhere'): Card {
   const kind = kindOf(run)
   const question = ask(run, kind)
   return {
@@ -141,22 +158,22 @@ function card(run: Run, now: number, isElsewhere = false): Card {
     label: KINDS[kind].label,
     color: KINDS[kind].color,
     ask: question,
-    detail: isElsewhere ? `Waiting in ${whereLabel(run)}` : run.doing === question ? '' : run.doing,
+    detail: place === 'elsewhere' ? `Waiting in ${whereLabel(run)}` : run.doing === question ? '' : run.doing,
     meta: `${run.project} · ${ago(run.activeAt, now)}`,
-    actions: isElsewhere ? hereActions(run, kind) : actions(run, kind),
+    actions: place === 'elsewhere' ? hereActions(run, kind) : actions(run, kind, place),
   }
 }
 
 const count = (n: number, text: string, isStrong = false): Fact[] => (n > 0 ? [{ text: `${n} ${text}`, isStrong }] : [])
 
-export function band(snap: Snapshot | null, now: number): Band | null {
+export function band(snap: Snapshot | null, now: number, setAside: Aside): Band | null {
   if (!snap) return null
-  const { decide, moving } = split(snap.runs)
+  const { decide, aside, moving } = split(snap.runs, setAside)
   const elsewhere = split(snap.theirs).decide
-  if (decide.length + moving.length + elsewhere.length === 0) return null
+  if (decide.length + aside.length + moving.length + elsewhere.length === 0) return null
   return {
-    cards: decide.slice(0, MAX_BARS).map(r => card(r, now)),
-    facts: [...count(decide.length, 'waiting on you', true), ...count(moving.length, 'in progress'), ...count(elsewhere.length, 'waiting in other sessions')],
+    cards: decide.slice(0, MAX_BARS).map(r => card(r, now, 'band')),
+    facts: [...count(decide.length, 'waiting on you', true), ...count(moving.length, 'in progress'), ...count(aside.length, 'set aside'), ...count(elsewhere.length, 'waiting in other sessions')],
     isLive: moving.length > 0,
   }
 }
@@ -194,17 +211,18 @@ function progress(run: Run, now: number, isOpen: boolean): Progress {
   }
 }
 
-export function board(snap: Snapshot | null, now: number, expanded: readonly string[]): Board | null {
+export function board(snap: Snapshot | null, now: number, expanded: readonly string[], setAside: Aside): Board | null {
   if (!snap || snap.runs.length + snap.theirs.length === 0) return null
-  const { decide, moving, done } = split(snap.runs)
+  const { decide, aside, moving, done } = split(snap.runs, setAside)
   const elsewhere = split(snap.theirs).decide
   const quietTheirs = snap.theirs.filter(r => !elsewhere.includes(r))
   const live = moving.flatMap(r => r.agents).filter(a => a.isRunning).length
   return {
     title: decide.length > 0 ? `${decide.length} waiting on you` : 'Nothing waiting on you',
     summary: moving.length > 0 ? `${moving.length} in progress${live > 0 ? ` · ${plural(live, 'agent')} working` : ''}` : snap.runs.length > 0 ? 'All workers idle' : 'No runs from this session yet',
-    decide: decide.map(r => card(r, now)),
-    elsewhere: elsewhere.map(r => card(r, now, true)),
+    decide: decide.map(r => card(r, now, 'pane')),
+    aside: aside.map(r => card(r, now, 'aside')),
+    elsewhere: elsewhere.map(r => card(r, now, 'elsewhere')),
     moving: moving.map(r => progress(r, now, expanded.includes(r.id))),
     footer: [...count(done.length, 'done'), ...count(quietTheirs.length, 'in other sessions')].map(f => f.text).join(' · '),
     rest: [...done, ...quietTheirs].map(r => ({ run: r, detail: r.doing || r.project, age: ago(r.activeAt, now) })),
@@ -245,6 +263,7 @@ export function sentNote(run: Run, ctl: Ctl, now: number): string | null {
 
 export function press(ctl: Ctl, run: Run, b: Action) {
   if (b.isReport) return ctl.toggle(reportKey(run.id))
+  if (b.isAside) return ctl.setAside(run)
   if (b.isFill) return ctl.fill(b.text)
   ctl.markSent(run, b.label)
   ctl.act(b.text)

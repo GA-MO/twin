@@ -113,7 +113,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Button', key: 'bar-f-Report' })).toBeDefined()
     await ui.press({ key: 'bar-f-Answer' })
     expect(filled).toEqual(['Answer for f: '])
-    await ui.press({ key: 'bar-f-Close' })
+    await ui.press({ key: 'bar-f-Close job' })
     expect(sent).toEqual(['Close f'])
     await ui.unmount()
   })
@@ -163,7 +163,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /^Needs attention$/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Report' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-e-Answer' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'bar-e-Close' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-e-Close job' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
     await ui.unmount()
   })
@@ -176,7 +176,7 @@ for (const surface of SURFACES) {
     expect(await ui.find({ type: 'Text', text: /^In progress$/ })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'b-Ship UAT' })).toBeDefined()
     expect(await ui.find({ type: 'Button', key: 'e-Answer' })).toBeDefined()
-    expect(await ui.find({ type: 'Button', key: 'e-Close' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'e-Close job' })).toBeDefined()
     await ui.unmount()
   })
 
@@ -186,6 +186,48 @@ for (const surface of SURFACES) {
     await ui.press({ key: 'open' })
     expect(calls).toEqual(['open twin'])
     await ui.unmount()
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`on ${surface} Not now takes a finished job off the band without closing it, and it comes back when the job has something new`, async ($, on) => {
+    const sent: string[] = []
+    on('prompt.submit', (_, e) => {
+      sent.push(e.text)
+      return { text: e.text }
+    })
+    const stored = new Map<string, unknown>([['aside:gone', 1]])
+    on('store.get', (_, e) => ({ value: stored.get(e.key) }))
+    on('store.set', (_, e) => (stored.set(e.key, e.value), { value: undefined }))
+    on('store.delete', (_, e) => (stored.delete(e.key), { value: undefined }))
+    on('store.keys', () => ({ value: [...stored.keys()] }))
+    const ready = { ...RUNS.runs[1]! }
+    const data = { runs: [ready] }
+    await start($, on, '/dev/nok', data)
+    expect([...stored.keys()]).toEqual([])
+    const ui = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Close job' })).toBeUndefined()
+    await ui.press({ key: 'bar-b-Not now' })
+    expect(await ui.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeUndefined()
+    expect(await ui.find({ type: 'Text', text: /1 set aside/ })).toBeDefined()
+    expect(sent).toEqual([])
+    expect(stored.get('aside:b')).toBe(1)
+    await ui.unmount()
+
+    const pane = await $.ui.mount({ plugin: 'twin', component: 'Pane', requestId: 'twin', surface, props: PANE_PROPS })
+    expect(await pane.find({ type: 'Text', text: /Nothing waiting on you/ })).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: /^Set aside$/ })).toBeDefined()
+    expect(await pane.find({ type: 'Button', key: 'b-Not now' })).toBeUndefined()
+    await pane.press({ key: 'b-Close job' })
+    expect(sent).toEqual(['Close b'])
+    await pane.unmount()
+
+    ready.turn = 2
+    await $.session.start({ cwd: '/dev/nok', surface: 'desktop', isInteractive: true })
+    const again = await $.ui.mount({ plugin: 'twin', component: 'AbovePrompt', surface, props: BAND_PROPS })
+    expect(await again.find({ type: 'Button', key: 'bar-b-Ship UAT' })).toBeDefined()
+    await again.unmount()
   })
 }
 

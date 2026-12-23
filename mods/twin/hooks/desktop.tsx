@@ -98,11 +98,11 @@ function CardHead({ ui, card, size }: { ui: Ui; card: Card; size: 'caption' | 'f
   )
 }
 
-function CardBox({ ui, card, ctl, now, isElsewhere = false }: { ui: Ui; card: Card; ctl: Ctl; now: number; isElsewhere?: boolean }) {
+function CardBox({ ui, card, ctl, now, isMuted = false }: { ui: Ui; card: Card; ctl: Ctl; now: number; isMuted?: boolean }) {
   const { Box, Text } = ui
-  const border = isElsewhere ? 'rgba(128,128,128,0.22)' : tint(card.color, 0.32)
+  const border = isMuted ? 'rgba(128,128,128,0.22)' : tint(card.color, 0.32)
   return (
-    <Box flexDirection="column" gap="sm" padding="md" minWidth={0} borderStyle="round" borderColor={border} backgroundColor={isElsewhere ? undefined : tint(card.color, 0.045)}>
+    <Box flexDirection="column" gap="sm" padding="md" minWidth={0} borderStyle="round" borderColor={border} backgroundColor={isMuted ? undefined : tint(card.color, 0.045)}>
       <Box flexDirection="column" gap="xs" minWidth={0}>
         <CardHead ui={ui} card={card} size="caption" />
         <Text size="body" weight="semibold">
@@ -222,10 +222,17 @@ export function DesktopBoard({ ui, board, now, ctl }: { ui: Ui; board: Board; no
           ))}
         </Box>
       )}
+      {board.aside.length > 0 && (
+        <Section ui={ui} title={COPY.aside}>
+          {board.aside.map(card => (
+            <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} isMuted />
+          ))}
+        </Section>
+      )}
       {board.elsewhere.length > 0 && (
         <Section ui={ui} title={COPY.elsewhere}>
           {board.elsewhere.map(card => (
-            <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} isElsewhere />
+            <CardBox key={card.key} ui={ui} card={card} ctl={ctl} now={now} isMuted />
           ))}
         </Section>
       )}

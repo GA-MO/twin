@@ -54,6 +54,7 @@ function App() {
   const [showTheirs, setShowTheirs] = useState(false);
   const [sent, setSent] = useState<string[]>([]);
   const [marked, setMarked] = useState<Record<string, Sent>>({});
+  const [aside, setAside] = useState<Record<string, number>>({});
   const [draft, setDraft] = useState("");
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -72,13 +73,14 @@ function App() {
     markSent: (run, label) => setMarked((m) => ({ ...m, [run.id]: { label, at: Date.now(), turn: run.turn, status: run.status } })),
     expanded,
     toggle: (id) => setExpanded((x) => (x.includes(id) ? x.filter((i) => i !== id) : [...x, id])),
+    setAside: (run) => setAside((a) => ({ ...a, [run.id]: run.turn })),
     showTheirs,
     setShowTheirs,
     openWeb: () => setSent((x) => [...x, "bun twin.ts web --open"]),
     name: snap.name,
   };
-  const bandView = band(snap, now);
-  const boardView = board(snap, now, expanded);
+  const bandView = band(snap, now, aside);
+  const boardView = board(snap, now, expanded, aside);
   const vars = Object.fromEntries(Object.entries(THEMES[theme]).map(([k, v]) => [`--${k}`, v]));
 
   const control = { background: "var(--btn)", color: "var(--text)", border: "1px solid var(--line)", borderRadius: 7, padding: "4px 8px", fontSize: 12, fontFamily: "inherit" };

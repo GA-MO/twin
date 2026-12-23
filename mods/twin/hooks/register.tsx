@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { Run, Snapshot } from '../types'
+import type { Aside, Run, Snapshot } from '../types'
 import { DASH_COPY, DASHBOARD_FILE, DASHBOARD_PANE, dashboardView, parseDashboard } from './dashboard.ts'
 import { DesktopBand, DesktopBoard, DesktopDashboard } from './desktop.tsx'
 import { COPY, band, board, isBusy, type Ctl, type Sent } from './model.ts'
@@ -17,6 +17,7 @@ const DRAW_LOOK_MS = 100
 const snapshot = atom({ plugin: 'twin', key: 'snapshot' } as const, null)
 const dashboardAtom = atom({ plugin: 'twin', key: 'dashboard' } as const, null)
 const expandedAtom = atom({ plugin: 'twin', key: 'expanded' } as const, [] as string[])
+const asideAtom = atom({ plugin: 'twin', key: 'aside' } as const, {} as Aside)
 const theirsAtom = atom({ plugin: 'twin', key: 'showTheirs' } as const, false)
 const nudgeAtom = atom({ plugin: 'twin', key: 'nudge' } as const, 0)
 const sentAtom = atom({ plugin: 'twin', key: 'sent' } as const, {} as Record<string, Sent>)
@@ -69,7 +70,28 @@ async function refresh($: EngineInterface) {
     theirs: parsed.runs.filter(run => !isMine(run)),
     readAt: await $.clock.now(),
   }
+  await loadAside($, parsed.runs.map(run => run.id))
   await update($, snapshot, () => next)
+}
+
+const ASIDE = 'aside:'
+
+async function loadAside($: EngineInterface, open: string[]) {
+  const keys = (await $.store.keys().catch(() => [])).filter(key => key.startsWith(ASIDE))
+  const kept: Aside = {}
+  for (const key of keys) {
+    const id = key.slice(ASIDE.length)
+    const turn = open.includes(id) ? await $.store.get(key).catch(() => undefined) : undefined
+    if (typeof turn === 'number') kept[id] = turn
+    else if (!open.includes(id)) await $.store.delete(key).catch(() => undefined)
+  }
+  if (Object.keys(kept).length) await update($, asideAtom, all => ({ ...all, ...Object.fromEntries(Object.entries(kept).map(([id, turn]) => [id, Math.max(turn, all[id] ?? 0)])) }))
+}
+
+async function setAside($: EngineInterface, run: Run) {
+  await update($, asideAtom, all => ({ ...all, [run.id]: run.turn }))
+  $.ui.toast(COPY.asideDone)
+  await $.store.set(ASIDE + run.id, run.turn).catch(() => undefined)
 }
 
 async function tellNews($: EngineInterface) {
@@ -150,6 +172,7 @@ async function controls($: EngineInterface, surface: string, toggleReport?: (key
     markSent: (run, label) => void $.clock.now().then(at => update($, sentAtom, all => ({ ...all, [run.id]: { label, at, turn: run.turn, status: run.status } }))),
     expanded,
     toggle: id => (toggleReport && id.startsWith('report:') ? toggleReport(id) : toggle(id)),
+    setAside: run => void setAside($, run),
     showTheirs,
     setShowTheirs: next => void update($, theirsAtom, () => next),
     openWeb: surface === 'mobile' ? null : () => void pressWeb($),
@@ -224,7 +247,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     surface = e.surface
     const now = await $.clock.now()
-    const view = band(await read($, snapshot), now)
+    const view = band(await read($, snapshot), now, await read($, asideAtom))
     if (!root || !view || e.props.hasSurvey) {
       frame = undefined
       stopFlow()
@@ -249,7 +272,7 @@ export const register: Register = on => {
     const ui = $.ui.resolve(e)
     const now = await $.clock.now()
     const ctl = await controls($, e.surface)
-    const view = board(await read($, snapshot), now, ctl.expanded)
+    const view = board(await read($, snapshot), now, ctl.expanded, await read($, asideAtom))
     if (!view) {
       return (
         <ui.Box flexDirection="column" gap={1} alignItems="flex-start">
