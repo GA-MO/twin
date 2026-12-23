@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
-import { compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
+import { CHANGELOG, compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const BRANCH = "develop";
@@ -30,12 +30,10 @@ if ((await $`git -C ${ROOT} merge-base --is-ancestor origin/main HEAD`.quiet().n
 
 const tags = (await git("tag", "--list", "v*")).split("\n").map((t) => t.slice(1)).filter((t) => /^\d+\.\d+\.\d+$/.test(t));
 const latest = tags.sort(compareVersions).at(-1) ?? null;
-if (latest && compareVersions(version, latest) <= 0) fail(`package.json says ${version}, but v${latest} is already released`, `bump version in package.json above ${latest} and add a ${"`## x.y.z · YYYY-MM-DD`"} entry to CHANGELOG.md and CHANGELOG.th.md`);
+if (latest && compareVersions(version, latest) <= 0) fail(`package.json says ${version}, but v${latest} is already released`, `bump version in package.json above ${latest} and add a ${"`## x.y.z · YYYY-MM-DD`"} entry to ${CHANGELOG}`);
 
-for (const file of ["CHANGELOG.md", "CHANGELOG.th.md"]) {
-  const newest = parseChangelog(readFileSync(join(ROOT, file), "utf8"))[0];
-  if (newest?.version !== version) fail(`${file} has no entry for ${version} on top`, `add ${"`## " + version + " · " + new Date().toISOString().slice(0, 10) + "`"} with one to five lines of what changed for the owner`);
-}
+const newest = parseChangelog(readFileSync(join(ROOT, CHANGELOG), "utf8"))[0];
+if (newest?.version !== version) fail(`${CHANGELOG} has no entry for ${version} on top`, `add ${"`## " + version + " · " + new Date().toISOString().slice(0, 10) + "`"} with one to five lines of what changed for the owner`);
 
 const checks = [
   ["bunx tsc --noEmit -p .", () => $`bunx tsc --noEmit -p .`],

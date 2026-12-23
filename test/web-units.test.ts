@@ -25,6 +25,7 @@ import type { Task } from "../lib/steps.ts";
 import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
 import { sinceOf } from "../web/format.ts";
+import { changeOf, offerOf } from "../web/ui/release.ts";
 import type { GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
 import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
@@ -199,6 +200,26 @@ test("a file is read line by line, across chunks, inside a long line and without
   expect([...readLines(file)]).toEqual(lines);
   writeFileSync(file, "");
   expect([...readLines(file)]).toEqual([]);
+});
+
+test("a new version introduces itself once, waits after that, and an update says what changed when the page is back", () => {
+  const next = { version: "0.7.0", changes: [], hold: null };
+  const engine = { version: "0.6.0", changes: [], check: null };
+  const never = { offered: null, from: null };
+  expect(offerOf({ ...engine, next }, never)).toBe("new");
+  expect(offerOf({ ...engine, next }, { offered: "0.7.0", from: null })).toBe("seen");
+  expect(offerOf({ ...engine, next: { ...next, version: "0.8.0" } }, { offered: "0.7.0", from: null })).toBe("new");
+  expect(offerOf({ ...engine, next: { ...next, version: null } }, never)).toBe("seen");
+  expect(offerOf({ ...engine, next: null }, never)).toBe("none");
+  expect(offerOf({ ...engine, version: "0.7.0", next: null }, { offered: "0.7.0", from: "0.6.0" })).toBe("updated");
+  expect(offerOf({ ...engine, next }, { offered: "0.7.0", from: "0.6.0" })).toBe("seen");
+});
+
+test("a change splits into its headline and the rest", () => {
+  expect(changeOf("Not now takes any card off the band. Close job is only in the side panel.")).toEqual({ head: "Not now takes any card off the band", more: "Close job is only in the side panel." });
+  expect(changeOf("Run bun twin.ts update, e.g. now. Then open Live.")).toEqual({ head: "Run bun twin.ts update, e.g. now", more: "Then open Live." });
+  expect(changeOf("One line only")).toEqual({ head: "One line only", more: null });
+  expect(changeOf("…2 more in CHANGELOG.md")).toEqual({ head: "…2 more in CHANGELOG.md", more: null });
 });
 
 test("the time of a last action reads as just now, minutes or hours", () => {

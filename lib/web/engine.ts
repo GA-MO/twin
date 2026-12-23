@@ -18,7 +18,7 @@ const installed = () => parseVersion(readFileSync(join(CODE_ROOT, "package.json"
 async function nextVersion(version: string): Promise<NextVersion | null> {
   const [behind, ahead, edited] = await Promise.all([git("rev-list", "--count", "--no-merges", "HEAD..@{upstream}"), git("rev-list", "--count", "@{upstream}..HEAD"), git("diff", "--name-only", "HEAD")]);
   if (!Number(behind)) return null;
-  const [pkg, changelog] = await Promise.all([git("show", "@{upstream}:package.json"), git("show", `@{upstream}:${CHANGELOG()}`)]);
+  const [pkg, changelog] = await Promise.all([git("show", "@{upstream}:package.json"), git("show", `@{upstream}:${CHANGELOG}`)]);
   const next = pkg === null ? null : parseVersion(pkg);
   const isNewer = next !== null && compareVersions(next, version) > 0;
   return { version: isNewer ? next : null, changes: isNewer ? changesIn(changelog ?? "", version, next) : [], hold: Number(ahead) ? "own-commits" : edited ? "own-edits" : null };

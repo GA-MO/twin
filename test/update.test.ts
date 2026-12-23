@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ACT_HEADER } from "../lib/web/guard.ts";
+import { CHANGELOG } from "../lib/version.ts";
 import type { Engine } from "../lib/web/types.ts";
 import { freePort } from "./web-fixture.ts";
 
@@ -44,11 +45,9 @@ function release(version: string, changes: string[]) {
   sh(author, ["git", "pull", "-q", "--ff-only"]);
   const pkg = JSON.parse(readFileSync(join(author, "package.json"), "utf8"));
   writeFileSync(join(author, "package.json"), `${JSON.stringify({ ...pkg, version }, null, 2)}\n`);
-  for (const file of ["CHANGELOG.md", "CHANGELOG.th.md"]) {
-    const text = readFileSync(join(author, file), "utf8");
-    const at = text.indexOf("\n## ");
-    writeFileSync(join(author, file), `${text.slice(0, at)}\n## ${version} · 2026-12-09\n\n${changes.map((c) => `- ${c}`).join("\n")}\n${text.slice(at)}`);
-  }
+  const text = readFileSync(join(author, CHANGELOG), "utf8");
+  const at = text.indexOf("\n## ");
+  writeFileSync(join(author, CHANGELOG), `${text.slice(0, at)}\n## ${version} · 2026-12-09\n\n${changes.map((c) => `- ${c}`).join("\n")}\n${text.slice(at)}`);
   sh(author, ["git", "commit", "-qam", `release ${version}`]);
   sh(author, ["git", "push", "-q"]);
 }
@@ -108,7 +107,7 @@ test("update shows the old version, the new one and what changed in at most five
   const head = lines.findIndex((l) => l.includes(`อัปเดต ${PATCHED} → ${AFTER} จาก origin/main`));
   expect(head).toBeGreaterThanOrEqual(0);
   const changes = lines.slice(head + 1).filter((l, i, all) => l.startsWith("  ") && all.slice(0, i).every((p) => p.startsWith("  ")));
-  expect(changes).toEqual([`  ${AFTER}: สี่`, `  ${AFTER}: ห้า`, `  ${AFTER}: หก`, `  ${NEXT}: หนึ่ง`, "  …อีก 2 เรื่องใน CHANGELOG.th.md"]);
+  expect(changes).toEqual([`  ${AFTER}: สี่`, `  ${AFTER}: ห้า`, `  ${AFTER}: หก`, `  ${NEXT}: หนึ่ง`, "  …2 more in CHANGELOG.md"]);
   expect(r.out).not.toContain(`release ${NEXT}`);
   expect(sh(repo, ["git", "rev-parse", "HEAD"])).toBe(sh(author, ["git", "rev-parse", "HEAD"]));
   expect(existsSync(join(repo, "mods/.claude-plugin/marketplace.json"))).toBe(true);

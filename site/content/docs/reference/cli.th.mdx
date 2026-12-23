@@ -38,7 +38,7 @@ bun twin.ts doctor [1|2|3|all]
 
 ### `bun twin.ts update`
 
-ดึง checkout นี้ไปที่ upstream ของ branch แบบ fast-forward รัน `bun install --frozen-lockfile` แล้ว setup ซ้ำด้วย scope และตารางเวลาที่คุณเลือกไว้ แล้วบอกรุ่นเดิม รุ่นใหม่ และสิ่งที่เปลี่ยนไม่เกิน 5 บรรทัดจาก `CHANGELOG.th.md` อัปเดตที่ไม่ขึ้นรุ่นใหม่จะบอกว่าเป็นแก้เล็กน้อยและชี้ไปที่ `git log` ถ้าไฟล์ engine มีการแก้ที่ยังไม่ commit จะหยุดและบอกชื่อไฟล์ และหยุดถ้า branch มี commit ที่ upstream ไม่มี ถ้า `bun install` ของรุ่นใหม่ไม่ผ่านจะถอยกลับรุ่นเดิม จบแล้วรีเฟรช collector `update` ให้ brief เลิกบอกว่ามีรุ่นใหม่
+ดึง checkout นี้ไปที่ upstream ของ branch แบบ fast-forward รัน `bun install --frozen-lockfile` แล้ว setup ซ้ำด้วย scope และตารางเวลาที่คุณเลือกไว้ แล้วบอกรุ่นเดิม รุ่นใหม่ และสิ่งที่เปลี่ยนไม่เกิน 5 บรรทัดจาก `CHANGELOG.md` (ภาษาอังกฤษ) อัปเดตที่ไม่ขึ้นรุ่นใหม่จะบอกว่าเป็นแก้เล็กน้อยและชี้ไปที่ `git log` ถ้าไฟล์ engine มีการแก้ที่ยังไม่ commit จะหยุดและบอกชื่อไฟล์ และหยุดถ้า branch มี commit ที่ upstream ไม่มี ถ้า `bun install` ของรุ่นใหม่ไม่ผ่านจะถอยกลับรุ่นเดิม จบแล้วรีเฟรช collector `update` ให้ brief เลิกบอกว่ามีรุ่นใหม่
 
 ### `bun twin.ts uninstall`
 

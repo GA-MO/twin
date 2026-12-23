@@ -1,23 +1,32 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { CHANGES_SHOWN, changesIn, compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
+import { CHANGELOG, CHANGES_SHOWN, changesIn, compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
+import { changeOf } from "../web/ui/release.ts";
 
 const ROOT = dirname(import.meta.dir);
+const HEAD_CHARS = 60;
 const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
 
-test("package.json has the version the newest entry of both changelogs names, and every entry says what changed in one to five lines", () => {
+test("package.json has the version the newest changelog entry names, and every entry says what changed in one to five lines", () => {
   const version = parseVersion(read("package.json"));
   expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-  const en = parseChangelog(read("CHANGELOG.md"));
-  const th = parseChangelog(read("CHANGELOG.th.md"));
-  expect(en[0]?.version).toBe(version!);
-  expect(th.map((r) => r.version)).toEqual(en.map((r) => r.version));
-  for (const r of [...en, ...th]) {
+  const all = parseChangelog(read(CHANGELOG));
+  expect(all[0]?.version).toBe(version!);
+  for (const r of all) {
     expect(r.changes.length).toBeGreaterThanOrEqual(1);
     expect(r.changes.length).toBeLessThanOrEqual(CHANGES_SHOWN);
   }
-  expect([...en.map((r) => r.version)].sort((a, b) => compareVersions(b, a))).toEqual(en.map((r) => r.version));
+  expect([...all.map((r) => r.version)].sort((a, b) => compareVersions(b, a))).toEqual(all.map((r) => r.version));
+});
+
+test("the changelog is in English, and each line of the newest entry opens with a sentence short enough for the update panel", () => {
+  expect(read(CHANGELOG)).not.toMatch(/[\u0E00-\u0E7F]/);
+  for (const change of parseChangelog(read(CHANGELOG))[0]!.changes) {
+    const { head, more } = changeOf(change);
+    expect(head.length).toBeLessThanOrEqual(HEAD_CHARS);
+    expect(more).not.toBeNull();
+  }
 });
 
 test("versions compare by number, not by text", () => {

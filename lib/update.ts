@@ -56,7 +56,7 @@ export async function available(): Promise<Available | null> {
   if (!upstream) return null;
   await out("fetch", "--quiet");
   const subjects = (await out("log", "--no-merges", "--format=%s", `HEAD..${upstream}`)).split("\n").filter(Boolean);
-  return { upstream, subjects, version: await versionAt(upstream), changelog: (await git("show", `${upstream}:${CHANGELOG()}`)).text() };
+  return { upstream, subjects, version: await versionAt(upstream), changelog: (await git("show", `${upstream}:${CHANGELOG}`)).text() };
 }
 
 export async function update(): Promise<string[]> {

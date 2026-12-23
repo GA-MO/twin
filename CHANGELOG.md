@@ -2,13 +2,19 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.6.1 · 2026-12-24
+
+- Updating is easy to follow. The panel lists what is new in short lines, the button stays in view on a small screen, and after the update the page tells you what changed.
+- A new version introduces itself once. Press Later and it waits at the top right.
+- Your agent and its workers are on every page. What it decided for you reads as a conversation, and project cards, job details and jobs on a note show the worker and how it is doing.
+
 ## 0.6.0 · 2026-12-24
 
-- On Live, the card of a working job says what the worker did last and how long ago. Jobs you send from now on list their own steps in plain words, so the card also shows the step it is on and a bar, such as 2 of 6.
-- A number on the line to a job counts how many times your agent answered or approved it for you. Press it to read what was asked and what your agent said, in orange when you changed it later. This needs your yes to reading Claude Code chats.
-- Your agent's identity has versions. `bun twin.ts identity log` lists them with the reason for each, `identity diff` shows what changed, and `identity restore` takes back only the part you name.
-- Not now takes any card off the band, not only a finished job, and Close job is only in the side panel. Type `/reload-plugins` in an open chat to see it.
-- Every session starts lighter, because your rules load without the reasons behind them, which stay in your files. On a Mac, the daily cleanup also clears copies of itself that Chrome leaves behind.
+- Live says what each worker did last. The card also says how long ago, and jobs you send from now on show the step they are on and a bar, such as 2 of 6.
+- See how often your agent answered for you. A number on the line to a job counts its answers and approvals. Press it to read them, in orange when you changed one later. This needs your yes to reading Claude Code chats.
+- Your agent's identity has versions. Run `bun twin.ts identity log` to list them with the reason for each, `identity diff` to see what changed, and `identity restore` to take back only the part you name.
+- Not now takes any card off the band. Close job is only in the side panel. Type `/reload-plugins` in an open chat to see it.
+- Every session starts lighter. Your rules load without the reasons behind them, which stay in your files. On a Mac, the daily cleanup also clears copies of itself that Chrome leaves behind.
 
 ## 0.5.1 · 2026-12-23
 

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { lang, tr } from "./lang.ts";
+import { tr } from "./lang.ts";
 import { CODE_ROOT } from "./profile.ts";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -44,15 +44,15 @@ export function parseChangelog(text: string): Release[] {
   return releases;
 }
 
-export const CHANGELOG = () => (lang() === "th" ? "CHANGELOG.th.md" : "CHANGELOG.md");
+export const CHANGELOG = "CHANGELOG.md";
 
 export function changesBetween(from: string | null, to: string, root = CODE_ROOT): string[] {
-  const file = join(root, CHANGELOG());
+  const file = join(root, CHANGELOG);
   return existsSync(file) ? changesIn(readFileSync(file, "utf8"), from, to) : [];
 }
 
 export function changesOf(version: string, root = CODE_ROOT): string[] {
-  const file = join(root, CHANGELOG());
+  const file = join(root, CHANGELOG);
   return existsSync(file) ? (parseChangelog(readFileSync(file, "utf8")).find((r) => r.version === version)?.changes ?? []) : [];
 }
 
@@ -61,5 +61,5 @@ export function changesIn(changelog: string, from: string | null, to: string): s
   const lines = releases.flatMap((r) => (releases.length > 1 ? r.changes.map((c) => `${r.version}: ${c}`) : r.changes));
   if (lines.length <= CHANGES_SHOWN) return lines;
   const more = lines.length - (CHANGES_SHOWN - 1);
-  return [...lines.slice(0, CHANGES_SHOWN - 1), tr(`…อีก ${more} เรื่องใน ${CHANGELOG()}`, `…${more} more in ${CHANGELOG()}`)];
+  return [...lines.slice(0, CHANGES_SHOWN - 1), `…${more} more in ${CHANGELOG}`];
 }
