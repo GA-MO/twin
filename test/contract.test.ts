@@ -49,6 +49,14 @@ test("with pstack the worker copies the playbook's steps into its task list and 
   }
 });
 
+test("both methods have the worker list its own plain steps and mark them while it works", () => {
+  for (const method of [{ kind: "lean" } as const, { kind: "poteto", dir: "/p" } as const]) {
+    const text = contract("nok", method);
+    expect(text).toContain("three to seven TaskCreate items for this job");
+    expect(text).toContain("in_progress");
+  }
+});
+
 test("a brief missing its kind's lines is refused with what is missing", () => {
   expect(() => parseBrief(BRIEF.replace(/^คงไว้:.*$/m, ""), "nok", { kind: "lean" })).toThrow("คงไว้");
   for (const title of ["", "แก้ปุ่มบันทึก", "Fix ".repeat(20)]) expect(() => parseBrief(BRIEF.replace(/^title:.*$/m, `title: ${title}`), "nok", { kind: "lean" })).toThrow("title: <ชื่องานภาษาอังกฤษ");
