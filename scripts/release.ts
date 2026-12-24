@@ -38,6 +38,7 @@ if (newest?.version !== version) fail(`${CHANGELOG} has no entry for ${version} 
 const checks = [
   ["bunx tsc --noEmit -p .", () => $`bunx tsc --noEmit -p .`],
   ["bun test test/version.test.ts", () => $`bun test test/version.test.ts`],
+  ["bun test test/mods-kept.test.ts", () => $`bun test test/mods-kept.test.ts`],
 ] as const;
 for (const [name, run] of checks) if ((await run().cwd(ROOT).quiet().nothrow()).exitCode !== 0) fail(`${name} failed`, `run ${name}, fix what it names, commit, then release again`);
 

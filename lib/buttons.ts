@@ -8,7 +8,7 @@ export const BUTTONS_FILE = join(PROFILE_DIR, "buttons.json");
 const NAMES = { project: ["project"], note: ["note", "title", "project", "kind"], job: ["job", "title", "project", "state"] } as const;
 const PLACE = /\{([^{}]*)\}/g;
 
-const Button = z
+export const Button = z
   .strictObject({ on: z.enum(["project", "note", "job"]), label: z.string().trim().min(1).max(40), say: z.string().trim().min(1).max(4_000), only: z.array(z.string().min(1)).min(1).optional() })
   .superRefine((b, ctx) => {
     const known: readonly string[] = NAMES[b.on];

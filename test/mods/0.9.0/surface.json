@@ -1,0 +1,3904 @@
+{
+ "gives": {
+  "data todo": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "project": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "due": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "from": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "project",
+     "due",
+     "from"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data jobs": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "turn": {
+      "type": "number"
+     },
+     "project": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "working",
+       "asking",
+       "stuck",
+       "paused",
+       "ship",
+       "done"
+      ]
+     },
+     "now": {
+      "type": "string"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "done": {
+          "type": "number"
+         },
+         "of": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "title",
+         "done",
+         "of"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "needs": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "question",
+           "approve",
+           "pick",
+           "stuck",
+           "land"
+          ]
+         },
+         "text": {
+          "type": "string"
+         },
+         "questions": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "answers": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "gates": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "picks": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "id": {
+             "type": "string"
+            },
+            "part": {
+             "type": "string"
+            },
+            "options": {
+             "type": "array",
+             "items": {
+              "type": "object",
+              "properties": {
+               "name": {
+                "type": "string"
+               },
+               "why": {
+                "type": "string"
+               }
+              },
+              "required": [
+               "name",
+               "why"
+              ],
+              "additionalProperties": false
+             }
+            }
+           },
+           "required": [
+            "id",
+            "part",
+            "options"
+           ],
+           "additionalProperties": false
+          }
+         }
+        },
+        "required": [
+         "kind",
+         "text",
+         "questions",
+         "answers",
+         "gates",
+         "picks"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "helpers": {
+      "type": "number"
+     },
+     "startedAt": {
+      "type": "number"
+     },
+     "activeAt": {
+      "type": "number"
+     },
+     "finishedAt": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "turn",
+     "project",
+     "title",
+     "state",
+     "now",
+     "steps",
+     "needs",
+     "helpers",
+     "startedAt",
+     "activeAt",
+     "finishedAt"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data projects": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "branch": {
+      "type": "string"
+     },
+     "changed": {
+      "type": "number"
+     },
+     "unpushed": {
+      "type": "number"
+     },
+     "lastCommitDays": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "isOpen": {
+      "type": "boolean"
+     },
+     "next": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "work": {
+      "type": "array",
+      "items": {
+       "type": "number"
+      }
+     }
+    },
+    "required": [
+     "name",
+     "branch",
+     "changed",
+     "unpushed",
+     "lastCommitDays",
+     "isOpen",
+     "next",
+     "work"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data notes": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "file": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "idea",
+       "todo",
+       "decision",
+       "fact",
+       "meeting",
+       "seed",
+       "feedback"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "open",
+       "thinking",
+       "started",
+       "done",
+       "dropped"
+      ]
+     },
+     "project": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "due": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "waiting": {
+      "anyOf": [
+       {
+        "type": "object",
+        "properties": {
+         "who": {
+          "type": "string"
+         },
+         "since": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "who",
+         "since"
+        ],
+        "additionalProperties": false
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "next": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "steps": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "detail": {
+         "type": "string"
+        },
+        "state": {
+         "type": "string",
+         "enum": [
+          "done",
+          "open",
+          "cut"
+         ]
+        },
+        "at": {
+         "type": "number"
+        },
+        "line": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "name",
+        "detail",
+        "state",
+        "at",
+        "line"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "changedAt": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "file",
+     "title",
+     "kind",
+     "status",
+     "project",
+     "due",
+     "waiting",
+     "next",
+     "steps",
+     "changedAt"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data meetings": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "start": {
+      "type": "number"
+     },
+     "end": {
+      "type": "number"
+     },
+     "isAllDay": {
+      "type": "boolean"
+     },
+     "calendar": {
+      "type": "string"
+     },
+     "place": {
+      "type": "string"
+     },
+     "link": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "people": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "title",
+     "start",
+     "end",
+     "isAllDay",
+     "calendar",
+     "place",
+     "link",
+     "people"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data growth": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "weeks": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "from": {
+        "type": "string"
+       },
+       "to": {
+        "type": "string"
+       },
+       "jobs": {
+        "type": "number"
+       },
+       "leftAlone": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "from",
+       "to",
+       "jobs",
+       "leftAlone"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "lessons": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "times": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        }
+       },
+       "days": {
+        "type": "number"
+       },
+       "isLearned": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "id",
+       "title",
+       "times",
+       "days",
+       "isLearned"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "weeks",
+    "lessons"
+   ],
+   "additionalProperties": false
+  },
+  "data decisions": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "at": {
+      "type": "number"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "answer",
+       "approve",
+       "close",
+       "dispatch"
+      ]
+     },
+     "project": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "job": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "wasChanged": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "at",
+     "kind",
+     "project",
+     "job",
+     "title",
+     "wasChanged"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data days": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "type": "string"
+        },
+        "messages": {
+         "type": "number"
+        },
+        "commits": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "name",
+        "messages",
+        "commits"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "date",
+     "projects"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data news": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "summary": {
+      "type": "string"
+     },
+     "idea": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "group": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "project": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "score": {
+      "type": "number"
+     },
+     "link": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "summary",
+     "idea",
+     "group",
+     "from",
+     "project",
+     "score",
+     "link"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data packages": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "project": {
+      "type": "string"
+     },
+     "advisories": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "package": {
+         "type": "string"
+        },
+        "severity": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "package",
+        "severity"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "behind": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "package": {
+         "type": "string"
+        },
+        "current": {
+         "type": "string"
+        },
+        "latest": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "package",
+        "current",
+        "latest"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "project",
+     "advisories",
+     "behind"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data disk": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "anyOf": [
+    {
+     "type": "object",
+     "properties": {
+      "free": {
+       "type": "number"
+      },
+      "used": {
+       "type": "number"
+      },
+      "total": {
+       "type": "number"
+      },
+      "largest": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "bytes": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "name",
+         "bytes"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "free",
+      "used",
+      "total",
+      "largest"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "data repeats": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "as": {
+      "type": "string",
+      "enum": [
+       "skill",
+       "command"
+      ]
+     },
+     "times": {
+      "type": "number"
+     },
+     "days": {
+      "type": "number"
+     },
+     "project": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "title",
+     "as",
+     "times",
+     "days",
+     "project"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data inbox": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "at": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "isTaken": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "title",
+     "text",
+     "at",
+     "isTaken"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "data about": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "look": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "helper": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "twin": {
+       "type": "object",
+       "properties": {
+        "picture": {
+         "type": "string"
+        },
+        "eyes": {
+         "type": "string",
+         "enum": [
+          "dark",
+          "light",
+          "glow",
+          "big"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "array",
+           "prefixItems": [
+            {
+             "type": "number"
+            },
+            {
+             "type": "number"
+            }
+           ],
+           "items": false,
+           "minItems": 2,
+           "maxItems": 2
+          },
+          {
+           "type": "array",
+           "prefixItems": [
+            {
+             "type": "number"
+            },
+            {
+             "type": "number"
+            }
+           ],
+           "items": false,
+           "minItems": 2,
+           "maxItems": 2
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "w": {
+         "type": "number"
+        },
+        "h": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "picture",
+        "eyes",
+        "at",
+        "w",
+        "h"
+       ],
+       "additionalProperties": false
+      },
+      "worker": {
+       "type": "object",
+       "properties": {
+        "picture": {
+         "type": "string"
+        },
+        "eyes": {
+         "type": "string",
+         "enum": [
+          "dark",
+          "light",
+          "glow",
+          "big"
+         ]
+        },
+        "at": {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "array",
+           "prefixItems": [
+            {
+             "type": "number"
+            },
+            {
+             "type": "number"
+            }
+           ],
+           "items": false,
+           "minItems": 2,
+           "maxItems": 2
+          },
+          {
+           "type": "array",
+           "prefixItems": [
+            {
+             "type": "number"
+            },
+            {
+             "type": "number"
+            }
+           ],
+           "items": false,
+           "minItems": 2,
+           "maxItems": 2
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        },
+        "w": {
+         "type": "number"
+        },
+        "h": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "picture",
+        "eyes",
+        "at",
+        "w",
+        "h"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "id",
+      "name",
+      "helper",
+      "twin",
+      "worker"
+     ],
+     "additionalProperties": false
+    },
+    "skills": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "isOwn": {
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "name",
+       "isOwn"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "connections": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "title"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "may": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "what": {
+        "type": "string"
+       },
+       "how": {
+        "type": "string",
+        "enum": [
+         "observe",
+         "ask",
+         "draft",
+         "tell",
+         "silent"
+        ]
+       }
+      },
+      "required": [
+       "what",
+       "how"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "knows": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "subject": {
+        "type": "string"
+       },
+       "sure": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "subject",
+       "sure"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "name",
+    "look",
+    "skills",
+    "connections",
+    "may",
+    "knows"
+   ],
+   "additionalProperties": false
+  },
+  "data update": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "version": {
+     "type": "string"
+    },
+    "next": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "changes": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "version",
+    "next",
+    "changes"
+   ],
+   "additionalProperties": false
+  },
+  "data collector:<name>": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "anyOf": [
+    {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "ok",
+        "off",
+        "error"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "ranAt": {
+       "type": "number"
+      },
+      "okAt": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "text": {
+       "type": "string"
+      },
+      "items": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "project": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "due": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "title",
+         "project",
+         "due"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "data": {}
+     },
+     "required": [
+      "name",
+      "title",
+      "status",
+      "why",
+      "ranAt",
+      "okAt",
+      "text",
+      "items",
+      "data"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "null"
+    }
+   ]
+  },
+  "event job.started": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "turn": {
+       "type": "number"
+      },
+      "project": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "working",
+        "asking",
+        "stuck",
+        "paused",
+        "ship",
+        "done"
+       ]
+      },
+      "now": {
+       "type": "string"
+      },
+      "steps": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "done": {
+           "type": "number"
+          },
+          "of": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "title",
+          "done",
+          "of"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "needs": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "question",
+            "approve",
+            "pick",
+            "stuck",
+            "land"
+           ]
+          },
+          "text": {
+           "type": "string"
+          },
+          "questions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "answers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "gates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "picks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "part": {
+              "type": "string"
+             },
+             "options": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "why": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "name",
+                "why"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "id",
+             "part",
+             "options"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "questions",
+          "answers",
+          "gates",
+          "picks"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "helpers": {
+       "type": "number"
+      },
+      "startedAt": {
+       "type": "number"
+      },
+      "activeAt": {
+       "type": "number"
+      },
+      "finishedAt": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "turn",
+      "project",
+      "title",
+      "state",
+      "now",
+      "steps",
+      "needs",
+      "helpers",
+      "startedAt",
+      "activeAt",
+      "finishedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "additionalProperties": false
+  },
+  "event job.asks": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "turn": {
+       "type": "number"
+      },
+      "project": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "working",
+        "asking",
+        "stuck",
+        "paused",
+        "ship",
+        "done"
+       ]
+      },
+      "now": {
+       "type": "string"
+      },
+      "steps": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "done": {
+           "type": "number"
+          },
+          "of": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "title",
+          "done",
+          "of"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "needs": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "question",
+            "approve",
+            "pick",
+            "stuck",
+            "land"
+           ]
+          },
+          "text": {
+           "type": "string"
+          },
+          "questions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "answers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "gates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "picks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "part": {
+              "type": "string"
+             },
+             "options": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "why": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "name",
+                "why"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "id",
+             "part",
+             "options"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "questions",
+          "answers",
+          "gates",
+          "picks"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "helpers": {
+       "type": "number"
+      },
+      "startedAt": {
+       "type": "number"
+      },
+      "activeAt": {
+       "type": "number"
+      },
+      "finishedAt": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "turn",
+      "project",
+      "title",
+      "state",
+      "now",
+      "steps",
+      "needs",
+      "helpers",
+      "startedAt",
+      "activeAt",
+      "finishedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "additionalProperties": false
+  },
+  "event job.stuck": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "turn": {
+       "type": "number"
+      },
+      "project": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "working",
+        "asking",
+        "stuck",
+        "paused",
+        "ship",
+        "done"
+       ]
+      },
+      "now": {
+       "type": "string"
+      },
+      "steps": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "done": {
+           "type": "number"
+          },
+          "of": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "title",
+          "done",
+          "of"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "needs": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "question",
+            "approve",
+            "pick",
+            "stuck",
+            "land"
+           ]
+          },
+          "text": {
+           "type": "string"
+          },
+          "questions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "answers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "gates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "picks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "part": {
+              "type": "string"
+             },
+             "options": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "why": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "name",
+                "why"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "id",
+             "part",
+             "options"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "questions",
+          "answers",
+          "gates",
+          "picks"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "helpers": {
+       "type": "number"
+      },
+      "startedAt": {
+       "type": "number"
+      },
+      "activeAt": {
+       "type": "number"
+      },
+      "finishedAt": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "turn",
+      "project",
+      "title",
+      "state",
+      "now",
+      "steps",
+      "needs",
+      "helpers",
+      "startedAt",
+      "activeAt",
+      "finishedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "additionalProperties": false
+  },
+  "event job.done": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "turn": {
+       "type": "number"
+      },
+      "project": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "working",
+        "asking",
+        "stuck",
+        "paused",
+        "ship",
+        "done"
+       ]
+      },
+      "now": {
+       "type": "string"
+      },
+      "steps": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "done": {
+           "type": "number"
+          },
+          "of": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "title",
+          "done",
+          "of"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "needs": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "question",
+            "approve",
+            "pick",
+            "stuck",
+            "land"
+           ]
+          },
+          "text": {
+           "type": "string"
+          },
+          "questions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "answers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "gates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "picks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "part": {
+              "type": "string"
+             },
+             "options": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "why": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "name",
+                "why"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "id",
+             "part",
+             "options"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "questions",
+          "answers",
+          "gates",
+          "picks"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "helpers": {
+       "type": "number"
+      },
+      "startedAt": {
+       "type": "number"
+      },
+      "activeAt": {
+       "type": "number"
+      },
+      "finishedAt": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "turn",
+      "project",
+      "title",
+      "state",
+      "now",
+      "steps",
+      "needs",
+      "helpers",
+      "startedAt",
+      "activeAt",
+      "finishedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "additionalProperties": false
+  },
+  "event job.closed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "turn": {
+       "type": "number"
+      },
+      "project": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string",
+       "enum": [
+        "working",
+        "asking",
+        "stuck",
+        "paused",
+        "ship",
+        "done"
+       ]
+      },
+      "now": {
+       "type": "string"
+      },
+      "steps": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "title": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "done": {
+           "type": "number"
+          },
+          "of": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "title",
+          "done",
+          "of"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "needs": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "question",
+            "approve",
+            "pick",
+            "stuck",
+            "land"
+           ]
+          },
+          "text": {
+           "type": "string"
+          },
+          "questions": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "answers": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "gates": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "picks": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "id": {
+              "type": "string"
+             },
+             "part": {
+              "type": "string"
+             },
+             "options": {
+              "type": "array",
+              "items": {
+               "type": "object",
+               "properties": {
+                "name": {
+                 "type": "string"
+                },
+                "why": {
+                 "type": "string"
+                }
+               },
+               "required": [
+                "name",
+                "why"
+               ],
+               "additionalProperties": false
+              }
+             }
+            },
+            "required": [
+             "id",
+             "part",
+             "options"
+            ],
+            "additionalProperties": false
+           }
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "questions",
+          "answers",
+          "gates",
+          "picks"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "helpers": {
+       "type": "number"
+      },
+      "startedAt": {
+       "type": "number"
+      },
+      "activeAt": {
+       "type": "number"
+      },
+      "finishedAt": {
+       "type": [
+        "number",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "turn",
+      "project",
+      "title",
+      "state",
+      "now",
+      "steps",
+      "needs",
+      "helpers",
+      "startedAt",
+      "activeAt",
+      "finishedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "additionalProperties": false
+  },
+  "event note.added": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "note": {
+     "type": "object",
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "idea",
+        "todo",
+        "decision",
+        "fact",
+        "meeting",
+        "seed",
+        "feedback"
+       ]
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "open",
+        "thinking",
+        "started",
+        "done",
+        "dropped"
+       ]
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "due": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "waiting": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "who": {
+           "type": "string"
+          },
+          "since": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "who",
+          "since"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "next": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "detail": {
+          "type": "string"
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "done",
+           "open",
+           "cut"
+          ]
+         },
+         "at": {
+          "type": "number"
+         },
+         "line": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "detail",
+         "state",
+         "at",
+         "line"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "changedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "file",
+      "title",
+      "kind",
+      "status",
+      "project",
+      "due",
+      "waiting",
+      "next",
+      "steps",
+      "changedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "event note.changed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "note": {
+     "type": "object",
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "idea",
+        "todo",
+        "decision",
+        "fact",
+        "meeting",
+        "seed",
+        "feedback"
+       ]
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "open",
+        "thinking",
+        "started",
+        "done",
+        "dropped"
+       ]
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "due": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "waiting": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "who": {
+           "type": "string"
+          },
+          "since": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "who",
+          "since"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "next": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "detail": {
+          "type": "string"
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "done",
+           "open",
+           "cut"
+          ]
+         },
+         "at": {
+          "type": "number"
+         },
+         "line": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "detail",
+         "state",
+         "at",
+         "line"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "changedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "file",
+      "title",
+      "kind",
+      "status",
+      "project",
+      "due",
+      "waiting",
+      "next",
+      "steps",
+      "changedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "event note.due": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "note": {
+     "type": "object",
+     "properties": {
+      "file": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "idea",
+        "todo",
+        "decision",
+        "fact",
+        "meeting",
+        "seed",
+        "feedback"
+       ]
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "open",
+        "thinking",
+        "started",
+        "done",
+        "dropped"
+       ]
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "due": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "waiting": {
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "who": {
+           "type": "string"
+          },
+          "since": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "who",
+          "since"
+         ],
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "next": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "detail": {
+          "type": "string"
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "done",
+           "open",
+           "cut"
+          ]
+         },
+         "at": {
+          "type": "number"
+         },
+         "line": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "detail",
+         "state",
+         "at",
+         "line"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "changedAt": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "file",
+      "title",
+      "kind",
+      "status",
+      "project",
+      "due",
+      "waiting",
+      "next",
+      "steps",
+      "changedAt"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "note"
+   ],
+   "additionalProperties": false
+  },
+  "event todo.added": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "todo": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "due": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "from": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "title",
+      "project",
+      "due",
+      "from"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "todo"
+   ],
+   "additionalProperties": false
+  },
+  "event todo.cleared": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "todo": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "project": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "due": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "from": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "title",
+      "project",
+      "due",
+      "from"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "todo"
+   ],
+   "additionalProperties": false
+  },
+  "event meeting.soon": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "meeting": {
+     "type": "object",
+     "properties": {
+      "title": {
+       "type": "string"
+      },
+      "start": {
+       "type": "number"
+      },
+      "end": {
+       "type": "number"
+      },
+      "isAllDay": {
+       "type": "boolean"
+      },
+      "calendar": {
+       "type": "string"
+      },
+      "place": {
+       "type": "string"
+      },
+      "link": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "people": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "title",
+      "start",
+      "end",
+      "isAllDay",
+      "calendar",
+      "place",
+      "link",
+      "people"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "meeting"
+   ],
+   "additionalProperties": false
+  },
+  "event project.pushed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "project": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "branch": {
+       "type": "string"
+      },
+      "changed": {
+       "type": "number"
+      },
+      "unpushed": {
+       "type": "number"
+      },
+      "lastCommitDays": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "isOpen": {
+       "type": "boolean"
+      },
+      "next": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "work": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      }
+     },
+     "required": [
+      "name",
+      "branch",
+      "changed",
+      "unpushed",
+      "lastCommitDays",
+      "isOpen",
+      "next",
+      "work"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "project"
+   ],
+   "additionalProperties": false
+  },
+  "event project.idle": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "project": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "branch": {
+       "type": "string"
+      },
+      "changed": {
+       "type": "number"
+      },
+      "unpushed": {
+       "type": "number"
+      },
+      "lastCommitDays": {
+       "type": [
+        "number",
+        "null"
+       ]
+      },
+      "isOpen": {
+       "type": "boolean"
+      },
+      "next": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "work": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      }
+     },
+     "required": [
+      "name",
+      "branch",
+      "changed",
+      "unpushed",
+      "lastCommitDays",
+      "isOpen",
+      "next",
+      "work"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "project"
+   ],
+   "additionalProperties": false
+  },
+  "event lesson.again": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "lesson": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "times": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "days": {
+       "type": "number"
+      },
+      "isLearned": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "id",
+      "title",
+      "times",
+      "days",
+      "isLearned"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "lesson"
+   ],
+   "additionalProperties": false
+  },
+  "event lesson.held": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "lesson": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "times": {
+       "type": "array",
+       "items": {
+        "type": "number"
+       }
+      },
+      "days": {
+       "type": "number"
+      },
+      "isLearned": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "id",
+      "title",
+      "times",
+      "days",
+      "isLearned"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "lesson"
+   ],
+   "additionalProperties": false
+  },
+  "event collector.ok": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "collector": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "ok",
+        "off",
+        "error"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "at": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "title",
+      "status",
+      "why",
+      "at"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "collector"
+   ],
+   "additionalProperties": false
+  },
+  "event collector.failed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "collector": {
+     "type": "object",
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "title": {
+       "type": "string"
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "ok",
+        "off",
+        "error"
+       ]
+      },
+      "why": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "at": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "name",
+      "title",
+      "status",
+      "why",
+      "at"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "collector"
+   ],
+   "additionalProperties": false
+  },
+  "event update.ready": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "version": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "version"
+   ],
+   "additionalProperties": false
+  },
+  "event mod.paused": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "mod": {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "why": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "name",
+      "why"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "mod"
+   ],
+   "additionalProperties": false
+  },
+  "event look.changed": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "look": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "look"
+   ],
+   "additionalProperties": false
+  },
+  "event day.started": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "date": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "date"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "takes": {
+  "action open": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "anyOf": [
+    {
+     "type": "object",
+     "properties": {
+      "page": {
+       "type": "string",
+       "maxLength": 200,
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      },
+      "path": {
+       "type": "string",
+       "maxLength": 500
+      }
+     },
+     "required": [
+      "page"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "job": {
+       "type": "string",
+       "maxLength": 200,
+       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+      }
+     },
+     "required": [
+      "job"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "note": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 300
+      }
+     },
+     "required": [
+      "note"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "project": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 300
+      }
+     },
+     "required": [
+      "project"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "action toast": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "action refresh": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "maxLength": 200,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    }
+   },
+   "additionalProperties": false
+  },
+  "action look.set": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "look": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    }
+   },
+   "required": [
+    "look"
+   ],
+   "additionalProperties": false
+  },
+  "action send": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9.-]{0,59}$"
+    },
+    "data": {}
+   },
+   "required": [
+    "name",
+    "data"
+   ],
+   "additionalProperties": false
+  },
+  "action note.add": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "kind": {
+     "default": "todo",
+     "type": "string",
+     "enum": [
+      "idea",
+      "todo",
+      "decision",
+      "fact",
+      "meeting"
+     ]
+    },
+    "project": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "due": {
+     "type": "string",
+     "format": "date",
+     "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 20000
+    }
+   },
+   "required": [
+    "title"
+   ],
+   "additionalProperties": false
+  },
+  "action note.status": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "file": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "open",
+      "thinking",
+      "started",
+      "done",
+      "dropped"
+     ]
+    }
+   },
+   "required": [
+    "file",
+    "status"
+   ],
+   "additionalProperties": false
+  },
+  "action note.step": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "file": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 300
+    },
+    "at": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 10000
+    },
+    "line": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 20000
+    }
+   },
+   "required": [
+    "file",
+    "at",
+    "line"
+   ],
+   "additionalProperties": false
+  },
+  "action collector.run": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "maxLength": 60,
+     "pattern": "^[a-z0-9][a-z0-9-]*$"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  },
+  "action job.answer": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "string",
+     "maxLength": 200,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 20000
+    }
+   },
+   "required": [
+    "job",
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "action job.approve": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "string",
+     "maxLength": 200,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    }
+   },
+   "required": [
+    "job"
+   ],
+   "additionalProperties": false
+  },
+  "action job.pick": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "string",
+     "maxLength": 200,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "picks": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string",
+      "pattern": "^l\\d+$"
+     },
+     "additionalProperties": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+     }
+    }
+   },
+   "required": [
+    "job",
+    "picks"
+   ],
+   "additionalProperties": false
+  },
+  "action code.push": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "action update": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  },
+  "action chat.open": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 20000
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  },
+  "action link.open": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string",
+     "maxLength": 2000,
+     "format": "uri"
+    }
+   },
+   "required": [
+    "url"
+   ],
+   "additionalProperties": false
+  },
+  "file look.json": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 24
+    },
+    "helper": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 24
+    },
+    "shine": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "skin": {
+     "type": "string",
+     "enum": [
+      "fur",
+      "jelly",
+      "candy",
+      "blocks"
+     ]
+    },
+    "twin": {
+     "type": "object",
+     "properties": {
+      "eyes": {
+       "default": "dark",
+       "type": "string",
+       "enum": [
+        "dark",
+        "light",
+        "glow",
+        "big"
+       ]
+      },
+      "at": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        },
+        {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        }
+       ],
+       "items": false,
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "w": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 32
+      },
+      "h": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 32
+      },
+      "gaze": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "y": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "dx": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "dy": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "lift": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        }
+       }
+      },
+      "colors": {
+       "type": "object",
+       "properties": {
+        "lit": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{6}$"
+        },
+        "halo": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{6}$"
+        }
+       }
+      }
+     },
+     "required": [
+      "at",
+      "w",
+      "h"
+     ]
+    },
+    "worker": {
+     "type": "object",
+     "properties": {
+      "eyes": {
+       "default": "dark",
+       "type": "string",
+       "enum": [
+        "dark",
+        "light",
+        "glow",
+        "big"
+       ]
+      },
+      "at": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        },
+        {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        }
+       ],
+       "items": false,
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "w": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 32
+      },
+      "h": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 32
+      },
+      "gaze": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "y": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "dx": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "dy": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "lift": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        }
+       }
+      },
+      "colors": {
+       "type": "object",
+       "properties": {
+        "lit": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{6}$"
+        },
+        "halo": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{6}$"
+        }
+       }
+      }
+     },
+     "required": [
+      "at",
+      "w",
+      "h"
+     ]
+    },
+    "agent": {
+     "type": "object",
+     "properties": {
+      "eyes": {
+       "default": "dark",
+       "type": "string",
+       "enum": [
+        "dark",
+        "light",
+        "glow",
+        "big"
+       ]
+      },
+      "at": {
+       "type": "array",
+       "prefixItems": [
+        {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        },
+        {
+         "type": "array",
+         "prefixItems": [
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          },
+          {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 64
+          }
+         ],
+         "items": false,
+         "minItems": 2,
+         "maxItems": 2
+        }
+       ],
+       "items": false,
+       "minItems": 2,
+       "maxItems": 2
+      },
+      "w": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 32
+      },
+      "h": {
+       "type": "number",
+       "exclusiveMinimum": 0,
+       "maximum": 32
+      },
+      "gaze": {
+       "type": "object",
+       "properties": {
+        "x": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "y": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "dx": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "dy": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "lift": {
+         "type": "number",
+         "minimum": 0,
+         "maximum": 20
+        }
+       }
+      },
+      "colors": {
+       "type": "object",
+       "properties": {
+        "lit": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{6}$"
+        },
+        "halo": {
+         "type": "string",
+         "pattern": "^#[0-9a-f]{6}$"
+        }
+       }
+      }
+     },
+     "required": [
+      "at",
+      "w",
+      "h"
+     ]
+    }
+   },
+   "required": [
+    "name",
+    "helper",
+    "shine",
+    "skin",
+    "twin",
+    "worker"
+   ]
+  },
+  "file buttons.json": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "on": {
+     "type": "string",
+     "enum": [
+      "project",
+      "note",
+      "job"
+     ]
+    },
+    "label": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 40
+    },
+    "say": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 4000
+    },
+    "only": {
+     "minItems": 1,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   },
+   "required": [
+    "on",
+    "label",
+    "say"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "levels": {
+  "open": "free",
+  "toast": "free",
+  "refresh": "free",
+  "look.set": "free",
+  "send": "free",
+  "note.add": "undo",
+  "note.status": "undo",
+  "note.step": "undo",
+  "collector.run": "undo",
+  "job.answer": "ask",
+  "job.approve": "ask",
+  "job.pick": "ask",
+  "code.push": "ask",
+  "update": "ask",
+  "chat.open": "ask",
+  "link.open": "ask"
+ },
+ "tokens": [
+  "--twin-ink",
+  "--twin-panel",
+  "--twin-raised",
+  "--twin-selected",
+  "--twin-fore",
+  "--twin-body",
+  "--twin-mut",
+  "--twin-live",
+  "--twin-late",
+  "--twin-asleep",
+  "--twin-rain",
+  "--twin-line",
+  "--twin-fill",
+  "--twin-fill-hover",
+  "--twin-card",
+  "--twin-drop",
+  "--twin-out"
+ ]
+}
