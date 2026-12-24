@@ -20,10 +20,6 @@ float d2(vec2 p){float ax=abs(p.x);vec2 m=vec2(ax,p.y);
  if(S==82)return cp(m,vec2(.42,.12),vec2(.54,.5),.3,.15);
  if(S==83)return rb(p,vec2(0,-.18),vec2(.34,.22),.44);
  if(S==84)return cp(m,vec2(.42,.12),vec2(.5,.46),.3,.19);
- if(S==85)return el(p,vec2(0,-.2),vec2(.86,.7));
- if(S==86)return length(m-vec2(.58,.4))-.27;
- if(S==87)return rb(p,vec2(0,-.14),vec2(.14,.28),.42);
- if(S==88)return el(rot(p-vec2(.26,.66),.6),vec2(0),vec2(.32,.17));
  if(S==61)return rb(p,vec2(0,-.34),vec2(.42,.12),.3);
  if(S==62)return rb(p-vec2(0,-.1*p.x*p.x),vec2(0,.14),vec2(.56,.03),.25);
  if(S==63)return tz(p-vec2(0,-.16),.4,.2,.25)-.43;
@@ -65,8 +61,6 @@ float sq(vec2 p,vec2 c,vec2 e){vec2 q=(p-c)/e;q*=q;return sqrt(max(1.-sqrt(dot(q
 float H(vec2 p){
  if(S==81)return sq(p,vec2(0,-.22),vec2(.82,.66));
  if(S==83)return sq(p,vec2(0,-.18),vec2(.78,.68));
- if(S==85)return dq(p,vec2(0,-.2),vec2(.88,.72));
- if(S==87)return sq(p,vec2(0,-.14),vec2(.58,.72));
  if(S==5||S==60){p.y+=.22;float q=length(p)/(.873+.113*cos(3.*atan(p.x,p.y)));return sqrt(max(1.-q*q,0.));}
  if(S==61)return .75*dq(p,vec2(0,-.34),vec2(.76,.5));
  if(S==62)return .9*dq(p,vec2(0,.12),vec2(.86,.42));
@@ -94,7 +88,7 @@ float H(vec2 p){
  if(S==2){float q=p.y>.14?length(p-vec2(0,.14))/.72:abs(p.x)/.72;return sqrt(max(1.-q*q,0.));}
  if(S==3){p.y+=.05;float a=atan(p.x,p.y);float R0=mix(.56,.98,pow(.5+.5*cos(5.*a),1.6));float q=length(p)/R0;return sqrt(max(1.-q*q,0.));}
  return 0.;}
-float body(vec3 p){float d=d2(p.xy);float r=S==82||S==84||S==86||S==88?.075:S>=81?.14:S==60?.36:S==63?.2:S==65||S==68?.035:S==66||S==70||S==71?.08:S>=60?.12:S==1||S==0?.3:S==3?.22:S==22?.085:S==52?.12:S>=50?.14:S>=41?.05:S>=30?.12:S==26?.045:S>22?.3:.36;
+float body(vec3 p){float d=d2(p.xy);float r=S==82||S==84?.075:S>=81?.14:S==60?.36:S==63?.2:S==65||S==68?.035:S==66||S==70||S==71?.08:S>=60?.12:S==1||S==0?.3:S==3?.22:S==22?.085:S==52?.12:S>=50?.14:S>=41?.05:S>=30?.12:S==26?.045:S>22?.3:.36;
  float puff=(S==3?.3:S==22?.42:S==53?.36:S==60?.2:S>=60?.42:S>=50?.26:S>=30?(S==32?.4:.44):S>22?(M==4?0.:.3):.2)*H(p.xy);
  return (length(vec2(max(d+r,0.),max(abs(p.z)-puff,0.)))-r)*.85;}
 float map(vec3 p){float d=body(p);
@@ -119,7 +113,6 @@ vec3 base(vec3 p){
   if(S==69)c=mix(c,vec3(1.,.98,.92),smoothstep(-.28,-.6,p.y));
   if(S==81&&p.z>0.){float q=rb(p.xy,vec2(0,-.23),vec2(.27,.09),.3);c=mix(c,c*.72,smoothstep(.05,.03,q));c=mix(c,mix(vec3(.05,.06,.13),vec3(.12,.13,.24),smoothstep(-.6,.4,p.y)),smoothstep(.006,-.006,q));}
   if(S==82&&p.z>0.)c=mix(c,vec3(1.,.55,.72),smoothstep(-.07,-.1,d2(p.xy)));
-  if(S==85&&p.z>0.){vec2 m=vec2(abs(p.x),p.y);c=mix(c,vec3(1.,.55,.62),.6*smoothstep(.14,.04,length((m-vec2(.6,-.44))*vec2(.85,1.15))));c=mix(c,vec3(.42,.43,.5)*mix(.85,1.,smoothstep(-.5,.1,p.y)),smoothstep(.01,-.01,el(rot(m-vec2(.33,-.2),.4),vec2(0),vec2(.235,.31))));}
   if(S==53)c=p.y>.64?vec3(.82,.86,.92):p.y>.3?mix(c,vec3(1.),.6):c;
   if(S==31)c=mix(c,vec3(.13,.1,.12),smoothstep(.03,-.03,abs(p.y+.62)-.075)+smoothstep(.03,-.03,abs(p.y-.12)-.07));
   if(S==33)c=mix(c,A*vec3(1.,.8,.95),.8*smoothstep(.02,-.02,abs(p.y+.55+.04*sin(p.x*5.))-.07)+.8*smoothstep(.02,-.02,abs(p.y-.06-.03*sin(p.x*6.))-.06));
@@ -200,8 +193,6 @@ const BODIES = {
   "robot-worker": { layers: [layer(52, CANDY, "#ffe0a6", "#f3b468")], eyes: eyes(0, 0.21, 0.33) },
   "kitty-twin": { layers: [layer(82, CANDY, "#ffffff", "#e9e4f5"), layer(81, CANDY, "#ffffff", "#dcd6ee")], eyes: eyes(-0.22, 0.25, 0.52) },
   "kitty-worker": { layers: [layer(84, CANDY, "#c9b2ff", "#a88df5"), layer(83, CANDY, "#c9b2ff", "#9a7cf2")], eyes: eyes(-0.16, 0.26, 0.55) },
-  "panda-twin": { layers: [layer(86, CANDY, "#4f515e", "#383a46"), layer(85, CANDY, "#ffffff", "#dfe1ea")], eyes: eyes(-0.2, 0.3, 0.52) },
-  "panda-worker": { layers: [layer(88, CANDY, "#a6e86a", "#6cc651"), layer(87, CANDY, "#9ce072", "#58b85a")], eyes: eyes(-0.12, 0.21, 0.5) },
   "retro-twin": { layers: [layer(51, CANDY, "#58c4ff", "#1f7cf0")], eyes: eyes(-0.24, 0.34, 0.26, 0.105, 0.175) },
   "retro-worker": { layers: [layer(53, CANDY, "#bdf5cb", "#74d79c")], eyes: eyes(-0.14, 0.22, 0.46) },
   "cloud-twin": { layers: [layer(0, FUR, "#ffffff", "#8ed0ff")], eyes: eyes(-0.08, 0.23, 0.6, 0.1, 0.195) },

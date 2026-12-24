@@ -21,7 +21,6 @@
 .face.retro.twin{--dx:1.6%;--dy:1%;--gaze-x:2%;--gaze-y:1.6%;--lift:1.8%}
 .face.flower.twin{--dx:2%;--gaze-x:2.6%}
 .face.kitty{--eye-lit:#ff9fd0;--eye-halo:#ff5fae}
-.face.panda.twin{--dx:1.6%;--dy:1%;--gaze-x:2.4%;--gaze-y:2.4%;--lift:2.5%}
 .face.onigiri.worker{--gaze-y:2.5%;--lift:2.5%}
 .face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - var(--lift)*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}

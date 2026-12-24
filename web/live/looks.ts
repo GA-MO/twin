@@ -17,7 +17,6 @@ const PAIRS: Record<Exclude<FaceLook, FirstLook>, Pair> = {
   axolotl: { name: "Axolotl", helper: "Octopus", shine: "#ff7fb0", skin: "jelly" },
   robot: { name: "Robot", helper: "Gear", shine: "#62aaff", skin: "candy" },
   kitty: { name: "Kitty", helper: "Kitten", shine: "#ff8fc4", skin: "candy" },
-  panda: { name: "Panda", helper: "Bamboo", shine: "#86d873", skin: "candy" },
   retro: { name: "Retro", helper: "Battery", shine: "#3f9dff", skin: "candy" },
   cloud: { name: "Cloud", helper: "Drop", shine: "#8ed0ff", skin: "fur" },
   flower: { name: "Flower", helper: "Bee", shine: "#ff5fa8", skin: "candy" },
