@@ -2,9 +2,12 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
-## 0.6.1 · 2026-12-24
+## 0.7.0 · 2026-12-24
 
 - Choose from twelve new characters. On Profile, press Change character to pick a bunny, a robot, a ghost and more. Each one brings its own workers. Yours stays as it is until you change it.
+
+## 0.6.1 · 2026-12-24
+
 - Updating is easy to follow. The panel lists what is new in short lines, the button stays in view on a small screen, and after the update the page tells you what changed.
 - A new version introduces itself once. Press Later and it waits at the top right.
 - Your agent and its workers are on every page. What it decided for you reads as a conversation, and project cards, job details and jobs on a note show the worker and how it is doing.
