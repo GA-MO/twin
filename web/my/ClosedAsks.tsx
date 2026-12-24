@@ -20,7 +20,7 @@ export function ClosedAsks() {
 
   return (
     <>
-      <div className="bars">
+      <div className="notices">
         {first && canAct && (
           <div className="bar-line asks-you" role="status">
             <span>

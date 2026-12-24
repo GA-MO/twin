@@ -78,7 +78,7 @@ export function Nav({ place }: { place: Place }) {
             More
             {rest.some((i) => i.isPaused) && <i aria-label="something is paused" />}
           </button>
-          <div id={MENU} ref={menu} popover="auto" className="more" onClick={() => menu.current?.hidePopover()}>
+          <div id={MENU} ref={menu} popover="auto" className="more-tabs" onClick={() => menu.current?.hidePopover()}>
             {rest.map((i) => (
               <Link key={i.key} item={i} />
             ))}

@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
@@ -948,4 +948,12 @@ test("a note says who it waits for and for how long, only while it is open", () 
   expect(wait("Client", "2026-04-01")).toEqual({ who: "Client", days: 0 });
   expect(wait("Client", "2026-03-08", { status: "done" })).toBeNull();
   expect(waitOf(row({}), NOON)).toBeNull();
+});
+
+test("no class in the styles of the owner's pages is styled by another page too, unless it is one that every page shares", () => {
+  const classes = (file: string) => new Set([...readFileSync(join(import.meta.dir, "../web", file), "utf8").replace(/\{[^{}]*\}/g, " ").matchAll(/(?:^|[,}\s])\.([a-z][\w-]*)/g)].map((m) => m[1]!));
+  const shared = classes("ui/ui.css");
+  const own = [...classes("my/my.css")].filter((c) => !shared.has(c));
+  const others = ["notes/notes.css", "growth/growth.css", "growth/sky.css", "live/live.css"].flatMap((f) => [...classes(f)]);
+  expect(own.filter((c) => others.includes(c))).toEqual([]);
 });

@@ -230,7 +230,7 @@ function Frame({ tab, path, onBroken }: { tab: ModTab; path: string; onBroken(wh
           </>
         )}
       </div>
-      <div className="bars">{bars}</div>
+      <div className="notices">{bars}</div>
       {dialog}
       {problem ? <Problem why={problem} retry={retry} /> : notice && <Notice tab={tab} why={notice} close={() => setNotice(null)} />}
     </>
