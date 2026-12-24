@@ -5,10 +5,11 @@ const KEEPS_SCROLLING = new Set<string>(["touchstart", "touchend"]);
 const STILL_PX = 10;
 const UP = 4;
 const CLASSES = 2;
+const SHORT = /^[\w-]{1,40}$/;
 
 const partOf = (el: Element): string => {
   const same = [...(el.parentElement?.children ?? [])].filter((e) => e.localName === el.localName);
-  const name = el.id ? `#${el.id}` : [...el.classList].slice(0, CLASSES).map((c) => `.${c}`).join("");
+  const name = SHORT.test(el.id) ? `#${el.id}` : [...el.classList].filter((c) => SHORT.test(c)).slice(0, CLASSES).map((c) => `.${c}`).join("");
   return `${el.localName}${name}${same.length > 1 ? `:nth-of-type(${same.indexOf(el) + 1})` : ""}`;
 };
 

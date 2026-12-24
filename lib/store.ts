@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Outcome } from "./actions.ts";
 import { writeJson } from "./mod-state.ts";
 import { pageDir } from "./mods.ts";
-import { keyProblem, STORE_BYTES, STORE_KEY_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
+import { keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
 
 export type Changes = { set: Record<string, unknown>; gone: string[] };
 
@@ -39,11 +39,12 @@ export const readStore = (page: string): Map<string, unknown> => new Map(storeKe
 function put(page: string, key: string, value: unknown): string | null {
   const problem = keyProblem(key) ?? valueProblem(value);
   if (problem) return problem;
-  const size = bytesOf(JSON.stringify(value));
-  if (size > STORE_KEY_BYTES) return `${key} is ${Math.ceil(size / 1024)} KB, and one key holds up to ${STORE_KEY_BYTES / 1024} KB.`;
+  const text = JSON.stringify(value);
+  const tooBig = sizeProblem(key, text);
+  if (tooBig) return tooBig;
   const others = storeKeys(page).filter((k) => k !== key);
   if (others.length >= STORE_KEYS) return `This page remembers ${STORE_KEYS} keys already, which is the most it may.`;
-  if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, size) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
+  if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, bytesOf(text)) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
   writeJson(fileOf(page, key), value);
   return null;
 }

@@ -3,7 +3,14 @@ export const STORE_KEY_BYTES = 32 * 1024;
 export const STORE_BYTES = 1024 * 1024;
 const KEY = /^(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[a-z0-9](?:[a-z0-9._-]{0,78}[a-z0-9])?$/;
 
-export const keyProblem = (key: unknown): string | null => (typeof key === "string" && KEY.test(key) ? null : `${JSON.stringify(key)} is not a key: use up to 80 of a-z 0-9 . _ -, starting and ending with a letter or a number.`);
+const NOT_IN_THE_BACKUP = "conversations";
+
+export const keyProblem = (key: unknown): string | null => key === NOT_IN_THE_BACKUP ? `The backup leaves files named ${NOT_IN_THE_BACKUP} out, so pick another key.` : (typeof key === "string" && KEY.test(key) ? null : `${JSON.stringify(key)} is not a key: use up to 80 of a-z 0-9 . _ -, starting and ending with a letter or a number.`);
+
+export function sizeProblem(key: string, text: string): string | null {
+  const size = new TextEncoder().encode(text).length;
+  return size > STORE_KEY_BYTES ? `${key} is ${Math.ceil(size / 1024)} KB, and one key holds up to ${STORE_KEY_BYTES / 1024} KB.` : null;
+}
 
 export function valueProblem(value: unknown, at = "The value"): string | null {
   if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return null;

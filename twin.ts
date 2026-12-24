@@ -28,7 +28,7 @@ import { faceOf, LOOKS } from "./lib/looks.ts";
 import { runMod } from "./lib/mod-run.ts";
 import { modLog, modNames, modRestore, modSave } from "./lib/mod-versions.ts";
 import { turn } from "./lib/mod-turn.ts";
-import { badLooks, isSource, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
+import { badLooks, isAskSource, isSource, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
@@ -208,10 +208,13 @@ async function sync(names: string[]) {
   const enabled = await enabledCollectors(profile);
   for (const name of collectorNames()) if (!enabled.includes(name)) await clearCollector(name);
   for (const name of enabled) if (isDue(await loadCollector(name), name, now)) due.push(name);
-  if (due.length) await syncIsolated(due);
-  else console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
+  const asks = due.filter(isAskSource);
+  const rest = due.filter((name) => !asks.includes(name));
+  if (rest.length) await syncIsolated(rest);
+  else if (!asks.length) console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
   await guarded(() => turn(MOD_WAIT_MS));
   if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) console.log(`backup: ${(await backup()).line}`);
+  if (asks.length) await syncIsolated(asks);
 }
 
 const MOD_WAIT_MS = 30_000;
@@ -569,9 +572,10 @@ async function modCmd([what, name = "", ...rest]: string[]) {
   for (const line of back.lines) console.log(line);
   if (back.kind === "looks") return badLooks().filter((l) => l.id === back.name).forEach((l) => console.log(`⚠ ${l.why}`));
   await refreshPages();
-  if (findChrome()) await (await import("./lib/mod-look.ts")).tryPages(back.name);
+  const hasChrome = findChrome() !== null;
+  if (hasChrome) await (await import("./lib/mod-look.ts")).tryPages(back.name);
   const stopped = readPages().paused.find((p) => p.name === back.name);
-  console.log(stopped ? `⚠ ${tr("รุ่นนั้นใช้กับโค้ดวันนี้ไม่ได้", "that version does not work with today's code")}: ${stopped.why} · ${stopped.file}` : tr("ลองเปิดแล้วใช้ได้", "tried, and it works"));
+  console.log(stopped ? `⚠ ${tr("รุ่นนั้นใช้กับโค้ดวันนี้ไม่ได้", "that version does not work with today's code")}: ${stopped.why} · ${stopped.file}` : hasChrome ? tr("ลองเปิดแล้วใช้ได้", "tried, and it works") : tr("ยังไม่ได้ลองเปิด เพราะไม่พบ Chrome", "not tried, because there is no Chrome here"));
 }
 
 const SETUP_TIERS: Tier[] = [1, 2];

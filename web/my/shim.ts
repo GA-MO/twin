@@ -1,7 +1,7 @@
 import type { Outcome } from "../../lib/actions.ts";
 import type { FrameError, FrameEvent, FromFrame, Kept, ToFrame } from "../../lib/web/frame-talk.ts";
 import { createPointing } from "./pointing.ts";
-import { keyProblem, valueProblem } from "../../lib/store-value.ts";
+import { keyProblem, sizeProblem, valueProblem } from "../../lib/store-value.ts";
 
 type Data = Record<string, unknown> & { path: string };
 type OnData = (data: Data) => unknown;
@@ -114,8 +114,13 @@ const store = Object.freeze({
     return structuredClone(kept.get(key));
   },
   set(key: string, value: unknown): Promise<Outcome> {
-    const problem = keyProblem(key) ?? valueProblem(value);
-    return problem ? wrong(problem) : save(key, JSON.parse(JSON.stringify(value)));
+    try {
+      const text = JSON.stringify(value) ?? "";
+      const problem = keyProblem(key) ?? valueProblem(value) ?? sizeProblem(key, text);
+      return problem ? wrong(problem) : save(key, JSON.parse(text));
+    } catch (e) {
+      return wrong(e instanceof Error ? e.message : String(e));
+    }
   },
   remove(key: string): Promise<Outcome> {
     const problem = keyProblem(key);

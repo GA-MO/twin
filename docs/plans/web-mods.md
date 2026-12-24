@@ -266,6 +266,8 @@ Disk, news, packages, meetings and repeats are only text on disk today. Their co
 | A version is saved before a change, "with the reason" | the reason reads `before "bigger gold price"` | the version holds the page as it was before that change |
 | | a page's memory is not saved while `page look` and `page try` open it | taking a picture must not count as a visit |
 | A failed handler is tried on the next round | after a minute, then after five more | an open page looks every 2 seconds, so three tries were over in 5 |
+| Going back writes the files of a version | only after every live file has been found in the version just saved; a page with a symlink or its own `.git` is refused | git keeps a link and not what it points to, so saving looked fine and the work was gone |
+| `sync` runs what is due, then events, then the backup | the searches of `ask` come last | three searches are nine minutes, and the backup would wait for them |
 | Try every mod on the new code | `bun twin.ts page try`, run by `update` after setup in the new code | the old code cannot say what the new one does |
 
 Known limits:

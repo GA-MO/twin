@@ -31,6 +31,7 @@ test("a theme recolours what it names and all that follows from it, refuses what
     for (const [ink, fore] of [["#f6f1e7", "#2a241c"], ["#ffffff", "#000000"], ["#ffe9f2", "#3b0a22"], ["#101820", "#f2f2f2"]]) expect(read(JSON.stringify({ ink, fore })).bad).toBeNull();
     expect(read(JSON.stringify({ ink: "#f6f1e7", fore: "#2a241c", live: "#4fb3ff" })).bad).toStartWith("ink cannot be read on live: #f6f1e7 on #4fb3ff");
 
+    expect(read(JSON.stringify({ ink: "#ffffff", fore: "#767676" })).bad).toStartWith("ink and fore are too close (4.5)");
     expect(read(JSON.stringify({ mut: "#3a3d45" })).bad).toStartWith("mut cannot be read on ink: #3a3d45 on #0b0c10 is 1.8");
     expect(read(JSON.stringify({ ink: "red" })).bad).toBe("ink must be a colour like #rrggbb");
     expect(read("{").bad).toBe("is not JSON");

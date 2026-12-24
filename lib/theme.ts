@@ -12,6 +12,7 @@ const COLOURS = [...GREYS, ...ACCENTS] as const;
 type Name = (typeof COLOURS)[number];
 
 const AA = 4.5;
+const APART = 6;
 const GREY_CHROMA = 0.04;
 const LIGHT_SHADOW = 0.3;
 const SAME_HUE = 30;
@@ -130,6 +131,8 @@ function build(given: ThemeFile, text: string): Theme | string {
   for (const name of COLOURS)
     for (const on of READ_ON[name] ?? []) {
       const ratio = contrast(colour(name), colour(on));
+      const isOwn = [name, on].some((n) => n !== "ink" && n !== "fore" && given[n] !== undefined);
+      if (ratio < AA && !isOwn) return tr(`ink กับ fore ใกล้กันเกินไป (${contrast(colour("ink"), colour("fore")).toFixed(1)}) จนสีตัวหนังสือที่เหลืออ่านไม่ออก: เลือกให้ต่างกันมากขึ้น อย่างน้อยประมาณ ${APART}`, `ink and fore are too close (${contrast(colour("ink"), colour("fore")).toFixed(1)}) for the other text colours to be read: pick two that are further apart, about ${APART} or more`);
       if (ratio < AA) return tr(`${name} บน ${on} อ่านไม่ออก: ${colour(name)} บน ${colour(on)} ได้ ${ratio.toFixed(1)} ต้องอย่างน้อย ${AA}`, `${name} cannot be read on ${on}: ${colour(name)} on ${colour(on)} is ${ratio.toFixed(1)}, and it has to be at least ${AA}`);
     }
   const isLight = luminance(parsed(colour("ink"))) > luminance(parsed(colour("fore")));

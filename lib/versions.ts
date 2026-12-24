@@ -9,6 +9,8 @@ import { ROOT } from "./profile.ts";
 const Entry = z.looseObject({ id: z.string().min(1) });
 type Entry = z.infer<typeof Entry>;
 
+const OF_A_MOD = /^(pages|looks)\//;
+
 const LISTS = {
   rule: { file: "rules.json", key: "rules", label: { th: HEADINGS.th.rules, en: HEADINGS.en.rules }, loaded: ["rule", "status"] },
   redline: { file: "red-lines.json", key: "redLines", label: { th: "เส้นห้าม", en: HEADINGS.en.redLines }, loaded: ["never"] },
@@ -68,7 +70,8 @@ async function history(): Promise<{ versions: Version[]; at: Map<string, Files> 
   const isChange = new Set(changed.text.split("\n"));
   const rows = all.text.split("\n").filter(Boolean).flatMap((line) => {
     const [hash = "", parents = "", at = "", ...subject] = line.split("\t");
-    const name = UNNAMED.test(subject.join("\t")) ? null : subject.join("\t");
+    const said = subject.join("\t");
+    const name = UNNAMED.test(said) || OF_A_MOD.test(said) ? null : said;
     return isChange.has(hash) || name ? [{ hash, at, name, parents: parents.split(" ").filter(Boolean) }] : [];
   });
   const at = await filesAt([...new Set(rows.flatMap((r) => [r.hash, ...r.parents.slice(0, 1)]))]);

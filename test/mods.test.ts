@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
@@ -193,7 +193,19 @@ test("a source that asks Claude gives new items only, keeps the last ones after 
   expect(kept("reader.cafes").data.items.map((i: { title: string }) => i.title)).toEqual(["Red roof"]);
   answers([{ title: "No date", url: "https://news.example/d" }]);
   ok(s.twin(["sync", "reader.cafes"]));
-  expect(kept("reader.cafes")).toMatchObject({ status: "error", data: { items: [{ title: "Red roof" }] } });
+  expect(kept("reader.cafes")).toMatchObject({ status: "error", why: expect.stringMatching(/^(what Claude found|สิ่งที่ Claude เจอ).*items\.0\.date/), data: { items: [{ title: "Red roof" }] } });
+  writeFileSync(join(s.bin, "claude"), `#!/bin/sh\ncat > /dev/null\nprintf '%s' '${JSON.stringify({ is_error: true, result: "You have reached your limit" })}'\nexit 1\n`, { mode: 0o755 });
+  ok(s.twin(["sync", "reader.cafes"]));
+  expect(kept("reader.cafes").why).toBe("claude: You have reached your limit");
+
+  news(`{ ask: "New cafés with prices", shape: ${shape.replace("title:", "price: z.number(), title:")} }`);
+  answers([{ ...item("Red roof", "https://news.example/c"), price: 90 }]);
+  ok(s.twin(["page"]));
+  ok(s.twin(["sync", "reader.cafes"]));
+  expect(kept("reader.cafes").data.items).toEqual([{ ...item("Red roof", "https://news.example/c"), price: 90 }]);
+  expect(readFileSync(asked, "utf8")).not.toContain("Blue door");
+  news(`{ ask: "New cafés", shape: ${shape.replace(/\)\) \}\)$/, ")).min(1) })")} }`);
+  expect(paused()).toContain("shape.items must allow an empty list");
   for (const gone of ["profile/pages/reader", "profile/rules.json"]) rmSync(join(s.repo, gone), { recursive: true });
 }, 90_000);
 
@@ -251,4 +263,47 @@ test("a page changed three times goes back and forward byte for byte with its me
   expect(s.twin(["mod", "restore", "../twin", "abcd"]).code).toBe(1);
   expect(s.twin(["mod", "log", "nobody"], "", { TWIN_LANG: "en" }).err).toContain("there is no page or character named nobody");
   rmSync(join(s.repo, dir), { recursive: true });
+}, 120_000);
+
+test("going back never writes over what the backup does not hold", () => {
+  const dir = "profile/pages/risky";
+  const at = (file: string) => join(s.repo, dir, file);
+  const mod = (...args: string[]) => s.twin(["mod", ...args], "", { TWIN_LANG: "en" });
+  const first = () => ok(mod("log", "risky")).trim().split("\n").at(-1)!.split(" · ")[1]!;
+  s.git(s.repo, "init", "-q");
+  page("risky", `title: "Risky"`);
+  s.write(`${dir}/part`, "a file");
+  s.write(`${dir}/img/a.svg`, "<svg/>");
+  s.write(`${dir}/all.zip`, "zip");
+  const saved = ok(mod("save", "risky", "more"));
+  expect(saved).toContain("the backup leaves these out: all.zip");
+
+  rmSync(at("part"));
+  s.write(`${dir}/part/deep/b.js`, "1");
+  rmSync(at("img"), { recursive: true });
+  s.write(`${dir}/img`, "now a file");
+  ok(mod("save", "risky", "folders"));
+  ok(mod("restore", "risky", first()));
+  expect([readFileSync(at("part"), "utf8"), readFileSync(at("img/a.svg"), "utf8"), readFileSync(at("all.zip"), "utf8")]).toEqual(["a file", "<svg/>", "zip"]);
+  const folders = ok(mod("log", "risky")).split("\n").find((l) => l.includes('before "folders"'))!.split(" · ")[1]!;
+  ok(mod("restore", "risky", folders));
+  expect([readFileSync(at("part/deep/b.js"), "utf8"), readFileSync(at("img"), "utf8")]).toEqual(["1", "now a file"]);
+  expect(ok(mod("log", "risky"))).toContain("in use now");
+
+  rmSync(at("img"));
+  const outside = join(s.work, "outside");
+  s.write("../outside/a.svg", "the owner's");
+  symlinkSync(outside, at("img"));
+  for (const r of [mod("save", "risky", "x"), mod("restore", "risky", first())]) expect([r.code, r.err]).toEqual([1, expect.stringContaining("holds a symlink")]);
+  expect(readFileSync(join(outside, "a.svg"), "utf8")).toBe("the owner's");
+  rmSync(at("img"));
+
+  s.git(at(""), "init", "-q");
+  s.write(`${dir}/index.html`, "<!doctype html>only here");
+  s.git(at(""), "add", "-A");
+  s.git(at(""), "commit", "-qm", "own");
+  for (const r of [mod("save", "risky", "x"), mod("restore", "risky", first())]) expect(r.code).toBe(1);
+  expect(readFileSync(at("index.html"), "utf8")).toBe("<!doctype html>only here");
+  rmSync(at(""), { recursive: true });
+  expect(ok(s.twin(["identity", "log"], "", { TWIN_LANG: "en" }))).not.toContain("pages/");
 }, 120_000);

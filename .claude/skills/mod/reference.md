@@ -81,6 +81,8 @@ sources: {
 
 - `shape` must have `items`, each with a `url` and a `date`: show both, so the owner can open the page it came from. Write the wish in the owner's language, with how recent and how many.
 - It looks once a day; `everyMinutes` changes that, 60 at the least. One search takes one to three minutes. `twin.do("source.refresh", { source: "cafes" })` looks now, after a press: show that it is looking.
+- Run `bun twin.ts sync <page>.<source>` once before `page look`, which never searches, and again after you change the wish or the `shape`: a changed one starts over, with nothing counted as shown.
+- `items` must be allowed to be empty: no `min` or `nonempty`.
 - Only things not shown in the last 30 days come back. When a round finds nothing new, the last items stay with their `at`.
 - It gets the wish, the date and what was shown before. It cannot see the owner's data, and it can only search and read public pages.
 - Two rounds of one wish differ, and it can miss something. When there is a site the owner trusts, `run` is faster and complete. One page may use both.
@@ -180,7 +182,7 @@ The first five run at once. The next five and the page's own actions need a real
 | `live`, `late`, `wait`, `asleep` | work and buttons, lateness and warnings, the glow round a job that waits for the owner, what is at rest |
 | `rain` | 2 to 12 colours of the line round that job |
 
-What is left out follows from the ones given, and so does every other shade on the page. A light `ink` with a dark `fore` makes a light page. A text or button colour you leave out is moved until it can be read. One you give has to reach 4.5 to 1, or the file is refused and `page try` names the pair.
+`ink` and `fore` have to be far apart, 6 to 1 or more. What is left out follows from the ones given, and so does every other shade on the page. A light `ink` with a dark `fore` makes a light page. A text or button colour you leave out is moved until it can be read. One you give has to reach 4.5 to 1, or the file is refused and `page try` names the pair.
 
 ## Characters
 

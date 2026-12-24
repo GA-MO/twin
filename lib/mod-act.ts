@@ -180,6 +180,7 @@ export async function askOwner(page: string, action: ActionName, input: unknown)
   const checked = ACTIONS[action].input.safeParse(input ?? {});
   if (!checked.success) return failed(checked.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; "));
   const turn = turnOf(checked.data);
+  if (turn === 0) return failed(tr("งานนี้ปิดไปแล้วหรือไม่มี", "that job is closed or does not exist"));
   await changeState((state) => {
     const same = JSON.stringify(checked.data);
     if (!state.asks.some((a) => a.page === page && a.action === action && JSON.stringify(a.input) === same)) state.asks.push({ id: crypto.randomUUID().slice(0, 8), page, action, input: checked.data, at: Date.now(), turn });

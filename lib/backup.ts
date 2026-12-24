@@ -28,6 +28,8 @@ const ROUNDS = 3;
 const MEDIA = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "psd", "mp4", "m4v", "mov", "webm", "mkv"];
 const SKIPPED = [`:(exclude,glob)${MACHINE_REL}*`, ":(exclude)profile/imports", ":(exclude,glob)profile/**/conversations.json", ":(exclude,glob)profile/**/*.zip", ...MEDIA.map((ext) => `:(exclude,glob,icase)notes/**/*.${ext}`)];
 
+export const isLeftOut = (path: string) => /(^|\/)conversations\.json$|\.zip$/.test(path);
+
 type GitOptions = { env?: Record<string, string>; stdin?: string | Uint8Array<ArrayBuffer>; timeout?: number };
 type GitResult = { ok: boolean; bytes: Uint8Array<ArrayBuffer>; text: string; err: string; why: string };
 
@@ -152,7 +154,7 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
 const READERS = 8;
 let reading = 0;
 const waiting: (() => void)[] = [];
-async function limited<T>(work: () => Promise<T>): Promise<T> {
+export async function limited<T>(work: () => Promise<T>): Promise<T> {
   if (reading >= READERS) await new Promise<void>((go) => waiting.push(go));
   else reading++;
   try {

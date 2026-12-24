@@ -19,6 +19,7 @@ const Listed = z.looseObject({
   properties: z.looseObject({
     items: z.looseObject({
       type: z.literal("array"),
+      minItems: z.number().optional(),
       items: z.looseObject({
         properties: z.looseObject({ url: z.looseObject({ type: z.literal("string") }), date: z.looseObject({ type: z.literal("string") }) }),
         required: z.array(z.string()).refine((r) => r.includes("url") && r.includes("date")),
@@ -35,7 +36,9 @@ const jsonOf = (shape: z.ZodType) => {
 export function shapeProblem(shape: z.ZodType): string | null {
   const need = tr("shape ต้องมี items เป็นรายการที่ทุกชิ้นมี url และ date", "shape must have items, a list where each one has a url and a date");
   try {
-    return Listed.safeParse(jsonOf(shape)).success ? null : need;
+    const listed = Listed.safeParse(jsonOf(shape));
+    if (listed.success && listed.data.properties.items.minItems) return tr("shape.items ต้องว่างได้ เพราะบางรอบไม่เจออะไรเลย (เอา min หรือ nonempty ออก)", "shape.items must allow an empty list, since some rounds find nothing (take out min or nonempty)");
+    return listed.success ? null : need;
   } catch (e) {
     return `${need} (${e instanceof Error ? e.message : String(e)})`;
   }
@@ -43,13 +46,29 @@ export function shapeProblem(shape: z.ZodType): string | null {
 
 const Seen = z.object({ url: z.string(), title: z.string(), at: z.number() });
 type Seen = z.infer<typeof Seen>;
-const Found = z.object({ at: z.number(), seen: z.array(Seen) });
+const Found = z.object({ about: z.string(), at: z.number(), seen: z.array(Seen) });
 const fileOf = (id: string) => join(OPEN_DIR, "found", `${id}.json`);
 export const foundAt = (id: string): number | null => readJson(fileOf(id), Found)?.at ?? null;
 
 const Item = z.looseObject({ url: z.string(), title: z.string().optional() });
 const Answer = z.looseObject({ items: z.array(Item) });
-const Said = z.object({ is_error: z.boolean().optional(), structured_output: z.unknown().optional() });
+const Said = z.object({ is_error: z.boolean().optional(), structured_output: z.unknown().optional(), result: z.string().optional() });
+
+const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+function saidIn(text: string): z.infer<typeof Said> | null {
+  try {
+    return Said.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function fitted<T>(shape: z.ZodType<T>, value: unknown): T {
+  const { data, error } = shape.safeParse(value);
+  if (!error) return data;
+  const [issue] = error.issues;
+  throw new Error(tr(`สิ่งที่ Claude เจอไม่ตรงกับ shape: ${issue?.path.join(".")} ${issue?.message}`, `what Claude found does not fit the shape: ${issue?.path.join(".")} ${issue?.message}`));
+}
 
 const TRACKING = /^(utm_|fbclid$|gclid$|ref$)/;
 
@@ -86,10 +105,10 @@ async function search(wish: string, shape: z.ZodType, now: Date, seen: Seen[]): 
     const child = Bun.spawn([Bun.which("claude") ?? "claude", ...args], { cwd, stdin: new Blob([requestFor(wish, now, seen)]), stdout: "pipe", stderr: "pipe", timeout: SEARCH_MS, killSignal: "SIGKILL" });
     const [said, wrong, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     if (child.signalCode) throw new Error(tr(`ค้นนานเกิน ${SEARCH_MS / 60_000} นาที`, `the search took longer than ${SEARCH_MS / 60_000} minutes`));
-    if (code !== 0) throw new Error(`claude: ${(wrong || said).trim().split("\n")[0] || `exit ${code}`}`);
-    const { is_error, structured_output } = Said.parse(JSON.parse(said));
-    if (is_error || structured_output === undefined) throw new Error(tr("claude ไม่ได้ตอบเป็นรายการ", "claude did not answer with a list"));
-    return structured_output;
+    const answer = saidIn(said);
+    if (code !== 0 || answer?.is_error) throw new Error(`claude: ${firstLine(answer ? (answer.result ?? "") : "") || firstLine(wrong) || (answer ? "" : firstLine(said)) || `exit ${code}`}`);
+    if (answer?.structured_output === undefined) throw new Error(tr("claude ไม่ได้ตอบเป็นรายการ", "claude did not answer with a list"));
+    return answer.structured_output;
   } finally {
     rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
   }
@@ -97,9 +116,11 @@ async function search(wish: string, shape: z.ZodType, now: Date, seen: Seen[]): 
 
 export async function lookFor({ id, wish, shape, now, last }: { id: string; wish: string; shape: z.ZodType; now: Date; last: unknown }): Promise<unknown> {
   const found = await withLock("ask", QUEUE_MS, async () => {
-    const before = readJson(fileOf(id), Found);
+    const about = Bun.hash(JSON.stringify([wish, jsonOf(shape)])).toString(36);
+    const kept = readJson(fileOf(id), Found);
+    const before = kept?.about === about ? kept : null;
     const seen = (before?.seen ?? []).filter((s) => now.getTime() - s.at < SHOWN_MS);
-    const { items, ...rest } = Answer.parse(await search(wish, shape, now, seen));
+    const { items, ...rest } = fitted(Answer, await search(wish, shape, now, seen));
     const links = new Set(seen.map((s) => linkOf(s.url)));
     const titles = new Set(seen.map((s) => wordsOf(s.title)).filter(Boolean));
     const fresh = items.filter(({ url, title = "" }) => {
@@ -108,9 +129,9 @@ export async function lookFor({ id, wish, shape, now, last }: { id: string; wish
       links.add(link);
       return true;
     });
-    const value = shape.parse({ ...rest, items: fresh });
-    if (!fresh.length && last !== undefined && last !== null) return last;
-    writeJson(fileOf(id), { at: now.getTime(), seen: [...seen, ...fresh.map(({ url, title = "" }) => ({ url, title, at: now.getTime() }))] });
+    if (!fresh.length && before && last !== undefined && last !== null) return last;
+    const value = fitted(shape, { ...rest, items: fresh });
+    writeJson(fileOf(id), { about, at: now.getTime(), seen: [...seen, ...fresh.map(({ url, title = "" }) => ({ url, title, at: now.getTime() }))] });
     return value;
   });
   if (found === BUSY) throw new Error(tr("มีการค้นอื่นอยู่ก่อน จึงไม่ถึงคิว", "other searches were still running, so its turn did not come"));

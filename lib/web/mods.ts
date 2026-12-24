@@ -63,8 +63,8 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     return value;
   };
 
-  const start = async (id: string, now: Date) => {
-    if (!isLive || isEmpty || running.has(id)) return;
+  const start = async (id: string, isAsk: boolean, now: Date) => {
+    if (!isLive || isEmpty || (isAsk && trial !== null) || running.has(id)) return;
     running.add(id);
     try {
       if (isCollectorDue(await loadCollector(id), id, now)) {
@@ -90,7 +90,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     if (!mod) throw new Error("This page is paused or gone.");
     const { uses, sources } = mod.manifest;
     const ctx = context();
-    for (const s of sources) void start(`${name}.${s.name}`, ctx.now);
+    for (const s of sources) void start(`${name}.${s.name}`, s.isAsk, ctx.now);
     const engine = await Promise.all(uses.map(async (use) => [use, await valueOf(use, ctx)] as const));
     return { ...Object.fromEntries(engine), sources: Object.fromEntries(sources.map((s) => [s.name, sourceValue(`${name}.${s.name}`, s.isAsk)])) };
   };

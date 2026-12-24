@@ -144,6 +144,7 @@ export const resumePage = (name: string): Promise<void> =>
 
 export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; timeoutSeconds: number; isAsk: boolean; file: string };
 export const isSource = (collector: string) => collector.includes(".");
+export const isAskSource = (collector: string) => pageSources().some((s) => s.id === collector && s.isAsk);
 
 export const pageSources = (): PageSource[] =>
   readPages().pages.flatMap(({ name, manifest }) => manifest.sources.map((s) => ({ id: `${name}.${s.name}`, page: name, source: s.name, title: `${manifest.title}: ${s.name}`, everyMinutes: s.everyMinutes, timeoutSeconds: s.timeoutSeconds, isAsk: s.isAsk, file: pageFile(name) })));
