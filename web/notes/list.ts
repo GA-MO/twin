@@ -1,4 +1,4 @@
-import { MEDIA_KINDS, type Media, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStatus } from "../../lib/web/types.ts";
+import { MEDIA_KINDS, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStatus } from "../../lib/web/types.ts";
 import { dayName, daysAgo, localDay, plural } from "../format.ts";
 
 const KIND: Record<NoteKind, string> = { todo: "To do", decision: "Decision", idea: "Idea", fact: "Fact", feedback: "Feedback", meeting: "Meeting", seed: "Seed" };
@@ -42,8 +42,7 @@ export function attachedOf({ media }: NoteRow): string {
   return count ? plural(count, kinds.length === 1 ? ATTACHED[kinds[0]!] : "file") : "";
 }
 
-export const mediaUrl = (note: string, { name, at }: Media, isSmall = false) =>
-  `/api/media/${[note, ...name.split("/")].map(encodeURIComponent).join("/")}?v=${at}${isSmall ? "&small" : ""}`;
+export { fileUrl as mediaUrl } from "../../lib/web/urls.ts";
 
 const OWNER = /^(owner|you)$/i;
 

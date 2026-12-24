@@ -87,3 +87,10 @@ test("a link between notes is read in every form it is written, and an item over
   for (const link of [`[notes/${here}](${here})`, `[it](notes/${here})`, `notes/${here}|notes/${here}`, `\`notes/${here}\``, `notes/${here}.`]) expect(faults(`${head()}See ${link}`)).toEqual([]);
   expect(faults(`${head()}## Steps\n- [x] Pack\n  - passport\n\n## Story\n- 2026-12-04 Asked for\n  a new color\n`)).toHaveLength(2);
 });
+
+test("a note names the one that replaced it by its file, and that note has to be there", () => {
+  expect(faults(head("replaced: 2026-01-01-here.md\n"))).toEqual([]);
+  expect(faults(head("replaced: notes/2026-01-01-here.md\n"))).toEqual([]);
+  expect(faults(head("replaced: 2026-01-02-gone.md\n"))).toHaveLength(1);
+  expect(faults(head("replaced: the new one\n"))[0]).toStartWith("replaced: ");
+});

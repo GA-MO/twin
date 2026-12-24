@@ -2,7 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { bodyOf, type Note, NOTES_DIR, readNotes } from "../notes.ts";
 import { readShape } from "../note-shape.ts";
-import { toHtml, toInline } from "./markdown.ts";
+import { type Attached, toHtml, toInline } from "./markdown.ts";
 import { attachedTo, mediaOf } from "./media.ts";
 import type { OpenRun } from "./read.ts";
 import type { NoteDetail, NoteParts, NoteRow, NotesData, SearchHit } from "./types.ts";
@@ -18,7 +18,7 @@ export const localDate = (at: number) => {
 
 const toRow = (n: Note): NoteRow => {
   const changedAt = statSync(join(NOTES_DIR, n.file)).mtimeMs;
-  return { file: n.file, title: n.title, kind: n.kind, status: n.status, project: n.project ?? null, date: n.file.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? localDate(changedAt), due: n.due ?? null, waiting: n.waiting ?? null, changedAt, ...attachedTo(n.file) };
+  return { file: n.file, title: n.title, kind: n.kind, status: n.status, project: n.project ?? null, date: n.file.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? localDate(changedAt), due: n.due ?? null, waiting: n.waiting ?? null, replaced: n.replaced ?? null, changedAt, ...attachedTo(n.file) };
 };
 
 export function notesData(runs: OpenRun[], now: number): NotesData {
@@ -31,12 +31,20 @@ export function notesData(runs: OpenRun[], now: number): NotesData {
   };
 }
 
+function mentionsOf(file: string, notes: Note[]): string[] {
+  const stem = file.replace(/\.md$/, "");
+  const says = (text: string) => ["/", ".md", "]]"].some((end) => text.includes(`${stem}${end}`));
+  return notes.filter((n) => n.file !== file && says(readFileSync(join(NOTES_DIR, n.file), "utf8"))).map((n) => n.file).reverse();
+}
+
 export function noteDetail(file: string): NoteDetail | null {
-  const note = readNotes().notes.find((n) => n.file === file);
+  const { notes } = readNotes();
+  const note = notes.find((n) => n.file === file);
   if (!note) return null;
   const body = bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"));
-  const { media, more } = mediaOf(file, body);
-  const attached = { note: file, names: media.map((m) => m.name) };
+  const { media, more, docs } = mediaOf(file, body);
+  const titles = new Map(notes.map((n) => [n.file, n.title]));
+  const attached: Attached = { note: file, names: media.map((m) => m.name), media, docs, titleOf: (f) => titles.get(f) ?? null };
   const { lead, steps, story, rest } = readShape(body);
   const said = (text: string) => toInline(text, attached);
   const parts: NoteParts | null =
@@ -48,7 +56,7 @@ export function noteDetail(file: string): NoteDetail | null {
           story: story.map((e) => ({ ...e, what: said(e.what), by: said(e.by) })),
         }
       : null;
-  return { note: toRow(note), source: note.source ?? null, parts, html: toHtml(parts ? rest : body, attached), media, more };
+  return { note: toRow(note), source: note.source ?? null, parts, html: toHtml(parts ? rest : body, attached), media, more, docs, mentions: mentionsOf(file, notes) };
 }
 
 function snippet(body: string, word: string): string {

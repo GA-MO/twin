@@ -11,6 +11,8 @@ import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { Gallery, Viewer } from "./Attached.tsx";
 import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, waitOf, whenOf } from "./list.ts";
+import { Files } from "./Files.tsx";
+import { Mentions, NoteLinks, Replaced } from "./Links.tsx";
 import { Parts } from "./Parts.tsx";
 import { useIsWide } from "../ui/wide.ts";
 
@@ -118,7 +120,7 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
   );
 }
 
-function Reading({ row, jobs, now, isFound, isBusy, onMove, onJob, children }: { row: NoteRow; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onJob(id: string): void; children?: ReactNode }) {
+function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onJob, children }: { row: NoteRow; rowOf: ReadonlyMap<string, NoteRow>; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onJob(id: string): void; children?: ReactNode }) {
   const got = useGet<NoteDetail>(`/api/note/${encodeURIComponent(row.file)}`, `${row.changedAt} ${row.mediaStamp}`);
   const [viewed, setViewed] = useState<{ name: string; opened: number } | null>(null);
   const [isWhole, setWhole] = useState(false);
@@ -133,10 +135,11 @@ function Reading({ row, jobs, now, isFound, isBusy, onMove, onJob, children }: {
     const file = index ? media[Number(index)] : undefined;
     if (file) view(file.name);
   };
-  const whole = got.state === "ready" && (got.data.html.trim() || media.length > 0 || got.data.more > 0) && (
+  const whole = got.state === "ready" && (got.data.html.trim() || media.length > 0 || got.data.more > 0 || got.data.docs.length > 0) && (
     <>
-      <Gallery note={row.file} media={media} more={got.data.more} onOpen={view} />
+      <Gallery note={row.file} media={media.filter((m) => !m.isPlaced)} more={got.data.more} onOpen={view} />
       {got.data.html.trim() && <div className="prose" dangerouslySetInnerHTML={{ __html: got.data.html }} />}
+      <Files note={row.file} docs={got.data.docs} />
     </>
   );
   return (
@@ -150,21 +153,27 @@ function Reading({ row, jobs, now, isFound, isBusy, onMove, onJob, children }: {
       <p className="dated">
         {when.tone === "late" && <em>{when.text}</em>} {datedOf(row, now)}
       </p>
+      <NoteLinks rowOf={rowOf} now={now}>
+        <Replaced note={row} rowOf={rowOf} />
+      </NoteLinks>
       {jobs.map((j) => (
         <RelatedJob key={j.id} job={j} onOpen={() => onJob(j.id)} />
       ))}
       {got.state === "ready" && (
-        <div onClick={openNamed}>
-          {got.data.parts && <Parts note={row} parts={got.data.parts} now={now} />}
-          {got.data.parts && whole ? (
-            <details className="whole" open={isWhole || isFound} onToggle={(e) => setWhole(e.currentTarget.open)}>
-              <summary className="btn">Read the whole note</summary>
-              {whole}
-            </details>
-          ) : (
-            whole || (!got.data.parts && <p className="prose">This note has only a title.</p>)
-          )}
-        </div>
+        <NoteLinks rowOf={rowOf} now={now}>
+          <div onClick={openNamed}>
+            {got.data.parts && <Parts note={row} parts={got.data.parts} now={now} />}
+            {got.data.parts && whole ? (
+              <details className="whole" open={isWhole || isFound} onToggle={(e) => setWhole(e.currentTarget.open)}>
+                <summary className="btn">Read the whole note</summary>
+                {whole}
+              </details>
+            ) : (
+              whole || (!got.data.parts && <p className="prose">This note has only a title.</p>)
+            )}
+          </div>
+          <Mentions files={got.data.mentions} rowOf={rowOf} now={now} />
+        </NoteLinks>
       )}
       {viewed && at >= 0 && (
         <Viewer key={viewed.opened} note={row.file} media={media} at={at} onMove={(name) => setViewed({ ...viewed, name })} onClose={() => setViewed((v) => (v?.opened === viewed.opened ? null : v))} />
@@ -322,7 +331,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const hasAll = listed.length > 0 && listed.every((n) => chosen?.has(n.file));
 
   const reading = shown && (
-    <Reading key={shown.file} row={shown} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onJob={setOpened}>
+    <Reading key={shown.file} row={shown} rowOf={rowOf} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onJob={setOpened}>
       {!isWide && (
         <button className="btn plain back" onClick={() => go("notes")}>
           All notes

@@ -20,6 +20,11 @@ const WaitingFor = z.string().transform((text, ctx): Waiting => {
   return z.NEVER;
 });
 
+const ReplacedBy = z
+  .string()
+  .transform((s) => s.replace(/^notes\//, ""))
+  .refine((s) => /^\d{4}-\d{2}-\d{2}-[^\s/]+\.md$/.test(s), { error: () => tr("ต้องเป็นชื่อไฟล์ของโน้ตที่มาแทน", "must be the file name of the note that replaces it") });
+
 export const NoteMeta = z.object({
   kind: z.enum(["idea", "todo", "decision", "fact", "meeting", "seed", "feedback"]),
   status: z.enum(NOTE_STATUSES).default("open"),
@@ -28,6 +33,7 @@ export const NoteMeta = z.object({
   source: z.string().optional(),
   waiting: WaitingFor.optional(),
   next: z.string().min(1).optional(),
+  replaced: ReplacedBy.optional(),
 });
 
 export type Note = z.infer<typeof NoteMeta> & { file: string; title: string };
@@ -68,7 +74,7 @@ export function checkNote(text: string, isNote: (file: string) => boolean): Note
   const undated = lines.filter((l) => l.part === "story" && /^[-*]\s/.test(l.text) && !eventOf(l.text));
   const under = lines.filter((l) => /^\s+\S/.test(l.text));
   const open = steps.filter((s) => s.state === "open");
-  const lost = [...new Set([...text.matchAll(NOTE_LINK)].map((m) => m[1]!))].filter((file) => !isNote(file));
+  const lost = [...new Set([...[...text.matchAll(NOTE_LINK)].map((m) => m[1]!), ...(meta.success && meta.data.replaced ? [meta.data.replaced] : [])])].filter((file) => !isNote(file));
   return [
     ...(meta.success ? [] : [{ problem: whyBad(meta.error), fix: tr("แก้ค่าใน frontmatter", "correct the value in the frontmatter") }]),
     ...unknown.map((k) => ({ problem: tr(`ไม่รู้จักช่อง ${k}:`, `${k}: is not a field`), fix: tr(`ช่องที่มี: ${fields.join(", ")}`, `the fields are ${fields.join(", ")}`) })),
@@ -113,7 +119,7 @@ export function readNotes(): { notes: Note[]; problems: NoteProblem[]; orphans: 
       problems.push({ file, problem: "ไม่มี frontmatter" });
       continue;
     }
-    const { waiting, next, ...must } = fm;
+    const { waiting, next, replaced, ...must } = fm;
     const whole = NoteMeta.safeParse(fm);
     const meta = whole.success ? whole : NoteMeta.safeParse(must);
     if (!meta.success) {

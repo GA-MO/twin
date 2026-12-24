@@ -15,6 +15,7 @@ due: <optional, YYYY-MM-DD>
 source: <optional, url or notes-inbox:<id>>
 waiting: <optional, who it waits for>, <YYYY-MM-DD since when>
 next: <optional, the next thing to do, in English, up to 60 characters>
+replaced: <optional, the file name of the note that took its place>
 ---
 # <title>
 
@@ -42,6 +43,9 @@ Everything after the title is optional, and a note with none of it is shown as p
 - `next` is a button on the page. It opens Claude with this note and those words, so write what a press should do: "Draft a reminder", not "Reminder".
 - The first paragraph shows beside `waiting` when it is up to 240 characters.
 - `## Steps` and `## Story` keep these English names; the lines under them are in the owner's language. Story is newest first, so a new line goes on top. Each step and each Story line stays on one line of the file.
+- `replaced` is for a decision or a plan that no longer holds. The page says so on top and wherever the note is linked, so nobody works from the old one.
+- Name another note as `notes/<file>.md`: the page shows its title and a preview, and lists on that note who mentions it.
+- `![caption](file.png)` shows a picture from the note's own folder where it is written. HTML and PDF files in the folder open in a new tab, an HTML file without its scripts, and a CSV shows as a table of up to 200 rows.
 - Keep a part only when it says something. An idea nobody started has no steps.
 
 A hook (`bun twin.ts note-check`) reads each note after it is written and hands back what is wrong: an unknown field, `waiting` with no real date, Steps with no box, a Story line with no date, an item that runs over two lines, a link to a note that is not there, or `status: done` with a step still open. A note written some other way is checked by the brief while it is open.

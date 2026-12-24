@@ -14,6 +14,7 @@ import { ownerWords } from "../lib/web/growth.ts";
 import { partsOf } from "../lib/web/self.ts";
 import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
 import { noteOf } from "../lib/briefs.ts";
+import { readSheet } from "../lib/web/sheet.ts";
 import { hasMovedOn, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
 import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
@@ -118,6 +119,35 @@ test("a file name in a note opens that attachment, and nothing else becomes a bu
   expect(opened("[a.png](a.png) [the big one](big%20a.png)")).toEqual([[0, "a.png"], [1, "the big one"]]);
   expect(opened("other/a.png aa.png a.png.bak a.pngs ../a.png https://example.com/a.png [a.png](https://example.com)")).toEqual([]);
   expect(toHtml("a.png")).not.toContain("<button");
+});
+
+test("a note named in a note becomes a link with its title, and a name with no note stays text", () => {
+  const titles: Record<string, string> = { "2026-01-02-tea.md": "Tea <b>house</b>" };
+  const linked = (markdown: string) => [...toHtml(markdown, { note: "2026-01-01-n.md", names: ["a.png"], titleOf: (f) => titles[f] ?? null }).matchAll(/data-note="([^"]*)"[^>]*>(.*?)<\/a>/g)].map((m) => [m[1], m[2]]);
+  const tea = ["2026-01-02-tea.md", "Tea &lt;b&gt;house&lt;/b&gt;"];
+  expect(linked("See notes/2026-01-02-tea.md, `2026-01-02-tea.md` and [[2026-01-02-tea]].")).toEqual([tea, tea, tea]);
+  expect(linked("[the tea](notes/2026-01-02-tea.md) [again](2026-01-02-tea.md)")).toEqual([["2026-01-02-tea.md", "the tea"], ["2026-01-02-tea.md", "again"]]);
+  expect(linked("notes/2026-01-09-gone.md x/notes/2026-01-02-tea.md notes/2026-01-02-tea/plan.md [x](https://example.com/2026-01-02-tea.md)")).toEqual([]);
+});
+
+test("a picture shows in the text only when it is the note's own, whatever its name and caption hold", () => {
+  const media = [{ name: "a b.png", kind: "image" as const, at: 7, isPlaced: true }, { name: "shots/c.png", kind: "image" as const, at: 8, isPlaced: true }, { name: "v.mp4", kind: "video" as const, at: 9, isPlaced: true }];
+  const html = (markdown: string) => toHtml(markdown, { note: "2026-01-01-n.md", names: media.map((m) => m.name), media });
+  expect(html("![The door](<a b.png>)")).toContain('data-media="0" aria-label="Open The door"><img src="/api/media/2026-01-01-n.md/a%20b.png?v=7" alt="" loading="lazy"><span>The door</span></button>');
+  for (const named of ["shots/c.png", "./shots/c.png", "2026-01-01-n/shots/c.png", "notes/2026-01-01-n/shots/c.png"]) expect(html(`![](${named})`)).toContain('data-media="1"');
+  for (const named of ["https://example.com/a.png", "gone.png", "../2026-01-02-n/a.png", "v.mp4", "/api/me"]) expect(html(`![pic](${named})`)).not.toContain("<img");
+  expect(html('![x" onerror="alert(1) <img src=x onerror=alert(1)>](<a b.png>)').match(/<img/g)).toHaveLength(1);
+  expect(html('![x" onerror="alert(1)](<a b.png>)')).not.toMatch(/ onerror="/);
+});
+
+test("a table is read with quotes, line breaks and other separators in its cells, and stops at 200 rows", () => {
+  expect(readSheet('\uFEFFGoal,,Note\r\n"Learn, ""well""",,"two\nlines"\r\n,,\r\nEnd')).toEqual({ rows: [["Goal", "Note"], ['Learn, "well"', "two\nlines"], ["End", ""]], of: 3 });
+  expect(readSheet("a;b\n1,5;2").rows).toEqual([["a", "b"], ["1,5", "2"]]);
+  expect(readSheet("a\tb").rows).toEqual([["a", "b"]]);
+  expect(readSheet("")).toEqual({ rows: [], of: 0 });
+  const long = readSheet(Array.from({ length: 250 }, (_, i) => `${i},x`).join("\n"));
+  expect([long.rows.length, long.of]).toEqual([200, 250]);
+  expect(readSheet('"never closed,1\n2').of).toBe(1);
 });
 
 test("a transcript is read from its end, whole lines only, however long one line is", () => {
@@ -539,12 +569,12 @@ test("a job lands on the day it started, the oldest and today's included, and a 
   expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
 
-const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
+const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, replaced: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
 
 test("a row says what is attached in one short word", () => {
   const said = (image: number, video: number, audio: number) => attachedOf(row({ media: { image, video, audio } }));
   expect([said(0, 0, 0), said(1, 0, 0), said(3, 0, 0), said(0, 2, 0), said(0, 0, 1), said(2, 1, 0)]).toEqual(["", "1 image", "3 images", "2 videos", "1 sound", "3 files"]);
-  expect(mediaUrl("2026-01-01-n.md", { name: "shots/50% #1?.png", kind: "image", at: 7 }, true)).toBe("/api/media/2026-01-01-n.md/shots/50%25%20%231%3F.png?v=7&small");
+  expect(mediaUrl("2026-01-01-n.md", { name: "shots/50% #1?.png", at: 7 }, true)).toBe("/api/media/2026-01-01-n.md/shots/50%25%20%231%3F.png?v=7&small");
 });
 
 test("a note is late only after its day has passed and only while it is open", () => {

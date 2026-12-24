@@ -449,6 +449,7 @@ test("a note shows the pictures, videos and sounds in its own folder, and no pat
   for (const f of ["10.png", "2.png", "shots/hull.png", "shots/spare.png", "node_modules/x/logo.png", ".hidden.png", "broken.png"]) put(`notes/2026-03-01-boat/${f}`, f === "broken.png" ? "not a picture" : PNG);
   put("notes/2026-03-01-boat/sea 2.mp4", "0123456789");
   for (const f of ["page.html", "run.js", "plan.md"]) put(`notes/2026-03-01-boat/${f}`, "x");
+  put("notes/2026-03-01-boat/table.csv", "a,b\n1,2");
   put("notes/2026-03-01-boat/art.svg", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
   put("secret.png", PNG);
   symlinkSync(join(s.repo, "secret.png"), join(s.repo, "notes/2026-03-01-boat/link.png"));
@@ -474,10 +475,22 @@ test("a note shows the pictures, videos and sounds in its own folder, and no pat
   const part = await get("2026-03-01-boat.md/sea%202.mp4", { range: "bytes=3-5" });
   expect([part.status, part.headers.get("content-range"), await part.text()]).toEqual([206, "bytes 3-5/10", "345"]);
   expect((await get("2026-03-01-boat.md/art.svg")).headers.get("content-security-policy")).toMatch(/default-src 'none'.*sandbox/);
-  const refused = ["", "/", "/page.html", "/run.js", "/plan.md", "/.hidden.png", "/seen.png", "/node_modules/x/logo.png", "/link.png", "/up/secret.png", "/gone.png", "/shots", "/..%2F..%2Fsecret.png", "/%2E%2E/%2E%2E/secret.png", "/shots%5Chull.png", "/2.png%00"];
+  const refused = ["", "/", "/run.js", "/table.csv", "/plan.md", "/.hidden.png", "/seen.png", "/node_modules/x/logo.png", "/link.png", "/up/secret.png", "/gone.png", "/shots", "/..%2F..%2Fsecret.png", "/%2E%2E/%2E%2E/secret.png", "/shots%5Chull.png", "/2.png%00"];
   for (const path of refused) expect([path, (await get(`2026-03-01-boat.md${path}`)).status]).toEqual([path, 404]);
   for (const note of ["..%2F2026-03-01-boat.md/2.png", "2026-03-01-boat/2.png", "2026-03-03-linked.md/2.png", "gone.md/2.png", "%2E%2E/secret.png"]) expect([note, (await get(note)).status]).toEqual([note, 404]);
   expect((await get("2026-03-01-boat.md/2.png", { "sec-fetch-site": "cross-site" })).status).toBe(403);
+
+  expect(boat.docs.map((d: { name: string; kind: string; size: number }) => [d.name, d.kind, d.size])).toEqual([["page.html", "html", 1], ["table.csv", "csv", 7]]);
+  const page = await get("2026-03-01-boat.md/page.html");
+  expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
+  expect(page.headers.get("content-security-policy")).toMatch(/default-src 'none'.*sandbox/);
+  expect(await (await fetch(`${web.url}/api/sheet/2026-03-01-boat.md/table.csv`)).json()).toEqual({ rows: [["a", "b"], ["1", "2"]], of: 2 });
+  for (const path of ["2026-03-01-boat.md/page.html", "2026-03-01-boat.md/gone.csv", "2026-03-01-boat.md/up/table.csv", "2026-03-03-linked.md/table.csv", ""]) expect([path, (await fetch(`${web.url}/api/sheet/${path}`)).status]).toEqual([path, 404]);
+
+  s.write("notes/2026-03-04-crew.md", "---\nkind: fact\n---\n# Crew\n\nSails notes/2026-03-01-boat.md");
+  s.write("notes/2026-03-05-old.md", "---\nkind: decision\nreplaced: notes/2026-03-01-boat.md\n---\n# Old boat\n\nx");
+  expect((await (await fetch(`${web.url}/api/note/2026-03-01-boat.md`)).json()).mentions).toEqual(["2026-03-05-old.md", "2026-03-04-crew.md"]);
+  expect((await (await fetch(`${web.url}/api/note/2026-03-05-old.md`)).json()).note.replaced).toBe("2026-03-01-boat.md");
 
   const stamp = async () => (await (await fetch(`${web.url}/api/note/2026-03-01-boat.md`)).json()).note.mediaStamp;
   const stamps = [await stamp()];

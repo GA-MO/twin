@@ -83,15 +83,19 @@ export const MEDIA_KINDS = ["image", "video", "audio"] as const;
 
 export type MediaKind = (typeof MEDIA_KINDS)[number];
 
-export type Media = { name: string; kind: MediaKind; at: number };
+export type Media = { name: string; kind: MediaKind; at: number; isPlaced: boolean };
 
-export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; waiting: Waiting | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
+export type Doc = { name: string; kind: "pdf" | "html" | "csv"; at: number; size: number };
+
+export type Sheet = { rows: string[][]; of: number };
+
+export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; waiting: Waiting | null; replaced: string | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
 
 export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 
 export type NoteParts = { lead: string; next: string | null; steps: NoteStep[]; story: StoryLine[] };
 
-export type NoteDetail = { note: NoteRow; source: string | null; parts: NoteParts | null; html: string; media: Media[]; more: number };
+export type NoteDetail = { note: NoteRow; source: string | null; parts: NoteParts | null; html: string; media: Media[]; more: number; docs: Doc[]; mentions: string[] };
 
 export type SearchHit = { file: string; line: string };
 

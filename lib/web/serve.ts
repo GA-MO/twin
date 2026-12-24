@@ -11,7 +11,7 @@ import { createFeed, type Feed } from "./feed.ts";
 import { growthData } from "./growth.ts";
 import { ACT_HEADER, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
-import { mediaResponse } from "./media.ts";
+import { mediaResponse, sheetOf } from "./media.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
@@ -217,6 +217,11 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "media") {
       const [note = "", ...file] = rest;
       return (await mediaResponse(note, file, new URL(req.url).searchParams.has("small"))) ?? notFound();
+    }
+    if (kind === "sheet") {
+      const [note = "", ...file] = rest;
+      const sheet = await sheetOf(note, file);
+      return sheet ? json(sheet) : notFound();
     }
     if (kind === "decided") return json(decidedData(new Date()));
     if (kind === "engine") return json(await engineNow());
