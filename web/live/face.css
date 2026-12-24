@@ -14,12 +14,14 @@
 .face.dark .eyes{fill:#0b0d14}
 .face.dark .eyes circle{fill:#fff}
 .face.dark.done .eyes{fill:none;stroke:#14171f}
-.face.glow:not(.done) .eyes{fill:#6cecff}
-.face.glow:not(.done,.quiet) .eyes g{filter:drop-shadow(0 0 2px #1fd9ff)}
+.face.glow:not(.done) .eyes{fill:var(--eye-lit,#6cecff)}
+.face.glow:not(.done,.quiet) .eyes g{filter:drop-shadow(0 0 2px var(--eye-halo,#1fd9ff))}
 .face.own.done .body{filter:saturate(.2) brightness(.8)}
 .face.own.worker,.face.own.agent{--dx:4.5%;--gaze-x:5.5%;--gaze-y:5%}
 .face.retro.twin{--dx:1.6%;--dy:1%;--gaze-x:2%;--gaze-y:1.6%;--lift:1.8%}
 .face.flower.twin{--dx:2%;--gaze-x:2.6%}
+.face.kitty{--eye-lit:#ff9fd0;--eye-halo:#ff5fae}
+.face.panda.twin{--dx:1.6%;--dy:1%;--gaze-x:2.4%;--gaze-y:2.4%;--lift:2.5%}
 .face.onigiri.worker{--gaze-y:2.5%;--lift:2.5%}
 .face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - var(--lift)*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}

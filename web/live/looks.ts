@@ -16,6 +16,8 @@ const PAIRS: Record<Exclude<FaceLook, FirstLook>, Pair> = {
   whale: { name: "Whale", helper: "Puffer", shine: "#5fb0ff", skin: "candy" },
   axolotl: { name: "Axolotl", helper: "Octopus", shine: "#ff7fb0", skin: "jelly" },
   robot: { name: "Robot", helper: "Gear", shine: "#62aaff", skin: "candy" },
+  kitty: { name: "Kitty", helper: "Kitten", shine: "#ff8fc4", skin: "candy" },
+  panda: { name: "Panda", helper: "Bamboo", shine: "#86d873", skin: "candy" },
   retro: { name: "Retro", helper: "Battery", shine: "#3f9dff", skin: "candy" },
   cloud: { name: "Cloud", helper: "Drop", shine: "#8ed0ff", skin: "fur" },
   flower: { name: "Flower", helper: "Bee", shine: "#ff5fa8", skin: "candy" },
@@ -49,5 +51,5 @@ export function bodyOf(look: FaceLook, who: Who, mood: Mood, isLow: boolean): Bo
   }
   const picture = who === "agent" ? (`sprout-${PAIRS[look].skin}` as const) : (`${look}-${who}` as const);
   const place = PLACES[picture];
-  return { ...place, src: `/faces/${picture}.webp`, lid: place.w * 1.3, eyes: look === "robot" && who === "twin" ? "glow" : "dark", isFirst: false };
+  return { ...place, src: `/faces/${picture}.webp`, lid: place.w * 1.3, eyes: (look === "robot" || look === "kitty") && who === "twin" ? "glow" : "dark", isFirst: false };
 }
