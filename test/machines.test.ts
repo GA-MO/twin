@@ -461,3 +461,16 @@ test("a backup kept on this computer is said in the owner's language, and still 
     s.remove();
   }
 }, 120_000);
+
+test("what a page remembers reaches the other computer, and different keys changed on both lose nothing", () =>
+  pair((x, y) => {
+    x.write("profile/pages/water/store/cups.json", "1");
+    x.write("profile/pages/water/store/tea.json", "1");
+    settles(x, y);
+    expect(read(y, "profile/pages/water/store/cups.json")).toBe("1");
+    x.write("profile/pages/water/store/cups.json", "5");
+    y.write("profile/pages/water/store/tea.json", "7");
+    settles(x, y);
+    for (const s of [x, y]) expect([read(s, "profile/pages/water/store/cups.json"), read(s, "profile/pages/water/store/tea.json")]).toEqual(["5", "7"]);
+    expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
+  }), 120_000);

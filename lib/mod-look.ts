@@ -58,9 +58,9 @@ export async function lookAtPage(name: string): Promise<string[]> {
   return lines;
 }
 
-export async function tryPages(): Promise<string[]> {
+export async function tryPages(only?: string): Promise<string[]> {
   await refreshPages();
-  const { pages } = readPages();
+  const pages = readPages().pages.filter((p) => only === undefined || p.name === only);
   if (!pages.length) return [];
   await withPages("now", (url) =>
     withTab({ width: 1280, height: HEIGHT }, async (tab) => {

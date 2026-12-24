@@ -26,6 +26,7 @@ import { ownLooks } from "./lib/look-file.ts";
 import { isOpenName, OPEN, readOpen } from "./lib/open/index.ts";
 import { faceOf, LOOKS } from "./lib/looks.ts";
 import { runMod } from "./lib/mod-run.ts";
+import { modLog, modNames, modRestore, modSave } from "./lib/mod-versions.ts";
 import { turn } from "./lib/mod-turn.ts";
 import { badLooks, isSource, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
@@ -558,6 +559,21 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
   if (what === undefined && !pages.length && !paused.length) console.log(tr("ยังไม่มีหน้าของเจ้าของ", "The owner has no pages yet"));
 }
 
+async function modCmd([what, name = "", ...rest]: string[]) {
+  const usage = new Error(tr('ใช้: mod log [<ชื่อ>] · mod save <ชื่อ> "<กำลังจะแก้อะไร>" · mod restore <ชื่อ> <รุ่น> [--memory]', 'usage: mod log [<name>] · mod save <name> "<what you are about to change>" · mod restore <name> <version> [--memory]'));
+  if (what === "log" && !rest.length) return console.log(name ? await modLog(name) : (await modNames()).join("\n") || tr("ยังไม่มีรุ่นที่เก็บไว้", "no version kept yet"));
+  if (what === "save" && name && rest.join(" ").trim()) return console.log(await modSave(name, rest.join(" ")));
+  const [version, flag, ...more] = rest;
+  if (what !== "restore" || !version || more.length || (flag !== undefined && flag !== "--memory")) throw usage;
+  const back = await modRestore(name, version, flag !== undefined);
+  for (const line of back.lines) console.log(line);
+  if (back.kind === "looks") return badLooks().filter((l) => l.id === back.name).forEach((l) => console.log(`⚠ ${l.why}`));
+  await refreshPages();
+  if (findChrome()) await (await import("./lib/mod-look.ts")).tryPages(back.name);
+  const stopped = readPages().paused.find((p) => p.name === back.name);
+  console.log(stopped ? `⚠ ${tr("รุ่นนั้นใช้กับโค้ดวันนี้ไม่ได้", "that version does not work with today's code")}: ${stopped.why} · ${stopped.file}` : tr("ลองเปิดแล้วใช้ได้", "tried, and it works"));
+}
+
 const SETUP_TIERS: Tier[] = [1, 2];
 
 async function web(args: string[]) {
@@ -888,6 +904,10 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       const lines = what === "draw" ? await (await import("./lib/draw.ts")).drawLook(name) : await (await import("./lib/look-check.ts")).checkLook(name);
       for (const l of lines) console.log(l);
     },
+  },
+  mod: {
+    help: tr('mod log [<ชื่อ>] · mod save <ชื่อ> "<กำลังจะแก้อะไร>" · mod restore <ชื่อ> <รุ่น> [--memory]  รุ่นก่อนๆ ของหน้าหรือตัวละคร: log ดูตามวันและเหตุผล (รวมที่ลบไปแล้ว), save เก็บก่อนแก้, restore เอารุ่นนั้นกลับมาโดยเก็บของปัจจุบันไว้ก่อน สิ่งที่หน้าจำไว้ไม่ถูกย้อนเว้นแต่ใส่ --memory', 'mod log [<name>] · mod save <name> "<what you are about to change>" · mod restore <name> <version> [--memory]  earlier versions of a page or a character: log lists them by date and reason (deleted ones too), save keeps one before a change, restore brings one back and keeps the present one first; what a page remembers stays unless --memory is given'),
+    run: modCmd,
   },
   _mod: { help: "_mod read|on|act <page>", run: runMod },
   guard: { help: tr("guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", "guard  PreToolUse hook: stops writes to state/ runs/ journal/ profile/twin.json and other projects"), run: guard },

@@ -196,3 +196,59 @@ test("a source that asks Claude gives new items only, keeps the last ones after 
   expect(kept("reader.cafes")).toMatchObject({ status: "error", data: { items: [{ title: "Red roof" }] } });
   for (const gone of ["profile/pages/reader", "profile/rules.json"]) rmSync(join(s.repo, gone), { recursive: true });
 }, 90_000);
+
+test("a page changed three times goes back and forward byte for byte with its memory kept, and a deleted one comes back", () => {
+  const dir = "profile/pages/diary";
+  const inside = () => Object.fromEntries(readdirSync(join(s.repo, dir), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => [join(f.parentPath, f.name).slice(join(s.repo, dir).length + 1), readFileSync(join(f.parentPath, f.name)).toString("base64")]));
+  const mod = (...args: string[]) => ok(s.twin(["mod", ...args], "", { TWIN_LANG: "en" }));
+  const hashes = () => mod("log", "diary").split("\n").filter((l) => /^\d{4}-/.test(l)).map((l) => l.split(" · ")[1]!);
+  s.git(s.repo, "init", "-q");
+  page("diary", `title: "Diary"`);
+  s.write(`${dir}/pen.png`, "\u0000\u0001pen");
+  s.write(`${dir}/store/day.json`, "1");
+  const first = inside();
+  mod("save", "diary", "a bigger title");
+  s.write(`${dir}/index.html`, "<!doctype html><h1>Diary</h1>");
+  rmSync(join(s.repo, dir, "pen.png"));
+  mod("save", "diary", "a photo");
+  s.write(`${dir}/photo.svg`, "<svg/>");
+  s.write(`${dir}/store/day.json`, "2");
+  mod("save", "pages/diary", "another word");
+  s.write(`${dir}/index.html`, "<!doctype html><h1>My diary</h1>");
+  const last = inside();
+  const log = mod("log", "diary");
+  expect(log).toContain("what is in use now is not kept as a version yet");
+  expect(log).toMatch(/before "a bigger title" · first version/);
+  expect(log).toMatch(/before "a photo" · ~index.html, -pen.png/);
+  expect(log).toMatch(/before "another word" · \+photo.svg/);
+
+  const back = mod("restore", "diary", hashes().at(-1)!);
+  expect(back).toContain("pages/diary went back to");
+  expect(back).toContain("what it remembers stays as it is today");
+  expect(back).toContain("tried, and it works");
+  expect(inside()).toEqual({ ...first, "store/day.json": last["store/day.json"]! });
+  expect(mod("log", "diary").split("\n")[1]).toMatch(/went back to .* · in use now$/);
+  mod("restore", "diary", hashes()[1]!);
+  expect(inside()).toEqual(last);
+  mod("restore", "diary", hashes().at(-1)!, "--memory");
+  expect(inside()).toEqual(first);
+  mod("restore", "diary", hashes()[1]!);
+  s.write(`${dir}/store/day.json`, "3");
+  ok(s.twin(["mod", "save", "diary", "nothing"]));
+
+  rmSync(join(s.repo, dir), { recursive: true });
+  ok(s.twin(["machines"]));
+  expect(mod("log", "diary").split("\n")[1]).toMatch(/deleted · in use now$/);
+  expect(mod("log")).toContain("pages/diary");
+  expect(s.twin(["mod", "restore", "diary", hashes()[0]!], "", { TWIN_LANG: "en" }).err).toContain("was deleted in version");
+  expect(mod("restore", "diary", hashes()[1]!)).toContain("as it was before it was deleted");
+  expect(inside()).toEqual({ ...last, "store/day.json": Buffer.from("3").toString("base64") });
+
+  page("diary", `title: "Diary", uses: ["gone"]`);
+  mod("save", "diary", "mend it");
+  page("diary", `title: "Diary"`);
+  expect(mod("restore", "diary", hashes()[0]!)).toMatch(/⚠ that version does not work with today's code: .*there is no data named gone/);
+  expect(s.twin(["mod", "restore", "../twin", "abcd"]).code).toBe(1);
+  expect(s.twin(["mod", "log", "nobody"], "", { TWIN_LANG: "en" }).err).toContain("there is no page or character named nobody");
+  rmSync(join(s.repo, dir), { recursive: true });
+}, 120_000);
