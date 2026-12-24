@@ -8,11 +8,12 @@ import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
 import { notify } from "./os.ts";
-import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, TASK_NONE, TASK_OPEN, VERIFY_SKILL } from "./steps.ts";
+import { approvedLine, CHECK_END, TASK_NONE, TASK_OPEN } from "./marks.ts";
+import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, VERIFY_SKILL } from "./steps.ts";
 import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
 import { renderMode } from "./mode.ts";
-import { tr } from "./lang.ts";
+import { type Lang, tr } from "./lang.ts";
 import { webNewsText } from "./webnews.ts";
 import { HOME, MAX_RUNS_CEILING, ROOT, loadProfile } from "./profile.ts";
 import { NOTHING_SAID } from "./transcript.ts";
@@ -92,6 +93,7 @@ const RunFile = z.object({
   isolated: z.boolean().default(false),
   probe: z.boolean().default(false),
   kind: z.string().optional(),
+  lang: z.enum(["th", "en"]).default("th"),
   asks: z.array(Ask).default([]),
   locks: z.array(Lock).default([]),
 });
@@ -196,8 +198,8 @@ const prePush = (agent: string, branch: string, commonDir: string, urls: string[
 here=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
 case "$here" in ${q(commonDir)}) ;; *) case "$2" in ${urls.length ? urls.map(q).join("|") : "''"}) ;; *) exit 0 ;; esac ;; esac
 while read lref lsha rref rsha; do
-  case "$lsha" in *[!0]*) ;; *) echo "${agent}: ลบ branch บน remote ต้องได้รับอนุมัติ (gate: push)" >&2; exit 1 ;; esac
-  [ "$rref" = "refs/heads/${branch}" ] || { echo "${agent}: push ได้เองเฉพาะ ${branch}; ไป $rref ต้องได้รับอนุมัติ (gate: push)" >&2; exit 1; }
+  case "$lsha" in *[!0]*) ;; *) echo "${agent}: deleting a remote branch needs approval (gate: push)" >&2; exit 1 ;; esac
+  [ "$rref" = "refs/heads/${branch}" ] || { echo "${agent}: you may push only ${branch} yourself; $rref needs approval (gate: push)" >&2; exit 1; }
 done
 exit 0
 `;
@@ -537,7 +539,7 @@ export function summarize(v: RunView, live: LiveSession[] | null = null): RunSum
           verified: v.report.verified,
           question: v.report.question ?? null,
           clicked: v.report.clicked.map((c) => `${c.what} @ ${c.where} → ${c.result}`),
-          checked: [...ledgerLines(v, v.report).map((l) => l.trim()), ...verdictLines(judgedAsks(v, v.report), v.verify, v.verifying)],
+          checked: [...ledgerLines(v, v.report).map((l) => l.trim()), ...verdictLines(judgedAsks(v, v.report), v.verify, v.verifying, v.lang)],
           ideas: v.report.ideas,
           commits: v.commits,
         }
@@ -630,12 +632,13 @@ export async function start(project: string, slug: string, task: string, opts: {
     isolated: opts.isolated === true,
     probe: opts.probe === true,
     kind: brief.kind,
+    lang: brief.lang,
     asks: brief.asks,
     locks: brief.locks,
   };
   mkdirSync(runDir(run.id), { recursive: true });
   writeFileSync(join(runDir(run.id), "run.json"), JSON.stringify(run, null, 2));
-  const terms = opts.contract ?? contract(profile.name, method);
+  const terms = opts.contract ?? contract(profile.name, method, brief.lang);
   const identity = run.isolated && !run.probe && profile.scope === "global" ? renderMode() : null;
   const tasteFile = join(ROOT, "profile", "taste.md");
   const taste = mayTouchScreen(brief.kind) && existsSync(tasteFile) ? tasteSection(readFileSync(tasteFile, "utf8")) : "";
@@ -717,15 +720,15 @@ function pickLocks(id: string, picks: LockChoice[]): string[] {
     ]),
   );
   const locks = run.locks.map((l) => (approved.has(l.id) ? { ...l, approved: approved.get(l.id)!, waived: !approved.get(l.id)!.length } : l));
-  const added = locks.filter((l) => approved.has(l.id) && l.approved.length).map(lockAsk);
+  const added = locks.filter((l) => approved.has(l.id) && l.approved.length).map((l) => lockAsk(l, run.lang));
   const tmp = `${path}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify({ ...raw, locks, asks: [...run.asks.filter((a) => !approved.has(a.id)), ...added] }, null, 2));
   renameSync(tmp, path);
   const waiting = locks.some(isOpen);
   return chosen.map(({ lock, files }) =>
     !files.length
-      ? `เจ้าของให้ข้ามการเลือกแบบของ ${lock.id} (${lock.part}): ตัดสินส่วนนี้เองตาม brief`
-      : `เจ้าของเลือก ${lock.id} (${lock.part}) แบบ ${files.map((o) => o.name).join(" + ")}: ${approved.get(lock.id)!.join(", ")} ${waiting ? "เก็บไว้ก่อน ยังไม่สร้างจนกว่าจะเลือกครบทุกล็อก" : "สร้างส่วนนี้จากภาพนี้"}`,
+      ? `The owner skipped the pick for ${lock.id} (${lock.part}): decide this part yourself, per the brief.`
+      : `The owner picked ${files.map((o) => o.name).join(" + ")} for ${lock.id} (${lock.part}): ${approved.get(lock.id)!.join(", ")} ${waiting ? "Keep it for now: build nothing until every lock is picked." : "Build this part from it."}`,
   );
 }
 
@@ -792,18 +795,18 @@ const CHECKS: { file: RegExp; skip?: RegExp; tried: (r: Report, run: Run) => boo
   {
     file: UI_FILE,
     tried: (r) => r.clicked.length > 0,
-    ask: (files) => `turn นี้แก้ไฟล์ UI แต่ยังไม่ได้กดบนหน้าจริง: ${files} กดเท่าที่การแก้นี้ไปถึงตามกฎใน contract แก้ที่เจอ แล้วใส่ทุกการกดใน clicked`,
+    ask: (files) => `This turn changed UI files but nothing was clicked on the real page: ${files}. Click as far as the change reaches, per the contract, fix what you find, and list every click in clicked.`,
   },
   {
     file: /\.(ts|mts|cts|js|mjs|cjs|py|go|rs|php|rb)$/,
     skip: /(^|\/)(test|tests|__tests__|__mocks__|spec|e2e)\/|\.(test|spec)\.|_test\.(go|py)$|(^|\/)(test_[^/]*\.py|conftest\.py)$|\.d\.ts$/,
     tried: (r) => r.inputs_tried.length > 0,
-    ask: (files) => `turn นี้แก้ code ที่รับ input แต่ยังไม่ได้ลอง input ที่ brief ไม่ได้บอก: ${files} ลองตามกฎ input ใน contract (ว่าง, ศูนย์, ติดลบ, ทศนิยม, ใหญ่มาก, ผิดรูปแบบ, ผิดชนิด, encode หรือซ้ำ) แก้ที่ไม่ถูก เพิ่ม test แล้วใส่ทุกอันใน inputs_tried`,
+    ask: (files) => `This turn changed code that takes input but tried no input the brief did not list: ${files}. Try them per the contract's input rule (empty, zero, negative, fractional, huge, malformed, wrong type, encoded or duplicated), fix what is wrong, add tests, and list every one in inputs_tried.`,
   },
   {
     file: UI_FILE,
     tried: (r, run) => !checksDesign(run.kind) || r.design.length > 0,
-    ask: (files) => `งานนี้มีแบบ แต่ turn นี้แก้ UI โดยยังไม่ได้เทียบกับแบบ: ${files} ให้ design reviewer (subagent ที่ไม่ได้เขียนงาน) เทียบทุก frame ของแบบกับ screenshot ทุก tab และ modal ตามกฎแบบใน contract แก้จุดที่ไม่ตรงที่ทำได้ แล้วใส่ทุกแถวใน design`,
+    ask: (files) => `This job has a design, but this turn changed UI without comparing it with the design: ${files}. Have a design reviewer (a subagent that did not write the change) compare every frame of the design with a screenshot of every tab and modal, per the contract's design rule, fix what differs where you can, and put every row in design.`,
   },
 ];
 const CHECK_MARKS = ["check", "click-check"];
@@ -819,19 +822,19 @@ export function lockProblems(locks: Lock[], report: Pick<Report, "outcome" | "lo
   const rows = new Map(report.locks.map((r) => [askId(r.lock), r]));
   const bad = open.flatMap((l) => {
     const row = rows.get(l.id);
-    if (!row) return [`${l.id} (${l.part}) ยังไม่มีแบบให้เลือก`];
+    if (!row) return [`${l.id} (${l.part}) has no options to pick from`];
     const names = new Set(row.options.map((o) => o.name.trim().toLowerCase()));
-    const files = row.options.filter((o) => !o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)).map((o) => o.file || "(ว่าง)");
+    const files = row.options.filter((o) => !o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)).map((o) => o.file || "(empty)");
     return [
-      ...(row.options.length < LOCK_MIN || row.options.length > LOCK_MAX ? [`${l.id} มี ${row.options.length} แบบ ต้องมี ${LOCK_MIN}-${LOCK_MAX}`] : []),
-      ...(names.size !== row.options.length || [...names].some((n) => !n) ? [`${l.id} ชื่อแบบต้องไม่ว่างและไม่ซ้ำกัน`] : []),
-      ...(files.length ? [`${l.id} ชี้ไฟล์ที่ไม่ใช่ absolute path ของภาพ (.png .jpg .webp .gif .svg) หรือ .md ที่มีอยู่จริง: ${files.join(", ")}`] : []),
+      ...(row.options.length < LOCK_MIN || row.options.length > LOCK_MAX ? [`${l.id} has ${row.options.length} options and needs ${LOCK_MIN}-${LOCK_MAX}`] : []),
+      ...(names.size !== row.options.length || [...names].some((n) => !n) ? [`${l.id} option names must not be empty or repeated`] : []),
+      ...(files.length ? [`${l.id} points at files that are not the absolute path of an existing image (.png .jpg .webp .gif .svg) or .md: ${files.join(", ")}`] : []),
     ];
   });
   return [
-    ...(touched.length ? [`ล็อก ${ids} ยังไม่ได้อนุมัติ แต่ turn นี้แก้ไฟล์ที่ track: ${touched.slice(0, 8).join(", ")}${touched.length > 8 ? ` และอีก ${touched.length - 8}` : ""} คืนไฟล์เหล่านั้นให้เหมือน base ก่อน (ย้ายงานไป ${SCRATCH_DIR} ถ้าอยากเก็บ) ยังไม่สร้างของจริงจนกว่าเจ้าของจะเลือก`] : []),
-    ...(bad.length ? [`${bad.join(" · ")}: ทำ ${LOCK_MIN}-${LOCK_MAX} แบบต่อส่วนตามกฎ Lock first แล้วใส่ใน report.locks`] : []),
-    ...(report.outcome !== "needs-input" ? [`outcome ต้องเป็น needs-input เพื่อรอเจ้าของเลือกแบบของ ${ids} (ได้ ${report.outcome})`] : []),
+    ...(touched.length ? [`Lock ${ids} is not approved yet, but this turn changed tracked files: ${touched.slice(0, 8).join(", ")}${touched.length > 8 ? ` and ${touched.length - 8} more` : ""}. Put those files back as they are on the base first (move the work to ${SCRATCH_DIR} to keep it), and build nothing real until the owner picks.`] : []),
+    ...(bad.length ? [`${bad.join(" · ")}: make ${LOCK_MIN}-${LOCK_MAX} options per part, per the Lock first rule, and put them in report.locks.`] : []),
+    ...(report.outcome !== "needs-input" ? [`outcome must be needs-input while the owner picks for ${ids} (got ${report.outcome}).`] : []),
   ];
 }
 
@@ -880,9 +883,9 @@ function ledgerAsks(run: Run, report: Report): string[] {
   const open = rows.flatMap((r) => (r.row && !SETTLED.includes(r.row.result) ? [`${r.ask.id} (${r.row.result})`] : []));
   const unproven = rows.filter((r) => r.row?.result === "pass" && !proven(r.row.evidence)).map((r) => r.ask.id);
   return [
-    ...(missing.length ? [`ledger ยังไม่มีแถวของ ${missing.join(", ")}: ตรวจข้อนั้นบนของจริงแล้วใส่แถว (ask, where, how, evidence, result)`] : []),
-    ...(open.length ? [`outcome เป็น ${report.outcome} แต่ ${open.join(", ")} ยังไม่ผ่าน: ทำให้ผ่านแล้วตรวจใหม่ ถ้าตรวจไม่ได้จริงให้ outcome เป็น needs-input พร้อมเหตุผล ถ้าเจ้าของสั่งข้ามข้อนั้นแล้วให้ใส่ waived พร้อมคำของเจ้าของใน evidence`] : []),
-    ...(unproven.length ? [`${unproven.join(", ")} บอกว่าผ่านแต่ evidence ว่างหรือชี้ไฟล์ที่ไม่มีอยู่: ใส่ path ของภาพหรือวิดีโอที่มีจริง หรือค่าที่วัดได้`] : []),
+    ...(missing.length ? [`The ledger has no row for ${missing.join(", ")}: check each on the real thing and add its row (ask, where, how, evidence, result).`] : []),
+    ...(open.length ? [`outcome is ${report.outcome} but ${open.join(", ")} did not pass: make it pass and check again. When it truly cannot be checked, set outcome to needs-input with the reason. When the owner dropped that ask, set it to waived with the owner's words in evidence.`] : []),
+    ...(unproven.length ? [`${unproven.join(", ")} says pass, but its evidence is empty or names a file that does not exist: give the path of a real image or recording, or the value you measured.`] : []),
   ];
 }
 
@@ -892,9 +895,9 @@ function taskAsks(run: Run): string[] {
   const tasks = readTasks(join(HOME, ".claude/tasks"), run.session);
   const uses = readUses(transcript(run));
   const context = promptContext(prompt, run.kind, changedSinceBase(run), existsSync(join(run.worktree, VERIFY_SKILL, "SKILL.md")));
-  if (!tasks.length) return [`turn นี้${TASK_NONE}: สร้าง TaskCreate หนึ่ง item ต่อหนึ่งขั้นของ playbook ตามกฎใน contract ขั้นที่ทำแล้ว set completed ขั้นที่ไม่ได้ทำ set completed พร้อม "skip: <เหตุผล>" ใน description แล้วทำขั้นที่ยังขาดให้ครบ`, ...skillAsks(context, tasks, uses)];
+  if (!tasks.length) return [`${TASK_NONE} on this turn: create one TaskCreate item per playbook step, per the contract. Set the steps you did to completed, set the ones you will not do to completed with "skip: <reason>" in the description, and do what is still missing.`, ...skillAsks(context, tasks, uses)];
   const open = tasks.filter((t) => t.status !== "completed").map((t) => `#${t.id} ${t.subject}`);
-  return [...(open.length ? [`${TASK_OPEN}: ${open.join(" | ")} ทำให้เสร็จ หรือ set completed พร้อม "skip: <เหตุผล>" ใน description`] : []), ...skillAsks(context, tasks, uses)];
+  return [...(open.length ? [`${TASK_OPEN}: ${open.join(" | ")}. Finish them, or set them completed with "skip: <reason>" in the description.`] : []), ...skillAsks(context, tasks, uses)];
 }
 
 export function queueChecks(id: string) {
@@ -905,7 +908,7 @@ export function queueChecks(id: string) {
   const asks = uncheckedAsks(run, dir, parseTurn(dir).report);
   if (!asks.length) return;
   mkdirSync(queueDir(id), { recursive: true });
-  writeFileSync(join(queueDir(id), `${Date.now()}-check.json`), JSON.stringify({ message: `${asks.join("\n")}\nแล้วรายงานใหม่`, approve: [], check: true }));
+  writeFileSync(join(queueDir(id), `${Date.now()}-check.json`), JSON.stringify({ message: `${asks.join("\n")}\n${CHECK_END}`, approve: [], check: true }));
 }
 
 const CLAIM_STALE_MS = 60_000;
@@ -942,7 +945,7 @@ export async function drain(id: string, endedTurn?: number, isClaimed = false) {
   stopVerifier(id, lastTurn(id));
   for (const f of claimed) rmSync(f);
   const approve = GATES.filter((g) => items.some((i) => i.approve.includes(g)));
-  const prefix = approve.length ? `อนุมัติแล้ว: ${approve.join(", ")} (เฉพาะ turn นี้)\n` : "";
+  const prefix = approve.length ? approvedLine(approve) : "";
   const run = readRunFile(id);
   if (items.some((i) => i.check || i.clickCheck)) writeFileSync(join(turnDir(id, n), "check"), "");
   const fix = items.some((i) => i.fix);
@@ -1412,62 +1415,82 @@ export async function sweepWorktrees(repoPath: string, agent: string, base: stri
   return swept;
 }
 
+const REPORT_WORDS = {
+  th: {
+    asks: "ทีละข้อ", pass: "ผ่าน", noRow: "ไม่มีแถว", rounds: "รอบ", isIn: "อยู่ใน", notIn: "ยังไม่ลง", handling: "จัดการอยู่", latest: "ล่าสุด", asksFor: "ขออนุมัติ",
+    did: "ทำแล้ว", pending: "ค้าง", discovered: "ค้นพบ", verified: "ตรวจ", clicked: "กดแล้ว", tried: "ลองแล้ว", design: "ตามแบบ", same: "ตรง", stills: "ภาพเทียบ",
+    differs: "ไม่ตรงแบบ", notPossible: "ทำตามแบบไม่ได้", review: "รีวิว", removed: "หายไปจากของเดิม", ideas: "ต่อยอดได้", question: "ถาม",
+    lock: "ล็อก", skipped: "เจ้าของให้ข้าม", approved: "อนุมัติแล้ว", waits: "รอเจ้าของเลือก", option: "แบบ", stopped: "ถูกหยุดกลางทาง ส่ง followup เพื่อทำต่อ",
+    unpicked: (outcome: string) => `ยังมีล็อกที่เจ้าของยังไม่เลือก แต่ worker รายงาน ${outcome}: ห้าม ship ส่ง followup ให้ทำแบบให้เลือกก่อน`,
+  },
+  en: {
+    asks: "Item by item", pass: "pass", noRow: "no row", rounds: "rounds", isIn: "in", notIn: "not yet in", handling: "is handling it", latest: "Latest", asksFor: "asks to approve",
+    did: "Did", pending: "Pending", discovered: "Found", verified: "Checked", clicked: "Clicked", tried: "Tried", design: "Against the design", same: "same", stills: "side by side",
+    differs: "Differs from the design", notPossible: "Cannot follow the design", review: "Review", removed: "Gone from the old version", ideas: "Could come next", question: "Question",
+    lock: "Lock", skipped: "skipped by the owner", approved: "approved", waits: "waits for the owner to pick", option: "option", stopped: "stopped midway; send a followup to carry on",
+    unpicked: (outcome: string) => `the owner has not picked every lock, but the worker reports ${outcome}: do not ship; send a followup to make the options first`,
+  },
+} satisfies Record<Lang, Record<string, string | ((outcome: string) => string)>>;
+type ReportWords = (typeof REPORT_WORDS)[Lang];
+
 function ledgerLines(v: RunView, r: Report): string[] {
+  const w = REPORT_WORDS[v.lang];
   const rows = ledgerRows(v, r);
   if (!rows.length) return [];
   const open = rows.filter((x) => x.row?.result !== "pass");
   return [
-    `  ทีละข้อ: ${rows.length - open.length}/${rows.length} ผ่าน`,
-    ...open.map((x) => `  ${x.ask.id} ${x.row ? `${x.row.result}: ${x.row.where} · ${x.row.evidence}` : "ไม่มีแถว"} (${x.ask.text})`),
+    `  ${w.asks}: ${rows.length - open.length}/${rows.length} ${w.pass}`,
+    ...open.map((x) => `  ${x.ask.id} ${x.row ? `${x.row.result}: ${x.row.where} · ${x.row.evidence}` : w.noRow} (${x.ask.text})`),
   ];
 }
 
-function reviewLine(review: Report["review"]): string {
+function reviewLine(review: Report["review"], w: ReportWords): string {
   const tagged = (tag: (typeof FINDING_TAGS)[number]) => review.findings.filter((f) => f.tag === tag);
   const important = tagged("important");
   const open = important.filter((f) => f.resolution === "open");
-  return [`${review.rounds} รอบ`, `important ${important.length}${open.length ? ` (ค้าง ${open.map((f) => `${f.class} @ ${f.where}`).join(", ")})` : ""}`, `nit ${tagged("nit").length}`, `pre-existing ${tagged("pre-existing").length}`].join(" · ");
+  return [`${review.rounds} ${w.rounds}`, `important ${important.length}${open.length ? ` (${w.pending} ${open.map((f) => `${f.class} @ ${f.where}`).join(", ")})` : ""}`, `nit ${tagged("nit").length}`, `pre-existing ${tagged("pre-existing").length}`].join(" · ");
 }
 
 export function describe(v: RunView): string {
-  const head = `${v.id} · ${v.status} · turn ${v.turn} · ${v.commits.length} commits${v.pushed ? " · pushed" : ""}${v.landing.in ? ` · อยู่ใน ${v.landing.in}` : ""}${v.landing.next ? ` · ยังไม่ลง ${v.landing.next}` : ""}${v.handling ? ` · ${v.agent} จัดการอยู่: ${v.handling}` : ""}`;
-  if (v.status === "running") return `${head}\n  ล่าสุด: ${lastWords(v) ?? "-"}`;
+  const w = REPORT_WORDS[v.lang];
+  const head = `${v.id} · ${v.status} · turn ${v.turn} · ${v.commits.length} commits${v.pushed ? " · pushed" : ""}${v.landing.in ? ` · ${w.isIn} ${v.landing.in}` : ""}${v.landing.next ? ` · ${w.notIn} ${v.landing.next}` : ""}${v.handling ? ` · ${v.agent} ${w.handling}: ${v.handling}` : ""}`;
+  if (v.status === "running") return `${head}\n  ${w.latest}: ${lastWords(v) ?? "-"}`;
   if (v.report) {
     const r = v.report;
     return [
-      `${head} · ${r.outcome}${r.gates_requested.length ? ` · ขออนุมัติ: ${r.gates_requested.join(",")}` : ""}`,
-      `  ทำแล้ว: ${r.did}`,
-      `  ค้าง: ${r.pending}`,
-      `  ค้นพบ: ${r.discovered}`,
-      `  ตรวจ: ${r.verified}`,
-      ...(r.clicked.length ? [`  กดแล้ว: ${r.clicked.map((c) => `${c.what} @ ${c.where} → ${c.result}`).join(" | ")}`] : []),
-      ...(r.inputs_tried.length ? [`  ลองแล้ว: ${r.inputs_tried.map((c) => `${c.input} → ${c.result}`).join(" | ")}`] : []),
-      ...(r.design.length ? [`  ตามแบบ: ${r.design.filter((d) => d.match === "same").length}/${r.design.length} ตรง · ภาพเทียบ: ${r.design.map((d) => d.image).join(" | ")}`] : []),
-      ...r.design.filter((d) => d.match !== "same").map((d) => `  ${d.match === "differs" ? "ไม่ตรงแบบ" : "ทำตามแบบไม่ได้"}: ${d.part} → ${d.why}`),
+      `${head} · ${r.outcome}${r.gates_requested.length ? ` · ${w.asksFor}: ${r.gates_requested.join(",")}` : ""}`,
+      `  ${w.did}: ${r.did}`,
+      `  ${w.pending}: ${r.pending}`,
+      `  ${w.discovered}: ${r.discovered}`,
+      `  ${w.verified}: ${r.verified}`,
+      ...(r.clicked.length ? [`  ${w.clicked}: ${r.clicked.map((c) => `${c.what} @ ${c.where} → ${c.result}`).join(" | ")}`] : []),
+      ...(r.inputs_tried.length ? [`  ${w.tried}: ${r.inputs_tried.map((c) => `${c.input} → ${c.result}`).join(" | ")}`] : []),
+      ...(r.design.length ? [`  ${w.design}: ${r.design.filter((d) => d.match === "same").length}/${r.design.length} ${w.same} · ${w.stills}: ${r.design.map((d) => d.image).join(" | ")}`] : []),
+      ...r.design.filter((d) => d.match !== "same").map((d) => `  ${d.match === "differs" ? w.differs : w.notPossible}: ${d.part} → ${d.why}`),
       ...ledgerLines(v, r),
-      ...verdictLines(judgedAsks(v, r), v.verify, v.verifying).map((l) => `  ${l}`),
-      ...(r.review.rounds ? [`  รีวิว: ${reviewLine(r.review)}`] : []),
-      ...(r.removed.length ? [`  หายไปจากของเดิม: ${r.removed.join(" | ")}`] : []),
-      ...(r.ideas.length ? [`  ต่อยอดได้: ${r.ideas.join(" | ")}`] : []),
-      ...(r.outcome !== "needs-input" && v.locks.some(isOpen) ? [`  ⚠ ยังมีล็อกที่เจ้าของยังไม่เลือก แต่ worker รายงาน ${r.outcome}: ห้าม ship ส่ง followup ให้ทำแบบให้เลือกก่อน`] : []),
+      ...verdictLines(judgedAsks(v, r), v.verify, v.verifying, v.lang).map((l) => `  ${l}`),
+      ...(r.review.rounds ? [`  ${w.review}: ${reviewLine(r.review, w)}`] : []),
+      ...(r.removed.length ? [`  ${w.removed}: ${r.removed.join(" | ")}`] : []),
+      ...(r.ideas.length ? [`  ${w.ideas}: ${r.ideas.join(" | ")}`] : []),
+      ...(r.outcome !== "needs-input" && v.locks.some(isOpen) ? [`  ⚠ ${w.unpicked(r.outcome)}`] : []),
       ...v.locks.flatMap((l) => {
-        if (l.waived) return [`  ล็อก ${l.id} ${l.part}: เจ้าของให้ข้าม`];
-        if (l.approved.length) return [`  ล็อก ${l.id} ${l.part}: อนุมัติแล้ว ${l.approved.join(", ")}`];
+        if (l.waived) return [`  ${w.lock} ${l.id} ${l.part}: ${w.skipped}`];
+        if (l.approved.length) return [`  ${w.lock} ${l.id} ${l.part}: ${w.approved} ${l.approved.join(", ")}`];
         const options = r.locks.find((x) => askId(x.lock) === l.id)?.options ?? [];
-        return [`  ล็อก ${l.id} ${l.part}: รอเจ้าของเลือก (followup ${v.id} --pick ${l.id}=<แบบ>)`, ...options.map((o) => `    ${o.name}: ${o.file} · ${o.why}`)];
+        return [`  ${w.lock} ${l.id} ${l.part}: ${w.waits} (followup ${v.id} --pick ${l.id}=<${w.option}>)`, ...options.map((o) => `    ${o.name}: ${o.file} · ${o.why}`)];
       }),
-      ...(r.question ? [`  ถาม: ${r.question}`] : []),
+      ...(r.question ? [`  ${w.question}: ${r.question}`] : []),
       ...(v.commits.length ? [`  commits: ${v.commits.join(" | ")}`] : []),
       `  worktree: ${v.worktree} · takeover: cd ${v.worktree} && claude --resume ${v.session}`,
     ].join("\n");
   }
-  if (v.stop) return `${head} · ถูกหยุดกลางทาง ส่ง followup เพื่อทำต่อ`;
+  if (v.stop) return `${head} · ${w.stopped}`;
   return v.rawResult ? `${head} · unparsed\n  ${v.rawResult.slice(0, 500)}` : head;
 }
 
 export async function notifyDone(id: string) {
   const v = readRun(id);
   if (v.status === "running" || v.isolated) return;
-  const what = v.report ? (v.report.outcome === "needs-approval" ? `ขออนุมัติ ${v.report.gates_requested.join(",")}` : v.report.outcome) : "unparsed";
+  const what = v.report ? (v.report.outcome === "needs-approval" ? `${REPORT_WORDS[v.lang].asksFor}: ${v.report.gates_requested.join(",")}` : v.report.outcome) : "unparsed";
   await notify(v.agent, `${v.project}/${v.slug}: ${what}`);
 }

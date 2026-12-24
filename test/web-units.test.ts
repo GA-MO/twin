@@ -6,7 +6,7 @@ import { tailLines } from "../lib/dispatch.ts";
 import type { Note } from "../lib/notes.ts";
 import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
-import { ASK_LIST_HEAD } from "../lib/briefs.ts";
+import { ASK_LIST_HEAD } from "../lib/marks.ts";
 import { openAskIn } from "../lib/web/asks.ts";
 import { readBrief, sentWords, spoken, titleOf, withoutChecks } from "../lib/web/brief.ts";
 import { repoName } from "../lib/web/git.ts";

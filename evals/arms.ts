@@ -13,13 +13,13 @@ const OUT = join(ROOT, "evals/results");
 const WORK = join(tmpdir(), `work-${process.pid}`);
 
 const REVIEW = `
-- Before done, always run one independent reviewer on your final diff: spawn a subagent that did not write the change (with pstack, the pstack:thermo-nuclear-review-subagent agent) with the diff and the brief, wait for it, and run it in the contract's review rounds. This holds at every ขนาด.
+- Before done, always run one independent reviewer on your final diff: spawn a subagent that did not write the change (with pstack, the pstack:thermo-nuclear-review-subagent agent) with the diff and the brief, wait for it, and run it in the contract's review rounds. This holds at every size.
 `;
 
 function pstackFull(name: string): string {
   const method = currentMethod();
   if (method.kind !== "poteto") throw new Error("arm pstack ต้องมี pstack ติดตั้งอยู่");
-  const lines = contract(name, method).split("\n");
+  const lines = contract(name, method, "th").split("\n");
   const one = lines.findIndex((l) => l.startsWith("- Work as one agent"));
   const size = lines.findIndex((l) => l.startsWith("Size, from the brief"));
   const lean = lines.findIndex((l) => l.startsWith("Every worker task is code work"));
@@ -37,8 +37,8 @@ const XHIGH = `
 
 const ARMS = {
   now: (_name: string): string | undefined => undefined,
-  xhigh: (name: string): string | undefined => contract(name, currentMethod()) + XHIGH,
-  review: (name: string): string | undefined => contract(name, currentMethod()) + REVIEW,
+  xhigh: (name: string): string | undefined => contract(name, currentMethod(), "th") + XHIGH,
+  review: (name: string): string | undefined => contract(name, currentMethod(), "th") + REVIEW,
   pstack: (name: string): string | undefined => pstackFull(name),
 };
 type Arm = keyof typeof ARMS;

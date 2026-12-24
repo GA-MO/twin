@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { type Size, sizeOf } from "./labels.ts";
+import { SKILL_MISSING } from "./marks.ts";
 
-export const TASK_OPEN = "task ยังค้าง";
-export const TASK_NONE = "ไม่มี task list";
 export const PLAYBOOK_NAMED = "playbook for it.";
 export const TASK_RULE = "one TaskCreate item per playbook step";
 
@@ -33,8 +33,6 @@ type Complete = { known: number; short: string[] };
 type Usage = { due: number; traced: number; checked: number };
 export type StepSummary = { runs: number; listed: number; checkTurns: number; untraced: number; complete: Complete; steps: Map<string, Tally>; deslop: Finish; noComments: Finish; skills: Map<string, Usage> };
 
-export const SIZES = ["เล็ก", "กลาง", "ใหญ่"] as const;
-export type Size = (typeof SIZES)[number];
 type Need = "required" | "listed";
 export type StepContext = { playbook: string | null; kind: string | undefined; size: Size | null; changed: string[]; verify: boolean };
 export const VERIFY_SKILL = ".claude/skills/verify";
@@ -58,22 +56,22 @@ export const SKILL_STEPS: readonly SkillStep[] = [
     skill: "how",
     task: named("how"),
     agents: [],
-    rule: "how: before changing code, on the feature, bug-fix and refactoring playbooks, over the code the task changes, as the skill says (its read-only explainer subagents included); it ends in its Overview, Key Concepts, How It Works, Where Things Live and Gotchas. Reading the files yourself is not this step. Required at กลาง and ใหญ่",
-    need: (c) => (code(c) ? (c.size === "เล็ก" ? "listed" : "required") : null),
+    rule: "how: before changing code, on the feature, bug-fix and refactoring playbooks, over the code the task changes, as the skill says (its read-only explainer subagents included); it ends in its Overview, Key Concepts, How It Works, Where Things Live and Gotchas. Reading the files yourself is not this step. Required at medium and large",
+    need: (c) => (code(c) ? (c.size === "small" ? "listed" : "required") : null),
   },
   {
     skill: "why",
     task: named("why"),
     agents: [],
-    rule: "why: on the bug-fix playbook, for the history of what broke. Required on a bug brief at กลาง and ใหญ่",
-    need: (c) => (c.playbook === "bug-fix" ? (c.kind === "bug" && c.size !== "เล็ก" ? "required" : "listed") : null),
+    rule: "why: on the bug-fix playbook, for the history of what broke. Required on a bug brief at medium and large",
+    need: (c) => (c.playbook === "bug-fix" ? (c.kind === "bug" && c.size !== "small" ? "required" : "listed") : null),
   },
   {
     skill: "architect",
     task: named("architect"),
     agents: [],
-    rule: "architect: at ใหญ่, in full, arena included, before code that crosses a module boundary (required). At กลาง, when the change crosses a function or module boundary, run the architect skill (Skill tool or its SKILL.md) in your own thread, with its Phase B done by you instead of arena: ground with how, sketch at least two structurally different shapes as types and signatures, screen each against its references/design-red-flags.md, pick the one with the smaller interface that hides more, and write why in the item's description; skip only when nothing crosses a function boundary, saying so",
-    need: (c) => (code(c) ? (c.size === "ใหญ่" ? "required" : c.size === "กลาง" ? "listed" : null) : null),
+    rule: "architect: at large, in full, arena included, before code that crosses a module boundary (required). At medium, when the change crosses a function or module boundary, run the architect skill (Skill tool or its SKILL.md) in your own thread, with its Phase B done by you instead of arena: ground with how, sketch at least two structurally different shapes as types and signatures, screen each against its references/design-red-flags.md, pick the one with the smaller interface that hides more, and write why in the item's description; skip only when nothing crosses a function boundary, saying so",
+    need: (c) => (code(c) ? (c.size === "large" ? "required" : c.size === "medium" ? "listed" : null) : null),
   },
   {
     skill: "tdd",
@@ -86,8 +84,8 @@ export const SKILL_STEPS: readonly SkillStep[] = [
     skill: "blast-radius",
     task: /blast[\s-]?radius/i,
     agents: [],
-    rule: "blast-radius: keep an item at กลาง and ใหญ่; run it when the diff changes code other files import, before you design against what it does, and otherwise skip it saying nothing imported changed",
-    need: (c) => (code(c) && c.size !== "เล็ก" ? "listed" : null),
+    rule: "blast-radius: keep an item at medium and large; run it when the diff changes code other files import, before you design against what it does, and otherwise skip it saying nothing imported changed",
+    need: (c) => (code(c) && c.size !== "small" ? "listed" : null),
   },
   {
     skill: "typescript-best-practices",
@@ -108,11 +106,9 @@ export const SKILL_STEPS: readonly SkillStep[] = [
 ];
 
 const PLAYBOOK_IN = /Run poteto-mode's (\S+) playbook for it\./;
-const SIZE_IN = /\bSize (เล็ก|กลาง|ใหญ่)\./;
-const isSize = (v: string | undefined): v is Size => SIZES.some((z) => z === v);
+const SIZE_IN = /\bSize (\S+?)\. Precedence\b/;
 export function promptContext(prompt: string, kind: string | undefined, changed: string[], verify: boolean): StepContext {
-  const size = SIZE_IN.exec(prompt)?.[1];
-  return { playbook: PLAYBOOK_IN.exec(prompt)?.[1] ?? null, kind, size: isSize(size) ? size : null, changed, verify };
+  return { playbook: PLAYBOOK_IN.exec(prompt)?.[1] ?? null, kind, size: sizeOf(SIZE_IN.exec(prompt)?.[1] ?? ""), changed, verify };
 }
 
 const ToolUse = z.object({ type: z.literal("tool_use"), name: z.string(), input: z.record(z.string(), z.unknown()) });
@@ -181,19 +177,17 @@ function tally(f: Finish, tasks: Task[], finisher: Finisher, id: string, uses: (
   }
 }
 
-export const SKILL_MISSING = "skill ที่งานนี้ต้องใช้";
-
 export function skillAsks(c: StepContext, tasks: Task[], uses: Use[] | null): string[] {
   return SKILL_STEPS.flatMap((step) => {
     const need = step.need(c);
     if (!need) return [];
     const seen = uses ? uses.some((u) => traced(u, step)) : null;
     if (seen) return [];
-    if (need === "required") return seen === null ? [] : [`${SKILL_MISSING}: ${step.skill} ยังไม่ได้เรียก (${step.rule}) เรียกด้วย Skill tool หรือเปิด SKILL.md ของมัน แล้วทำตาม งานนี้ข้ามไม่ได้`];
+    if (need === "required") return seen === null ? [] : [`${SKILL_MISSING}: ${step.skill} was not run (${step.rule}). Run it with the Skill tool, or open its SKILL.md and follow it. This job cannot skip it.`];
     const items = tasks.filter((x) => step.task.test(x.subject));
-    if (!items.length) return [`${SKILL_MISSING}: ไม่มี item ของ ${step.skill} ใน task list (${step.rule}) เพิ่มแล้วทำ หรือ set completed พร้อม "skip: <เหตุผล>"`];
+    if (!items.length) return [`${SKILL_MISSING}: the task list has no item for ${step.skill} (${step.rule}). Add it and do it, or set it completed with "skip: <reason>".`];
     if (seen === null || items.some((t) => t.status !== "completed" || SKIP.test(t.description))) return [];
-    return [`${SKILL_MISSING}: ${items.map((t) => `#${t.id}`).join(" ")} ${step.skill} ติ๊กเสร็จแต่ไม่มีร่องรอยว่าเรียก skill นี้ เรียกด้วย Skill tool หรือเปิด SKILL.md ของมันแล้วทำตาม หรือ set "skip: <เหตุผล>" ใน description`];
+    return [`${SKILL_MISSING}: ${items.map((t) => `#${t.id}`).join(" ")} ${step.skill} is ticked done with no trace of the skill. Run it with the Skill tool, or open its SKILL.md and follow it, or put "skip: <reason>" in the description.`];
   });
 }
 

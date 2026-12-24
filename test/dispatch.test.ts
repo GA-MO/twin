@@ -235,7 +235,7 @@ test("a run written by an earlier engine, with no agent field, still lists, foll
   expect(argv[0]).toBe("claude");
   expect(argv).not.toContain("--append-system-prompt-file");
   expect(readFileSync(calls, "utf8")).toContain(argv.slice(1).join(" "));
-  expect(readFileSync(join(dir, "turn-2/prompt.md"), "utf8")).toBe("อนุมัติแล้ว: push (เฉพาะ turn นี้)\nสีน้ำเงิน ไม่ใช่ --fix");
+  expect(readFileSync(join(dir, "turn-2/prompt.md"), "utf8")).toBe("Approved: push (this turn only)\nสีน้ำเงิน ไม่ใช่ --fix");
   expect(readFileSync(join(dir, "turn-2/touch"), "utf8")).toBe("fix");
 
   const blocker = join(s.repo, "runs", "1022-1200-proj-open");
@@ -363,7 +363,7 @@ test("a worker without the push gate cannot push another branch from the repo's 
     const id = idFrom(s.twin(["dispatch", project, "push-gate"], BRIEF).out);
     expect(s.twin(["wait", id]).out).toContain("ทำแล้ว");
     const log = readFileSync(pushLog(), "utf8");
-    expect(log).toContain("push ได้เองเฉพาะ gamo/push-gate");
+    expect(log).toContain("you may push only gamo/push-gate yourself");
     expect(log).toContain("main=1");
     expect(log).toContain("copy=1");
     expect(log).toContain("elsewhere=0");
@@ -610,7 +610,7 @@ test("the band's Answer, Approve and Take buttons act on the run by themselves, 
   expect(existsSync(join(dir, "turn-3"))).toBe(false);
   expect(context(hook(`ok push ${id}`).out)).toContain("approval of push was already sent");
   expect(s.twin(["wait", id], "", { CLAUDE_CODE_SESSION_ID: "me" }).out).toContain(`${id} · finished · turn 3`);
-  expect(readFileSync(join(dir, "turn-3/prompt.md"), "utf8")).toStartWith("อนุมัติแล้ว: push (เฉพาะ turn นี้)\nเจ้าของกดอนุมัติจาก band");
+  expect(readFileSync(join(dir, "turn-3/prompt.md"), "utf8")).toStartWith("Approved: push (this turn only)\nThe owner approved this from the band");
 
   writeFileSync(join(dir, "owner"), "other");
   const taken = s.twin(["band-hook"], JSON.stringify({ prompt: `Take ${id} into this session`, session_id: "me-again" }), { CLAUDE_CODE_SESSION_ID: "" });

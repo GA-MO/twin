@@ -16,8 +16,8 @@ A small change to something that exists (copy, a style, one screen) is a normal 
 
 1. **Flow list.** Every flow the product has, each with acceptance criteria an agent can check by using it. The owner locks this list, not a long spec.
 2. **Permissions table.** Role × data × action, before the data model, so the schema carries owner and tenant from the first migration.
-3. **Walking skeleton.** The first run. One thin flow through UI → API → DB, deployed to staging (SIT for B, through what the project already has), with an auth stub, logs, error tracking, migrations in CI, and a performance budget of LCP ≤ 2.5 s and INP ≤ 200 ms. It is a `feature` run whose `เป้าหมาย` is the skeleton.
-4. **One flow per run**, one run at a time in the list's order. Each builds one flow end to end: UI on mock data, then the OpenAPI diff the owner locks (`ล็อก`), the backend with a cross-tenant test, real data, and the verifier clicks it at 375 and 1280. The same commit updates the project's `docs/design.md`.
+3. **Walking skeleton.** The first run. One thin flow through UI → API → DB, deployed to staging (SIT for B, through what the project already has), with an auth stub, logs, error tracking, migrations in CI, and a performance budget of LCP ≤ 2.5 s and INP ≤ 200 ms. It is a `feature` run whose `goal` is the skeleton.
+4. **One flow per run**, one run at a time in the list's order. Each builds one flow end to end: UI on mock data, then the OpenAPI diff the owner locks (`lock`), the backend with a cross-tenant test, real data, and the verifier clicks it at 375 and 1280. The same commit updates the project's `docs/design.md`.
 5. **Before UAT.** Real content, onboarding, analytics, a restore drill with its measured time written in the runbook, ASVS L1 (L2 when there is money or personal data).
 
 ### Who sets up CI and staging

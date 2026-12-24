@@ -63,7 +63,7 @@ function run(slug: string, tasks: string) {
 test("a done turn with a playbook step still open gets one check turn naming that step", () => {
   const r = run("tasks-open", "completed pending");
   const prompt = readFileSync(join(r.dir, "turn-2/prompt.md"), "utf8");
-  expect(prompt).toContain("task ยังค้าง: #2 step 2");
+  expect(prompt).toContain("Tasks still open: #2 step 2");
   expect(prompt).not.toContain("step 1");
   expect(existsSync(join(r.dir, "turn-3"))).toBe(false);
   s.twin(["followup", r.id, "แก้ข้อความปุ่ม"], "", { STUB_TASKS: "completed pending" });
@@ -76,8 +76,8 @@ test("a done turn with a playbook step still open gets one check turn naming tha
 test("a done turn that leaves out the items of the skills its playbook and Size call for is asked to add them", () => {
   const r = run("tasks-skills", "completed completed completed:how");
   const prompt = readFileSync(join(r.dir, "turn-2/prompt.md"), "utf8");
-  for (const k of ["why", "tdd", "deslop", "no-comments"]) expect(prompt).toContain(`ไม่มี item ของ ${k}`);
-  expect(prompt).not.toContain("ไม่มี item ของ how");
+  for (const k of ["why", "tdd", "deslop", "no-comments"]) expect(prompt).toContain(`the task list has no item for ${k}`);
+  expect(prompt).not.toContain("the task list has no item for how");
   expect(prompt).not.toContain("architect");
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
@@ -85,8 +85,8 @@ test("a done turn that leaves out the items of the skills its playbook and Size 
 test("a done turn with no task list at all is asked to lay out the playbook's steps", () => {
   const r = run("tasks-none", "");
   const prompt = readFileSync(join(r.dir, "turn-2/prompt.md"), "utf8");
-  expect(prompt).toContain("ไม่มี task list");
-  expect(prompt).toContain("ไม่มี item ของ deslop");
+  expect(prompt).toContain("No task list");
+  expect(prompt).toContain("the task list has no item for deslop");
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
 

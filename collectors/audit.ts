@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { z } from "zod";
-import { ASK_LIST_HEAD } from "../lib/briefs.ts";
 import { defineCollector } from "../lib/collector.ts";
 import { readVerdict, VERIFY_FILE } from "../lib/verify.ts";
 import { FINDING_TAGS, FIX_MARK, RESOLUTIONS, REVIEW_ROUNDS } from "../lib/contract.ts";
@@ -12,8 +11,9 @@ import { DASHBOARD_FILE, dashboard, decidedIn, serializeDashboard } from "../lib
 import { buildDays, corrections, type Day, dateOf, followed, groups, type Handed, handed, LEDGER_FILE, type LedgerDecision, type LedgerRun, mergeDays, modelChanges, overruled, PROJECT_MIN_RUNS, projects, readLedger, serialize, shift, type Touch, TRUST_DAYS, VERDICT_DAYS, type Verdict, verdict, WINDOW_DAYS, withoutQuotes } from "../lib/ledger.ts";
 import { crowded, longestSections, MODE_CROWDED_SHARE, MODE_MAX_CHARS, renderMode } from "../lib/mode.ts";
 import { clip, CONTEXT_CHARS, type Miss, MISS_CHARS, MISS_DAYS, MISSES_FILE } from "../lib/misses.ts";
+import { ACCEPTED, APPROVED, asksForSteps, beforeAskList } from "../lib/marks.ts";
 import { inside } from "../lib/paths.ts";
-import { PLAYBOOK_NAMED, promptContext, SKILL_MISSING, verifySkillAt, type StepRun, stepLines, summarize, TASK_NONE, TASK_OPEN, TASK_RULE } from "../lib/steps.ts";
+import { PLAYBOOK_NAMED, promptContext, verifySkillAt, type StepRun, stepLines, summarize, TASK_RULE } from "../lib/steps.ts";
 import { HOME, ROOT } from "../lib/profile.ts";
 import { improveCommits, roundsOf } from "../lib/rounds.ts";
 
@@ -79,9 +79,7 @@ function isHarness(run: RunFile): boolean {
   const repo = run.repo;
   return repo === undefined || run.isolated === true || run.slug?.startsWith(EVAL_SLUG) === true || (!isOwn(run) && TEMP_ROOTS.some((root) => inside(root, repo)));
 }
-const APPROVED = "อนุมัติแล้ว";
-const APPROVED_LINE = /^อนุมัติแล้ว[^\n]*\n/;
-const ACCEPTED = "เก็บงาน";
+const saidIn = (prompt: string) => beforeAskList(prompt).replace(APPROVED, "").trimEnd();
 const SETTLE_HOURS = 12;
 
 const Result = z.looseObject({
@@ -124,11 +122,11 @@ function outcomes(commands: Command[], known: Map<string, LedgerRun>, readableSi
       if (sender === "twin") return [];
       if (sender === null && stored !== undefined && startedAt(d) < readableSince.getTime()) return stored === "none" ? [] : [stored];
       const prompt = existsSync(join(td, "prompt.md")) ? readFileSync(join(td, "prompt.md"), "utf8") : null;
-      const said = prompt?.split(ASK_LIST_HEAD)[0]?.replace(APPROVED_LINE, "").trimEnd() ?? "";
+      const said = saidIn(prompt ?? "");
       const mark = existsSync(join(td, "touch")) ? readFileSync(join(td, "touch"), "utf8") : null;
-      const system = existsSync(join(td, "check")) || existsSync(join(td, "click-check")) || prompt === null || prompt.startsWith(APPROVED);
+      const system = existsSync(join(td, "check")) || existsSync(join(td, "click-check")) || prompt === null || APPROVED.test(prompt);
       if (system && mark === null) return [];
-      const fix = mark === FIX_MARK || (!said.startsWith(ACCEPTED) && sendsBack(said));
+      const fix = mark === FIX_MARK || (!ACCEPTED.test(said) && sendsBack(said));
       if (fix && said.trim()) {
         const brief = existsSync(join(dir, "turn-1", "prompt.md")) ? readFileSync(join(dir, "turn-1", "prompt.md"), "utf8") : "";
         sentBack.push({ key: `${id}/${d}`, kind: "sent-back", at: new Date(startedAt(d)).toISOString(), project: run.project ?? null, said: clip(said, MISS_CHARS), context: clip(brief, CONTEXT_CHARS) });
@@ -137,7 +135,7 @@ function outcomes(commands: Command[], known: Map<string, LedgerRun>, readableSi
     });
     const touch: Touch = touches.includes("fix") ? "fix" : touches.length ? "more" : "none";
     const started = run.startedAt ? new Date(run.startedAt).getTime() : Number.NaN;
-    const briefKind = existsSync(join(dir, "turn-1", "prompt.md")) ? readFileSync(join(dir, "turn-1", "prompt.md"), "utf8").match(/^ชนิด:\s*(\S+)/m)?.[1] : undefined;
+    const briefKind = existsSync(join(dir, "turn-1", "prompt.md")) ? readFileSync(join(dir, "turn-1", "prompt.md"), "utf8").match(/^(?:ชนิด|kind):\s*(\S+)/im)?.[1] : undefined;
     return [{ id, project: run.project ?? null, ...(run.kind ?? briefKind ? { kind: run.kind ?? briefKind } : {}), touch, settled, dropped: existsSync(closed) && readFileSync(closed, "utf8").includes("dropped true"), startedAt: Number.isNaN(started) ? statSync(first).mtimeMs : started, own: isOwn(run) }];
   });
   return { runs, excluded, sentBack };
@@ -165,7 +163,7 @@ function turns(since: Date, until: Date) {
       const checked = existsSync(join(td, "click-check")) || existsSync(join(td, "check"));
       if (owners && t !== "turn-1" && !checked) followups++;
       if (checked) clickChecks++;
-      if (existsSync(join(td, "prompt.md")) && readFileSync(join(td, "prompt.md"), "utf8").startsWith(APPROVED)) approvals++;
+      if (existsSync(join(td, "prompt.md")) && APPROVED.test(readFileSync(join(td, "prompt.md"), "utf8"))) approvals++;
       if (!existsSync(join(td, "exit"))) continue;
       const r = (() => {
         try {
@@ -250,7 +248,7 @@ function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number }
       before++;
       return [];
     }
-    const checkTurns = readdirSync(dir).filter((t) => t.startsWith("turn-") && existsSync(join(dir, t, "check")) && [TASK_OPEN, TASK_NONE, SKILL_MISSING].some((m) => read(join(dir, t, "prompt.md")).includes(m))).length;
+    const checkTurns = readdirSync(dir).filter((t) => t.startsWith("turn-") && existsSync(join(dir, t, "check")) && asksForSteps(read(join(dir, t, "prompt.md")))).length;
     return [{ id, session: run.session, checkTurns, steps: stepsOf(prompt), transcript: transcript(run.session), context: promptContext(prompt, run.kind, [], hadVerify(run, first)) }];
   });
   return { runs, before };
@@ -271,8 +269,8 @@ function verifierStats(commands: Command[], since: Date, until: Date) {
   const prompt = (td: string) => (existsSync(join(td, "prompt.md")) ? readFileSync(join(td, "prompt.md"), "utf8") : "");
   const sentBack = (td: string) => {
     if (!existsSync(join(td, "touch"))) return false;
-    const said = prompt(td).split(ASK_LIST_HEAD)[0]?.replace(APPROVED_LINE, "").trimEnd() ?? "";
-    return readFileSync(join(td, "touch"), "utf8") === FIX_MARK || (!said.startsWith(ACCEPTED) && sendsBack(said));
+    const said = saidIn(prompt(td));
+    return readFileSync(join(td, "touch"), "utf8") === FIX_MARK || (!ACCEPTED.test(said) && sendsBack(said));
   };
   for (const id of readdirSync(RUNS)) {
     const dir = join(RUNS, id);
@@ -290,7 +288,7 @@ function verifierStats(commands: Command[], since: Date, until: Date) {
       if (next !== undefined && turnSender(commands, id, startedAt(name), startedAt(next)) === "twin") return;
       const back = next !== undefined && sentBack(join(dir, next));
       const closed = existsSync(join(dir, "closed.md")) ? readFileSync(join(dir, "closed.md"), "utf8") : null;
-      const accepted = !back && (next === undefined ? closed !== null && !closed.includes("discard true") : [APPROVED, ACCEPTED].some((m) => prompt(join(dir, next)).startsWith(m)));
+      const accepted = !back && (next === undefined ? closed !== null && !closed.includes("discard true") : [APPROVED, ACCEPTED].some((m) => m.test(prompt(join(dir, next)))));
       stats.turns++;
       if (flagged) stats.flagged++;
       if (verdict.rows.some((r) => r.verdict === "unsupported")) stats.unsupported++;

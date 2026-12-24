@@ -39,11 +39,11 @@ const KEY_RULES: { name: string; test: RegExp }[] = [
   { name: "push แค่ branch ตัวเอง", test: /git push -u origin HEAD/ },
   { name: "gate push, shared-write, delete", test: /Gated actions/ },
   { name: "ห้ามรันงานยาวเบื้องหลัง", test: /in the background/ },
-  { name: "reviewer ตามขนาดงาน", test: /กลาง:.*reviewer/ },
+  { name: "reviewer ตามขนาดงาน", test: /medium:.*reviewer/ },
   { name: "รีวิวมีเพดานรอบ ติดป้าย finding", test: /Review rounds[^\n]*at most \d+[\s\S]*pre-existing[\s\S]*Fill review/ },
   { name: "กด UI ตามที่การแก้ไปถึง", test: /clicked/ },
   { name: "ลอง input ที่ brief ไม่ได้บอก", test: /Code that takes input[\s\S]*inputs_tried/ },
-  { name: "reviewer อิสระเทียบแบบลง design", test: /แบบ line[\s\S]*design reviewer[\s\S]*fills design/ },
+  { name: "reviewer อิสระเทียบแบบลง design", test: /`design` line[\s\S]*design reviewer[\s\S]*fills design/ },
   { name: "บอกสิ่งที่หายไปใน removed", test: /\bremoved\b/ },
   { name: "จบทุก turn ด้วย structured report", test: /structured report/ },
 ];
@@ -254,7 +254,7 @@ function staticChecks(ctx: Context): { blocks: string[]; lines: string[] } {
   const blocks: string[] = [];
   const lines: string[] = [];
   const methods: Method[] = ctx.method.kind === "poteto" ? [ctx.method, { kind: "lean" }] : [ctx.method];
-  const missing = [...new Set(methods.flatMap((m) => KEY_RULES.filter((r) => !r.test.test(contract(ctx.name, m))).map((r) => r.name)))];
+  const missing = [...new Set(methods.flatMap((m) => KEY_RULES.filter((r) => !r.test.test(contract(ctx.name, m, "en"))).map((r) => r.name)))];
   if (missing.length) blocks.push(`contract ขาดกฎสำคัญ: ${missing.join(", ")}`);
   else lines.push(`contract ครบ ${KEY_RULES.length} กฎ`);
   const briefs = git("ls-files", "-z", "--", "evals/").split("\0").filter((p) => /^evals\/fixtures[^/]*\/[^/]+\/brief\.md$/.test(p));

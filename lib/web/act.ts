@@ -55,7 +55,7 @@ export async function answer({ run, turn, reply }: AnswerBody): Promise<ActResul
     if (reply.kind === "approve") {
       const gates = view.report?.gates_requested ?? [];
       if (!gates.length) return moved("This job no longer asks for approval.");
-      await followup(run, gates, approvedNote("หน้าเว็บ"), { web: { answers: turn, said: tr(`อนุมัติ ${gates.join(", ")}`, `Approved ${gates.join(", ")}`) } });
+      await followup(run, gates, approvedNote("web page"), { web: { answers: turn, said: tr(`อนุมัติ ${gates.join(", ")}`, `Approved ${gates.join(", ")}`) } });
     } else if (reply.kind === "pick") {
       const chosen = Object.entries(reply.picks).map(([lock, option]) => `${lock}: ${option}`);
       const said = [...chosen, reply.text].filter(Boolean).join(" · ");

@@ -1,48 +1,43 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ASK_LIST_HEAD, briefHead } from "../briefs.ts";
+import { briefHead } from "../briefs.ts";
 import { RUNS } from "../dispatch.ts";
+import { type Label, labelOf } from "../labels.ts";
+import { ADDED_BY_TWIN, APPROVED, endsAsCheck } from "../marks.ts";
 import { HOME } from "../profile.ts";
 import { redact } from "../transcript.ts";
 import { blank, numbered } from "./jobs.ts";
 import { toHtml } from "./markdown.ts";
 import type { Brief, ReportRow, Spoken } from "./types.ts";
 
-const APPROVED = /^อนุมัติแล้ว: ([^\n(]+?) \(เฉพาะ turn นี้\)\n?/;
-const ADDED_BY_TWIN = [ASK_LIST_HEAD, "Lock first. ", "Secrets are already in the environment as ", "งานชนิด "].map((head) => `\n\n${head}`);
-
-const CHECK_ENDS = "\nแล้วรายงานใหม่";
-
 const LINE = /^\s*([^\s:][^:]{0,19}):\s*(.*)$/;
-const TITLE = "title";
-const GOAL = "เป้าหมาย";
-const SECRET_NAMES = "secret";
-const LABELS: Record<string, string> = {
-  อาการ: "What is wrong",
-  ทำซ้ำที่: "Where it was seen",
-  คนใช้: "Who uses it",
-  flow: "Flow",
-  spec: "Spec",
-  คำถาม: "Question",
-  แบบ: "Design to follow",
-  ต้นแบบ: "Match what exists",
-  ของเดิม: "Version in use",
-  แนว: "Style",
-  วัด: "Measure",
-  จาก: "From",
-  ไป: "To",
-  เสร็จเมื่อ: "Done when",
-  คงไว้: "Must stay as it is",
-  ห้าม: "Must not",
-  ล็อก: "Approve first",
-  ก่อนเริ่ม: "Before starting",
-  อ้างอิง: "To read",
-  ลงที่: "Where it lands",
-  secret: "Secrets it may use",
-  ชนิด: "Kind",
-  ขนาด: "Size",
-};
-const ORDER = Object.keys(LABELS);
+const SHOWN: [Label, string][] = [
+  ["symptom", "What is wrong"],
+  ["seen at", "Where it was seen"],
+  ["users", "Who uses it"],
+  ["flow", "Flow"],
+  ["spec", "Spec"],
+  ["question", "Question"],
+  ["design", "Design to follow"],
+  ["match", "Match what exists"],
+  ["current", "Version in use"],
+  ["style", "Style"],
+  ["measure", "Measure"],
+  ["from", "From"],
+  ["to", "To"],
+  ["done when", "Done when"],
+  ["keep", "Must stay as it is"],
+  ["never", "Must not"],
+  ["lock", "Approve first"],
+  ["before starting", "Before starting"],
+  ["reference", "To read"],
+  ["lands in", "Where it lands"],
+  ["secret", "Secrets it may use"],
+  ["kind", "Kind"],
+  ["size", "Size"],
+];
+const LABELS = new Map<string, string>(SHOWN);
+const ORDER = [...LABELS.keys()];
 
 export type Turn = { n: number; sentAt: number; prompt: string; isCheck: boolean };
 
@@ -63,7 +58,7 @@ export function spoken(text: string): Spoken {
 export const withoutChecks = (prompt: string) =>
   prompt
     .split("\n\n")
-    .filter((part) => !part.trimEnd().endsWith(CHECK_ENDS))
+    .filter((part) => !endsAsCheck(part))
     .join("\n\n");
 
 export function turnsOf(run: string): Turn[] {
@@ -87,7 +82,7 @@ function linesOf(prompt: string): Map<string, string> {
   let key = "";
   for (const line of briefHead(prompt).split("\n")) {
     const found = line.match(LINE);
-    if (found) key = found[1]!.trim();
+    if (found) key = labelOf(found[1]!) ?? found[1]!.trim();
     const text = found ? found[2]! : line.trim();
     if (key && text) lines.set(key, [lines.get(key), text].filter(Boolean).join("\n"));
   }
@@ -100,7 +95,7 @@ export function plainSlug(slug: string): string {
 }
 
 export function titleOf(prompt: string, { slug, project }: { slug: string; project: string }): string {
-  const given = linesOf(prompt).get(TITLE);
+  const given = linesOf(prompt).get("title");
   if (given) return redact(given);
   const isPlan = slug.startsWith("plan-");
   const own = slug.replace(/^plan-/, "");
@@ -108,18 +103,18 @@ export function titleOf(prompt: string, { slug, project }: { slug: string; proje
   return isPlan ? `Plan: ${plainSlug(short).toLowerCase()}` : plainSlug(short);
 }
 
-const redactLine = (key: string, value: string) => (key === SECRET_NAMES ? redact(value) : redact(`${key}: ${value}`).slice(key.length + 2));
+const redactLine = (key: string, value: string) => (key === "secret" ? redact(value) : redact(`${key}: ${value}`).slice(key.length + 2));
 
 export function readBrief(prompt: string): Pick<Brief, "goal" | "rows" | "more"> {
   const lines = linesOf(prompt);
   const rank = (key: string) => (ORDER.indexOf(key) + ORDER.length + 1) % (ORDER.length + 1);
   const rows = [...lines]
-    .filter(([key, value]) => key !== TITLE && key !== GOAL && !blank(value))
+    .filter(([key, value]) => key !== "title" && key !== "goal" && !blank(value))
     .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([key, value]): ReportRow => ({ label: LABELS[key] ?? key, lines: redactLine(key, value).replaceAll(`${HOME}/`, "~/").split(/\s+·\s+/).map((l) => l.replace(/^"([^"]*)"$/, "$1")) }));
+    .map(([key, value]): ReportRow => ({ label: LABELS.get(key) ?? key, lines: redactLine(key, value).replaceAll(`${HOME}/`, "~/").split(/\s+·\s+/).map((l) => l.replace(/^"([^"]*)"$/, "$1")) }));
   const { said } = sentWords(prompt);
   const more = said.slice(briefHead(said).length).trim();
-  return { goal: redact(lines.get(GOAL) ?? ""), rows, more: more ? toHtml(redact(more)) : "" };
+  return { goal: redact(lines.get("goal") ?? ""), rows, more: more ? toHtml(redact(more)) : "" };
 }
 
 export function briefOf(run: string): Brief | null {

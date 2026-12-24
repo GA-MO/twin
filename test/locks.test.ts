@@ -52,16 +52,16 @@ test("a lock line names the parts to settle first; a part with = and a real file
     { id: "l2", part: "ราคาชุด", approved: [still], waived: false },
   ]);
   expect(parseLocks("feature", `layout=${still}`)).toEqual([{ id: "l1", part: "layout", approved: [still], waived: false }]);
-  expect(parseAsks(brief(`ล็อก: layout · ราคาชุด = ${still}`)).filter((a) => a.from === "ล็อก")).toEqual([{ id: "l2", from: "ล็อก", text: `ราคาชุด ตรงกับภาพที่เจ้าของอนุมัติใน ${still} ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` }]);
+  expect(parseAsks(brief(`ล็อก: layout · ราคาชุด = ${still}`)).filter((a) => a.from === "lock")).toEqual([{ id: "l2", from: "lock", text: `ราคาชุด ตรงกับภาพที่เจ้าของอนุมัติใน ${still} ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` }]);
   expect(parseLocks("feature", "")).toEqual([]);
 });
 
 test("a lock line is refused on kinds that build nothing, and when its approved file is missing, a scratchpad, or not a path", () => {
-  for (const kind of ["design", "plan", "release", "deps", "ci"]) expect(() => parseLocks(kind, "layout")).toThrow(`ไม่ใช้กับชนิด ${kind}`);
-  expect(() => parseLocks("feature", "layout = /usr/nobody/none.png")).toThrow("ไม่มีอยู่");
-  expect(() => parseLocks("feature", "layout = notes/2099-01-01-none/a.png")).toThrow("ไม่มีอยู่");
+  for (const kind of ["design", "plan", "release", "deps", "ci"]) expect(() => parseLocks(kind, "layout")).toThrow(`not for kind ${kind}`);
+  expect(() => parseLocks("feature", "layout = /usr/nobody/none.png")).toThrow("does not exist");
+  expect(() => parseLocks("feature", "layout = notes/2099-01-01-none/a.png")).toThrow("does not exist");
   expect(() => parseLocks("feature", "layout = /tmp/x.png")).toThrow("scratchpad");
-  expect(() => parseLocks("feature", "layout = เดี๋ยวส่งให้")).toThrow("หลัง = ต้องเป็น path");
+  expect(() => parseLocks("feature", "layout = เดี๋ยวส่งให้")).toThrow("what follows = must be the path");
   expect(() => parseLocks("feature", " = /tmp")).toThrow();
 });
 
@@ -81,13 +81,13 @@ test("an unapproved lock passes only with 2-4 named stills that exist, no tracke
   expect(lockProblems([{ id: "l1", part: "layout", approved: [png], waived: false }], { outcome: "done", locks: [] }, ["src/x.tsx"])).toEqual([]);
   expect(lockProblems([{ id: "l1", part: "layout", approved: [], waived: true }], { outcome: "done", locks: [] }, ["src/x.tsx"])).toEqual([]);
   const problems = (report: Parameters<typeof lockProblems>[1], changed: string[] = []) => lockProblems(locks, report, changed).join("\n");
-  expect(problems(good, ["src/bundle.tsx"])).toContain("แก้ไฟล์ที่ track: src/bundle.tsx");
-  expect(problems({ ...good, outcome: "done" })).toContain("outcome ต้องเป็น needs-input");
-  expect(problems({ ...good, locks: [] })).toContain("l1 (layout) ยังไม่มีแบบให้เลือก");
-  expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A")] }] })).toContain("l1 มี 1 แบบ ต้องมี 2-4");
-  expect(problems({ ...good, locks: [{ lock: "l1", options: ["A", "B", "C", "D", "E"].map((n) => opt(n)) }] })).toContain("l1 มี 5 แบบ");
-  expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A"), opt("a")] }] })).toContain("ไม่ซ้ำกัน");
-  expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A"), opt(" ")] }] })).toContain("ไม่ว่าง");
+  expect(problems(good, ["src/bundle.tsx"])).toContain("changed tracked files: src/bundle.tsx");
+  expect(problems({ ...good, outcome: "done" })).toContain("outcome must be needs-input");
+  expect(problems({ ...good, locks: [] })).toContain("l1 (layout) has no options to pick from");
+  expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A")] }] })).toContain("l1 has 1 options and needs 2-4");
+  expect(problems({ ...good, locks: [{ lock: "l1", options: ["A", "B", "C", "D", "E"].map((n) => opt(n)) }] })).toContain("l1 has 5 options");
+  expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A"), opt("a")] }] })).toContain("must not be empty or repeated");
+  expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A"), opt(" ")] }] })).toContain("must not be empty or repeated");
   for (const file of ["a.png", join(s.work, "missing.png"), join(s.work, "a.exe"), ""]) expect(problems({ ...good, locks: [{ lock: "l1", options: [opt("A"), opt("B", file)] }] })).toContain("absolute path");
 });
 
@@ -98,7 +98,7 @@ test("the verifier gets read access to the still a lock ask names", () => {
   mkdirSync(dir, { recursive: true });
   const still = join(dir, "l1-2.png");
   writeFileSync(still, "x");
-  const ask = { id: "l1", from: "ล็อก" as const, text: `ราคาชุด ตรงกับภาพที่เจ้าของอนุมัติใน ${still} ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` };
+  const ask = { id: "l1", from: "lock" as const, text: `ราคาชุด ตรงกับภาพที่เจ้าของอนุมัติใน ${still} ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` };
   expect(evidenceDirs({ asks: [{ ask, claim: null }] })).toEqual([dir]);
 });
 
@@ -124,9 +124,9 @@ test("a run with a lock builds nothing until the owner picks: a building turn is
   s.twin(["wait", id]);
   for (let i = 0; i < 50 && !existsSync(join(runDir, "turn-2/exit")); i++) Bun.sleepSync(200);
   const check = readFileSync(join(runDir, "turn-2/prompt.md"), "utf8");
-  expect(check).toContain("แก้ไฟล์ที่ track: bundle.tsx");
-  expect(check).toContain("l1 (ราคาชุด) ยังไม่มีแบบให้เลือก");
-  expect(check).toContain("outcome ต้องเป็น needs-input");
+  expect(check).toContain("changed tracked files: bundle.tsx");
+  expect(check).toContain("l1 (ราคาชุด) has no options to pick from");
+  expect(check).toContain("outcome must be needs-input");
   expect(check).toContain("Lock first");
   s.twin(["wait", id]);
   expect(existsSync(join(runDir, "turn-3"))).toBe(false);
@@ -135,7 +135,7 @@ test("a run with a lock builds nothing until the owner picks: a building turn is
   expect(s.twin(["followup", id, "B ต่างจาก A ยังไง"]).err).toBe("");
   s.twin(["wait", id]);
   for (let i = 0; i < 50 && !existsSync(join(runDir, "turn-4/exit")); i++) Bun.sleepSync(200);
-  expect(readFileSync(join(runDir, "turn-4/prompt.md"), "utf8")).toContain("l1 (ราคาชุด) ยังไม่มีแบบให้เลือก");
+  expect(readFileSync(join(runDir, "turn-4/prompt.md"), "utf8")).toContain("l1 (ราคาชุด) has no options to pick from");
   s.twin(["wait", id]);
   expect(s.twin(["followup", id, "--approve", "push", "push เลย"]).err).toContain("ยังมีล็อกที่เจ้าของยังไม่เลือกแบบ (l1, l2)");
   expect(s.twin(["followup", id, "--approve", "push", "--pick", "l1=A", "push เลย"]).err).toContain("(l2)");
@@ -149,8 +149,8 @@ test("a run with a lock builds nothing until the owner picks: a building turn is
 
   expect(s.twin(["followup", id, "--pick", "l1=b+a"]).err).toBe("");
   const partial = readFileSync(join(runDir, "turn-5/prompt.md"), "utf8");
-  expect(partial).toContain("เจ้าของเลือก l1 (ราคาชุด) แบบ B + A");
-  expect(partial).toContain("เก็บไว้ก่อน ยังไม่สร้างจนกว่าจะเลือกครบทุกล็อก");
+  expect(partial).toContain("The owner picked B + A for l1 (ราคาชุด)");
+  expect(partial).toContain("Keep it for now: build nothing until every lock is picked.");
   expect(partial).toContain("Lock first. l2 (ป้ายชุด)");
   expect(existsSync(join(runDir, "turn-5/touch"))).toBe(false);
   s.twin(["wait", id]);
@@ -165,7 +165,7 @@ test("a run with a lock builds nothing until the owner picks: a building turn is
   expect(run.locks[1]).toEqual({ id: "l2", part: "ป้ายชุด", approved: [], waived: true });
   expect(run.asks.filter((x: { id: string }) => x.id.startsWith("l")).map((x: { id: string }) => x.id)).toEqual(["l1"]);
   const next = readFileSync(join(runDir, "turn-6/prompt.md"), "utf8");
-  expect(next).toContain("เจ้าของให้ข้ามการเลือกแบบของ l2 (ป้ายชุด)");
+  expect(next).toContain("The owner skipped the pick for l2 (ป้ายชุด)");
   expect(next).toContain("เอาตัวเลขให้ใหญ่ขึ้นอีกนิด");
   expect(next).not.toContain("Lock first");
   expect(next).toContain("- l1: ราคาชุด ตรงกับภาพที่เจ้าของอนุมัติ");

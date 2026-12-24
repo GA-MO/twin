@@ -353,7 +353,7 @@ async function act(a: BandAction): Promise<string> {
     claim(a.id, true);
     return `Run ${a.id} now belongs to this session (done by the UserPromptSubmit hook). Read its report with \`bun twin.ts runs\` and carry on per the dispatch skill.`;
   }
-  if (a.kind === "approve") return followup(a.id, parseGates(a.gates), approvedNote(" band"), { take: a.take }).then(sent(`The owner's approval of ${a.gates}`));
+  if (a.kind === "approve") return followup(a.id, parseGates(a.gates), approvedNote("band"), { take: a.take }).then(sent(`The owner's approval of ${a.gates}`));
   if (!a.text) return `The owner pressed Answer for run ${a.id} but sent no text. Nothing was sent to the run: ask the owner for the answer.`;
   return followup(a.id, [], a.text, { take: a.take }).then(sent("The owner's answer"));
 }

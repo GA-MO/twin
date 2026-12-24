@@ -2,109 +2,111 @@ import { existsSync, readdirSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { DESIGN_KINDS, type Method } from "./contract.ts";
+import { type Label, labelIn, labelOf, langOf, sizeIn, sizeOf, SIZES } from "./labels.ts";
+import type { Lang } from "./lang.ts";
+import { ASK_LIST_HEAD, KIND_HEAD } from "./marks.ts";
 import { inside } from "./paths.ts";
 import { ROOT } from "./profile.ts";
 import { SECRET_NAME, secretEnv } from "./secrets.ts";
-import { PLAYBOOK_NAMED, SIZES } from "./steps.ts";
+import { PLAYBOOK_NAMED } from "./steps.ts";
 
-const CORE = ["ชนิด", "ขนาด", "เป้าหมาย", "อ้างอิง", "ห้าม", "เสร็จเมื่อ", "ลงที่"] as const;
+const CORE = ["kind", "size", "goal", "reference", "never", "done when", "lands in"] as const satisfies Label[];
 
 const TITLE_MAX = 60;
-const THAI = /[\u0E00-\u0E7F]/;
 
-type KindSpec = { what: string; lines: string[]; done: string; playbook: string | null; note: string };
+type KindSpec = { what: string; lines: Label[]; done: string; playbook: string | null; note: string };
 
 export const KINDS = {
   bug: {
-    what: "สิ่งที่เคยใช้ได้หรือควรใช้ได้แต่พัง",
-    lines: ["อาการ", "ทำซ้ำที่", "คงไว้"],
-    done: "ทำตามขั้นใน อาการ แล้วได้ผลที่ควรเป็น และสิ่งใน คงไว้ ยังใช้ได้",
+    what: "something that worked, or should work, is broken",
+    lines: ["symptom", "seen at", "keep"],
+    done: "following the steps in `symptom` gives the right result, and what `keep` names still works",
     playbook: "bug-fix",
-    note: "อาการ is the repro; ทำซ้ำที่ is where the owner saw it (the environment, and for a page Chrome through Baton): reproduce it there before the fix and check the fix there after; คงไว้ is what the fix must not break.",
+    note: "`symptom` is the repro; `seen at` is where the owner saw it (the environment, and for a page Chrome through Baton): reproduce it there before the fix and check the fix there after; `keep` is what the fix must not break.",
   },
   ui: {
-    what: "แก้จุดเล็กตาม ticket หรือ feedback (ข้อความ สี ตำแหน่ง ขนาด) บนหน้าที่มีอยู่",
-    lines: ["คนใช้", "แบบ", "ต้นแบบ", "คงไว้"],
-    done: "จุดที่แก้เป็นตาม แบบ เหมือนจุดเดียวกันในหน้าข้างเคียง และไม่มีอะไรนอกจุดนั้นเปลี่ยน",
+    what: "a small fix from a ticket or feedback (text, colour, position, size) on a page that exists",
+    lines: ["users", "design", "match", "keep"],
+    done: "the spot looks as `design` asks, the same as that spot on neighbouring pages, and nothing outside it changed",
     playbook: "feature",
-    note: "แบบ is the ticket's ask: match how the same element already looks elsewhere in the product, and change nothing outside it.",
+    note: "`design` is the ticket's ask: match how the same element already looks elsewhere in the product, and change nothing outside it.",
   },
   "ui-figma": {
-    what: "ทำตาม Figma หรือแบบที่ลูกค้าวาดมา",
-    lines: ["คนใช้", "แบบ", "คงไว้"],
-    done: "ภาพของจริงทับ frame ของ แบบ ได้ทุกความกว้างที่แบบมี และกดทุกอย่างที่แก้ได้ผลถูก",
+    what: "build from a Figma or a design the client drew",
+    lines: ["users", "design", "keep"],
+    done: "a screenshot of the real page overlays the frame in `design` at every width it has, and everything changed gives the right result when clicked",
     playbook: "feature",
-    note: "แบบ is the Figma frame: export it at each width it has and overlay your screenshot on it until they match. A zero-diff pixel loop is not the bar; a design render never meets it. Never change the drawn layout; taste decides only what the frame leaves out (states, motion, sizes it has no frame for).",
+    note: "`design` is the Figma frame: export it at each width it has and overlay your screenshot on it until they match. A zero-diff pixel loop is not the bar; a design render never meets it. Never change the drawn layout; taste decides only what the frame leaves out (states, motion, sizes it has no frame for).",
   },
   "ui-redo": {
-    what: "รื้อ UX/UI ของหน้าที่มีอยู่ให้ใช้ง่ายขึ้น โดยยึด CI และ design system เดิม",
-    lines: ["คนใช้", "แบบ", "ของเดิม", "ต้นแบบ", "คงไว้"],
-    done: "ทุกส่วนตรงกับ แบบ ใช้ component และ token ของ project ใช้ง่ายกว่า ของเดิม และ API กับ payload เหมือนเดิม",
+    what: "rework the UX/UI of a page that exists so it is easier to use, on its own CI and design system",
+    lines: ["users", "design", "current", "match", "keep"],
+    done: "every part matches `design` with the project's components and tokens, is easier to use than `current`, and the API and payload are the same",
     playbook: "feature",
-    note: "แบบ is the approved mock; ของเดิม is the version in use (an environment URL or a branch). Build from the project's own components and tokens, keep everything ของเดิม could do, and send the same requests it sent. The design reviewer also sets ของเดิม beside each row: a part that reads worse than ของเดิม is differs even when it matches แบบ.",
+    note: "`design` is the approved mock; `current` is the version in use (an environment URL or a branch). Build from the project's own components and tokens, keep everything `current` could do, and send the same requests it sent. The design reviewer also sets `current` beside each row: a part that reads worse than `current` is differs even when it matches `design`.",
   },
   "ui-vibe": {
-    what: "UI ของโปรเจกต์ตัวเองที่ไม่มีแบบ ใช้ taste ของเจ้าของ",
-    lines: ["คนใช้", "แนว", "ต้นแบบ"],
-    done: "ทุกหน้าที่แก้ดู premium ไม่เหมือน AI ทำ อ่านค่าได้ในแวบเดียว ที่ 375 / 768 / 1280 และกดทุกอย่างที่แก้ได้ผลถูก",
+    what: "UI of the owner's own project with no design, by the owner's taste",
+    lines: ["users", "style", "match"],
+    done: "every page changed looks premium, not AI-made, reads at a glance at 375 / 768 / 1280, and everything changed gives the right result when clicked",
     playbook: "feature",
-    note: "แนว names the references the owner likes (sites, stills they picked). There is no frame to match: judge by the mode's UI taste against แนว, and put the 375 / 768 / 1280 screenshot paths in verified.",
+    note: "`style` names the references the owner likes (sites, stills they picked). There is no frame to match: judge by the mode's UI taste against `style`, and put the 375 / 768 / 1280 screenshot paths in verified.",
   },
   feature: {
-    what: "ความสามารถใหม่ที่คนใช้ทำได้",
-    lines: ["คนใช้", "flow", "ต้นแบบ", "คงไว้"],
-    done: "เดิน flow ครบตั้งแต่ต้นจนจบแบบคนใช้ รวมกรณีว่าง error และข้อความยาว",
+    what: "something new people can do",
+    lines: ["users", "flow", "match", "keep"],
+    done: "the whole flow walked from start to end as a user, the empty, error and long-text cases included",
     playbook: "feature",
     note: "",
   },
   design: {
-    what: "หาทางดีไซน์หรือแนวที่ยังไม่ได้ตัดสิน",
-    lines: ["คนใช้", "แบบ"],
-    done: "ภาพนิ่งหรือ sketch ให้เจ้าของเลือก ยังไม่สร้างของจริง",
+    what: "find a design or direction that is not settled yet",
+    lines: ["users", "design"],
+    done: "stills or sketches for the owner to pick from, nothing real built yet",
     playbook: "prototype",
     note: "Keep prototypes in .twin-scratch/. Do not wait for the owner to pick a direction: put every variant's still (absolute path) in the report and stop there.",
   },
   build: {
-    what: "สร้างของตาม spec ที่ตัดสินแล้ว (หน้าเว็บ, template, docs หลายหน้า)",
-    lines: ["คนใช้", "spec", "คงไว้"],
-    done: "ทุกหน้าที่สร้าง: เนื้อหาครบตาม spec, กดปุ่มหลักแล้วไปถูกที่, ไม่มีข้อความล้น",
+    what: "build from a settled spec (web pages, a template, many pages of docs)",
+    lines: ["users", "spec", "keep"],
+    done: "every page built: its content is complete per `spec`, its main buttons go to the right place, no text overflows",
     playbook: "feature",
-    note: "spec is settled; do not reopen design decisions in it.",
+    note: "`spec` is settled; do not reopen design decisions in it.",
   },
   plan: {
-    what: "วางแผนหรือวิจัย ยังไม่แก้ code",
-    lines: ["คำถาม"],
-    done: "plan file ที่ path ใน อ้างอิง ตอบทุก คำถาม พร้อมหลักฐาน",
+    what: "plan or research, no code changed yet",
+    lines: ["question"],
+    done: "the plan file at the path in `reference` answers every `question`, with evidence",
     playbook: "investigation",
-    note: "Writing and committing the plan file named in อ้างอิง is the one write this kind makes; push the branch like any other turn.",
+    note: "Writing and committing the plan file named in `reference` is the one write this kind makes; push the branch like any other turn.",
   },
   release: {
-    what: "merge, ขึ้น uat/sit, ออกเวอร์ชัน",
-    lines: ["จาก", "ไป"],
-    done: "pipeline ของ ไป เขียว และเปิดหน้าจริงบน environment นั้นแล้วใช้ได้",
+    what: "merge, ship to uat/sit, cut a version",
+    lines: ["from", "to"],
+    done: "the pipeline of `to` is green, and the real page on that environment was opened and works",
     playbook: null,
-    note: "The project's CLAUDE.md names the steps from จาก to ไป. ใหญ่ here means checking what the release could break and one reviewer on the release diff.",
+    note: "The project's CLAUDE.md names the steps from `from` to `to`. Size large here means checking what the release could break and one reviewer on the release diff.",
   },
   deps: {
-    what: "อัปเกรด dependency หรือปิด advisory",
-    lines: ["คงไว้"],
-    done: "ตัวเลข audit ก่อน/หลัง, build ผ่าน, flow หลักใน คงไว้ ยังใช้ได้",
+    what: "upgrade a dependency or close an advisory",
+    lines: ["keep"],
+    done: "audit numbers before and after, the build passes, and the main flows in `keep` still work",
     playbook: "refactoring",
-    note: "Behavior must not change; คงไว้ names the flows to prove it on.",
+    note: "Behavior must not change; `keep` names the flows to prove it on.",
   },
   ci: {
-    what: "test หรือ CI ล้มโดยที่ตัวงานไม่ได้พัง",
-    lines: ["อาการ"],
-    done: "job ที่ล้มผ่านบน environment และ browser ของ CI ซ้ำได้",
+    what: "a test or CI fails while the product itself works",
+    lines: ["symptom"],
+    done: "the failed job passes on CI's own environment and browser, more than once",
     playbook: "bug-fix",
     note: "Reproduce in CI's own environment and browser. If the cause is a real product bug, fix that and say so.",
   },
   feel: {
-    what: "ความรู้สึกที่ agent วัดเองไม่ได้ตรงๆ (motion, film, แบรนด์ marketing, hardware, ความลื่น)",
-    lines: ["อาการ", "วัด"],
-    done: "ค่าที่ วัด ผ่านเกณฑ์ แล้วรายงาน needs-input ให้เจ้าของลองครั้งเดียว พร้อมสิ่งที่วัดได้",
+    what: "a feel the agent cannot measure directly (motion, film, brand marketing, hardware, smoothness)",
+    lines: ["symptom", "measure"],
+    done: "what `measure` names meets its bar, then report needs-input so the owner tries it once, with what was measured",
     playbook: "bug-fix",
-    note: "วัด names what to record, so the user tries once. Motion and film: record each motion (hover, open, close, scroll, every scene) and check the recording frame by frame for jank, missing motion and timing; put each recording's path in verified.",
+    note: "`measure` names what to record, so the user tries once. Motion and film: record each motion (hover, open, close, scroll, every scene) and check the recording frame by frame for jank, missing motion and timing; put each recording's path in verified.",
   },
 } as const satisfies Record<string, KindSpec>;
 
@@ -127,9 +129,9 @@ const RESERVED_ENV = /^(PATH|HOME|USER|SHELL|TMPDIR|PWD|LANG|TERM|USERPROFILE|NO
 export function secretNames(list: string): string[] {
   const names = [...new Set(list.split(/[\s,]+/).filter(Boolean))];
   const bad = names.find((n) => !SECRET_NAME.test(n));
-  if (bad) throw new Error(`secret ต้องเป็นชื่อที่ตั้งด้วย bun twin.ts secret <name> (a-z0-9-): ${bad}`);
+  if (bad) throw new Error(`a secret must be a name set with bun twin.ts secret <name> (a-z0-9-): ${bad}`);
   const reserved = names.find((n) => RESERVED_ENV.test(secretEnv(n)));
-  if (reserved) throw new Error(`secret ${reserved} ทับตัวแปรระบบ ${secretEnv(reserved)}: ตั้งชื่ออื่น`);
+  if (reserved) throw new Error(`secret ${reserved} would replace the system variable ${secretEnv(reserved)}: give it another name`);
   return names;
 }
 
@@ -137,30 +139,41 @@ export const secretsNote = (names: string[], agent: string) =>
   `Secrets are already in the environment as ${names.map(secretEnv).join(", ")}, read from the OS secret store by ${agent} at turn start: use them from the environment, never print, log or write them to a file, and do not try to read the secret store yourself.`;
 
 const ASK_LINES = [
-  ["เสร็จเมื่อ", "d"],
-  ["อาการ", "s"],
-  ["ทำซ้ำที่", "r"],
-  ["คงไว้", "k"],
-  ["ต้นแบบ", "c"],
-  ["แบบ", "m"],
-] as const;
+  ["done when", "d"],
+  ["symptom", "s"],
+  ["seen at", "r"],
+  ["keep", "k"],
+  ["match", "c"],
+  ["design", "m"],
+] as const satisfies [Label, string][];
 const ASK_ID = /^[dsrkcml]\d+$/;
-const LOCK_LINE = "ล็อก";
 
-export const Ask = z.object({ id: z.string().regex(ASK_ID), from: z.enum([...ASK_LINES.map(([line]) => line), LOCK_LINE]), text: z.string().min(1) });
+export const Ask = z.object({ id: z.string().regex(ASK_ID), from: z.string().min(1), text: z.string().min(1) });
 export type Ask = z.infer<typeof Ask>;
+export const namesDesign = (ask: Pick<Ask, "id">) => /^[ml]/.test(ask.id);
 
-const briefValue = (task: string) => {
+type Lines = { lang: Lang; value: (label: Label) => string };
+
+function briefLines(task: string): Lines {
   const all = task.split("\n").map((l) => l.trim());
   const blank = all.findIndex((l) => l === "");
-  const lines = blank < 0 ? all : all.slice(0, blank);
-  return (k: string) => lines.find((l) => l.startsWith(`${k}:`))?.slice(k.length + 1).trim() ?? "";
-};
+  const values = new Map<Label, string>();
+  let lang: Lang = "en";
+  for (const line of blank < 0 ? all : all.slice(0, blank)) {
+    const at = line.indexOf(":");
+    const label = at < 0 ? null : labelOf(line.slice(0, at));
+    if (!label || values.has(label)) continue;
+    values.set(label, line.slice(at + 1).trim());
+    if (langOf(line.slice(0, at)) === "th") lang = "th";
+  }
+  return { lang, value: (label) => values.get(label) ?? "" };
+}
 
-const NONE = /^ไม่มี\s*[:：]\s*(\S.*)?$/;
+const NONE = /^(?:ไม่มี|none)\s*[:：]\s*(\S.*)?$/i;
+const STARTS_NONE = /^(?:ไม่มี|none\b)/i;
 const QUOTED_REF = /["`'“]((?:~\/|\/|notes\/)[^"`'”\n]+)["`'”]/g;
 const DESIGN_REF = /https?:\/\/[^\s,;()<>]+|(?:^|[\s(=])(~?\/[^\s,;()]+|notes\/[\w./-]+|[\w.-]+\/[\w./-]*\.\w{2,5})(?=$|[\s,;)])/g;
-const DESIGN_WORDS = /หน้าแบบ(?!เดียว)|ภาพจำลอง|ภาพแบบ(?!เต็ม|เดียว)|(?<!ข้อมูล\s?)\bmock(?:up)?\b|(?:ใน|ตาม)ภาพนิ่ง|ภาพนิ่งที่.{0,12}อนุมัติ/i;
+const DESIGN_WORDS = /หน้าแบบ(?!เดียว)|ภาพจำลอง|ภาพแบบ(?!เต็ม|เดียว)|(?<!ข้อมูล\s?)\bmock(?:-?ups?\b|s?\b(?!\s+[a-z]))|(?:ใน|ตาม)ภาพนิ่ง|ภาพนิ่งที่.{0,12}อนุมัติ|\bapproved stills?\b|\b(?:in|from|per) the stills?\b(?!\s+[a-z])/i;
 const SCRATCH = /^(?:\/private)?\/(?:tmp|var\/folders)\/|\/\.claude\/worktrees\/|\/\.twin-scratch\//;
 const OWN_SCRATCH = /^\.twin-scratch(?:\/|$)/;
 const isScratch = (ref: string) => (isAbsolute(ref) && inside(ROOT, ref) ? OWN_SCRATCH.test(relative(ROOT, ref)) : SCRATCH.test(ref));
@@ -194,29 +207,34 @@ const rawRefs = (text: string) => {
 
 export const designRefs = (text: string) => [...new Set(rawRefs(text).map(resolveRef).filter((r): r is string => r !== null))];
 
-const askTexts = (from: string, value: string) => {
-  if (from === "แบบ") {
-    const refs = designRefs(value);
-    return refs.length ? [`งานตรงกับแบบใน ${refs.join(", ")} ทุก element ที่แบบวาดไว้ ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล`] : [];
+const askTexts = (from: Label, { lang, value: valueOf }: Lines) => {
+  const value = valueOf(from);
+  const th = lang === "th";
+  if (from === "design") {
+    const refs = designRefs(value).join(", ");
+    if (!refs) return [];
+    return [th ? `งานตรงกับแบบใน ${refs} ทุก element ที่แบบวาดไว้ ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` : `The work matches the design in ${refs}, every element it draws; what differs is in the report with the reason`];
   }
-  if (from === "ต้นแบบ" && NONE.test(value)) return [];
+  if (from === "match" && NONE.test(value)) return [];
   const parts = value.split(/\s+·\s+/).flatMap((part) => part.split(/\s*\(\d+\)\s+/));
-  return from === "ต้นแบบ" ? parts.map((p) => p.trim() && `ใช้ซ้ำหรือทำให้เหมือน ${p.trim()} เปิดเทียบกันแล้วไม่ต่างโดยไม่บอก`) : parts;
+  if (from !== "match") return parts;
+  return parts.map((p) => p.trim() && (th ? `ใช้ซ้ำหรือทำให้เหมือน ${p.trim()} เปิดเทียบกันแล้วไม่ต่างโดยไม่บอก` : `Reuses or looks the same as ${p.trim()} side by side, with no difference left unsaid`));
 };
 
-export function designProblem(kind: string, value: (k: string) => string): string | null {
-  const design = value("แบบ");
+export function designProblem(kind: string, { lang, value }: Lines): string | null {
+  const line = labelIn("design", lang);
+  const design = value("design");
   const raw = rawRefs(design);
   const temp = raw.find(isScratch);
-  if (temp) return `แบบ ชี้ไปที่ scratchpad ที่หายได้ (${temp}): ย้ายไฟล์แบบไปไว้ notes/<YYYY-MM-DD>-<slug>/ ก่อน แล้วชี้ที่นั่น`;
+  if (temp) return `${line} points at a scratchpad that can disappear (${temp}): move the files to notes/<YYYY-MM-DD>-<slug>/ first, then point there`;
   const refs = designRefs(design);
-  if (MUST_POINT.includes(kind) && !refs.length) return `แบบ ของชนิด ${kind} ต้องชี้ไปที่ไฟล์หรือ URL ของแบบที่อนุมัติ ห้ามเล่าแบบเป็นคำ`;
+  if (MUST_POINT.includes(kind) && !refs.length) return `${line} on a ${kind} brief must be the path or URL of the approved design, never a retelling in words`;
   const prose = raw.reduce((text, ref) => text.replace(ref, " "), design);
-  if (!refs.length && DESIGN_WORDS.test(prose)) return "แบบ อ้างถึงหน้าแบบหรือภาพจำลอง: ใส่ path หรือ URL ของมันในบรรทัด แบบ แทนการเล่า";
+  if (!refs.length && DESIGN_WORDS.test(prose)) return `${line} mentions a mock or a still: put its path or URL on the ${line} line instead of describing it`;
   const missing = refs.find((r) => r.startsWith("/") && !existsSync(r));
-  if (missing) return `แบบ ชี้ไปที่ไฟล์ที่ไม่มีอยู่: ${missing}`;
-  const none = value("ต้นแบบ");
-  if (none.startsWith("ไม่มี") && !NONE.exec(none)?.[1]) return "ต้นแบบ: ไม่มี ต้องบอกเหตุผล เช่น \"ไม่มี: หน้าแรกของ project\"";
+  if (missing) return `${line} points at a file that does not exist: ${missing}`;
+  const none = value("match");
+  if (STARTS_NONE.test(none) && !NONE.exec(none)?.[1]) return `${labelIn("match", lang)} with nothing to match must say why, such as "${lang === "th" ? "ไม่มี: หน้าแรกของ project" : "none: first page of the project"}"`;
   return null;
 }
 
@@ -231,7 +249,7 @@ export const LOCK_FILE = /\.(png|jpe?g|webp|gif|svg|md)$/i;
 
 export function parseLocks(kind: string, line: string): Lock[] {
   if (!line) return [];
-  if (NO_LOCK.includes(kind)) throw new Error(`ล็อก ใช้กับงานที่สร้างของ ไม่ใช้กับชนิด ${kind}${kind === "design" ? " (design ทำภาพนิ่งให้เลือกอยู่แล้ว)" : ""}`);
+  if (NO_LOCK.includes(kind)) throw new Error(`lock is for jobs that build something, not for kind ${kind}${kind === "design" ? " (design already makes stills to pick from)" : ""}`);
   return line
     .split(/\s+·\s+/)
     .map((part) => part.trim())
@@ -242,70 +260,78 @@ export function parseLocks(kind: string, line: string): Lock[] {
       const name = (m ? m[1]! : part).trim();
       const target = m?.[2] ?? "";
       const raw = m ? rawRefs(target) : [];
-      if (at >= 0 && !raw.length) throw new Error(`ล็อก "${name}": หลัง = ต้องเป็น path หรือ URL ของภาพที่อนุมัติ`);
+      if (at >= 0 && !raw.length) throw new Error(`lock "${name}": what follows = must be the path or URL of the approved still`);
       const temp = raw.find(isScratch);
-      if (temp) throw new Error(`ล็อก "${name}" ชี้ไปที่ scratchpad ที่หายได้ (${temp}): ย้ายไฟล์ไปไว้ notes/<YYYY-MM-DD>-<slug>/ ก่อน แล้วชี้ที่นั่น`);
-      if (!name) throw new Error("ล็อก มีส่วนที่ไม่มีชื่อ: เขียนเป็น <ส่วน> · <ส่วน> = <path ของภาพที่อนุมัติ>");
+      if (temp) throw new Error(`lock "${name}" points at a scratchpad that can disappear (${temp}): move the files to notes/<YYYY-MM-DD>-<slug>/ first, then point there`);
+      if (!name) throw new Error("lock has a part with no name: write <part> · <part> = <path of the approved still>");
       const approved = designRefs(target);
-      if (at >= 0 && !approved.length) throw new Error(`ล็อก "${name}": หลัง = ต้องเป็น path หรือ URL ของภาพที่อนุมัติ`);
+      if (at >= 0 && !approved.length) throw new Error(`lock "${name}": what follows = must be the path or URL of the approved still`);
       const missing = approved.find((r) => !/^https?:/.test(r) && (!r.startsWith("/") || !existsSync(r)));
-      if (missing) throw new Error(`ล็อก "${name}" ชี้ไปที่ไฟล์ที่ไม่มีอยู่: ${missing}`);
+      if (missing) throw new Error(`lock "${name}" points at a file that does not exist: ${missing}`);
       return { id: `l${i + 1}`, part: name, approved: at < 0 ? [] : approved, waived: false };
     });
 }
 
-export const lockAsk = (l: Lock): Ask => ({ id: l.id, from: LOCK_LINE, text: `${l.part} ตรงกับภาพที่เจ้าของอนุมัติใน ${l.approved.join(", ")} ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` });
+export const lockAsk = (l: Lock, lang: Lang): Ask => ({
+  id: l.id,
+  from: "lock",
+  text: lang === "th" ? `${l.part} ตรงกับภาพที่เจ้าของอนุมัติใน ${l.approved.join(", ")} ส่วนที่ต่างอยู่ใน report พร้อมเหตุผล` : `${l.part} matches the still the owner approved in ${l.approved.join(", ")}; what differs is in the report with the reason`,
+});
 
-export const parseAsks = (task: string): Ask[] => {
-  const value = briefValue(task);
-  const kind = value("ชนิด").split(/\s/)[0] ?? "";
-  return [
-    ...ASK_LINES.flatMap(([from, prefix]) =>
-      askTexts(from, value(from))
-        .map((text) => text.trim())
-        .filter(Boolean)
-        .map((text, i) => ({ id: `${prefix}${i + 1}`, from, text })),
-    ),
-    ...parseLocks(kind, value(LOCK_LINE)).filter((l) => l.approved.length).map(lockAsk),
-  ];
-};
+const kindIn = ({ value }: Lines) => (value("kind").split(/\s/)[0] ?? "").toLowerCase();
+
+const asksIn = (lines: Lines): Ask[] => [
+  ...ASK_LINES.flatMap(([from, prefix]) =>
+    askTexts(from, lines)
+      .map((text) => text.trim())
+      .filter(Boolean)
+      .map((text, i) => ({ id: `${prefix}${i + 1}`, from, text })),
+  ),
+  ...parseLocks(kindIn(lines), lines.value("lock"))
+    .filter((l) => l.approved.length)
+    .map((l) => lockAsk(l, lines.lang)),
+];
+
+export const parseAsks = (task: string): Ask[] => asksIn(briefLines(task));
 
 export const lockNote = (open: Lock[]) =>
   open.length
     ? `Lock first. ${open.map((l) => `${l.id} (${l.part})`).join(", ")} ${open.length > 1 ? "are" : "is"} costly to undo and not approved yet. This turn changes no tracked file: for each, make ${LOCK_MIN} to ${LOCK_MAX} variants that differ in direction, not in detail (a still of the screen built from the project's real components and data, screenshotted at the width the owner uses; a short table or diagram as an image or .md for a data shape, API or schema). Save them outside tracked files (.twin-scratch/ is ignored), list them in report.locks with absolute paths and one line on what each buys, set outcome needs-input, and stop. The owner picks; building starts from the picked one in the next turn.`
     : "";
 
-export const ASK_LIST_HEAD = "ledger ของทุก report มีแถวละหนึ่งข้อตามนี้";
-
 export const askId = (ask: string) => ask.match(/^\s*([dsrkcml]\d+)\b/i)?.[1]?.toLowerCase() ?? ask;
 
 export const askList = (asks: Ask[]) =>
-  asks.length ? `${ASK_LIST_HEAD} (ข้อที่ตรวจแล้วและโค้ดไม่เปลี่ยนตั้งแต่นั้น ใช้แถวเดิมได้):\n${asks.map((a) => `- ${a.id}: ${a.text}`).join("\n")}` : "";
+  asks.length ? `${ASK_LIST_HEAD} (a row already checked can be used again while its code has not changed):\n${asks.map((a) => `- ${a.id}: ${a.text}`).join("\n")}` : "";
 
-export function parseBrief(task: string, agent: string, method: Method): { kind: Kind; prompt: string; secrets: string[]; asks: Ask[]; locks: Lock[] } {
-  const value = briefValue(task);
-  const kind = value("ชนิด").split(/\s/)[0] ?? "";
-  if (!isKind(kind)) throw new Error(`brief ต้องมี "ชนิด: <${Object.keys(KINDS).join("|")}>" (ได้ "${kind}")`);
+export type ParsedBrief = { kind: Kind; lang: Lang; prompt: string; secrets: string[]; asks: Ask[]; locks: Lock[] };
+
+export function parseBrief(task: string, agent: string, method: Method): ParsedBrief {
+  const lines = briefLines(task);
+  const { lang, value } = lines;
+  const shown = (label: Label) => labelIn(label, lang);
+  const kind = kindIn(lines);
+  if (!isKind(kind)) throw new Error(`a brief needs "${shown("kind")}: <${Object.keys(KINDS).join("|")}>" (got "${kind}")`);
   const spec: KindSpec = KINDS[kind];
-  const missing = [...CORE, ...spec.lines].filter((k) => !value(k));
-  if (missing.length) throw new Error(`brief ชนิด ${kind} ขาดบรรทัด: ${missing.join(", ")} · เสร็จเมื่อ ของชนิดนี้: ${spec.done}`);
+  const missing = [...CORE, ...spec.lines].filter((label) => !value(label));
+  if (missing.length) throw new Error(`a ${kind} brief is missing: ${missing.map(shown).join(", ")} · what ${shown("done when")} means for this kind: ${spec.done}`);
   const title = value("title");
-  if (!title || title.length > TITLE_MAX || THAI.test(title)) throw new Error(`brief ต้องมี "title: <ชื่องานภาษาอังกฤษ ไม่เกิน ${TITLE_MAX} ตัวอักษร>" บอกว่าได้อะไร เช่น "Fix the save button on mobile" (ได้ "${title}")`);
-  const design = designProblem(kind, value);
+  if (!title || title.length > TITLE_MAX || langOf(title) === "th") throw new Error(`a brief needs "title: <the job's name in English, up to ${TITLE_MAX} characters>" that says what the owner gets, such as "Fix the save button on mobile" (got "${title}")`);
+  const design = designProblem(kind, lines);
   if (design) throw new Error(design);
-  const size = value("ขนาด").split(/\s/)[0] ?? "";
-  if (!SIZES.some((z) => z === size)) throw new Error(`ขนาด ต้องเป็น ${SIZES.join(" | ")} (ได้ "${size}")`);
+  const size = sizeOf(value("size").split(/[\s.,]/)[0] ?? "");
+  if (!size) throw new Error(`${shown("size")} must be ${SIZES.map((s) => sizeIn(s, lang)).join(" | ")} (got "${value("size")}")`);
   const secrets = secretNames(value("secret"));
-  const locks = parseLocks(kind, value(LOCK_LINE));
+  const locks = parseLocks(kind, value("lock"));
   const how = [
     method.kind === "lean" ? "Work by the contract's method rules." : spec.playbook ? `Run poteto-mode's ${spec.playbook} ${PLAYBOOK_NAMED}` : `No poteto playbook fits; ${agent}-mode and the contract govern.`,
     spec.note,
-    spec.lines.includes("ต้นแบบ") ? "ต้นแบบ names the existing pages and components this work must match or reuse: use the component instead of writing a new one (add an optional prop when it falls short), and open each page beside yours." : "",
+    spec.lines.includes("match") ? "`match` names the existing pages and components this work must match or reuse: use the component instead of writing a new one (add an optional prop when it falls short), and open each page beside yours." : "",
     `Size ${size}.`,
     "Precedence is in the contract.",
     secrets.length ? secretsNote(secrets, agent) : "",
     lockNote(locks.filter(isOpen)),
   ].filter(Boolean);
-  const asks = parseAsks(task);
-  return { kind, prompt: [`${task}\n\nงานชนิด ${kind}. ${how.join(" ")}`, askList(asks)].filter(Boolean).join("\n\n"), secrets, asks, locks };
+  const asks = asksIn(lines);
+  return { kind, lang, prompt: [`${task}\n\n${KIND_HEAD}${kind}. ${how.join(" ")}`, askList(asks)].filter(Boolean).join("\n\n"), secrets, asks, locks };
 }

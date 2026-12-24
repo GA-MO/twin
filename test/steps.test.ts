@@ -143,41 +143,41 @@ test("audit steps refuses a date that is not real, in the future, or an unknown 
   expect(ok.out).toContain("ขั้นของ playbook (worker ตั้งแต่ 2026-11-01)");
 });
 
-const ctx = (over: Partial<StepContext>): StepContext => ({ playbook: "feature", kind: "feature", size: "กลาง", changed: [], verify: false, ...over });
+const ctx = (over: Partial<StepContext>): StepContext => ({ playbook: "feature", kind: "feature", size: "medium", changed: [], verify: false, ...over });
 const t = (id: number, subject: string, status = "completed", description = ""): Task => ({ id: String(id), subject, status, description });
 const asked = (c: StepContext, tasks: Task[], uses: string[] | null) => skillAsks(c, tasks, uses ? (readUses(transcript(`asks-${Math.random()}`, uses)) ?? []) : null).join("\n");
 
 test("the brief's prompt gives the playbook and Size a skill step is judged by, and a lean prompt gives none", () => {
-  expect(promptContext("งานชนิด bug. Run poteto-mode's bug-fix playbook for it. Size ใหญ่. Precedence", "bug", ["a.ts"], true)).toEqual({ playbook: "bug-fix", kind: "bug", size: "ใหญ่", changed: ["a.ts"], verify: true });
+  expect(promptContext("งานชนิด bug. Run poteto-mode's bug-fix playbook for it. Size ใหญ่. Precedence", "bug", ["a.ts"], true)).toEqual({ playbook: "bug-fix", kind: "bug", size: "large", changed: ["a.ts"], verify: true });
   expect(promptContext("Work by the contract's method rules. Size huge.", undefined, [], false)).toEqual({ playbook: null, kind: undefined, size: null, changed: [], verify: false });
 });
 
 test("a required skill that never ran gets a check turn whatever its task says, and one that ran or has no transcript to read does not", () => {
   const how = [t(1, "1. `how` over the affected subsystem.", "completed", "read the files directly")];
-  expect(asked(ctx({}), how, [use("Read", { file_path: "/src/a.ts" })])).toContain("how ยังไม่ได้เรียก");
-  expect(asked(ctx({}), how, [use("Skill", { skill: "pstack:how" })])).not.toContain("how ยังไม่ได้เรียก");
-  expect(asked(ctx({}), how, [use("Read", { file_path: "/p/skills/how/SKILL.md" })])).not.toContain("how ยังไม่ได้เรียก");
-  expect(asked(ctx({}), how, null)).not.toContain("ยังไม่ได้เรียก");
-  expect(asked(ctx({ playbook: "bug-fix", kind: "bug" }), [], [use("Skill", { skill: "how" })])).toContain("why ยังไม่ได้เรียก");
-  expect(asked(ctx({ playbook: "bug-fix", kind: "ci" }), [t(2, "why: regression history", "completed", "skip: not a regression")], [use("Skill", { skill: "how" })])).not.toMatch(/why ยังไม่ได้เรียก|item ของ why/);
-  expect(asked(ctx({ size: "ใหญ่" }), [t(2, "2. `architect` for parallel design exploration.", "completed", "skip: one agent")], [use("Skill", { skill: "how" })])).toContain("architect ยังไม่ได้เรียก");
-  expect(asked(ctx({ changed: ["src/a.tsx", "src/b.d.ts"] }), [], [])).toContain("typescript-best-practices ยังไม่ได้เรียก");
+  expect(asked(ctx({}), how, [use("Read", { file_path: "/src/a.ts" })])).toContain("how was not run");
+  expect(asked(ctx({}), how, [use("Skill", { skill: "pstack:how" })])).not.toContain("how was not run");
+  expect(asked(ctx({}), how, [use("Read", { file_path: "/p/skills/how/SKILL.md" })])).not.toContain("how was not run");
+  expect(asked(ctx({}), how, null)).not.toContain("was not run");
+  expect(asked(ctx({ playbook: "bug-fix", kind: "bug" }), [], [use("Skill", { skill: "how" })])).toContain("why was not run");
+  expect(asked(ctx({ playbook: "bug-fix", kind: "ci" }), [t(2, "why: regression history", "completed", "skip: not a regression")], [use("Skill", { skill: "how" })])).not.toMatch(/why was not run|item ของ why/);
+  expect(asked(ctx({ size: "large" }), [t(2, "2. `architect` for parallel design exploration.", "completed", "skip: one agent")], [use("Skill", { skill: "how" })])).toContain("architect was not run");
+  expect(asked(ctx({ changed: ["src/a.tsx", "src/b.d.ts"] }), [], [])).toContain("typescript-best-practices was not run");
   expect(asked(ctx({ changed: ["src/b.d.ts", ".twin-scratch/x.ts", "a.css"] }), [], [])).not.toContain("typescript-best-practices");
-  expect(asked(ctx({ kind: "ui-figma", verify: true }), [], [use("Skill", { skill: "how" })])).toContain("verify ยังไม่ได้เรียก");
-  expect(asked(ctx({ kind: "ui-figma", verify: true }), [], [use("Read", { file_path: "/w/.claude/skills/verify/SKILL.md" })])).not.toContain("verify ยังไม่ได้เรียก");
-  expect(asked(ctx({ kind: "ui-figma", verify: false }), [], [])).not.toContain("verify ยังไม่ได้เรียก");
-  expect(asked(ctx({ playbook: "prototype", kind: "design", verify: true }), [], [])).not.toContain("verify ยังไม่ได้เรียก");
+  expect(asked(ctx({ kind: "ui-figma", verify: true }), [], [use("Skill", { skill: "how" })])).toContain("verify was not run");
+  expect(asked(ctx({ kind: "ui-figma", verify: true }), [], [use("Read", { file_path: "/w/.claude/skills/verify/SKILL.md" })])).not.toContain("verify was not run");
+  expect(asked(ctx({ kind: "ui-figma", verify: false }), [], [])).not.toContain("verify was not run");
+  expect(asked(ctx({ playbook: "prototype", kind: "design", verify: true }), [], [])).not.toContain("verify was not run");
 });
 
 test("a listed skill needs its item, done with a trace or skipped with a reason; ticked done with no trace gets a check turn", () => {
   const base = [use("Skill", { skill: "how" })];
   const items = (architect: Task) => [architect, t(3, "blast-radius", "completed", "skip: nothing imports it"), t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")];
   expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "completed", "skip: one function, nothing crosses")), base)).toBe("");
-  expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "completed", "sketched two shapes")), base)).toContain("#2 architect ติ๊กเสร็จแต่ไม่มีร่องรอย");
+  expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "completed", "sketched two shapes")), base)).toContain("#2 architect is ticked done with no trace");
   expect(asked(ctx({}), [...items(t(2, "2. `architect` for parallel design exploration.", "completed", "skip: nothing crosses a boundary")), t(5, "Document how architect output is stored", "completed")], base)).toBe("");
   expect(asked(ctx({}), items(t(2, "2. `architect` for parallel design exploration.", "pending")), base)).toBe("");
-  expect(asked(ctx({}), [], base)).toContain("ไม่มี item ของ architect");
-  expect(asked(ctx({ size: "เล็ก" }), [t(1, "1. `how` over the affected subsystem.", "completed", "skip: one CSS line"), t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")], [])).toBe("");
+  expect(asked(ctx({}), [], base)).toContain("the task list has no item for architect");
+  expect(asked(ctx({ size: "small" }), [t(1, "1. `how` over the affected subsystem.", "completed", "skip: one CSS line"), t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")], [])).toBe("");
   expect(asked(ctx({ playbook: "prototype", kind: "design" }), [t(8, "deslop", "completed", "skip: x"), t(9, "no-comments", "completed", "skip: x")], [])).toBe("");
   expect(asked(ctx({ playbook: null }), [], [])).toBe("");
 });
@@ -187,7 +187,7 @@ test("audit counts, per skill, the runs it was due in and the ones with a trace"
   session("use-b", [...steps3, ...finishers]);
   const runs = [
     run("use-a", { context: ctx({}), transcript: transcript("use-a", [use("Skill", { skill: "pstack:how" }), use("Skill", { skill: "deslop" })]) }),
-    run("use-b", { context: ctx({ size: "เล็ก" }), transcript: transcript("use-b", [use("Edit", { file_path: "/x/a.ts", old_string: "a", new_string: "b" })]) }),
+    run("use-b", { context: ctx({ size: "small" }), transcript: transcript("use-b", [use("Edit", { file_path: "/x/a.ts", old_string: "a", new_string: "b" })]) }),
     run("use-c", { context: ctx({}) }),
   ];
   const text = stepLines(summarize(runs, root), W).join("\n");

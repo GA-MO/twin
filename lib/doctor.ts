@@ -213,15 +213,15 @@ async function machine(loaded: Loaded): Promise<Result[]> {
 }
 
 const probeBrief = (token: string) => `title: Check that a worker can run here
-ชนิด: release
-ขนาด: เล็ก
-เป้าหมาย: ตรวจว่า worker ของ twin รับงาน แก้ไฟล์ commit และรายงานกลับได้บนเครื่องนี้
-อ้างอิง: -
-จาก: repo ทดสอบที่ยังไม่มี ${PROBE_FILE}
-ไป: ${PROBE_FILE} มีบรรทัดเดียวคือ ${token} และ commit แล้ว
-ห้าม: push · แก้ไฟล์อื่น · เปิด server
-เสร็จเมื่อ: ${PROBE_FILE} ที่มีบรรทัด ${token} อยู่ใน commit ใหม่บน branch นี้
-ลงที่: commit บน branch นี้ ไม่ push`;
+kind: release
+size: small
+goal: know that a twin worker can take a job, change a file, commit and report back on this computer
+reference: -
+from: a test repo without ${PROBE_FILE}
+to: ${PROBE_FILE} with the single line ${token}, committed
+never: push · change other files · start a server
+done when: ${PROBE_FILE} with the line ${token} is in a new commit on this branch
+lands in: a commit on this branch, not pushed`;
 
 const PROBE_CONTRACT = `You are a doctor probe for twin: a one-turn check that a worker started by dispatch can run on this computer, change a file, commit and report back. Nobody is watching and nothing else is wanted.
 
