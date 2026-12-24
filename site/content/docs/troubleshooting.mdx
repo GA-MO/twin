@@ -24,7 +24,7 @@ Start with `bun twin.ts doctor` in `my-twin`. It checks the install in a few sec
 4. `/twin` is unknown, or the twin skills are missing from the list: quit the Claude app and open it again (a new session alone may not be enough), then open `my-twin` and allow the `twin` plugin. If it is still unknown, run `bun twin.ts setup` again and quit and reopen the app once more.
 
 </Accordion>
-<Accordion title='Setup says "ไม่พบคำสั่ง claude" (the claude command is not found)'>
+<Accordion title='Setup says "claude command not found"'>
 
 This is normal if you use only the Desktop app. Talking, notes, the brief, onboard, and the status band all work. Only sending work to another project needs the `claude` command. To install it:
 
@@ -78,7 +78,7 @@ Pass flags after `sh -s --` on the install line, or to `bun twin.ts setup`.
 | `--scope project` | Loads the agent only in the `my-twin` folder, so no other session sees it. Use it on a machine that already runs another agent. |
 | `--no-schedule` | No background refresh. The brief still refreshes when a session starts. |
 
-To pick the language of the installer and setup yourself, put `TWIN_LANG=en` or `TWIN_LANG=th` before `sh` on the install line, or before `bun twin.ts setup`.
+To pick the language of the installer and setup yourself, put `TWIN_LANG=en` or `TWIN_LANG=th` before `sh` on the install line, or before `bun twin.ts setup`. Once twin is set up, `bun twin.ts profile language=en` (or `th`) sets the language for good.
 
 To try twin beside an existing agent without touching it:
 

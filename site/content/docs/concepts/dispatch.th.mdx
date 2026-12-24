@@ -11,7 +11,7 @@ agent ไม่แก้ไฟล์ในโปรเจกต์อื่น�
 
 <Steps>
   <Step>
-    **เขียน brief** agent อ่านสถานะโปรเจกต์ `CLAUDE.md` ของโปรเจกต์ และไฟล์ที่งานแตะ แล้วเขียน brief เป็นภาษาไทย บรรทัดละประโยค สิ่งที่เดาเองมีป้าย `[เดา]` กำกับ
+    **เขียน brief** agent อ่านสถานะโปรเจกต์ `CLAUDE.md` ของโปรเจกต์ และไฟล์ที่งานแตะ แล้วเขียน brief เป็นภาษาที่คุณพิมพ์ บรรทัดละประโยค สิ่งที่เดาเองมีป้าย `[เดา]` กำกับ
   </Step>
   <Step>
     **ส่ง** `bun twin.ts dispatch <project> <slug>` สร้าง worktree จาก `origin/develop` (ถ้าไม่มี ใช้ default branch) ที่ `<repo>/.claude/worktrees/<ชื่อ agent>-<slug>` บน branch `<ชื่อ agent>/<slug>` คัดลอกไฟล์ `.env*` ที่ root ไปให้ และให้ port ว่างตั้งแต่ 4101 ขึ้นไปเป็น `TWIN_PORT`

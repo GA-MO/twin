@@ -18,13 +18,13 @@ Dispatch needs the `claude` command. A project name resolves inside `devRoot`. W
 
 The agent reads the project's state, its `CLAUDE.md`, and the files the request touches. Then it writes a typed brief. Every brief names a kind, a size, the goal, references, limits, what "done" means, and where finished work lands. Each kind adds its own lines. For example, a `bug` brief needs the symptom and what must keep working.
 
-The kinds are `bug`, `ui`, `ui-figma`, `ui-redo`, `ui-vibe`, `feature`, `design`, `build`, `plan`, `release`, `deps`, `ci`, and `feel`. The table of kinds is `KINDS` in `lib/briefs.ts`. Its header keys are Thai words. `dispatch` refuses a brief whose kind is missing or whose required lines are empty, and the error names the missing lines.
+The kinds are `bug`, `ui`, `ui-figma`, `ui-redo`, `ui-vibe`, `feature`, `design`, `build`, `plan`, `release`, `deps`, `ci`, and `feel`. The table of kinds is `KINDS` in `lib/briefs.ts`. The names of the lines are English, with a Thai twin for each in `lib/labels.ts`. The agent writes the brief in your language, and the worker reports back in it. `dispatch` refuses a brief whose kind is missing or whose required lines are empty, and the error names the missing lines.
 
 Some lines exist so that a mistake cannot be made, not to describe the work:
 
-- A `bug` names where you saw it (`ทำซ้ำที่`), so the worker reproduces it there and not somewhere easier.
-- `ui`, `ui-redo`, `ui-vibe`, and `feature` name the existing pages and components to match or reuse (`ต้นแบบ`), or say why there are none.
-- A design you approved (`แบบ`) is a path or URL, never the agent's retelling. `ui-redo` and `ui-figma` refuse a design with no path. Every kind refuses a design named in words only, one kept in a scratchpad or a worktree (gone after a close), and one whose file is missing.
+- A `bug` names where you saw it (`seen at`), so the worker reproduces it there and not somewhere easier.
+- `ui`, `ui-redo`, `ui-vibe`, and `feature` name the existing pages and components to match or reuse (`match`), or say why there are none.
+- A design you approved (`design`) is a path or URL, never the agent's retelling. `ui-redo` and `ui-figma` refuse a design with no path. Every kind refuses a design named in words only, one kept in a scratchpad or a worktree (gone after a close), and one whose file is missing.
 
 Each result the brief asks for becomes an ask with an id: `d` from what done means, `s` from the symptom, `r` from where it was seen, `k` from what must keep working, `c` from what to match, and `m` from the design files. Every turn's prompt lists them.
 

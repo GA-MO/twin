@@ -152,6 +152,8 @@ Never used a terminal? [Install](https://ga-mo.github.io/twin/docs/install) is t
 | fix X in &lt;project&gt; | a worker in that project's worktree that reports back |
 | feedback: … / improve | changes to how the agent works and who it thinks you are |
 
+twin speaks Thai and English. It follows the language you write in, from the brief to the orders it gives its workers, and `bun twin.ts profile language=en` sets it yourself.
+
 `bun twin.ts` with no arguments lists every command. Tell it what it got wrong and `improve` turns that into changes. The number it watches is the share of handed-off work you never had to touch again.
 
 ## Your data

@@ -2,6 +2,14 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.8.0 · 2026-12-24
+
+- Your agent works in the language you write in. The brief, notifications, commands and the orders it sends to workers are in English or Thai, whichever you use. Set it yourself with `bun twin.ts profile language=en`.
+- Notes say where they stand. The ones that need you come first, then the ones that wait for others. Open one to see who it waits for, the next step, and what happened so far.
+- A note can hold steps, choices and flowcharts. Tick a step on the page, pick between options shown side by side, and open pictures, PDFs, tables and linked notes in place.
+- See how far a fix has gone. A note that names a commit shows which of your project's branches have it, and whether somebody saw it work there.
+- Growth shows what you taught your agent. Each thing is a dot that moves closer once it sticks. Press one for its story, and take a remark off the page when it was never a lesson.
+
 ## 0.7.1 · 2026-12-24
 
 - Four new characters to choose from. Pick a rice ball, a pudding, a whale or a robot cat, each with its own worker, under Change character on Profile.

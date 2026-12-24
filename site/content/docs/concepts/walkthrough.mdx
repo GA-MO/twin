@@ -44,7 +44,7 @@ If you forget to close a run, the scheduler closes it at 08:30 the next morning 
 The mode is the file that says who you are, how you work and the rules the agent follows; every session loads it. The autonomy table in it says how far the agent may act in each category: answering a worker's question is do-then-tell, while landing client work always asks first.
 </Accordion>
 <Accordion title="Brief and ask">
-The brief is the work order nok writes for the worker. Its lines have fixed names such as Symptom, Keep working and Done when. The engine's own names for them are Thai, and this page translates them. The engine splits each result the brief asks for into an ask with an id from its line: `d` done when, `s` symptom, `r` reproduce at, `k` must keep working, `c` what to match, `m` design files.
+The brief is the work order nok writes for the worker. Its lines have fixed names such as Symptom, Keep working and Done when. Each name has an English and a Thai form; this run used the Thai ones, and this page translates them. The engine splits each result the brief asks for into an ask with an id from its line: `d` done when, `s` symptom, `r` reproduce at, `k` must keep working, `c` what to match, `m` design files.
 </Accordion>
 <Accordion title="Engine, worker, worktree">
 The engine is twin's code (`bun twin.ts ...`), not a model. The worker is another `claude -p` that does code work without a screen. A worktree is a separate copy of the repo on the worker's own branch, so its work never mixes with the files you have open.

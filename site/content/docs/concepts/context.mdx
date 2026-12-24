@@ -72,6 +72,6 @@ The rules that must never fail do not depend on the context at all. The guard ho
 bun twin.ts identity
 ```
 
-It prints the red lines, the autonomy table and the rules, then the size that every session loads, such as `ทุก session โหลด 26,572 / 40,000 ตัวอักษร`. It exits with code 1 if a file does not parse or the mode is too long.
+It prints the red lines, the autonomy table and the rules, then the size that every session loads, such as `Every session loads 26,572 / 40,000 characters`. It exits with code 1 if a file does not parse or the mode is too long.
 
 To see what a session actually received, open a new session in a folder outside this repo and ask it, with no tools, to quote the last rule in your mode and one red line. If it cannot, the import line in `~/.claude/CLAUDE.md` is missing or broken. The next session start in global scope adds it back, and so does `bun twin.ts setup`. With `--scope project`, run this check inside this repo instead.

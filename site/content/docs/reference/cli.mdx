@@ -5,7 +5,7 @@ description: Every bun twin.ts command, its arguments, and its flags.
 
 Run every command from the twin folder. `bun twin.ts` with no arguments prints the list, followed by your own commands from `profile/commands/`. In a session, the agent runs these commands for you. You rarely need to type them.
 
-The engine prints its messages in Thai.
+The engine prints in Thai or English, following what you write to Claude. Until it has read enough of your messages, with your yes, it follows your computer's region. `bun twin.ts profile language=en` sets it yourself.
 
 ## Setup
 
@@ -84,6 +84,7 @@ Prints `profile/twin.json`, or changes the keys you give. The file is validated 
 | `onboarded` | `today`, `YYYY-MM-DD`, or `none` |
 | `autoClean` | `on` or `off`. Default `off`. |
 | `look` | `glass` or `candy`, how the characters look on the web page. |
+| `language` | `en`, `th`, or `auto`. Default `auto`: the language you write in. |
 | `maxRuns` | `1` to `20`. Default `3`. |
 | `collector.<name>` | `on` or `off` |
 | `source.claudeCode` | `on` or `off` |
