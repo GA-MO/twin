@@ -42,7 +42,7 @@ Only `title` is required, up to 60 characters.
 
 ## Inside the page
 
-`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no `localStorage` (use `twin.store`), no pop-ups and no frames inside it: data comes through `twin`.
+`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no `localStorage` (use `twin.store`), no pop-ups and no frames inside it: data comes through `twin`. A `<form>` is never submitted, not even to its own `submit` handler: listen to the button's `click` and to Enter in the field.
 
 ```js
 const stop = twin.on(({ jobs, about, sources, path }) => draw(jobs, sources.beans));
