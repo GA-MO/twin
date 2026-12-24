@@ -1,5 +1,5 @@
 import type { Lesson } from "../../lib/lessons.ts";
-import type { Decided, GrowthData, Round, Week } from "../../lib/web/types.ts";
+import type { Decided, FirstJob, GrowthData, Round, Week } from "../../lib/web/types.ts";
 import { dayName, daysAgo, localDay, plural } from "../format.ts";
 
 const KINDS: Record<string, string> = {
@@ -144,7 +144,24 @@ export function approvedOf(gates: string[]): string {
 
 export const momentOf = (at: number, now: number) => `${dayName(at, now)}, ${new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
 
-export const whenOf = (at: number, now: number) => momentOf(at, now).replace(", ", " at ").replace(/^(Today|Yesterday)/, (d) => d.toLowerCase());
+export const whenOf = (at: number, now: number) => momentOf(at, now).replace(", ", " at ").replace(/^(Today|Yesterday|Tomorrow)/, (d) => d.toLowerCase());
+
+export function firstJobLine(job: FirstJob | null, name: string, now: number): { title: string; more: string } {
+  if (!job) return { title: "Nothing to show yet.", more: `Send ${name} a job in Claude, and tell it when something is wrong. This page shows what it learned from you.` };
+  const what = `“${job.title}” in ${job.project}`;
+  switch (job.state) {
+    case "working":
+      return { title: "The first job is still running.", more: `${what} shows up here ${job.withinHours === null ? `after it is done and you ask ${name} in Claude to refresh this page. It is not refreshing by itself` : `within ${job.withinHours} hours after it is done`}.` };
+    case "stopped":
+      return { title: "The first job stopped before it was done.", more: `Ask ${name} in Claude to carry on with ${what}.` };
+    case "done": {
+      const isSettled = job.settlesAt <= now;
+      const wait = isSettled ? `${what} is no longer running.` : `${what} is no longer running. ${name} waits ${job.waitHours} hours to see if you send it back.`;
+      if (job.showsBy !== null) return { title: `The first job shows up ${whenOf(job.showsBy, now).replace(" at ", " by about ")}.`, more: isSettled ? `${wait} ${name} counts it on its next round.` : wait };
+      return { title: "Nothing to show yet.", more: `${wait} This page is not refreshing by itself, so ask ${name} in Claude to refresh it${isSettled ? "" : ` ${whenOf(job.settlesAt, now).replace(" at ", " after ")}`}.` };
+    }
+  }
+}
 
 export function changedOf(all: Pick<Decided, "changed">[]): string {
   const n = all.filter((d) => d.changed).length;

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ActResult, GrowthData, Teach, WorkKind } from "../../lib/web/types.ts";
+import type { ActResult, GrowthData, Soon, Teach, WorkKind } from "../../lib/web/types.ts";
 import { fixAct, lessonAct, notesAct, useFeed, useNow } from "../feed.ts";
 import { Face } from "../live/Face.tsx";
 import { useMe } from "../me.ts";
@@ -13,7 +13,7 @@ import { type SideProps, Start, WeekTile } from "./Side.tsx";
 import { type SkyHandle, SkyMap } from "./SkyMap.tsx";
 import { StoryCard, type StoryProps, TeachCard } from "./Story.tsx";
 import { Trend } from "./Trend.tsx";
-import { headline, type Kind, kindIn, kindName, learnedLine, total } from "./words.ts";
+import { firstJobLine, headline, type Kind, kindIn, kindName, learnedLine, total } from "./words.ts";
 
 const TOLD_MS = 8_000;
 const LOW = 0.55;
@@ -247,6 +247,16 @@ function useChecked(asked: number[]): [number, () => void] {
   return [asked.filter((at) => at > seen).length, see];
 }
 
+function NothingYet({ soon, now }: { soon: Soon; now: number }) {
+  const { name } = useMe();
+  const { title, more } = firstJobLine(soon.job, name, now);
+  return (
+    <Empty title={title} note={soon.readsChats ? null : `${name} may not read your chats, so what you correct there is not counted. To change that, tell ${name} in Claude that it may read them.`}>
+      {more}
+    </Empty>
+  );
+}
+
 type Shown = { lesson: string | null; isTeach: boolean; did: Kind | null; at: string | null };
 
 function View({ data, lesson, isTeach, did, at }: { data: GrowthData } & Shown) {
@@ -263,7 +273,6 @@ function View({ data, lesson, isTeach, did, at }: { data: GrowthData } & Shown) 
   const [toCheck, see] = useChecked(data.asked);
   const view = picked ?? (isWide ? "map" : "list");
   const opened = data.lessons.find((l) => l.id === lesson);
-  const isNew = data.weeks.every((w) => !w.runs) && !total(data.did) && !data.lessons.length && !data.teach.length;
 
   const close = () => go("growth");
   const props: Omit<StoryProps, "lesson"> = {
@@ -312,11 +321,9 @@ function View({ data, lesson, isTeach, did, at }: { data: GrowthData } & Shown) 
 
   return (
     <>
-      {isNew ? (
+      {data.soon ? (
         <main className="page growth">
-          <Empty title="Nothing to show yet.">
-            Send {name} a job in Claude, and tell it when something is wrong. This page shows what it learned from you.
-          </Empty>
+          <NothingYet soon={data.soon} now={now} />
         </main>
       ) : did && total(data.did) ? (
         <main className="page growth">

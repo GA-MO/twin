@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
 import { readVerdict, VERIFY_FILE } from "../lib/verify.ts";
+import { isHarness, isOwn, readRun, type RunFile, SETTLE_HOURS, settlesAt } from "../lib/counted.ts";
 import { FINDING_TAGS, FIX_MARK, RESOLUTIONS, REVIEW_ROUNDS } from "../lib/contract.ts";
 import { ACTION_LABEL, ACTIONS, type Ask, type Command, type Exchange, isChase, isCorrection, isGoAhead, readHistory, REPLIES, type Reply, sendsBack, turnSender } from "../lib/decisions.ts";
 import { lastEvidence, readIdentity, renderIdentity, STALE_RULE_DAYS } from "../lib/identity.ts";
@@ -13,7 +13,6 @@ import { tr } from "../lib/lang.ts";
 import { crowded, longestSections, MODE_CROWDED_SHARE, MODE_MAX_CHARS, renderMode } from "../lib/mode.ts";
 import { clip, CONTEXT_CHARS, type Miss, MISS_CHARS, MISS_DAYS, MISSES_FILE } from "../lib/misses.ts";
 import { ACCEPTED, APPROVED, asksForSteps, beforeAskList } from "../lib/marks.ts";
-import { inside } from "../lib/paths.ts";
 import { PLAYBOOK_NAMED, promptContext, verifySkillAt, type StepRun, stepLines, summarize, TASK_RULE } from "../lib/steps.ts";
 import { HOME, ROOT } from "../lib/profile.ts";
 import { improveCommits, roundsOf } from "../lib/rounds.ts";
@@ -29,7 +28,6 @@ const CHANGE_SHOW_DAYS = 30;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const CANARY_TURNS = 5;
 const LOG_LINES = 400;
-const HOUR = 3_600_000;
 const LEDGER = join(ROOT, "state/audit", LEDGER_FILE);
 
 const TRUST_MIN_ASKS = 10;
@@ -46,9 +44,6 @@ const REPLY_LABEL: Record<Reply, string> = { agreed: tr("ตาม", "agreed"), 
 
 const WORD_LABEL: Record<Extract<Verdict, { kind: "judged" }>["word"], string> = { better: tr("ดีขึ้น", "better"), worse: tr("แย่ลง", "worse"), unclear: tr("แยกไม่ออกจากความแกว่งปกติ", "cannot be told from the normal swing"), thin: tr("ข้อมูลน้อย", "too little data") };
 
-const RunJson = z.looseObject({ kind: z.string().optional(), session: z.string().optional(), isolated: z.boolean().optional(), project: z.string().optional(), slug: z.string().optional(), repo: z.string().optional(), startedAt: z.string().optional() });
-const EVAL_SLUG = "eval-";
-const TEMP_ROOTS = [tmpdir(), "/tmp", "/var/folders"].flatMap((root) => [root, join("/private", root)]);
 const ClaudeSettings = z.looseObject({ cleanupPeriodDays: z.number().min(0).optional() });
 const DEFAULT_RETENTION_DAYS = 30;
 const DAY = 24 * 3_600_000;
@@ -65,24 +60,7 @@ function transcriptsKeptSince(now: Date): Date {
   return new Date(now.getTime() - Math.max((days ?? DEFAULT_RETENTION_DAYS) - 1, 0) * DAY);
 }
 
-type RunFile = z.infer<typeof RunJson>;
-
-function readRun(dir: string): RunFile | null {
-  try {
-    return RunJson.parse(JSON.parse(readFileSync(join(dir, "run.json"), "utf8")));
-  } catch {
-    return null;
-  }
-}
-
-const isOwn = (run: RunFile) => run.repo !== undefined && relative(ROOT, run.repo) === "";
-
-function isHarness(run: RunFile): boolean {
-  const repo = run.repo;
-  return repo === undefined || run.isolated === true || run.slug?.startsWith(EVAL_SLUG) === true || (!isOwn(run) && TEMP_ROOTS.some((root) => inside(root, repo)));
-}
 const saidIn = (prompt: string) => beforeAskList(prompt).replace(APPROVED, "").trimEnd();
-const SETTLE_HOURS = 12;
 
 const Result = z.looseObject({
   structured_output: z
@@ -114,8 +92,7 @@ function outcomes(commands: Command[], known: Map<string, LedgerRun>, readableSi
     }
     const turnDirs = readdirSync(dir).filter((d) => /^turn-\d+$/.test(d)).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5)));
     const closed = join(dir, "closed.md");
-    const last = join(dir, turnDirs.at(-1) ?? "turn-1", "exit");
-    const settled = existsSync(closed) || (existsSync(last) && Date.now() - statSync(last).mtimeMs >= SETTLE_HOURS * HOUR);
+    const settled = (settlesAt(dir) ?? Infinity) <= Date.now();
     const startedAt = (d: string | undefined) => (d && existsSync(join(dir, d, "pid")) ? statSync(join(dir, d, "pid")).mtimeMs : 0);
     const stored = known.get(id)?.touch;
     const touches = turnDirs.slice(1).flatMap((d, i): Touch[] => {

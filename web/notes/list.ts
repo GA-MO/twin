@@ -69,7 +69,7 @@ export function whenOf(note: NoteRow, now: number): When {
   const days = daysAgo(localDay(note.due), now);
   if (days > 0) return { text: `${plural(days, "day")} late`, tone: "late" };
   if (days === 0) return { text: "Today", tone: "due" };
-  return { text: days === -1 ? "Tomorrow" : dayName(localDay(note.due), now), tone: "due" };
+  return { text: dayName(localDay(note.due), now), tone: "due" };
 }
 
 const inLine = (day: string) => (/^(Today|Tomorrow|Yesterday)$/.test(day) ? day.toLowerCase() : day);

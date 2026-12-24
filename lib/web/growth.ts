@@ -12,6 +12,7 @@ import { redact } from "../transcript.ts";
 import { AUDIT_DIR, ledger } from "./days.ts";
 import { decidedData } from "./decided.ts";
 import { toPlain } from "./markdown.ts";
+import { soonData } from "./soon.ts";
 import type { Decided, GrowthData, Round, Teach, WorkKind } from "./types.ts";
 
 const WEEKS = 8;
@@ -77,7 +78,7 @@ function learningIn(commits: ImproveCommit[], now: Date): Pick<GrowthData, "less
   };
 }
 
-export function growthData(now: Date): GrowthData {
+export async function growthData(now: Date): Promise<GrowthData> {
   const days = ledger();
   const today = dateOf(now);
   const weeks = weekly(days, today, WEEKS);
@@ -85,7 +86,10 @@ export function growthData(now: Date): GrowthData {
   const trustFrom = shift(today, -TRUST_DAYS);
   const decided = decidedData(now);
   const trust = overruled(days, trustFrom);
+  const learning = learningIn(commits, now);
+  const isNew = weeks.every((w) => !w.handed.runs) && !decided.length && !learning.lessons.length && !learning.teach.length;
   return {
+    soon: isNew ? await soonData(weeks[0]!.from, now.getTime()) : null,
     weeks: weeks.map(({ from, to, handed: h }) => ({ from, to, runs: h.runs, right: h.untouched, wrong: h.fixed, more: h.more })),
     word: compared(weeks.at(-2)!.handed, weeks.at(-1)!.handed),
     rounds: roundsIn(days, roundsOf(commits), weeks[0]!.to, today),
@@ -94,6 +98,6 @@ export function growthData(now: Date): GrowthData {
     changed: decided.filter((d) => d.changed).length,
     did: ACTIONS.map((action) => ({ action, count: decided.filter((d) => d.action === action).length })),
     trust: { made: trust.reduce((n, t) => n + t.made, 0), changed: trust.reduce((n, t) => n + t.corrected, 0) },
-    ...learningIn(commits, now),
+    ...learning,
   };
 }

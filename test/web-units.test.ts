@@ -29,12 +29,13 @@ import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
 import { sinceOf } from "../web/format.ts";
 import { changeOf, offerOf } from "../web/ui/release.ts";
-import type { GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
+import { countedBy } from "../lib/web/soon.ts";
+import type { FirstJob, GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
 import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { cardPlace, homeView, openView, spotsOf } from "../web/growth/sky.ts";
-import { approvedOf, cameBack, changedOf, isKind, learnedLine, standing, curve, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
+import { approvedOf, cameBack, changedOf, isKind, learnedLine, standing, curve, firstJobLine, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
 import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profile/words.ts";
 import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, shortTitle, tabsOf, turnOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
@@ -798,6 +799,35 @@ test("the growth headline says how the week went and never compares with a week 
   expect(said("thin", week("2026-12-15", 0, 0), week("2026-12-22", 1, 1)).more).toBe("1 of 1 job needed nothing more from you. It got none wrong.");
   expect(said("unclear", week("2026-12-15", 4, 3, 1), week("2026-12-22", 4, 3, 1)).more).toEndWith("It got 1 wrong, the same as last week.");
   expect(said("thin", week("2026-12-15", 4, 3), week("2026-12-22", 0, 0))).toEqual({ title: "No jobs for nova this week.", more: "Last week 3 of 4 jobs needed nothing more from you." });
+});
+
+const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+
+test("a job is counted on the first round after it settles, the morning round included, and no time is given when the rounds have stopped", () => {
+  const every = 6 * 3_600_000;
+  const now = at(22, 14);
+  const last = at(22, 12);
+  expect(countedBy(at(22, 13), { last, every }, now)).toBe(at(22, 18, 10));
+  expect(countedBy(at(22, 19), { last, every }, now)).toBe(at(23, 0, 20));
+  expect(countedBy(at(23, 7), { last, every }, now)).toBe(at(23, 8, 30));
+  expect(countedBy(at(23, 9), { last, every }, now)).toBe(at(23, 14, 40));
+  expect(countedBy(at(22, 13), { last: at(22, 7, 52), every: 6 * 3_600_000 + 60_000 }, at(22, 8))).toBe(at(22, 14, 50));
+  expect(countedBy(at(22, 1), { last: at(22, 2, 30), every }, at(22, 8, 33))).toBe(at(22, 8, 40));
+  expect(countedBy(at(22, 13), { last: at(21, 12), every }, now)).toBeNull();
+});
+
+test("the empty Growth page names the job it waits for and when it shows up, and never gives a time it cannot keep", () => {
+  const job = { title: "Fix coupon rounding", project: "harbor" };
+  const line = (first: FirstJob | null) => firstJobLine(first, "nova", at(22, 14));
+  const done = { ...job, state: "done", waitHours: 12 } as const;
+  expect(line(null).title).toBe("Nothing to show yet.");
+  expect(line({ ...done, settlesAt: at(23, 1), showsBy: at(23, 6) })).toEqual({ title: "The first job shows up tomorrow by about 06:00.", more: "“Fix coupon rounding” in harbor is no longer running. nova waits 12 hours to see if you send it back." });
+  expect(line({ ...done, settlesAt: at(22, 13), showsBy: at(22, 18) })).toEqual({ title: "The first job shows up today by about 18:00.", more: "“Fix coupon rounding” in harbor is no longer running. nova counts it on its next round." });
+  expect(line({ ...done, settlesAt: at(23, 1), showsBy: null }).more).toEndWith("so ask nova in Claude to refresh it tomorrow after 01:00.");
+  expect(line({ ...done, settlesAt: at(22, 13), showsBy: null }).more).toEndWith("so ask nova in Claude to refresh it.");
+  expect(line({ ...job, state: "working", withinHours: 18 }).more).toBe("“Fix coupon rounding” in harbor shows up here within 18 hours after it is done.");
+  expect(line({ ...job, state: "working", withinHours: null }).more).not.toContain("hours");
+  expect(line({ ...job, state: "stopped" }).more).toBe("Ask nova in Claude to carry on with “Fix coupon rounding” in harbor.");
 });
 
 test("the trend starts at the first week with jobs, skips an empty one, and every improve mark sits on the line", () => {

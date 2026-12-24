@@ -655,6 +655,68 @@ test("every look has a picture for each character in every mood", async () => {
   }
 });
 
+test("an empty Growth page follows the first job from running to counted, says when chats may not be read, and leaves out jobs that never count", async () => {
+  const profileFile = join(s.repo, "profile/twin.json");
+  const auditFile = join(s.repo, "state/brief/audit.json");
+  const [profile, audit] = [readFileSync(profileFile, "utf8"), readFileSync(auditFile, "utf8")];
+  const ledger = join(s.repo, "state/audit/ledger.jsonl");
+  const days = existsSync(ledger) ? readFileSync(ledger, "utf8") : "";
+  const id = "1201-0900-harbor-coupon";
+  const runFile = (repo: string) => JSON.stringify({ project: "harbor", repo, slug: "coupon", worktree: repo, branch: "nova/coupon", base: "main", session: "x", port: 1, id, startedAt: new Date().toISOString() });
+  const put = (rel: string, text: string) => s.write(`runs/${id}/${rel}`, text);
+  const refresh = () => post("/api/fix", { keys: ["nothing"], act: "restore" });
+  const soonOf = (m: FeedMessage<"growth">) => (m.ok ? m.data.soon : null);
+  const growth = watch("growth");
+  try {
+    s.write("profile/twin.json", JSON.stringify({ ...JSON.parse(profile), schedule: true }));
+    s.write("state/brief/audit.json", JSON.stringify({ ...JSON.parse(audit), status: "ok", ranAt: new Date().toISOString() }));
+    put("run.json", runFile(project));
+    put("turn-1/prompt.md", s.brief("Fix coupon rounding"));
+    put("turn-1/pid", String(process.pid));
+    await refresh();
+    expect(soonOf(await growth.until((m) => soonOf(m) !== null))).toEqual({ job: null, readsChats: false });
+
+    put("run.json", runFile("/srv/harbor"));
+    rmSync(join(s.repo, "runs", id, "turn-1/pid"));
+    const dropped = s.write(`runs/${id}/closed.md`, "never started");
+    await refresh();
+    await Bun.sleep(300);
+    expect(soonOf(await growth.until((m) => m.ok))?.job).toBeNull();
+
+    rmSync(dropped);
+    put("turn-1/pid", String(process.pid));
+    await refresh();
+    expect(soonOf(await growth.until((m) => soonOf(m)?.job != null))?.job).toEqual({ title: "Fix coupon rounding", project: "harbor", state: "working", withinHours: 18 });
+
+    const exit = put("turn-1/exit", "0");
+    await refresh();
+    const done = soonOf(await growth.until((m) => soonOf(m)?.job?.state === "done"))?.job;
+    if (done?.state !== "done") throw new Error("not done");
+    expect(done.settlesAt).toBe(lstatSync(exit).mtimeMs + 12 * 3_600_000);
+    expect(done.showsBy).toBeGreaterThanOrEqual(done.settlesAt);
+    expect(done.showsBy).toBeLessThanOrEqual(done.settlesAt + 6 * 3_600_000 + 1_200_000);
+
+    s.write("profile/twin.json", JSON.stringify({ ...JSON.parse(profile), schedule: false }));
+    await refresh();
+    await growth.until((m) => {
+      const job = soonOf(m)?.job;
+      return job?.state === "done" && job.showsBy === null;
+    });
+
+    s.write(`runs/${id}/closed.md`, "closed");
+    expect(s.twin(["sync", "audit"]).out).toContain("ok");
+    await refresh();
+    const counted = await growth.until((m) => m.ok && m.data.soon === null);
+    expect(counted.ok && counted.data.weeks.at(-1)?.runs).toBe(1);
+  } finally {
+    await growth.close();
+    rmSync(join(s.repo, "runs", id), { recursive: true });
+    writeFileSync(profileFile, profile);
+    writeFileSync(auditFile, audit);
+    writeFileSync(ledger, days);
+  }
+}, 60_000);
+
 test("Growth counts the week, shows each lesson with its fix and the feedback nobody handled yet, and a skipped fix, a removed lesson and a removed note stay away until undone", async () => {
   const run = (id: string, touch: "none" | "more" | "fix", kind: string) => ({ id, project: "harbor", kind, touch, settled: true, dropped: false });
   const day = (ago: number, runs: unknown[], decisions: unknown[] = []) => JSON.stringify({ date: localDate(daysBack(ago)), prompts: 1, goAheads: 0, corrections: 0, chases: 0, asks: 0, model: null, version: null, decisions, recommended: [], runs });

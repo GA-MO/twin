@@ -129,6 +129,7 @@ export function sampleAt(now: number): Sample {
     ...habits.map((habit, i) => lesson(`habit-${i}`, 15 + i * 3, habit, habit, habit, 1)),
   ];
   const growth: GrowthData = {
+    soon: null,
     weeks: [week(7, 11, 5, 4), week(6, 14, 7, 4), week(5, 12, 7, 3), week(4, 16, 9, 4), week(3, 15, 10, 3), week(2, 18, 12, 3), week(1, 17, 12, 3), week(0, 19, 16, 1)],
     word: "better",
     rounds: [

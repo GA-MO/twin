@@ -69,7 +69,8 @@
 .state{position:fixed;inset:0;z-index:1;display:grid;align-content:center;justify-items:center;gap:8px;padding:90px var(--edge);text-align:center;pointer-events:none}
 .state>*{pointer-events:auto}
 .state h2{font-size:18px;line-height:26px;font-weight:600}
-.state p{color:var(--mut);max-width:46ch;font-size:15px;line-height:23px;text-wrap:balance}
+.state p{color:var(--mut);max-width:46ch;font-size:15px;line-height:23px;text-wrap:balance;overflow-wrap:anywhere}
+.state .note{margin-top:14px;font-size:14px;line-height:21px}
 .state .btn{margin-top:10px}
 .problem{position:fixed;z-index:4;left:50%;bottom:26px;translate:-50% 0;width:max-content;max-width:calc(100vw - 32px);display:flex;gap:14px;align-items:center;padding:11px 16px;border-radius:12px;background:var(--selected);box-shadow:inset 0 0 0 1px rgb(255 179 71 / .4),var(--drop);animation:in .3s var(--out)}
 .problem .link{flex:none}
