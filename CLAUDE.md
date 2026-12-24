@@ -34,18 +34,19 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | The owner's other computers: sync identity, notes and journal now, or join one (`machines join <url>`) | `bun twin.ts machines`; the version not in use after both changed the same lines: `profile/conflicts/` (merge what the owner picks, then delete the copy) |
 | Fresh data now | `bun twin.ts sync <collector>` (names = files in `collectors/` and `profile/collectors/`) |
 | The owner's own commands, collectors, skills and instructions | `profile/commands/`, `profile/collectors/`, `profile/skills/`, `profile/CLAUDE.md` (see "The owner's own additions") |
+| The owner's own web pages, characters and buttons, and which of them are paused | `bun twin.ts page`, `bun twin.ts look`, `state/mods/index.md` |
 
 A collector that is off is off in the profile: `bun twin.ts profile collector.<name>=on`. Calendar and inbox work only on macOS; projects and deps need `devRoot`.
 
 ## Skills here
 
-`onboard` (interview → `<name>-mode`) · `improve` (feedback → changes) · `dispatch` (work in another project) · `idea` (idea → project: a new product, AI product or AI skill/tool starts here, by `docs/playbooks.md`) · `meeting` (meeting → decisions, actions) · `computer` (desktop apps and websites, by OS and browser capability).
+`onboard` (interview → `<name>-mode`) · `improve` (feedback → changes) · `dispatch` (work in another project) · `idea` (idea → project: a new product, AI product or AI skill/tool starts here, by `docs/playbooks.md`) · `meeting` (meeting → decisions, actions) · `computer` (desktop apps and websites, by OS and browser capability) · `mod` (the owner's own page, character or button in the web page).
 
 Why the engine is built this way: `docs/design.md`. Read it before changing the engine.
 
 ## The owner's own additions
 
-A command, collector, skill or standing instruction the owner asks for goes under `profile/` (`commands/<name>.ts`, `collectors/<name>.ts`, `skills/<name>/SKILL.md`, `CLAUDE.md`), never in the engine. Read `docs/owner-files.md` for the shapes first.
+A command, collector, skill or standing instruction the owner asks for goes under `profile/` (`commands/<name>.ts`, `collectors/<name>.ts`, `skills/<name>/SKILL.md`, `CLAUDE.md`), never in the engine. Read `docs/owner-files.md` for the shapes first. A page, a character or a button in the web page goes through the `mod` skill.
 
 @profile/CLAUDE.md
 

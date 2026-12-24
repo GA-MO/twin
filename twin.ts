@@ -23,6 +23,7 @@ import { draftDuePlans } from "./lib/plans.ts";
 import { readButtons } from "./lib/buttons.ts";
 import { findChrome } from "./lib/chrome.ts";
 import { ownLooks } from "./lib/look-file.ts";
+import { isOpenName, OPEN, readOpen } from "./lib/open/index.ts";
 import { faceOf, LOOKS } from "./lib/looks.ts";
 import { runMod } from "./lib/mod-run.ts";
 import { turn } from "./lib/mod-turn.ts";
@@ -522,14 +523,16 @@ async function readHidden(label: string): Promise<string> {
 }
 
 async function pageCmd([what, name = "", ...rest]: string[]) {
-  const usage = new Error(tr("ใช้: page [look <ชื่อ> | try | resume <ชื่อ>]", "usage: page [look <name> | try | resume <name>]"));
+  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> | try | resume <ชื่อ>]", "usage: page [data <name> | look <name> | try | resume <name>]"));
+  if (what === "data" && !rest.length && isOpenName(name)) return console.log(JSON.stringify(await readOpen(name), null, 2));
   if (rest.length || (name && !PAGE_NAME.test(name)) || ((what === "look" || what === "resume") && !name)) throw usage;
   if (what === "resume") await resumePage(name);
   else if (what === "look" || what === "try") {
     const { lookAtPage, tryPages } = await import("./lib/mod-look.ts");
     if (what === "look") for (const line of await lookAtPage(name)) console.log(`- ${line}`);
     else if (findChrome()) await tryPages();
-  } else if (what !== undefined) throw usage;
+  } else if (what === "data") throw new Error(tr(`ไม่มีข้อมูลชื่อ "${name}" · มี: ${Object.keys(OPEN).join(", ")}, collector:<ชื่อ>`, `there is no data named "${name}" · there are: ${Object.keys(OPEN).join(", ")}, collector:<name>`));
+  else if (what !== undefined) throw usage;
   await refreshPages();
   if (what === "look") return;
   const { pages, paused } = readPages();
@@ -853,7 +856,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: web,
   },
   page: {
-    help: tr("page [look <ชื่อ> | try | resume <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ", "page [look <name> | try | resume <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on"),
+    help: tr("page [data <ชื่อ> | look <ชื่อ> | try | resume <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ", "page [data <name> | look <name> | try | resume <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on"),
     run: pageCmd,
   },
   look: {

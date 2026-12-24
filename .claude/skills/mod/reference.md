@@ -1,0 +1,160 @@
+# What a mod may use
+
+Everything here keeps its name and meaning across updates. Anything else in the engine may change, and the brief names each import from it.
+
+## A page
+
+`profile/pages/<name>/page.ts`:
+
+```ts
+import { definePage } from "../../../lib/page.ts";
+
+export default definePage({
+  title: "Café",
+  uses: ["jobs", "about"],
+  can: ["open", "toast", "job.approve"],
+  sources: {
+    beans: {
+      everyMinutes: 60,
+      run: async ({ now, secret }) => {
+        const res = await fetch("https://example.com/beans.json", { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(`the shop answered ${res.status}`);
+        return await res.json();
+      },
+    },
+  },
+  on: { "job.done": async ({ job }, { twin }) => { await twin.do("toast", { text: `${job.title} is done` }); } },
+  actions: { water: { label: "Water the plants", confirm: true, run: async (input, { now }) => "watered" } },
+});
+```
+
+Only `title` is required.
+
+| Field | Holds |
+|---|---|
+| `uses` | names under Data |
+| `can` | names under Actions; anything else is refused |
+| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (120), `run`. Each one runs and fails alone. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes |
+| `on` | handlers for Events, run with the page closed too |
+| `actions` | its own actions, run after a press; `confirm: true` asks first |
+
+`page.ts` runs in short processes of its own, so nothing in memory stays between runs. It is never sent to the browser.
+
+## Inside the page
+
+`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no storage, no pop-ups and no frames inside it: data comes through `twin`.
+
+```js
+const stop = twin.on(({ jobs, about, sources, path }) => draw(jobs, sources.beans));
+twin.when("job.done", (event) => hop(event.job));
+const answer = await twin.do("job.approve", { job: job.id });
+twin.send("table.ready", { table: 4 });
+twin.path = "table/4";
+```
+
+- `twin.on(fn)` calls `fn` at once and each time something changes. A source is `{ value, at, failed }`: `value` is the last good one or `null`, `at` its time in ms, `failed` is `null` or `{ why, since }`.
+- `twin.when(event, fn)` hears an event while the page is open.
+- `twin.do(action, input)` answers `{ state: "done", value? }`, `{ state: "declined" }` or `{ state: "failed", why }`. Show `why`.
+- `twin.send(name, data)` reaches the owner's other pages as `my:<name>`.
+- `twin.path` is the place inside the page. Setting it changes the address, so Back and a reload work; the new value also arrives in `twin.on`.
+- Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-card`, `--twin-drop`, `--twin-out` (easing), `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
+- The owner's character: `about.look.twin.picture` goes straight into `<img src>`. It has no eyes: draw them at `at` (two points), `w` wide and `h` high, on a square of 64 × 64.
+- An error while the page loads or inside a `twin.on` or `twin.when` function pauses the page. An error after a press shows a line above it.
+
+`profile/pages/order.json` is a list of page names in tab order. Without it they are in alphabetical order.
+
+## Data
+
+`bun twin.ts page data <name>` prints it as it is now. Times are in ms, days are `YYYY-MM-DD`.
+
+| Name | Holds |
+|---|---|
+| `todo` | what is pending, ranked as in the brief |
+| `jobs` | open jobs: project, title, `state` (working, asking, stuck, paused, ship, done), what it does now, steps, what it needs |
+| `projects` | branch, changed files, commits not pushed, last commit, next step, 30 days of work |
+| `notes` | title, kind, status, project, due, waiting, next, steps |
+| `meetings` | the next 7 days |
+| `growth` | weeks, and lessons with the days each came back |
+| `decisions` | what the twin decided for the owner |
+| `days` | messages and commits per day and project |
+| `news`, `packages`, `disk`, `repeats`, `inbox` | news for the owner, package warnings, space in bytes, work ordered again and again, ideas from the phone. Empty, or `null` for `disk`, until that collector is on |
+| `about` | the twin's name and character, skills, connections, what it may do, how well it knows each subject |
+| `update` | the version now and the next one |
+| `collector:<name>` | any collector, the owner's own included: status, text, items, and `data` when it returns some |
+
+`page.ts` and the owner's commands and collectors read the same data with `readOpen("todo")` from `lib/open/index.ts`.
+
+## Events
+
+Each has `name`, `id`, `at` and the field in brackets.
+
+`job.started` `job.asks` `job.stuck` `job.done` `job.closed` (`job`) · `note.added` `note.changed` `note.due` (`note`) · `todo.added` `todo.cleared` (`todo`) · `meeting.soon` (`meeting`, 10 to 20 minutes before) · `project.pushed` `project.idle` (`project`) · `lesson.again` `lesson.held` (`lesson`) · `collector.ok` `collector.failed` (`collector`) · `update.ready` (`version`) · `mod.paused` (`mod`) · `look.changed` (`look`) · `day.started` (`date`) · `my:<name>` (`from`, `data`)
+
+An open page hears them within seconds, `on` in `page.ts` at the next `sync` when no page is open. Each reaches a handler once. A handler that throws is tried three times, then the page pauses. A page does not hear what it did itself.
+
+## Actions
+
+| Action | Input | What happens |
+|---|---|---|
+| `open` | `{ page, path? }`, `{ job }`, `{ note }` or `{ project }` | goes there |
+| `toast` | `{ text }` | a short message; from `on`, a notification |
+| `refresh` | `{ source? }` | runs the page's own sources now |
+| `look.set` | `{ look }` | changes the character |
+| `send` | `{ name, data }` | the same as `twin.send` |
+| `note.add` | `{ title, kind?, project?, due?, text? }` | adds a note, with Undo |
+| `note.status` | `{ file, status }` | with Undo |
+| `note.step` | `{ file, at, line }` from the note's `steps` | ticks or unticks it, with Undo |
+| `collector.run` | `{ name }` | runs a collector now |
+| `job.answer` | `{ job, text }` | asks the owner first |
+| `job.approve` | `{ job }` | asks the owner first |
+| `job.pick` | `{ job, picks: { l1: "name" } }` from the job's `needs.picks` | asks the owner first |
+| `code.push`, `update` | nothing | asks the owner first |
+| `chat.open` | `{ text }` | asks first, then fills in a message in Claude |
+| `link.open` | `{ url }` | asks first, then opens a new tab |
+
+The first five run at once. The next four and the page's own actions need a real press inside the page. The rest open twin's own window over the page, in twin's words, and the owner presses there. From `on` nobody is pressing: those that ask are kept as a line for the owner, and the others run. A page that does more than 30 things an hour by itself pauses.
+
+## Buttons
+
+`profile/buttons.json`:
+
+```json
+[{ "on": "project", "label": "Check the release", "say": "Is {project} ready to release?", "only": ["shop"] }]
+```
+
+`label` is up to 40 characters. `only` is optional: project names, or kinds for a note.
+
+| `on` | Words it fills in |
+|---|---|
+| `project` | `{project}` |
+| `note` | `{note}` (the file) `{title}` `{project}` `{kind}` |
+| `job` | `{job}` (the id) `{title}` `{project}` `{state}` |
+
+## Characters
+
+`profile/looks/<name>/` holds `look.json`, `twin.webp` and `worker.webp` (384 × 384, no eyes), and an optional `agent.webp`. `look draw` makes all three from `draw.json`:
+
+```json
+{
+  "twin": { "layers": [{ "shape": 200, "material": "candy", "top": "#f5cc9e", "bottom": "#e09e66" }], "eyes": { "y": 0, "gap": 0.25, "z": 0.5 } },
+  "worker": { "layers": [{ "shape": 31, "material": "candy", "top": "#7a4a3a", "bottom": "#3f221c" }], "eyes": { "y": -0.1, "gap": 0.25, "z": 0.55 } }
+}
+```
+
+- Layers are painted in order, the last one in front. `material` is `candy` (glossy plastic), `jelly` (see-through), `fur` or `blocks`.
+- Shapes 0 to 199 are the engine's: 31 is a ball a little wider than high, 81 a rounded square, 63 a flan. The list with the character each belongs to is `ENGINE_BODIES` in `scripts/faces/faces.html`, to read and not to change. 200 and up are yours, from `shape.glsl`.
+- The drawing goes from -1 to 1 both ways, up is positive. `eyes`: `y` their height, `gap` how far each is from the middle, `z` how far forward the surface is there.
+
+`shape.glsl` has these three functions. `S` is the shape number:
+
+```glsl
+float ownShape(vec2 p){ if(S==200)return rb(p,vec2(0,-.1),vec2(.4,.4),.2); return length(p)-.7; }
+float ownPuff(vec2 p){ if(S==200)return sq(p,vec2(0,-.1),vec2(.62)); return dq(p,vec2(0),vec2(.72)); }
+vec3 ownPaint(vec3 p,vec3 c){ return c; }
+```
+
+- `ownShape` is the outline: below zero inside. Helpers: `el(p,centre,radii)` an ellipse, `rb(p,centre,half,round)` a rounded box, `cp(p,from,to,r0,r1)` a rod, `tz(p,bottom,top,halfHeight)` a cup, `tri(p,r,round)`, `rot(p,angle)`, `sm(a,b,k)` joins two softly, `min` joins them hard.
+- `ownPuff` is how thick it is at `p`: `dq` for a dome, `sq` for a squarer one, 0 for a thin even slab.
+- `ownPaint` changes the colour at a point, for spots or stripes; `p.z > 0.` is the front.
+
+`look.json`: `name`, `helper` (what a worker is called), `shine` (a colour), `skin` (`fur`, `jelly`, `candy` or `blocks`; it picks the helper's helper), and for `twin` and `worker`: `at`, `w`, `h` on a 64 × 64 square, `eyes` (`dark`, `light` on a dark body, `glow`, `big`), optional `colors` (`lit`, `halo`) and `gaze` (`x`, `y`, `dx`, `dy`, `lift`, in percent, for how far the eyes travel).
