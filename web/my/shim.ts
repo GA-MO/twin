@@ -1,5 +1,6 @@
 import type { Outcome } from "../../lib/actions.ts";
 import type { FrameError, FrameEvent, FromFrame, Kept, ToFrame } from "../../lib/web/frame-talk.ts";
+import { createPointing } from "./pointing.ts";
 import { keyProblem, valueProblem } from "../../lib/store-value.ts";
 
 type Data = Record<string, unknown> & { path: string };
@@ -9,6 +10,7 @@ type OnEvent = (event: FrameEvent) => unknown;
 const host = parent;
 const base = new URL(".", location.href).href;
 const post = (message: FromFrame) => host.postMessage(message, "*");
+const point = createPointing(post);
 const onData = new Set<OnData>();
 const onEvent = new Map<string, Set<OnEvent>>();
 const waiting = new Map<number, (outcome: Outcome) => void>();
@@ -177,6 +179,8 @@ addEventListener("message", (e: MessageEvent<ToFrame>) => {
   } else if (message.twin === "path") {
     path = message.path;
     tell();
+  } else if (message.twin === "point") {
+    point(message.isOn);
   } else if (message.twin === "store") {
     heardStore(message);
   } else if (message.twin === "event") {

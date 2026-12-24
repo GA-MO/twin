@@ -6,7 +6,9 @@
 .nav.own>button.here,.nav.own>button:has(+:popover-open){color:var(--fore);font-weight:500}
 .nav i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--late)}
 .sizes{position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;display:flex;visibility:hidden;font-weight:500}
-.nav.own+.version{margin-left:12px}
+.nav.own~.version{margin-left:12px}
+.edit{flex:none;margin-left:8px;padding:5px 12px;border-radius:9px;line-height:20px;background:var(--fill);color:var(--body);pointer-events:auto;transition:color .15s,background .15s}
+.edit[aria-pressed=true]{background:var(--live);color:var(--ink)}
 .more-tabs{position:fixed;inset:56px auto auto min(var(--left,0px),100vw - 320px - var(--edge));width:max-content;min-width:180px;max-width:min(320px,calc(100vw - 2*var(--edge)));max-height:calc(100dvh - 140px);overflow-y:auto;margin:0;padding:6px;border:0;border-radius:16px;color:var(--mut);background:var(--selected);box-shadow:inset 0 0 0 1px var(--line),0 24px 60px -12px #000;opacity:0;translate:0 -6px;transition:opacity .14s ease-out,translate .24s var(--out),display .16s allow-discrete,overlay .16s allow-discrete}
 .more-tabs:popover-open{opacity:1;translate:0 0}
 @starting-style{.more-tabs:popover-open{opacity:0;translate:0 -6px}}
@@ -23,10 +25,12 @@
 .my .state .row{justify-content:center;margin-top:10px}
 .my .state .btn{margin-top:0}
 .my .state .err{max-width:min(620px,100%);max-height:30vh;overflow:auto;margin:6px 0 0;padding:12px 16px;border-radius:12px;background:var(--fill-soft);color:var(--body);font:13px/21px ui-monospace,SFMono-Regular,Menlo,PlexThai,monospace;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
-@media (hover:hover){.nav.own>button:hover,.more-tabs a:hover{color:var(--fore)}.more-tabs a:hover{background:var(--fill)}}
+@media (hover:hover){.nav.own>button:hover,.more-tabs a:hover{color:var(--fore)}.more-tabs a:hover{background:var(--fill)}.edit:not([aria-pressed=true]):hover{color:var(--fore);background:var(--fill-hover)}}
 @media (max-width:720px){
   .nav.own{position:fixed}
-  .nav.own+.version{margin-left:auto}
+  .nav.own~.version{margin-left:auto}
+  .nav.own~.edit{margin-left:12px;padding:7px 14px}
+  .nav.own~.edit~.version{margin-left:auto}
   .nav.own>a,.nav.own>button{max-width:none;justify-content:center;gap:5px;padding:0;line-height:42px;text-align:center}
   .nav.own>button.here{background:var(--fill)}
   .sizes{display:none}
@@ -37,6 +41,7 @@
 }
 
 .notices{position:fixed;z-index:4;left:50%;bottom:26px;translate:-50% 0;display:grid;justify-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
+.my .notices{position:absolute;bottom:20px;max-width:calc(100% - 32px)}
 .notices:empty{display:none}
 .bar-line{display:flex;gap:14px;align-items:center;max-width:100%;padding:11px 16px;border-radius:12px;background:var(--selected);box-shadow:inset 0 0 0 1px var(--line),var(--drop);animation:in .3s var(--out);pointer-events:auto}
 .bar-line span{min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -58,7 +63,7 @@
 .ask-owner .why{color:var(--late)}
 .ask-owner footer{justify-self:stretch;display:flex;gap:10px;margin-top:24px}
 .ask-owner footer .btn{flex:1;min-height:44px;font-size:14.5px}
-@media (max-width:720px){.notices{bottom:78px;width:calc(100vw - 32px)}.my~.notices{bottom:138px}.my .notices{bottom:20px}.ask-owner{padding:24px 20px 20px}}
+@media (max-width:720px){.notices{bottom:78px;width:calc(100vw - 32px)}.my~.notices{bottom:138px}.ask-owner{padding:24px 20px 20px}}
 
 .own-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .month li:has(.own-buttons){height:auto;padding-bottom:12px}

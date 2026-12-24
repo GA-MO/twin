@@ -14,6 +14,11 @@ export function isPressedIn(frame: HTMLIFrameElement): boolean {
   return performance.now() - pressed.at > HOST_PRESS_MS || (document.activeElement === frame && pressed.leftAt > pressed.at);
 }
 
+export function forgetPress() {
+  pressed.at = performance.now();
+  pressed.leftAt = 0;
+}
+
 async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke", body: DoBody | { id: string } | { id: string; stamp: string; why: string }): Promise<T | Outcome> {
   try {
     const r = await fetch(`/api/mod/${kind}`, { method: "POST", headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });

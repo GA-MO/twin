@@ -68,6 +68,7 @@ function App() {
   const saving = useRef<{ open: number; saved: string | null }>({ open: 0, saved: null });
   const now = got.state === "ready" ? { ...(fresh ?? got.data), ...(picked ? { look: picked } : {}) } : null;
   const me = got.state === "ready" && now ? { ...got, data: now } : got;
+  const [pointedAt, setPointedAt] = useState<string | null>(null);
   const { place, query, go, goMy } = useRoute();
   const page = "page" in place ? place.page : null;
   const mine = "my" in place ? (now?.mods.tabs.find((t) => t.name === place.my) ?? null) : null;
@@ -99,12 +100,18 @@ function App() {
   };
 
   const isReady = me.state === "ready";
+  const pointing = { isOn: pointedAt !== null && pointedAt === mine?.name, end: () => setPointedAt(null) };
   return (
     <GoContext value={go}>
       <GoMyContext value={goMy}>
         <MeContext value={isReady ? me.data : NOBODY}>
           <Header name={name} isReady={isReady}>
             <Nav place={place} />
+            {mine && !mine.paused && (
+              <button className="edit" aria-pressed={pointing.isOn} onClick={() => setPointedAt(pointing.isOn ? null : mine.name)}>
+                Edit
+              </button>
+            )}
             {isReady && <Version />}
           </Header>
           {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
@@ -117,7 +124,7 @@ function App() {
               <ProfilePage read={query.get("read")} />
             </ChooseLookContext>
           )}
-          {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} />}
+          {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} pointing={pointing} />}
           <ClosedAsks />
         </MeContext>
       </GoMyContext>
