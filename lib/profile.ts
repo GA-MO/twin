@@ -39,7 +39,7 @@ export const Profile = z.object({
   secretService: AgentName.optional(),
   maxRuns: z.number().int().min(1).max(MAX_RUNS_CEILING).default(DEFAULT_MAX_RUNS),
   schedule: z.boolean().optional(),
-  look: z.enum(LOOKS).default(DEFAULT_LOOK),
+  look: z.enum(LOOKS).catch(DEFAULT_LOOK),
 });
 export type Profile = z.infer<typeof Profile>;
 

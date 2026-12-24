@@ -11,8 +11,9 @@ type Place = { at: readonly [Point, Point]; w: number; h: number };
 export type Body = Place & { src: string; lid: number; eyes: "light" | "dark" | "glow"; isFirst: boolean };
 
 const PAIRS: Record<Exclude<FaceLook, FirstLook>, Pair> = {
-  bunny: { name: "Bunny", helper: "Carrot", shine: "#ff8fb5", skin: "fur" },
-  chick: { name: "Chick", helper: "Egg", shine: "#ffd447", skin: "fur" },
+  onigiri: { name: "Onigiri", helper: "Sushi", shine: "#ffb59a", skin: "candy" },
+  pudding: { name: "Pudding", helper: "Cherry", shine: "#ffc94a", skin: "candy" },
+  whale: { name: "Whale", helper: "Puffer", shine: "#5fb0ff", skin: "candy" },
   axolotl: { name: "Axolotl", helper: "Octopus", shine: "#ff7fb0", skin: "jelly" },
   robot: { name: "Robot", helper: "Gear", shine: "#62aaff", skin: "candy" },
   retro: { name: "Retro", helper: "Battery", shine: "#3f9dff", skin: "candy" },

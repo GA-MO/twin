@@ -552,6 +552,15 @@ test("the look chosen on Profile is kept for every page, and a look that does no
   expect(s.twin(["profile", "look=glass"]).code).toBe(0);
 });
 
+test("a character that a later version took out falls back to Glass, and the rest of the profile still loads", async () => {
+  const file = join(s.repo, "profile/twin.json");
+  const before = readFileSync(file, "utf8");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(before), look: "bunny" }));
+  const me = await (await fetch(`${web.url}/api/me`)).json();
+  writeFileSync(file, before);
+  expect(me).toMatchObject({ name: JSON.parse(before).name, look: "glass" });
+});
+
 test("every look has a picture for each character in every mood", async () => {
   const pictures = new Set<string>();
   for (const look of LOOKS)
