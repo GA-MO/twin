@@ -18,8 +18,11 @@ const SAME_HUE = 30;
 const SAME_LIGHT = 0.12;
 const LAYERS = ["ink", "panel", "raised", "selected"] as const;
 const READ_ON: Partial<Record<Name, readonly Name[]>> = { fore: LAYERS, body: LAYERS, mut: LAYERS, live: ["ink", "panel"], late: ["ink", "panel"], ink: ["live", "late"] };
+const SETTLED = ["body", "mut", "live", "late"] as const;
+const SETTLE_STEPS = 20;
 const LITERAL = /#[0-9a-f]{3,8}\b|rgba?\([^()]*\)/gi;
 const RULE = /([^{}]*)\{([^{}]*)\}/g;
+const KEPT = /^\s*(--rain|(-webkit-)?mask(-image)?):/;
 const DRAWN_ON_FACES = ".face";
 
 const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => tr("ต้องเป็นสีแบบ #rrggbb", "must be a colour like #rrggbb") });
@@ -71,11 +74,14 @@ const defaults = (): Record<Name, string> => {
   return { ink: find("ink"), panel: find("panel"), raised: find("raised"), selected: find("selected"), asleep: find("asleep"), mut: find("mut"), body: find("body"), fore: find("fore"), live: find("live"), late: find("late"), wait: find("wait") };
 };
 
-function mapper(given: ThemeFile, was: Record<Name, string>) {
-  const at = (name: Name) => ({ old: labOf(parsed(was[name])), now: labOf(parsed(given[name] ?? was[name])) });
+type Colours = { [K in Name]?: string | undefined };
+
+function mapper(given: Colours, was: Record<Name, string>, settled: Colours = {}) {
+  const known = { ...settled, ...given };
+  const at = (name: Name) => ({ old: labOf(parsed(was[name])), now: labOf(parsed(known[name] ?? was[name])) });
   const ramp = GREYS.filter((name) => given[name] !== undefined || name === "ink" || name === "fore").map(at).sort((x, y) => x.old.l - y.old.l);
   const accents = ACCENTS.map(at);
-  const exact = new Map(COLOURS.flatMap((name) => (given[name] === undefined ? [] : [[was[name].toLowerCase(), parsed(given[name])] as const])));
+  const exact = new Map(COLOURS.flatMap((name) => (known[name] === undefined ? [] : [[was[name].toLowerCase(), parsed(known[name])] as const])));
 
   const grey = (c: Lab): Lab => {
     const found = ramp.findIndex((s) => s.old.l >= c.l);
@@ -102,9 +108,24 @@ function mapper(given: ThemeFile, was: Record<Name, string>) {
   };
 }
 
+function settle(given: Colours, was: Record<Name, string>): Colours {
+  const map = mapper(given, was);
+  const colour = (name: Name) => given[name] ?? hex(map(parsed(was[name])));
+  const end = labOf(parsed(colour("fore"))).l;
+  return Object.fromEntries(
+    SETTLED.flatMap((name) => {
+      if (given[name] !== undefined) return [];
+      const from = labOf(parsed(colour(name)));
+      const steps = Array.from({ length: SETTLE_STEPS + 1 }, (_, i) => hex(rgbOf({ ...from, l: from.l + ((end - from.l) * i) / SETTLE_STEPS })));
+      const readable = steps.findIndex((c) => (READ_ON[name] ?? []).every((on) => contrast(c, colour(on)) >= AA));
+      return readable > 0 ? [[name, steps[readable]!]] : [];
+    }),
+  );
+}
+
 function build(given: ThemeFile, text: string): Theme | string {
   const was = defaults();
-  const map = mapper(given, was);
+  const map = mapper(given, was, settle(given, was));
   const colour = (name: Name) => given[name] ?? hex(map(parsed(was[name])));
   for (const name of COLOURS)
     for (const on of READ_ON[name] ?? []) {
@@ -128,7 +149,7 @@ function build(given: ThemeFile, text: string): Theme | string {
       css.replace(RULE, (rule, selector: string, body: string) => {
         if (selector.includes(DRAWN_ON_FACES)) return rule;
         const own = given.rain ? body.replace(/--rain:[^;}]+/, `--rain:linear-gradient(90deg,${given.rain.join(",")})`) : body;
-        return `${selector}{${own.split(";").map((d) => (d.trimStart().startsWith("--rain:") ? d : d.replace(LITERAL, literal))).join(";")}}`;
+        return `${selector}{${own.split(";").map((d) => (KEPT.test(d) ? d : d.replace(LITERAL, literal))).join(";")}}`;
       }),
   };
 }

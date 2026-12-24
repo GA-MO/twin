@@ -180,7 +180,7 @@ The first five run at once. The next five and the page's own actions need a real
 | `live`, `late`, `wait`, `asleep` | work and buttons, lateness and warnings, the glow round a job that waits for the owner, what is at rest |
 | `rain` | 2 to 12 colours of the line round that job |
 
-What is left out follows from the ones given, and so does every other shade on the page. A light `ink` with a dark `fore` makes a light page. Text and buttons have to reach 4.5 to 1, or the file is refused and `page try` names the pair.
+What is left out follows from the ones given, and so does every other shade on the page. A light `ink` with a dark `fore` makes a light page. A text or button colour you leave out is moved until it can be read. One you give has to reach 4.5 to 1, or the file is refused and `page try` names the pair.
 
 ## Characters
 
