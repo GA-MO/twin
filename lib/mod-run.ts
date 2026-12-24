@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { ACTIONS, isAction, type Outcome } from "./actions.ts";
+import { ASK_EVERY_MINUTES, ASK_LEAST_MINUTES, ASK_TIMEOUT_SECONDS, shapeProblem } from "./ask.ts";
 import { isEvent } from "./events.ts";
 import { importOwner, shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
@@ -15,16 +16,29 @@ import { changeLook, syncNow } from "./web/act.ts";
 
 const TITLE_MAX = 60;
 const SOURCE_TIMEOUT_SECONDS = 60;
+const ASK_MAX = 2_000;
 const NAME = /^[a-z][A-Za-z0-9-]{0,39}$/;
 const fn = () => z.custom<(...args: never[]) => unknown>((v) => typeof v === "function", { error: () => tr("ต้องเป็น function", "must be a function") });
 const names = (isKnown: (name: string) => boolean, say: (name: string) => string) => z.array(z.string().refine(isKnown, { error: (i) => say(String(i.input)) })).default([]);
 const named = <T extends z.ZodType>(value: T) => z.record(z.string().regex(NAME, { error: () => tr("ชื่อใช้ได้แค่ a-z A-Z 0-9 -", "a name may use only a-z A-Z 0-9 -") }), value).default({});
 
+const Source = z
+  .object({ everyMinutes: z.number().min(1).optional(), timeoutSeconds: z.number().min(1).max(600).optional(), run: fn().optional(), ask: z.string().trim().min(1).max(ASK_MAX).optional(), shape: z.custom<z.ZodType>((v) => v instanceof z.ZodType).optional() })
+  .check(({ value: { run, ask, shape, everyMinutes }, issues }) => {
+    const wrong = (path: string, message: string) => void issues.push({ code: "custom", input: null, path: [path], message });
+    if ((run === undefined) === (ask === undefined)) return wrong("run", tr("ต้องมี run หรือ ask อย่างใดอย่างหนึ่ง", "a source has either run or ask"));
+    if (run && everyMinutes === undefined) wrong("everyMinutes", tr("ต้องบอกว่าอ่านใหม่ทุกกี่นาที", "say how many minutes between two rounds"));
+    if (ask === undefined) return;
+    if ((everyMinutes ?? ASK_LEAST_MINUTES) < ASK_LEAST_MINUTES) wrong("everyMinutes", tr(`ask ค้นได้ไม่ถี่กว่าทุก ${ASK_LEAST_MINUTES} นาที`, `ask looks at most once every ${ASK_LEAST_MINUTES} minutes`));
+    const problem = shape ? shapeProblem(shape) : tr("ask ต้องมี shape เป็น zod object", "ask needs a shape, a zod object");
+    if (problem) wrong("shape", problem);
+  });
+
 const Shape = z.object({
   title: z.string().trim().min(1).max(TITLE_MAX),
   uses: names(isOpenName, (n) => tr(`ไม่มีข้อมูลชื่อ ${n} (มี: ${Object.keys(OPEN).join(", ")}, collector:<ชื่อ>)`, `there is no data named ${n} (there are: ${Object.keys(OPEN).join(", ")}, collector:<name>)`)),
   can: names(isAction, (n) => tr(`ไม่มี action ชื่อ ${n} (มี: ${Object.keys(ACTIONS).join(", ")})`, `there is no action named ${n} (there are: ${Object.keys(ACTIONS).join(", ")})`)),
-  sources: named(z.object({ everyMinutes: z.number().min(1), timeoutSeconds: z.number().min(1).max(600).default(SOURCE_TIMEOUT_SECONDS), run: fn() })),
+  sources: named(Source),
   on: z.record(z.string().refine(isEvent, { error: (i) => tr(`ไม่มี event ชื่อ ${String(i.input)}`, `there is no event named ${String(i.input)}`) }), fn()).default({}),
   actions: named(z.object({ label: z.string().trim().min(1).max(TITLE_MAX).optional(), confirm: z.boolean().default(false), run: fn() })),
 });
@@ -48,7 +62,7 @@ async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {
       uses,
       can,
       on: Object.keys(on),
-      sources: Object.entries(sources).map(([source, s]) => ({ name: source, everyMinutes: s.everyMinutes, timeoutSeconds: s.timeoutSeconds })),
+      sources: Object.entries(sources).map(([source, s]) => ({ name: source, isAsk: s.ask !== undefined, everyMinutes: s.everyMinutes ?? ASK_EVERY_MINUTES, timeoutSeconds: s.ask === undefined ? (s.timeoutSeconds ?? SOURCE_TIMEOUT_SECONDS) : ASK_TIMEOUT_SECONDS })),
       actions: Object.entries(actions).map(([action, a]) => ({ name: action, label: a.label ?? action, confirm: a.confirm })),
     },
   };
@@ -67,6 +81,7 @@ function contextFor(name: string, page: Page, chain: number, did: { has(n: numbe
     if (why) return { state: "failed", why };
     const over = await countAct(name);
     if (over) throw new Error(over);
+    if (action === "source.refresh") return { state: "failed", why: tr("ต้องให้เจ้าของกดเอง", "it needs the owner's press") };
     const own = page.actions?.[action];
     const outcome: Outcome = own ? { state: "done", value: await own.run(input, ctx) } : isAction(action) ? (ACTIONS[action].level === "ask" ? await askOwner(name, action, input) : (await act(mod, action, input, chain, engine)).outcome) : { state: "failed", why: action };
     if (outcome.state === "done") await did.add(n);

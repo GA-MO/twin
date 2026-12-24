@@ -21,7 +21,7 @@ export const Manifest = z.object({
   uses: z.array(z.string()),
   can: z.array(z.string()),
   on: z.array(z.string()),
-  sources: z.array(z.object({ name: z.string(), everyMinutes: z.number(), timeoutSeconds: z.number() })),
+  sources: z.array(z.object({ name: z.string(), everyMinutes: z.number(), timeoutSeconds: z.number(), isAsk: z.boolean() })),
   actions: z.array(z.object({ name: z.string(), label: z.string(), confirm: z.boolean() })),
 });
 export type Manifest = z.infer<typeof Manifest>;
@@ -142,11 +142,11 @@ export const resumePage = (name: string): Promise<void> =>
     mod.queue = mod.queue.map((w) => ({ ...w, tries: 0, triedAt: 0 }));
   });
 
-export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; timeoutSeconds: number; file: string };
+export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; timeoutSeconds: number; isAsk: boolean; file: string };
 export const isSource = (collector: string) => collector.includes(".");
 
 export const pageSources = (): PageSource[] =>
-  readPages().pages.flatMap(({ name, manifest }) => manifest.sources.map((s) => ({ id: `${name}.${s.name}`, page: name, source: s.name, title: `${manifest.title}: ${s.name}`, everyMinutes: s.everyMinutes, timeoutSeconds: s.timeoutSeconds, file: pageFile(name) })));
+  readPages().pages.flatMap(({ name, manifest }) => manifest.sources.map((s) => ({ id: `${name}.${s.name}`, page: name, source: s.name, title: `${manifest.title}: ${s.name}`, everyMinutes: s.everyMinutes, timeoutSeconds: s.timeoutSeconds, isAsk: s.isAsk, file: pageFile(name) })));
 
 const SURFACE = ["lib/command.ts", "lib/collector.ts", "lib/page.ts"];
 const SURFACE_DIR = "lib/open/";

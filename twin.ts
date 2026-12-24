@@ -27,7 +27,7 @@ import { isOpenName, OPEN, readOpen } from "./lib/open/index.ts";
 import { faceOf, LOOKS } from "./lib/looks.ts";
 import { runMod } from "./lib/mod-run.ts";
 import { turn } from "./lib/mod-turn.ts";
-import { badLooks, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
+import { badLooks, isSource, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
@@ -180,6 +180,13 @@ async function syncIsolated(names: string[]) {
   await Promise.all(names.map(async (name) => console.log(await runIsolated(name))));
 }
 
+async function syncNow(names: string[]) {
+  const now = new Date();
+  const wanted: string[] = [];
+  for (const name of names) if (!isSource(name) || isDue(await loadCollector(name), name, now)) wanted.push(name);
+  await syncIsolated(wanted);
+}
+
 async function guarded(work: () => Promise<unknown>) {
   try {
     await work();
@@ -218,7 +225,7 @@ async function daily() {
   const profile = loadProfile();
   await guarded(refreshPages);
   const enabled = await enabledCollectors(profile);
-  await syncIsolated(enabled);
+  await syncNow(enabled);
   console.log(await clean(false, profile.devRoot, profile.autoClean ? "all" : "runs"));
   console.log((await backup()).line);
   trimLogs();
@@ -613,7 +620,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       const { profile, log } = await setup({ name, devRoot, schedule, scope });
       for (const l of log) console.log(`- ${l}`);
       if (args.includes("--no-sync")) return;
-      await syncIsolated(await enabledCollectors(profile));
+      await syncNow(await enabledCollectors(profile));
       console.log(`\n${consentLine(profile)}`);
       if (!args.includes("--no-doctor")) {
         console.log("");

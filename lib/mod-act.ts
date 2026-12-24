@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "./actions.ts";
 import { isOwnEvent } from "./events.ts";
+import { isCollecting } from "./collector.ts";
 import { readRun } from "./dispatch.ts";
 import { tr } from "./lang.ts";
 import { ownLooks } from "./look-file.ts";
@@ -67,8 +68,18 @@ async function perform({ name: page, manifest }: PageMod, action: ActionName, ra
     }
     case "refresh": {
       const { source } = ACTIONS["refresh"].input.parse(input);
-      const why = await Promise.all(ownSources(page, source).map((s) => engine.sync(s.id)));
+      const own = ownSources(page, source);
+      if (source && own.some((s) => s.isAsk)) throw new Error(`${source} asks Claude, so it takes a press and source.refresh.`);
+      const why = await Promise.all(own.flatMap((s) => (s.isAsk ? [] : [engine.sync(s.id)])));
       need(why.find((w) => w !== null) ?? null);
+      return { about: [] };
+    }
+    case "source.refresh": {
+      const { source } = ACTIONS["source.refresh"].input.parse(input);
+      for (const { id } of ownSources(page, source)) {
+        if (isCollecting(id)) throw new Error("It is already looking.");
+        need(await engine.sync(id));
+      }
       return { about: [] };
     }
     case "look.set": {
@@ -110,6 +121,7 @@ async function perform({ name: page, manifest }: PageMod, action: ActionName, ra
 
 const ABOUT: Partial<Record<ActionName, (page: string, input: unknown) => string[]>> = {
   refresh: (page, input) => ownSources(page, ACTIONS["refresh"].input.parse(input).source).map((s) => `collector:${s.id}`),
+  "source.refresh": (page, input) => ownSources(page, ACTIONS["source.refresh"].input.parse(input).source).map((s) => `collector:${s.id}`),
   "collector.run": (_, input) => [`collector:${ACTIONS["collector.run"].input.parse(input).name}`],
   "look.set": () => ["look"],
 };

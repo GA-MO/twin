@@ -29,7 +29,6 @@ export type DoBody = { page: string; action: string; input: unknown; isPressed: 
 
 export type ModTab = { name: string; title: string; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null };
 
-export type SourceValue = { value: unknown; at: number | null; failed: { why: string; since: number } | null };
 
 export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string };
 

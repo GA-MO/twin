@@ -149,3 +149,50 @@ test("a character in the owner's folder is chosen like any other, and a broken o
   look({});
   expect(drawn()).toBe("Boba");
 }, 30_000);
+
+test("a source that asks Claude gives new items only, keeps the last ones after an empty round, and its request holds nothing of the owner's", () => {
+  const asked = join(s.work, "asked.txt");
+  const answers = (items: object[]) => writeFileSync(join(s.bin, "claude"), `#!/bin/sh\ncase "$*" in *WebSearch*) ;; *) exit 1;; esac\ncat > ${JSON.stringify(asked)}\nprintf '%s\\n' "$@" > ${JSON.stringify(`${asked}.args`)}\nls -A > ${JSON.stringify(`${asked}.folder`)}\nprintf '%s' '${JSON.stringify({ is_error: false, structured_output: { items } })}'\n`, { mode: 0o755 });
+  const item = (title: string, url: string) => ({ title, url, date: "2026-12-20" });
+  const shape = `z.object({ items: z.array(z.object({ title: z.string(), url: z.url(), date: z.iso.date() })) })`;
+  const news = (source: string) => {
+    page("reader", `title: "Reader", sources: { cafes: ${source} }`);
+    s.write("profile/pages/reader/page.ts", `import { z } from "zod";\n${readFileSync(join(s.repo, "profile/pages/reader/page.ts"), "utf8")}`);
+  };
+  const paused = () => ok(s.twin(["page"], "", { TWIN_LANG: "en" }));
+  news(`{ ask: "New cafés", shape: z.object({ items: z.array(z.object({ title: z.string() })) }) }`);
+  expect(paused()).toContain("shape must have items, a list where each one has a url and a date");
+  news(`{ ask: "New cafés", everyMinutes: 5, shape: ${shape} }`);
+  expect(paused()).toContain("ask looks at most once every 60 minutes");
+  news(`{ ask: "New cafés", run: async () => 1, everyMinutes: 60, shape: ${shape} }`);
+  expect(paused()).toContain("a source has either run or ask");
+
+  s.write("profile/rules.json", JSON.stringify({ rules: [{ id: "old", layer: "collab", rule: "PLANTED-RULE", why: "PLANTED-WHY", source: "answer 1", status: "stated", confirmed: "2026-01-01" }] }));
+  s.write("profile/mode/SKILL.md", "---\nname: nova-mode\ndescription: x\n---\n\n# nova-mode\n\nPLANTED-IDENTITY\n");
+  answers([]);
+  ok(s.twin(["setup", "nova", "--no-schedule", "--no-doctor", "--no-sync"]));
+  news(`{ ask: "New cafés in Bangkok", shape: ${shape} }`);
+  answers([item("Blue door", "https://news.example/a?utm_source=x"), item("Script", "javascript:alert(1)"), item("Twice", "https://www.news.example/a/")]);
+  ok(s.twin(["sync"]));
+  expect(kept("reader.cafes")).toMatchObject({ status: "ok", data: { items: [{ title: "Blue door" }] } });
+  expect(kept("reader.cafes").data.items).toHaveLength(1);
+  const args = readFileSync(`${asked}.args`, "utf8");
+  expect(args).toContain("--safe-mode\n--setting-sources\n\n--strict-mcp-config\n");
+  expect(args).toContain("--tools\nWebSearch,WebFetch\n--allowedTools\nWebSearch,WebFetch\n");
+  expect(readFileSync(`${asked}.folder`, "utf8")).toBe("");
+  const request = readFileSync(asked, "utf8");
+  expect(request).toContain("New cafés in Bangkok");
+  expect(`${request}${args}`).not.toMatch(/PLANTED|nova|Buy milk/);
+
+  answers([item("Blue Door!", "https://other.example/b"), item("Blue door again", "https://news.example/a#top")]);
+  ok(s.twin(["sync", "reader.cafes"]));
+  expect(kept("reader.cafes").data.items.map((i: { title: string }) => i.title)).toEqual(["Blue door"]);
+  expect(readFileSync(asked, "utf8")).toContain("Blue door · https://news.example/a?utm_source=x");
+  answers([item("Red roof", "https://news.example/c")]);
+  ok(s.twin(["sync", "reader.cafes"]));
+  expect(kept("reader.cafes").data.items.map((i: { title: string }) => i.title)).toEqual(["Red roof"]);
+  answers([{ title: "No date", url: "https://news.example/d" }]);
+  ok(s.twin(["sync", "reader.cafes"]));
+  expect(kept("reader.cafes")).toMatchObject({ status: "error", data: { items: [{ title: "Red roof" }] } });
+  for (const gone of ["profile/pages/reader", "profile/rules.json"]) rmSync(join(s.repo, gone), { recursive: true });
+}, 90_000);

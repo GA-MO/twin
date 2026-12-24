@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
+import { foundAt } from "../ask.ts";
 import { isDue as isCollectorDue, loadCollector, runIsolated } from "../collector.ts";
 import { collected } from "../open/collected.ts";
 import { isEvent } from "../events.ts";
@@ -10,7 +11,8 @@ import type { OpenContext } from "../open/define.ts";
 import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
 import { createFeed, type Feed } from "./feed.ts";
-import type { ModMessage, ModTab, SourceValue } from "./types.ts";
+import type { SourceValue } from "../page.ts";
+import type { ModMessage, ModTab } from "./types.ts";
 
 const SOURCE_MS = 5_000;
 const EVENTS_MS = 2_000;
@@ -27,7 +29,7 @@ export function modTabs(): ModTab[] {
   return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, stamp: sign, ...asksFor(manifest), paused: null })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } }))].sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
 }
 
-const NEVER_WORKED: SourceValue = { value: null, at: null, failed: { why: "It has never worked yet.", since: Date.now() } };
+const NEVER_WORKED: SourceValue = { value: null, at: null, looked: null, failed: { why: "It has never worked yet.", since: Date.now() } };
 const emptied = (value: unknown): unknown => {
   if (Array.isArray(value)) return [];
   if (value === null || typeof value !== "object") return value;
@@ -72,11 +74,12 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     }
   };
 
-  const sourceValue = (id: string): SourceValue => {
+  const sourceValue = (id: string, isAsk: boolean): SourceValue => {
     if (isEmpty) return NEVER_WORKED;
     const f = collected(id);
-    if (!f) return { value: null, at: null, failed: null };
-    return { value: f.data ?? null, at: f.okAt ? Date.parse(f.okAt) : null, failed: f.status === "error" ? { why: f.why ?? "", since: Date.parse(f.failedAt ?? f.ranAt) } : null };
+    if (!f) return { value: null, at: null, looked: null, failed: null };
+    const looked = f.okAt ? Date.parse(f.okAt) : null;
+    return { value: f.data ?? null, at: (isAsk ? foundAt(id) : null) ?? looked, looked, failed: f.status !== "ok" ? { why: f.why ?? "", since: Date.parse(f.failedAt ?? f.ranAt) } : null };
   };
 
   const dataOf = async (name: string): Promise<Record<string, unknown>> => {
@@ -86,7 +89,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     const ctx = context();
     for (const s of sources) void start(`${name}.${s.name}`, ctx.now);
     const engine = await Promise.all(uses.map(async (use) => [use, await valueOf(use, ctx)] as const));
-    return { ...Object.fromEntries(engine), sources: Object.fromEntries(sources.map((s) => [s.name, sourceValue(`${name}.${s.name}`)])) };
+    return { ...Object.fromEntries(engine), sources: Object.fromEntries(sources.map((s) => [s.name, sourceValue(`${name}.${s.name}`, s.isAsk)])) };
   };
 
   const feedOf = (name: string): Feed | null => {

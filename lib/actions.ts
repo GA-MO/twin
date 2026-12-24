@@ -21,6 +21,7 @@ export const ACTIONS = {
   "note.status": { level: "undo", input: z.strictObject({ file: Short, status: z.enum(NOTE_STATUSES) }) },
   "note.step": { level: "undo", input: z.strictObject({ file: Short, at: z.number().int().min(0).max(10_000), line: Text }) },
   "collector.run": { level: "undo", input: z.strictObject({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(60) }) },
+  "source.refresh": { level: "undo", input: z.strictObject({ source: Id }) },
   "job.answer": { level: "ask", input: z.strictObject({ job: Id, text: Text }) },
   "job.approve": { level: "ask", input: z.strictObject({ job: Id }) },
   "job.pick": { level: "ask", input: z.strictObject({ job: Id, picks: z.record(z.string().regex(/^l\d+$/), Short) }) },

@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { ROOT, type Profile } from "./profile.ts";
 import { z } from "zod";
 import { importOwner, ownerFiles, shown, type OwnerFiles } from "./extensions.ts";
+import { lookFor } from "./ask.ts";
 import { tr } from "./lang.ts";
 import { isSource, pageSources } from "./mods.ts";
 import type { Page } from "./page.ts";
@@ -141,10 +142,12 @@ function sourceCollector(name: string): Collector {
     timeoutSeconds: source.timeoutSeconds,
     inBrief: false,
     keep: "snapshot",
+    ...(source.isAsk ? { requires: ["claude"] } : {}),
     defaultOn: true,
     async run({ now, secret }) {
       const page = (await import(source.file)) as { default: Page };
-      const data = await page.default.sources?.[source.source]?.run({ now, secret });
+      const from = page.default.sources?.[source.source];
+      const data = from?.ask === undefined ? await from?.run({ now, secret }) : await lookFor({ id: name, wish: from.ask, shape: from.shape, now, last: readFragment(name)?.data });
       return { kind: "ok", files: {}, brief: "", items: [], data: data ?? null };
     },
   };
@@ -186,9 +189,12 @@ function readFragment(name: string): Fragment | null {
   return existsSync(p) ? (JSON.parse(readFileSync(p, "utf8")) as Fragment) : null;
 }
 
+const RETRY_MINUTES = 60;
+
 export function isDue(c: Collector, name: string, now: Date): boolean {
   const f = readFragment(name);
-  return !f || now.getTime() - Date.parse(f.ranAt) >= c.everyMinutes * 60_000;
+  const minutes = isSource(name) && f?.status === "error" ? Math.min(c.everyMinutes, RETRY_MINUTES) : c.everyMinutes;
+  return !f || now.getTime() - Date.parse(f.ranAt) >= minutes * 60_000;
 }
 
 function writeAtomic(path: string, content: string) {
@@ -202,17 +208,21 @@ function outputDir(name: string, c: Collector) {
   return c.keep === "archive" && !isOwner(name) ? join(ROOT, name) : join(STATE, name);
 }
 
+export function isCollecting(name: string): boolean {
+  const lock = join(LOCKS, `${name}.pid`);
+  if (!existsSync(lock)) return false;
+  try {
+    process.kill(Number(readFileSync(lock, "utf8")), 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function acquireLock(name: string): boolean {
   mkdirSync(LOCKS, { recursive: true });
-  const lock = join(LOCKS, `${name}.pid`);
-  if (existsSync(lock)) {
-    const pid = Number(readFileSync(lock, "utf8"));
-    try {
-      process.kill(pid, 0);
-      return false;
-    } catch {}
-  }
-  writeFileSync(lock, String(process.pid));
+  if (isCollecting(name)) return false;
+  writeFileSync(join(LOCKS, `${name}.pid`), String(process.pid));
   return true;
 }
 

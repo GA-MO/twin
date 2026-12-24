@@ -1,9 +1,20 @@
+import { z } from "zod";
 import type { ActionName, Do, Outcome } from "./actions.ts";
 import type { EventName, EventOf, OwnEventName } from "./events.ts";
 import type { OpenName } from "./open/index.ts";
 
+export const SourceValue = z.object({
+  value: z.unknown(),
+  at: z.number().nullable(),
+  looked: z.number().nullable(),
+  failed: z.object({ why: z.string(), since: z.number() }).nullable(),
+});
+export type SourceValue = z.infer<typeof SourceValue>;
+
 export type SourceContext = { now: Date; secret(name: string): Promise<string | null> };
-export type Source = { everyMinutes: number; timeoutSeconds?: number; run(ctx: SourceContext): Promise<unknown> };
+type RunSource = { everyMinutes: number; timeoutSeconds?: number; run(ctx: SourceContext): Promise<unknown>; ask?: never; shape?: never };
+type AskSource = { everyMinutes?: number; ask: string; shape: z.ZodType; run?: never; timeoutSeconds?: never };
+export type Source = RunSource | AskSource;
 export type Twin = { do: Do; send(name: string, data?: unknown): Promise<Outcome> };
 export type ModContext = SourceContext & { twin: Twin };
 export type OwnAction = { label?: string; confirm?: boolean; run(input: unknown, ctx: ModContext): Promise<unknown> };
