@@ -2,10 +2,12 @@ name: Installers
 
 on:
   push:
-    branches: [develop, main]
+    branches: [develop]
     paths: ['install.sh', 'install.ps1', 'lib/setup.ts', 'lib/update.ts', 'lib/os.ts', 'twin.ts', 'package.json', 'bun.lock', '.github/workflows/install.yml']
   pull_request:
     paths: ['install.sh', 'install.ps1', 'lib/setup.ts', 'lib/update.ts', 'lib/os.ts', 'twin.ts', 'package.json', 'bun.lock', '.github/workflows/install.yml']
+  schedule:
+    - cron: '47 19 * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,16 +15,14 @@ permissions:
 
 jobs:
   unix:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'macos-latest' || 'ubuntu-latest' }}
     env:
       TWIN_REPO: ${{ github.workspace }}
       TWIN_DIR: ${{ github.workspace }}/../my-twin
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
       - run: git checkout -B ci-install
       - name: fresh install
         run: sh install.sh nok --no-schedule
@@ -35,6 +35,7 @@ jobs:
           test "$(git -C "$TWIN_DIR" rev-parse HEAD)" = "$(git rev-parse HEAD)"
 
   windows:
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     env:
       TWIN_REPO: ${{ github.workspace }}
