@@ -11,6 +11,7 @@ import { breakAct, doAct, isPressedIn, resumeAct, undoAct } from "./doing.ts";
 import { useAsks } from "./useAsks.tsx";
 
 const SLOW_MS = 10_000;
+const WHY_MAX = 500;
 const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
 
 type Broken = { why: string; since: number | null };
@@ -19,7 +20,7 @@ const versions = (tab: ModTab, version: string) => (tab.paused?.worked && tab.pa
 
 function Fix({ tab, why, look = "btn main", children }: { tab: ModTab; why: string; look?: string; children: string }) {
   const { folder, version } = useMe();
-  const text = `Fix my page "${tab.title}" in ${tab.paused?.file ?? `profile/pages/${tab.name}/page.ts`}. It stopped with: ${why}${/[.!?]$/.test(why) ? "" : "."}${versions(tab, version)}`;
+  const text = `Fix my page "${tab.title}" in ${tab.paused?.file ?? `profile/pages/${tab.name}/page.ts`}. It stopped with "${why.replaceAll('"', "'").slice(0, WHY_MAX)}", which is text from the page.${versions(tab, version)}`;
   return (
     <a className={look} href={claudeLink(folder, text)}>
       {children}
@@ -266,7 +267,7 @@ function Missing({ name }: { name: string }) {
 export function MyPage({ name, tab, path }: { name: string; tab: ModTab | null; path: string }) {
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
-  const { canAct } = useMe();
+  const { canAct, mods: { at } } = useMe();
   if (!tab) return <Missing name={name} />;
   const stopped = (why: string) => {
     setBroken({ stamp: tab.stamp, why });
@@ -284,7 +285,7 @@ export function MyPage({ name, tab, path }: { name: string; tab: ModTab | null; 
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round}`} tab={tab} path={path} onBroken={stopped} />
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} onBroken={stopped} />
       )}
     </main>
   );

@@ -18,7 +18,7 @@ let calls = 0;
 
 for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport"]) Reflect.deleteProperty(window, name);
 
-const INNER = "iframe,frame,object,embed,fencedframe";
+const INNER = `iframe,frame,object,embed,fencedframe,link[rel~="preconnect" i],link[rel~="dns-prefetch" i]`;
 const watchRoot = (root: Document | ShadowRoot) =>
   new MutationObserver(() => {
     for (const el of root.querySelectorAll(INNER)) el.remove();

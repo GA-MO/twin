@@ -5,11 +5,13 @@ import { ROOT } from "./profile.ts";
 const LOCKS = join(ROOT, "state/.locks");
 const TRY_MS = 25;
 const EMPTY_MS = 2_000;
+const OLD_MS = 15 * 60_000;
 
 function isLeft(file: string): boolean {
   try {
     const pid = Number(readFileSync(file, "utf8"));
-    if (!pid) return Date.now() - statSync(file).mtimeMs > EMPTY_MS;
+    if (Date.now() - statSync(file).mtimeMs > (pid ? OLD_MS : EMPTY_MS)) return true;
+    if (!pid) return false;
     process.kill(pid, 0);
     return false;
   } catch (e) {

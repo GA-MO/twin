@@ -65,6 +65,12 @@ test("one source fails while the other goes on, the last good value stays with s
   expect(kept("home.rain")).toMatchObject({ status: "ok", data: { temperature: 27 } });
 }, 60_000);
 
+const later = () => {
+  const now = state();
+  for (const mod of Object.values<{ queue: { triedAt: number }[] }>(now.mods)) for (const w of mod.queue) w.triedAt = 0;
+  s.write("state/open/state.json", JSON.stringify(now));
+};
+
 test("an event reaches a closed page once at the next sync, a failing handler is tried three times and then pauses only its own page", () => {
   const log = JSON.stringify(join(s.work, "heard"));
   page("ears", `title: "Ears", can: ["note.add"], on: { "note.added": async ({ note }, { twin }) => { appendFileSync(${log}, note.title + "\\n"); if (note.title === "Buy milk") await twin.do("note.add", { title: "Seen by ears" }); } }`);
@@ -76,7 +82,12 @@ test("an event reaches a closed page once at the next sync, a failing handler is
   expect(heard("heard")).toEqual(["Buy milk"]);
   ok(s.twin(["sync"]));
   expect(heard("heard")).toEqual(["Buy milk", "From bad"]);
+  expect(state().mods.bad.queue[0].tries).toBe(1);
+  later();
+  ok(s.twin(["sync"]));
+  expect(state().mods.bad.queue[0].tries).toBe(2);
   expect(state().paused.bad).toBeUndefined();
+  later();
   ok(s.twin(["sync"]));
   expect(state().paused.bad.why).toBe("note.added: no cups left");
   expect(Object.keys(state().paused)).toEqual(["bad"]);
@@ -95,11 +106,30 @@ test("two pages that set each other off are both paused, and what a page did its
   s.write("state/open/state.json", JSON.stringify(was));
   ok(s.twin(["sync"]));
   expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).paused).sort()).toEqual(["ping", "pong"]);
-  const brief = ok(s.twin(["brief"]));
-  for (const name of ["ping", "pong"]) expect(brief).toMatch(new RegExp(`หยุดอยู่: ${name} · p.ng กับ p.ng สั่งงานกันไปมาไม่หยุด`));
+  const [brief, pages] = [ok(s.twin(["brief"])), ok(s.twin(["page"]))];
+  for (const name of ["ping", "pong"]) {
+    expect(brief).toContain(`หยุดอยู่: ${name} · profile/pages/${name}/page.ts`);
+    expect(pages).toMatch(new RegExp(`หยุดอยู่: ${name} · p.ng กับ p.ng สั่งงานกันไปมาไม่หยุด`));
+  }
+  expect(brief).not.toContain("สั่งงานกันไปมา");
   rmSync(join(s.repo, "profile/pages/ping"), { recursive: true });
   rmSync(join(s.repo, "profile/pages/pong"), { recursive: true });
 }, 60_000);
+
+test("a handler that leaves a program running, and a lock held by another one, do not stop sync", () => {
+  page("messy", `title: "Messy", on: { "note.added": () => { Bun.spawn(["sleep", "20"], { stdio: ["ignore", "inherit", "inherit"] }); } }`);
+  ok(s.twin(["sync"]));
+  s.write("notes/2026-01-03-tea.md", "---\nkind: todo\n---\n# Buy tea\n");
+  const from = Date.now();
+  ok(s.twin(["sync"]));
+  expect(Date.now() - from).toBeLessThan(15_000);
+  expect(state().mods.messy.queue).toEqual([]);
+  s.write("state/.locks/open-state.lock", String(process.pid));
+  page("messy", `title: "Messy again"`);
+  expect(ok(s.twin(["sync"]))).toMatch(/^mods: .*\nไม่มี collector ที่ถึงรอบ/);
+  rmSync(join(s.repo, "state/.locks/open-state.lock"));
+  rmSync(join(s.repo, "profile/pages/messy"), { recursive: true });
+}, 90_000);
 
 test("a character in the owner's folder is chosen like any other, and a broken one is named while the choice stays", () => {
   const face = readFileSync(join(import.meta.dir, "../web/live/faces/star-twin.webp"));

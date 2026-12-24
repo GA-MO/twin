@@ -208,6 +208,7 @@ Disk, news, packages, meetings and repeats are only text on disk today. Their co
 Known limits:
 
 - A press counts for five seconds, as the browser counts it. A page that is pressed for one thing can use that press for another of its Undo or Own actions. It cannot press in the engine's window.
+- A `preconnect` link written in the page's HTML is taken out, but one a script makes still opens a connection, and the host name in it can carry a few words out. No policy in the browser covers it.
 - Removing WebRTC is done by a script inside the frame and is best effort. `page.ts` is the owner's own code either way.
 - A twin on another computer that still runs an older engine does not know an owner's character and shows its first one there; its schema then drops the choice when it writes the profile.
 

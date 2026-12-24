@@ -42,7 +42,7 @@ export function frameStyle(tokens: string, isLight: boolean): string {
 :where(button,input,textarea,select){font:inherit;color:inherit}`;
 }
 
-const saysErrors = new HTMLRewriter().on("script[src]:not([crossorigin])", { element: (script) => void script.setAttribute("crossorigin", "anonymous") });
+const ownRewriter = new HTMLRewriter().on(`link[rel~="preconnect" i],link[rel~="dns-prefetch" i]`, { element: (link) => void link.remove() }).on("script[src]:not([crossorigin])", { element: (script) => void script.setAttribute("crossorigin", "anonymous") });
 
 function headed(html: string, at: string): string {
   const head = `<link rel="stylesheet" href="${at}_twin/twin.css"><script src="${at}_twin/twin.js"></script>`;
@@ -61,7 +61,7 @@ function engineFile([kind = "", ...rest]: string[]): string | null {
 function ownFile(page: string, parts: string[]): string | null {
   const dir = pageDir(page);
   const file = join(dir, ...parts);
-  if (parts.some((p) => !p || p.startsWith(".")) || HIDDEN.has(extname(file)) || !existsSync(file)) return null;
+  if (parts.some((p) => !p || p.startsWith(".")) || HIDDEN.has(extname(file).toLowerCase()) || !existsSync(file)) return null;
   return inside(realpathSync(dir), realpathSync(file)) && statSync(file).isFile() ? file : null;
 }
 
@@ -72,7 +72,7 @@ export function createFrames(shim: string, style: () => string): Frames {
   const at = `/mod/${key}/`;
   return {
     at,
-    hostPolicy: (host) => `frame-src http://${host}${at}`,
+    hostPolicy: (host) => `frame-src http://${host}/mod/`,
     serve(host, [given, page = "", ...rest]) {
       const missing = new Response("Not found", { status: 404 });
       if (given !== key || !pageNamed(page)) return missing;
@@ -96,7 +96,7 @@ export function createFrames(shim: string, style: () => string): Frames {
       }
       const file = ownFile(page, path);
       if (!file) return missing;
-      return /\.html?$/.test(file) ? text(headed(saysErrors.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers });
+      return /\.html?$/.test(file) ? text(headed(ownRewriter.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers });
     },
   };
 }

@@ -143,6 +143,8 @@ const READ_ONLY = { ok: false, why: "This page is showing another twin's data, s
 const STOPPING = { ok: false, why: "twin is stopping, so nothing was sent.", moved: false } as const satisfies ActResult;
 const BAD_BODY = { ok: false, why: "The page sent something this server does not understand. Reload the page.", moved: false } as const satisfies ActResult;
 
+const PAGES_WAIT_MS = 700;
+
 export type Web = { url: string; port: number; done: Promise<"stop" | "restart">; stop(): Promise<void> };
 
 export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, hasEmptyMods = false): Promise<Web | { already: string }> {
@@ -284,7 +286,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "here") return json({ ok: true });
     if (kind === "me") {
       if (loadProfile().sources.claudeCode) void usage.scan(Date.now());
-      await refreshPages();
+      await Promise.race([refreshPages(), Bun.sleep(PAGES_WAIT_MS)]);
       return json(meNow());
     }
     if (kind === "feed") {

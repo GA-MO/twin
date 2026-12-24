@@ -1,13 +1,13 @@
-import { join } from "node:path";
 import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "../actions.ts";
-import { act, countAct, dropAsk, refusal } from "../mod-act.ts";
+import { modChild } from "../child.ts";
+import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
 import { type PageMod, pageNamed, pausePage, resumePage } from "../mods.ts";
-import { CODE_ROOT } from "../profile.ts";
 import { redact } from "../transcript.ts";
 import { changeLook, syncNow } from "./act.ts";
 import { engineNow } from "./engine.ts";
+import { approveLabel, gateWords } from "./gates.ts";
 import { savedCopies } from "./git.ts";
 import type { OpenRun, Reader } from "./read.ts";
 import type { AskWindow, DoResult, ModAsking } from "./types.ts";
@@ -40,11 +40,10 @@ function isBurst(page: string): boolean {
 }
 
 async function runOwn(page: string, action: string, input: unknown): Promise<Outcome> {
-  const child = Bun.spawn([process.execPath, join(CODE_ROOT, "twin.ts"), "_mod", "act", page, action], { cwd: CODE_ROOT, stdin: new Blob([JSON.stringify(input ?? null)]), stdout: "pipe", stderr: "pipe", timeout: OWN_MS, killSignal: "SIGKILL" });
-  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  if (child.signalCode) return { state: "failed", why: `It took longer than ${OWN_MS / 1000} seconds.` };
-  if (code !== 0) return { state: "failed", why: err.trim().split("\n").at(-1) || `exit ${code}` };
-  const { value } = z.object({ value: z.unknown() }).parse(JSON.parse(out.trim().split("\n").at(-1) ?? ""));
+  const { out, err, code, isLate } = await modChild(["act", page, action], OWN_MS, new Blob([JSON.stringify(input ?? null)]));
+  if (isLate) return { state: "failed", why: `It took longer than ${OWN_MS / 1000} seconds.` };
+  if (code !== 0) return { state: "failed", why: err.split("\n").at(-1) || `exit ${code}` };
+  const { value } = z.object({ value: z.unknown() }).parse(JSON.parse(out.split("\n").at(-1) ?? ""));
   return { state: "done", value };
 }
 
@@ -53,15 +52,16 @@ type Window = Omit<AskWindow, "from"> | string;
 function approveWindow({ view, job }: OpenRun): Window {
   const { need } = job;
   if (need?.kind !== "approve" || !need.gates.length) return "This job does not ask for approval now.";
-  const isPush = need.gates.includes("push");
+  const { gates } = need;
+  const isPush = gates.length === 1 && gates[0] === "push";
   const { length } = view.commits;
   return {
     face: job.project,
-    title: `${isPush ? "Push" : "Approve"} ${job.title}?`,
+    title: isPush ? `Push ${job.title}?` : `Approve ${gateWords(gates)} for ${job.title}?`,
     body: `The job in ${job.project} has ${length} ${length === 1 ? "commit" : "commits"} on the branch ${view.branch}.`,
     quote: need.text,
-    yes: isPush ? "Push" : "Approve",
-    then: { kind: "reply", body: { run: job.id, turn: job.turn, reply: { kind: "approve" } }, label: `Approve ${need.gates.join(" and ")}` },
+    yes: isPush ? "Push" : gates.length === 1 ? "Approve" : gates.length === 2 ? "Approve both" : `Approve all ${gates.length}`,
+    then: { kind: "reply", body: { run: job.id, turn: job.turn, reply: { kind: "approve" } }, label: approveLabel(gates) },
   };
 }
 
@@ -79,7 +79,7 @@ function pickWindow({ job }: OpenRun, picks: Record<string, string>): Window {
 function answerWindow({ job }: OpenRun, text: string): Window {
   const { need } = job;
   if (!need || need.kind === "land" || (need.kind === "stuck" && !need.canReply)) return "This job does not wait for an answer now.";
-  return { face: job.project, title: `Send this to ${job.title}?`, body: `The job in ${job.project} goes on with these words.`, quote: text, yes: "Send", then: { kind: "reply", body: { run: job.id, turn: job.turn, reply: { kind: "text", text } }, label: text.length > 120 ? `${text.slice(0, 119)}…` : text } };
+  return { face: job.project, title: `Send this to ${job.title}?`, body: `The job in ${job.project} goes on with your answer.`, quote: `It says:\n${need.text}\n\nYour answer:\n${text}`, yes: "Send", then: { kind: "reply", body: { run: job.id, turn: job.turn, reply: { kind: "text", text } }, label: text.length > 120 ? `${text.slice(0, 119)}…` : text } };
 }
 
 async function pushWindow(): Promise<Window> {
@@ -132,7 +132,11 @@ async function windowFor(action: ActionName, raw: unknown, reader: Reader): Prom
   }
 }
 
+const isHiding = (value: unknown): boolean => (typeof value === "string" ? redact(value) !== value : value !== null && typeof value === "object" && Object.entries(value).some(([key, v]) => isHiding(key) || isHiding(v)));
+const HOLDS_SECRET = "It holds something that looks like a password or a key, so it was refused.";
+
 async function ask(from: string, action: ActionName, input: unknown, reader: Reader): Promise<DoResult> {
+  if (isHiding(input)) return failed(HOLDS_SECRET);
   try {
     const made = await windowFor(action, input ?? {}, reader);
     return typeof made === "string" ? failed(made) : { kind: "ask", ask: { ...made, body: redact(made.body), quote: made.quote && redact(made.quote), from } };
@@ -145,7 +149,8 @@ async function own(mod: PageMod, { action, input, isPressed, isConfirmed }: ModD
   const found = mod.manifest.actions.find((a) => a.name === action);
   if (!found) return null;
   if (!isPressed && !isConfirmed) return failed(NEEDS_PRESS);
-  if (found.confirm && !isConfirmed) return { kind: "ask", ask: { from: mod.manifest.title, face: null, title: `${found.label}?`, body: `This is an action of the page ${mod.manifest.title} itself.`, quote: input === null || input === undefined ? null : redact(JSON.stringify(input, null, 2)), yes: "Do it", then: { kind: "own", page: mod.name, action, input } } };
+  if (found.confirm && isHiding(input)) return failed(HOLDS_SECRET);
+  if (found.confirm && !isConfirmed) return { kind: "ask", ask: { from: mod.manifest.title, face: null, title: `${found.label}?`, body: `This is an action of the page ${mod.manifest.title} itself.`, quote: input === null || input === undefined ? null : JSON.stringify(input, null, 2), yes: "Do it", then: { kind: "own", page: mod.name, action, input } } };
   if (isBurst(mod.name)) return failed("That is too much at once.");
   return { kind: "done", outcome: await runOwn(mod.name, action, input), undo: null };
 }
@@ -189,11 +194,11 @@ export function undoForPage({ id }: { id: string }): Outcome {
 
 const WANTS: Partial<Record<string, string>> = { "job.approve": "approve a job", "job.pick": "pick for a job", "job.answer": "send an answer to a job", "code.push": "push your twin's code", update: "update twin", "chat.open": "open a message in Claude", "link.open": "open a link" };
 const titleOf = (page: string) => pageNamed(page)?.manifest.title ?? page;
-export const askings = (): ModAsking[] => readState().asks.map(({ id, page, action, at }) => ({ id, title: titleOf(page), wants: WANTS[action] ?? action, at }));
+export const askings = (): ModAsking[] => liveAsks(readState().asks).map(({ id, page, action, at }) => ({ id, title: titleOf(page), wants: WANTS[action] ?? action, at }));
 
 export async function openAsk({ id }: { id: string }, reader: Reader): Promise<DoResult> {
-  const kept: ModAsk | undefined = readState().asks.find((a) => a.id === id);
-  if (!kept || !isAction(kept.action)) return failed("This was answered already.");
+  const kept: ModAsk | undefined = liveAsks(readState().asks).find((a) => a.id === id);
+  if (!kept || !isAction(kept.action)) return failed("This was answered already, or the job has moved on.");
   return ask(titleOf(kept.page), kept.action, kept.input, reader);
 }
 

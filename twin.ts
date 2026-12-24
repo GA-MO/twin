@@ -180,13 +180,21 @@ async function syncIsolated(names: string[]) {
   await Promise.all(names.map(async (name) => console.log(await runIsolated(name))));
 }
 
+async function guarded(work: () => Promise<unknown>) {
+  try {
+    await work();
+  } catch (e) {
+    console.log(`mods: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 async function sync(names: string[]) {
   const profile = loadProfile();
   if (names.length) {
     for (const n of names) console.log(`${n}: ${await runCollector(n, profile)}`);
     return;
   }
-  await refreshPages();
+  await guarded(refreshPages);
   const now = new Date();
   const due: string[] = [];
   const enabled = await enabledCollectors(profile);
@@ -194,7 +202,7 @@ async function sync(names: string[]) {
   for (const name of enabled) if (isDue(await loadCollector(name), name, now)) due.push(name);
   if (due.length) await syncIsolated(due);
   else console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
-  await turn(MOD_WAIT_MS);
+  await guarded(() => turn(MOD_WAIT_MS));
   if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) console.log(`backup: ${(await backup()).line}`);
 }
 
@@ -208,7 +216,7 @@ async function backup(): Promise<Snapshot> {
 
 async function daily() {
   const profile = loadProfile();
-  await refreshPages();
+  await guarded(refreshPages);
   const enabled = await enabledCollectors(profile);
   await syncIsolated(enabled);
   console.log(await clean(false, profile.devRoot, profile.autoClean ? "all" : "runs"));

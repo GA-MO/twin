@@ -1,18 +1,18 @@
-import { join } from "node:path";
+import { modChild } from "./child.ts";
 import { type Happened, WATCHES } from "./events.ts";
 import { tr } from "./lang.ts";
 import { BUSY, withLock } from "./lock.ts";
-import { put } from "./mod-act.ts";
+import { liveAsks, put } from "./mod-act.ts";
 import { changeState, modOf, readState, type State, tryState } from "./mod-state.ts";
 import { type PageMod, pausePage, readPages, refreshPages } from "./mods.ts";
 import type { OpenContext } from "./open/define.ts";
-import { CODE_ROOT } from "./profile.ts";
 import { createReader, type Reader } from "./web/read.ts";
 
 const LEFT_MS = 2 * 60_000;
 const TOUCH_MS = 30 * 60_000;
 const HANDLER_MS = 60_000;
-export const TRIES = 3;
+const WAITS_MS = [0, 60_000, 5 * 60_000];
+export const TRIES = WAITS_MS.length;
 const SEEN_MS = 60_000;
 const ROUNDS = 20;
 
@@ -49,18 +49,19 @@ async function advance(state: State, pages: PageMod[], alsoHeard: string[], ctx:
   }
   for (const mod of Object.values(state.mods)) mod.touched = mod.touched.filter((t) => !caused.has(t.about) && now - t.at < TOUCH_MS);
   for (const { name, manifest } of pages) modOf(state, name).hears = manifest.on;
+  state.asks = liveAsks(state.asks);
 }
 
 async function handle(page: string): Promise<boolean> {
   const result = await withLock(`mod-${page}`, 0, async () => {
-    const child = Bun.spawn([process.execPath, join(CODE_ROOT, "twin.ts"), "_mod", "on", page], { cwd: CODE_ROOT, stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout: HANDLER_MS, killSignal: "SIGKILL" });
-    const [err, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+    const { err, code, isLate } = await modChild(["on", page], HANDLER_MS);
     if (code === 0) return true;
-    const why = child.signalCode ? tr(`ใช้เวลาเกิน ${HANDLER_MS / 1000} วินาที`, `it took longer than ${HANDLER_MS / 1000} seconds`) : err.trim().split("\n").at(-1) || `exit ${code}`;
+    const why = isLate ? tr(`ใช้เวลาเกิน ${HANDLER_MS / 1000} วินาที`, `it took longer than ${HANDLER_MS / 1000} seconds`) : err.split("\n").at(-1) || `exit ${code}`;
     const event = await changeState((state) => {
       const first = modOf(state, page).queue[0];
       if (!first) return null;
       first.tries++;
+      first.triedAt = Date.now();
       return first.tries >= TRIES ? first.event.name : null;
     });
     if (event !== null) await pausePage(page, `${event}: ${why}`);
@@ -73,7 +74,12 @@ export async function deliver(): Promise<void> {
   const stuck = new Set<string>();
   for (let round = 0; round < ROUNDS; round++) {
     const { mods } = readState();
-    const ready = readPages().pages.filter((p) => !stuck.has(p.name) && mods[p.name]?.queue.length);
+    const now = Date.now();
+    const isReady = (name: string) => {
+      const first = mods[name]?.queue[0];
+      return first !== undefined && now - first.triedAt >= (WAITS_MS[first.tries] ?? 0);
+    };
+    const ready = readPages().pages.filter((p) => !stuck.has(p.name) && isReady(p.name));
     if (!ready.length) return;
     const done = await Promise.all(ready.map(async (p) => [p.name, await handle(p.name)] as const));
     for (const [name, isDone] of done) if (!isDone) stuck.add(name);

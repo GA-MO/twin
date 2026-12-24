@@ -1,6 +1,7 @@
 import { type AttentionItem, defineCollector } from "../lib/collector.ts";
 import { badFiles } from "../lib/bad-files.ts";
 import { tr } from "../lib/lang.ts";
+import { liveAsks } from "../lib/mod-act.ts";
 import { readState } from "../lib/mod-state.ts";
 import { badLooks, outsideImports, readPages, refreshPages } from "../lib/mods.ts";
 
@@ -16,12 +17,12 @@ export default defineCollector({
   async run() {
     await refreshPages();
     const { pages, paused } = readPages();
-    const { asks } = readState();
+    const asks = liveAsks(readState().asks);
     const title = (name: string) => pages.find((p) => p.name === name)?.manifest.title ?? name;
     const imports = outsideImports();
     const broken = [...badLooks().map((b) => ({ key: b.id, why: b.why })), ...badFiles().map((why, i) => ({ key: `file-${i}`, why }))];
     const items: AttentionItem[] = [
-      ...paused.map((p) => ({ key: `mods:paused:${p.name}`, title: tr(`หน้า ${p.title} หยุดอยู่: ${p.why} (${p.file})`, `the page ${p.title} is paused: ${p.why} (${p.file})`), score: 55 })),
+      ...paused.map((p) => ({ key: `mods:paused:${p.name}`, title: tr(`หน้า ${p.title} หยุดอยู่ (${p.file}): ดูสาเหตุด้วย bun twin.ts page`, `the page ${p.title} is paused (${p.file}): see why with bun twin.ts page`), score: 55 })),
       ...asks.map((a) => ({ key: `mods:ask:${a.id}`, title: tr(`หน้า ${title(a.page)} ขอ ${a.action}: เปิดหน้าเว็บของ twin แล้วกด Look`, `the page ${title(a.page)} asks for ${a.action}: open twin's web page and press Look`), score: 60 })),
       ...broken.map((b) => ({ key: `mods:bad:${b.key}`, title: b.why, score: 50 })),
     ];
@@ -34,7 +35,7 @@ export default defineCollector({
       ...(lines.length ? ["", tr("## import นอกส่วนที่สัญญาไว้", "## Imports from outside what an update keeps"), "", ...lines.map((l) => `- ${l}`)] : []),
     ].join("\n");
     const brief = [
-      ...paused.map((p) => `- ⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.why}`),
+      ...paused.map((p) => `- ⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.file}`),
       ...lines.slice(0, IMPORTS_SHOWN).map((l) => `- ${l}`),
       ...(lines.length > IMPORTS_SHOWN ? [tr(`- อีก ${lines.length - IMPORTS_SHOWN} ข้อใน state/mods/`, `- ${lines.length - IMPORTS_SHOWN} more in state/mods/`)] : []),
     ].join("\n");

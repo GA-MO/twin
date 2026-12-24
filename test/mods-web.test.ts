@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createSocket } from "node:dgram";
+import { createServer } from "node:net";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { findChrome, withTab } from "../lib/chrome.ts";
 import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
@@ -35,7 +37,7 @@ test("a page's files need the key of this start, and its code is never served", 
   expect(await status(`${at}other/`)).toBe(200);
   expect(await status(`${at}other/secret.png`)).toBe(200);
   expect(await status("/mod/guess/other/")).toBe(404);
-  for (const hidden of ["page.ts", "../order.json", "%2e%2e/%2e%2e/twin.json", "..%2f..%2ftwin.json", "_twin/fonts/..%2f..%2ftokens.css", ".env"]) expect(await status(`${at}other/${hidden}`)).toBe(404);
+  for (const hidden of ["page.ts", "page.TS", "../order.json", "%2e%2e/%2e%2e/twin.json", "..%2f..%2ftwin.json", "_twin/fonts/..%2f..%2ftokens.css", ".env"]) expect(await status(`${at}other/${hidden}`)).toBe(404);
   expect(await status(`${at}other/`, { host: "evil.example" })).toBe(403);
   expect((await fetch(`${web.url}${at}other/`)).headers.get("content-security-policy")).toContain("sandbox allow-scripts; default-src 'none'");
 });
@@ -45,7 +47,10 @@ inChrome("a hostile page reaches neither the page around it, nor the API, nor th
   const outside = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r) => (hits.push(new URL(r.url).pathname), new Response("x", { headers: { "access-control-allow-origin": "*" } })) });
   const stun = createSocket("udp4").on("message", () => hits.push("udp"));
   await new Promise<void>((done) => stun.bind(0, "127.0.0.1", done));
-  page("attack", `{ title: "Attack", uses: ["about"], can: ["toast"] }`, readFileSync(join(HERE, "attack/index.html"), "utf8"));
+  const wire = createServer((socket) => (hits.push("connected"), socket.destroy()));
+  await new Promise<void>((done) => wire.listen(0, "127.0.0.1", done));
+  const { port: wirePort } = z.object({ port: z.number() }).parse(wire.address());
+  page("attack", `{ title: "Attack", uses: ["about"], can: ["toast"] }`, readFileSync(join(HERE, "attack/index.html"), "utf8").replaceAll("WIRE", String(wirePort)));
   f.write("profile/pages/attack/attack.js", readFileSync(join(HERE, "attack/attack.js"), "utf8").replace("OUTSIDE", String(outside.port)).replace("STUN", String(stun.address().port)));
   try {
     const result = await withTab(WIDE, async (tab) => {
@@ -59,6 +64,7 @@ inChrome("a hostile page reaches neither the page around it, nor the API, nor th
   } finally {
     await outside.stop(true);
     stun.close();
+    wire.close();
   }
 }, 90_000);
 
@@ -135,7 +141,7 @@ inChrome("a page that breaks pauses alone and comes back once it is mended, a jo
     expect(await tab.until(`document.querySelector(".state h2")?.textContent === "Shaky is paused."`)).toBe(true);
     expect(await tab.run(`document.querySelector(".state .err").textContent`)).toContain("Cannot read properties of undefined (reading 'pour') (index.html:2)");
     const fix = decodeURIComponent(String(await tab.run(`document.querySelector(".state a.btn").href`)));
-    expect(fix).toContain("profile/pages/shaky/page.ts. It stopped with: TypeError");
+    expect(fix).toContain(`profile/pages/shaky/page.ts. It stopped with "TypeError`);
     await tab.go(`${web.url}/my/calm`);
     expect(await tab.until(`document.body.textContent.includes("calm")`, true)).toBe(true);
     await tab.go(`${web.url}/my/shaky`);
@@ -143,23 +149,30 @@ inChrome("a page that breaks pauses alone and comes back once it is mended, a jo
     expect(await tab.until(`document.querySelector(".my iframe") !== null`, false, 15_000)).toBe(true);
     expect(await tab.until(`document.body.textContent.includes("steady")`, true)).toBe(true);
 
-    f.finish("ledger", { commits: 1, outcome: "needs-approval", question: "Push it?", gates_requested: ["push"] });
+    f.finish("ledger", { commits: 1, outcome: "needs-approval", question: "Push it?", gates_requested: ["push", "delete"] });
     await f.reviewed(run);
     await tab.go(`${web.url}/my/till`);
     expect(await tab.until("window.job !== undefined && window.job !== null", true, 20_000)).toBe(true);
     await tab.press(100, 110);
-    expect(await tab.until(`document.querySelector("dialog[open]") !== null`)).toBe(true);
+    expect(await tab.until(`document.querySelector("dialog[open] h2")?.textContent === "Approve the push and the delete for Ledger?"`)).toBe(true);
     await Bun.sleep(600);
     f.finish("ledger", { did: "Sent by the chat" });
     expect(f.twin(["followup", run, "--take", "Wait with it"]).code).toBe(0);
-    await tab.run(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Push").click()`);
+    await tab.run(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Approve both").click()`);
     expect(await tab.until(`said.at(-1)?.state === "failed"`, true, 15_000)).toBe(true);
     expect(await tab.runInside("said.at(-1).why")).toBe("This job has moved on since you opened it.");
     expect(f.prompts("ledger")).not.toContain("--approve");
+
+    await tab.go(`${web.url}/notes`);
+    await tab.until(`document.querySelector(".nav a[href='/my/calm']") !== null`);
+    const { port } = new URL(web.url);
+    await web.stop();
+    f.twin(["sync", "notes"]);
+    web = await f.serve(Number(port));
+    await Bun.sleep(5_000);
+    await tab.run(`document.querySelector(".nav a[href='/my/calm']").click()`);
+    expect(await tab.until(`document.body.textContent.includes("calm")`, true)).toBe(true);
   });
-  await web.stop();
-  f.twin(["sync", "notes"]);
-  web = await f.serve();
   await Bun.sleep(4_000);
   f.twin(["sync", "notes"]);
   expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([...new Set(readFileSync(log, "utf8").trim().split("\n"))]);

@@ -32,6 +32,7 @@ export async function chrome(args: string[]): Promise<string> {
   }
 }
 
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const START_MS = 20_000;
 const ANSWER_MS = 30_000;
 const Message = z.object({ id: z.number().optional(), method: z.string().optional(), sessionId: z.string().optional(), result: z.looseObject({}).optional(), error: z.object({ message: z.string() }).optional(), params: z.looseObject({}).optional() });
@@ -61,7 +62,14 @@ async function answerOf(url: string): Promise<string> {
 export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Promise<T> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
-  const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LIMIT_MS, killSignal: "SIGKILL" });
+  const end = async () => {
+    p.kill("SIGKILL");
+    await p.exited;
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  };
+  const stopped = () => void end().finally(() => process.exit(1));
+  for (const signal of SIGNALS) process.once(signal, stopped);
   try {
     const portFile = join(home, "DevToolsActivePort");
     for (const end = Date.now() + START_MS; !existsSync(portFile) && Date.now() < end; ) await Bun.sleep(100);
@@ -120,8 +128,7 @@ export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Pr
     await tab.resize(size);
     return await work(tab);
   } finally {
-    p.kill("SIGKILL");
-    await p.exited;
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    for (const signal of SIGNALS) process.off(signal, stopped);
+    await end();
   }
 }

@@ -11,7 +11,7 @@ const WAIT_MS = 15_000;
 
 export const LoggedEvent = z.object({ id: z.string(), name: z.string(), at: z.number(), about: z.string(), by: z.string().nullable(), chain: z.number(), data: z.record(z.string(), z.unknown()) });
 export type LoggedEvent = z.infer<typeof LoggedEvent>;
-const Waiting = z.object({ event: LoggedEvent, tries: z.number(), did: z.array(z.number()) });
+const Waiting = z.object({ event: LoggedEvent, tries: z.number(), triedAt: z.number().default(0), did: z.array(z.number()) });
 export const ModState = z.object({
   hears: z.array(z.string()).default([]),
   queue: z.array(Waiting).default([]),
@@ -19,7 +19,7 @@ export const ModState = z.object({
   touched: z.array(z.object({ about: z.string(), at: z.number(), chain: z.number() })).default([]),
 });
 export type ModState = z.infer<typeof ModState>;
-export const ModAsk = z.object({ id: z.string(), page: z.string(), action: z.string(), input: z.unknown(), at: z.number() });
+export const ModAsk = z.object({ id: z.string(), page: z.string(), action: z.string(), input: z.unknown(), at: z.number(), turn: z.number().nullable().default(null) });
 export type ModAsk = z.infer<typeof ModAsk>;
 const Pause = z.object({ why: z.string(), at: z.number(), sign: z.string() });
 export type Pause = z.infer<typeof Pause>;

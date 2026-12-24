@@ -1,12 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
+import { modChild } from "./child.ts";
 import { shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
 import { type BadLook, ownLooks } from "./look-file.ts";
 import { changeState, modOf, OPEN_DIR, type Pause, readJson, readState, writeJson } from "./mod-state.ts";
 import { inside } from "./paths.ts";
-import { CODE_ROOT, PROFILE_DIR, READ_ROOT, ROOT } from "./profile.ts";
+import { PROFILE_DIR, READ_ROOT, ROOT } from "./profile.ts";
 import { VERSION } from "./version.ts";
 
 export const PAGES_DIR = join(PROFILE_DIR, "pages");
@@ -58,13 +59,12 @@ function known(): Known {
 }
 
 async function readManifest(name: string): Promise<{ manifest: Manifest | null; why: string | null }> {
-  const child = Bun.spawn([process.execPath, join(CODE_ROOT, "twin.ts"), "_mod", "read", name], { cwd: CODE_ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: READ_TIMEOUT_MS, killSignal: "SIGKILL" });
-  const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  if (child.signalCode) return { manifest: null, why: tr(`${shown(pageFile(name))} โหลดนานเกิน ${READ_TIMEOUT_MS / 1000} วินาที`, `${shown(pageFile(name))} took longer than ${READ_TIMEOUT_MS / 1000} seconds to load`) };
+  const { out, err, isLate } = await modChild(["read", name], READ_TIMEOUT_MS);
+  if (isLate) return { manifest: null, why: tr(`${shown(pageFile(name))} โหลดนานเกิน ${READ_TIMEOUT_MS / 1000} วินาที`, `${shown(pageFile(name))} took longer than ${READ_TIMEOUT_MS / 1000} seconds to load`) };
   try {
-    return { manifest: Manifest.parse(JSON.parse(out.trim().split("\n").at(-1) ?? "")), why: null };
+    return { manifest: Manifest.parse(JSON.parse(out.split("\n").at(-1) ?? "")), why: null };
   } catch {
-    return { manifest: null, why: err.trim().split("\n").at(-1) || tr(`${shown(pageFile(name))} โหลดไม่ได้`, `${shown(pageFile(name))} cannot be loaded`) };
+    return { manifest: null, why: err.split("\n").at(-1) || tr(`${shown(pageFile(name))} โหลดไม่ได้`, `${shown(pageFile(name))} cannot be loaded`) };
   }
 }
 
@@ -74,6 +74,7 @@ async function refresh(): Promise<boolean> {
   const before = known();
   const names = pageFolders();
   if (!names.length && !Object.keys(before).length) return false;
+  if (Object.values(before).some((k) => Bun.semver.order(k.version, VERSION) > 0)) return false;
   const { paused } = readState();
   let hasChanged = Object.keys(before).some((n) => !names.includes(n));
   const next: Known = {};
@@ -125,9 +126,12 @@ export function readPages(): { pages: PageMod[]; paused: PausedPage[] } {
 
 export const pageNamed = (name: string): PageMod | null => readPages().pages.find((p) => p.name === name) ?? null;
 
+const WHY_MAX = 500;
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, WHY_MAX);
+
 export const pausePage = (name: string, why: string): Promise<void> =>
   changeState((state) => {
-    state.paused[name] ??= { why, at: Date.now(), sign: known()[name]?.sign ?? signOf(name) } satisfies Pause;
+    state.paused[name] ??= { why: oneLine(why), at: Date.now(), sign: known()[name]?.sign ?? signOf(name) } satisfies Pause;
   });
 
 export const resumePage = (name: string): Promise<void> =>
@@ -135,7 +139,7 @@ export const resumePage = (name: string): Promise<void> =>
     delete state.paused[name];
     const mod = modOf(state, name);
     mod.acts = [];
-    mod.queue = mod.queue.map((w) => ({ ...w, tries: 0 }));
+    mod.queue = mod.queue.map((w) => ({ ...w, tries: 0, triedAt: 0 }));
   });
 
 export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; timeoutSeconds: number; file: string };

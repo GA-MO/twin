@@ -1,9 +1,11 @@
+import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "./actions.ts";
 import { isOwnEvent } from "./events.ts";
+import { readRun } from "./dispatch.ts";
 import { tr } from "./lang.ts";
 import { ownLooks } from "./look-file.ts";
 import { faceOf } from "./looks.ts";
-import { changeState, type LoggedEvent, modOf, type State } from "./mod-state.ts";
+import { changeState, type LoggedEvent, type ModAsk, modOf, type State } from "./mod-state.ts";
 import { type PageMod, pageSources, signOf } from "./mods.ts";
 import { addNote, NotesMoved, readNotes, removeNote, setNoteStatus, setStep } from "./notes.ts";
 import { flippedLine } from "./note-shape.ts";
@@ -34,11 +36,17 @@ const need = (why: string | null) => {
   if (why !== null) throw new Error(why);
 };
 
+function ownSources(page: string, source?: string) {
+  const own = pageSources().filter((s) => s.page === page && (!source || s.source === source));
+  if (source && !own.length) throw new Error(`This page has no source named ${source}.`);
+  return own;
+}
+
 export function put(state: State, event: LoggedEvent) {
   state.log = [...state.log, event].slice(-LOG_KEPT);
   for (const [page, mod] of Object.entries(state.mods)) {
     if (page === event.by || !mod.hears.includes(event.name)) continue;
-    if (event.by === null || event.chain < CHAIN_MAX) mod.queue = [...mod.queue, { event, tries: 0, did: [] }].slice(-QUEUE_KEPT);
+    if (event.by === null || event.chain < CHAIN_MAX) mod.queue = [...mod.queue, { event, tries: 0, triedAt: 0, did: [] }].slice(-QUEUE_KEPT);
     else for (const each of [event.by, page]) state.paused[each] ??= { why: tr(`${event.by} กับ ${page} สั่งงานกันไปมาไม่หยุด`, `${event.by} and ${page} kept setting each other off`), at: event.at, sign: signOf(each) };
   }
 }
@@ -59,17 +67,15 @@ async function perform({ name: page, manifest }: PageMod, action: ActionName, ra
     }
     case "refresh": {
       const { source } = ACTIONS["refresh"].input.parse(input);
-      const own = pageSources().filter((s) => s.page === page && (!source || s.source === source));
-      if (source && !own.length) throw new Error(`This page has no source named ${source}.`);
-      const why = await Promise.all(own.map((s) => engine.sync(s.id)));
+      const why = await Promise.all(ownSources(page, source).map((s) => engine.sync(s.id)));
       need(why.find((w) => w !== null) ?? null);
-      return { about: own.map((s) => `collector:${s.id}`) };
+      return { about: [] };
     }
     case "look.set": {
       const { look } = ACTIONS["look.set"].input.parse(input);
       if (!faceOf(look, ownLooks().looks)) throw new Error(`There is no character named ${look}.`);
       need(await engine.setLook(look));
-      return { about: ["look"] };
+      return { about: [] };
     }
     case "toast": {
       await notify(manifest.title, ACTIONS["toast"].input.parse(input).text);
@@ -95,24 +101,36 @@ async function perform({ name: page, manifest }: PageMod, action: ActionName, ra
     case "collector.run": {
       const { name } = ACTIONS["collector.run"].input.parse(input);
       need(await engine.sync(name));
-      return { about: [`collector:${name}`] };
+      return { about: [] };
     }
     default:
       throw new Error(`${action} needs the page open and your press.`);
   }
 }
 
-const touch = (page: string, about: string[], chain: number) =>
-  changeState((state) => {
-    const mod = modOf(state, page);
-    const now = Date.now();
-    mod.touched = [...mod.touched.filter((t) => now - t.at < HOUR), ...about.map((a) => ({ about: a, at: now, chain }))];
-  });
+const ABOUT: Partial<Record<ActionName, (page: string, input: unknown) => string[]>> = {
+  refresh: (page, input) => ownSources(page, ACTIONS["refresh"].input.parse(input).source).map((s) => `collector:${s.id}`),
+  "collector.run": (_, input) => [`collector:${ACTIONS["collector.run"].input.parse(input).name}`],
+  "look.set": () => ["look"],
+};
+
+function touch(state: State, page: string, about: string[], chain: number) {
+  const mod = modOf(state, page);
+  const now = Date.now();
+  mod.touched = [...mod.touched.filter((t) => now - t.at < HOUR), ...about.map((a) => ({ about: a, at: now, chain }))];
+}
 
 export async function act(page: PageMod, action: ActionName, input: unknown, chain: number, engine: Engine): Promise<Performed> {
   try {
-    const { about, undo } = await perform(page, action, input, chain, engine);
-    if (about.length) await touch(page.name, about, chain);
+    const about = ABOUT[action]?.(page.name, input ?? {}) ?? [];
+    if (about.length) await changeState((state) => touch(state, page.name, about, chain));
+    const { undo } = action.startsWith("note.")
+      ? await changeState(async (state) => {
+          const done = await perform(page, action, input, chain, engine);
+          touch(state, page.name, done.about, chain);
+          return done;
+        })
+      : await perform(page, action, input, chain, engine);
     return { outcome: { state: "done" }, undo: undo ?? null };
   } catch (e) {
     return { outcome: failed(whyOf(e)), undo: null };
@@ -131,12 +149,28 @@ export async function countAct(page: string): Promise<string | null> {
   });
 }
 
+const Job = z.looseObject({ job: z.string() });
+
+function turnOf(input: unknown): number | null {
+  const { data } = Job.safeParse(input);
+  if (!data) return null;
+  try {
+    const { status, turn } = readRun(data.job);
+    return status === "closed" ? 0 : turn;
+  } catch {
+    return 0;
+  }
+}
+
+export const liveAsks = (asks: ModAsk[]): ModAsk[] => asks.filter((a) => a.turn === turnOf(a.input));
+
 export async function askOwner(page: string, action: ActionName, input: unknown): Promise<Outcome> {
   const checked = ACTIONS[action].input.safeParse(input ?? {});
   if (!checked.success) return failed(checked.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; "));
+  const turn = turnOf(checked.data);
   await changeState((state) => {
     const same = JSON.stringify(checked.data);
-    if (!state.asks.some((a) => a.page === page && a.action === action && JSON.stringify(a.input) === same)) state.asks.push({ id: crypto.randomUUID().slice(0, 8), page, action, input: checked.data, at: Date.now() });
+    if (!state.asks.some((a) => a.page === page && a.action === action && JSON.stringify(a.input) === same)) state.asks.push({ id: crypto.randomUUID().slice(0, 8), page, action, input: checked.data, at: Date.now(), turn });
   });
   return { state: "done", value: "asked" };
 }
