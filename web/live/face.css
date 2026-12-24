@@ -11,9 +11,9 @@
 .face.done .eyes{fill:none;stroke:var(--asleep-eye);stroke-width:3;stroke-linecap:round}
 .face.quiet .body{filter:brightness(.62) saturate(.7)}
 .face.quiet .eyes{fill:var(--body)}
-.face.dark .eyes{fill:#0b0d14}
+.face.dark .eyes,.face.big .eyes{fill:#0b0d14}
 .face.dark .eyes circle{fill:#fff}
-.face.dark.done .eyes{fill:none;stroke:#14171f}
+.face.dark.done .eyes,.face.big.done .eyes{fill:none;stroke:#14171f}
 .face.glow:not(.done) .eyes{fill:var(--eye-lit,#6cecff)}
 .face.glow:not(.done,.quiet) .eyes g{filter:drop-shadow(0 0 2px var(--eye-halo,#1fd9ff))}
 .face.own.done .body{filter:saturate(.2) brightness(.8)}
@@ -21,6 +21,14 @@
 .face.retro.twin{--dx:1.6%;--dy:1%;--gaze-x:2%;--gaze-y:1.6%;--lift:1.8%}
 .face.flower.twin{--dx:2%;--gaze-x:2.6%}
 .face.kitty{--eye-lit:#ff9fd0;--eye-halo:#ff5fae}
+.face.alpaca.twin,.face.capybara.twin{--dx:2%;--gaze-x:2.6%;--gaze-y:2%;--lift:2%}
+.face.big{--dx:.8%;--dy:.4%;--gaze-x:1.2%;--gaze-y:1%;--lift:2.5%}
+.face.big.twin .eyes{transform-origin:50% 55%}
+.face.big .rim{fill:#4a3f55}
+.face.big .iris{fill:#3fa9ff}
+.face.big .glow{fill:#a6e4ff}
+.face.big .pupil{--dx:2.4%;--dy:1%;--ex:calc(var(--gx)*2.6%);--ey:calc(var(--gy)*2%);translate:var(--ex) var(--ey)}
+.face.big .pupil circle{fill:#fff}
 .face.onigiri.worker{--gaze-y:2.5%;--lift:2.5%}
 .face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - var(--lift)*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}
@@ -28,6 +36,8 @@
 .face.work .bob{animation:bob 1.1s ease-in-out var(--at) infinite alternate}
 .face.work .eyes{animation:scan 2.8s ease-in-out var(--at) infinite,blink 4.3s var(--at) infinite}
 .face.look .eyes{animation:look 6.4s ease-in-out var(--at) infinite,blink 4.3s var(--at) infinite}
+:where(.face.big.work) .pupil{animation:scan 2.8s ease-in-out var(--at) infinite}
+:where(.face.big.look) .pupil{animation:look 6.4s ease-in-out var(--at) infinite}
 .face.ask .bob,.face.stuck .bob{animation:hop 2.4s infinite}
 .face.ask .eyes{animation:blink 4.3s var(--at) infinite}
 .face>i{animation:pop 2.4s infinite}

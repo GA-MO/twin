@@ -7,10 +7,14 @@ export type Mood = "look" | "work" | "ask" | "stuck" | "listen" | "quiet" | "don
 type FirstLook = "glass" | "candy";
 type Pair = { name: string; helper: string; shine: string; skin: "fur" | "jelly" | "candy" | "blocks" };
 type Point = readonly [number, number];
+type EyeKind = "light" | "dark" | "glow" | "big";
 type Place = { at: readonly [Point, Point]; w: number; h: number };
-export type Body = Place & { src: string; lid: number; eyes: "light" | "dark" | "glow"; isFirst: boolean };
+export type Body = Place & { src: string; lid: number; eyes: EyeKind; isFirst: boolean };
 
 const PAIRS: Record<Exclude<FaceLook, FirstLook>, Pair> = {
+  alpaca: { name: "Alpaca", helper: "Cactus", shine: "#ffd9b8", skin: "fur" },
+  capybara: { name: "Capybara", helper: "Yuzu", shine: "#ffab4a", skin: "candy" },
+  cat: { name: "Cat", helper: "Goldfish", shine: "#6fc3ff", skin: "candy" },
   onigiri: { name: "Onigiri", helper: "Sushi", shine: "#ffb59a", skin: "candy" },
   pudding: { name: "Pudding", helper: "Cherry", shine: "#ffc94a", skin: "candy" },
   whale: { name: "Whale", helper: "Puffer", shine: "#5fb0ff", skin: "candy" },
@@ -27,6 +31,7 @@ const PAIRS: Record<Exclude<FaceLook, FirstLook>, Pair> = {
   blocks: { name: "Blocks", helper: "Box", shine: "#4fb3ff", skin: "blocks" },
 };
 
+const TWIN_EYES: Partial<Record<FaceLook, EyeKind>> = { robot: "glow", kitty: "glow", cat: "big" };
 const FIRST: Record<FirstLook, string> = { glass: "Glass", candy: "Candy" };
 const TRIANGLE: Place & { lid: number } = { at: [[26.5, 39], [37.5, 39]], w: 3.2, h: 6.2, lid: 3 };
 const ROUND: Place & { lid: number } = { at: [[23, 33], [41, 33]], w: 3.2, h: 6.2, lid: 4.5 };
@@ -50,5 +55,6 @@ export function bodyOf(look: FaceLook, who: Who, mood: Mood, isLow: boolean): Bo
   }
   const picture = who === "agent" ? (`sprout-${PAIRS[look].skin}` as const) : (`${look}-${who}` as const);
   const place = PLACES[picture];
-  return { ...place, src: `/faces/${picture}.webp`, lid: place.w * 1.3, eyes: (look === "robot" || look === "kitty") && who === "twin" ? "glow" : "dark", isFirst: false };
+  const eyes = (who === "twin" && TWIN_EYES[look]) || "dark";
+  return { ...place, src: `/faces/${picture}.webp`, lid: place.w * (eyes === "big" ? 0.7 : 1.3), eyes, isFirst: false };
 }

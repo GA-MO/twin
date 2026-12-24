@@ -15,7 +15,7 @@
 .change span{display:flex}
 .change+.why{margin-top:8px}
 .change .face+.face{margin-left:-10px}
-.change .face .bob,.change .face .eyes,.picker-tiles .face .bob,.picker-tiles .face .eyes{animation:none}
+.change .face :is(.bob,.eyes,.pupil),.picker-tiles .face :is(.bob,.eyes,.pupil){animation:none}
 .picker{position:fixed;inset:0;margin:auto;width:min(1000px,calc(100vw - 2*var(--edge)));height:fit-content;max-height:calc(100dvh - 32px);max-width:none;padding:0;border:0;border-radius:28px;text-align:left;color:var(--fore);background:#13151b;box-shadow:0 0 0 1px var(--line),0 40px 80px -30px #000;overflow:auto;overscroll-behavior:contain;opacity:0;scale:.97;transition:opacity .18s ease-in,scale .18s ease-in,display .18s allow-discrete,overlay .18s allow-discrete}
 .picker[open]{opacity:1;scale:1;transition:opacity .2s ease-out,scale .32s var(--out)}
 .picker::backdrop{background:rgb(5 6 9 / .6);opacity:0;transition:opacity .18s ease,display .18s allow-discrete,overlay .18s allow-discrete}

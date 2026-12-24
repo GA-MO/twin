@@ -1,6 +1,7 @@
 .bar{position:fixed;z-index:3;inset:0 0 auto;height:60px;padding:0 var(--edge);display:flex;align-items:center;color:var(--mut);background:linear-gradient(var(--ink) 70%,transparent);font-size:13px;pointer-events:none}
 .bar .logo{flex:none;width:30px;height:30px;margin-right:8px}
 .bar .logo .face .eyes{animation:blink 4.3s var(--at) infinite}
+.bar .logo .face .pupil{animation:none}
 .bar b{font-size:15px;color:var(--fore);font-weight:600}
 .bar time{margin-left:auto}
 .version{margin-left:auto;padding:5px 10px;border-radius:9px;pointer-events:auto;white-space:nowrap;transition:color .15s,background .15s}
