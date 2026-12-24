@@ -12,9 +12,25 @@ const date = (days: number) => ago(days).slice(0, 10);
 
 const miss = (key: string, days: number, said: string, project: string | null = "shop") => ({ key, kind: project ? "sent-back" : "correction", at: ago(days), project, said, context: "brief" });
 
-function fakeClaude(answer: unknown) {
+function fakeClaude(answer: unknown, naming: unknown = { names: [], changes: [] }) {
   const calls = join(sb.work, "claude-calls.log");
-  writeFileSync(join(sb.bin, "claude"), `#!/bin/sh\ncat > ${JSON.stringify(join(sb.work, "prompt.txt"))}\necho call >> ${JSON.stringify(calls)}\nprintf '%s' '${JSON.stringify({ is_error: false, structured_output: answer })}'\n`, { mode: 0o755 });
+  const says = (body: unknown) => `printf '%s' '${JSON.stringify({ is_error: false, structured_output: body })}'`;
+  writeFileSync(
+    join(sb.bin, "claude"),
+    `#!/bin/sh
+cat > ${JSON.stringify(join(sb.work, "asked.txt"))}
+if grep -q '^## To name' ${JSON.stringify(join(sb.work, "asked.txt"))}; then
+  mv ${JSON.stringify(join(sb.work, "asked.txt"))} ${JSON.stringify(join(sb.work, "naming.txt"))}
+  echo call >> ${JSON.stringify(join(sb.work, "naming-calls.log"))}
+  ${says(naming)}
+  exit
+fi
+mv ${JSON.stringify(join(sb.work, "asked.txt"))} ${JSON.stringify(join(sb.work, "prompt.txt"))}
+echo call >> ${JSON.stringify(calls)}
+${says(answer)}
+`,
+    { mode: 0o755 },
+  );
   return () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").length : 0);
 }
 
@@ -54,9 +70,9 @@ test("reflect tags each miss with the rule it broke, drafts a change only for a 
       { key: "not-a-miss", rule: null, cause: "x", agentFault: true },
     ],
     proposals: [
-      { title: "ส่ง UI โดยไม่เปิดดู", keys: ["a/turn-2", "b/turn-3", "b/turn-3"], rule: "check-ui", route: "contract", level: "check", check: "ledgerAsks ส่ง check turn เมื่อแถว UI ไม่มีภาพ ลองกับ a/turn-2 แล้ว fail", change: "บังคับภาพหน้าจริงในรายงาน" },
-      { title: "เดา", keys: ["correction/x"], rule: null, route: "rule", level: "prose", check: "-", change: "ห้ามเดา" },
-      { title: "สีไม่ถูกใจ", keys: ["c/turn-2", "a/turn-2"], rule: null, route: "mode", level: "prose", check: "รสนิยม", change: "ชอบสีเขียว" },
+      { title: "ส่ง UI โดยไม่เปิดดู", keys: ["a/turn-2", "b/turn-3", "b/turn-3"], rule: "check-ui", route: "contract", level: "check", check: "ledgerAsks ส่ง check turn เมื่อแถว UI ไม่มีภาพ ลองกับ a/turn-2 แล้ว fail", change: "บังคับภาพหน้าจริงในรายงาน", plain: "You see the page first" },
+      { title: "เดา", keys: ["correction/x"], rule: null, route: "rule", level: "prose", check: "-", change: "ห้ามเดา", plain: "No guesses" },
+      { title: "สีไม่ถูกใจ", keys: ["c/turn-2", "a/turn-2"], rule: null, route: "mode", level: "prose", check: "รสนิยม", change: "ชอบสีเขียว", plain: "Green" },
     ],
   });
 
@@ -102,3 +118,64 @@ test("reflect tags each miss with the rule it broke, drafts a change only for a 
   const kept = readFileSync(join(sb.repo, "state/reflect/tags.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).key);
   expect(kept).toEqual(["old/turn-2", "a/turn-2", "d/turn-2"]);
 });
+
+test("each mistake gets a plain name once, with the owner's words kept for as long as the owner allows, and an improve is linked only to a mistake that came before it", () => {
+  const box = sandbox("twin-lessons-");
+  try {
+    const profile = (claudeCode: boolean) => box.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: true }, collectors: {}, radar: null, onboarded: null, sources: { claudeCodeDir: join(box.home, ".claude/projects"), claudeCode, claudeAi: null, git: false } }));
+    const commit = (subject: string, days: number) => {
+      box.git(box.repo, "add", "-A");
+      Bun.spawnSync(["git", "-C", box.repo, "commit", "-q", "--allow-empty", "-m", subject], { env: { ...process.env, ...GIT_ID, HOME: box.home, GIT_COMMITTER_DATE: ago(days) } });
+      return Bun.spawnSync(["git", "-C", box.repo, "log", "-1", "--format=%h"]).stdout.toString().trim();
+    };
+    const stored = () => JSON.parse(readFileSync(join(box.repo, "state/reflect/lessons.json"), "utf8"));
+    const tags = () => readFileSync(join(box.repo, "state/reflect/tags.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const asked = join(box.work, "naming.txt");
+    const answers = (names: string[], changes: unknown[]) => {
+      const body = JSON.stringify({ is_error: false, structured_output: { names: names.map((id) => ({ id, mistake: `Did ${id}`, short: id, habit: `Avoid ${id}` })), changes } });
+      writeFileSync(join(box.bin, "claude"), `#!/bin/sh\ncat > ${JSON.stringify(asked)}\necho x >> ${JSON.stringify(`${asked}.log`)}\nprintf '%s' '${body}'\n`, { mode: 0o755 });
+    };
+    const calls = () => (existsSync(`${asked}.log`) ? readFileSync(`${asked}.log`, "utf8").trim().split("\n").length : 0);
+
+    profile(true);
+    const old = { key: "correction/old", at: ago(20), project: null, rule: null, cause: "no-look", agentFault: true };
+    box.write("state/reflect/tags.jsonl", `${[old, { ...old, key: "s/turn-2", at: ago(13), cause: "wrong-tab" }, { ...old, key: "t/turn-2", cause: "taste", agentFault: false }].map((t) => JSON.stringify(t)).join("\n")}\n`);
+    box.write("state/reflect/proposals.json", JSON.stringify({ at: ago(1), handled: null, basedOn: [], proposals: [] }));
+    box.write("state/audit/misses.json", "[]");
+    box.write("state/history/messages.jsonl", `${JSON.stringify({ at: old.at, source: "claude-code", where: "x", text: "did you even look" })}\n`);
+    box.write("notes/2026-01-02-feedback-lines.md", "---\nkind: feedback\nstatus: open\n---\n# No lines\n\nthey look cheap\n");
+    box.git(box.repo, "init", "-q", "-b", "work");
+    commit("improve: before anything was said", 30);
+    const linked = commit("improve: look at the page", 15);
+    answers(["no-look", "note:2026-01-02-feedback-lines.md", "never-asked"], [{ commit: linked, did: "It looks first", causes: ["no-look", "wrong-tab", "made-up"] }]);
+
+    expect(box.twin(["sync", "reflect"]).err).toBe("");
+    const prompt = readFileSync(asked, "utf8");
+    expect(prompt).toContain("- id: no-look\n  said: did you even look");
+    expect(prompt).toContain("note:2026-01-02-feedback-lines.md\n  said: No lines\n  said: they look cheap");
+    expect(prompt).not.toContain("- id: taste");
+    expect(prompt).not.toContain("before anything was said");
+    expect(stored().names.map((n: { id: string }) => n.id)).toEqual(["no-look", "note:2026-01-02-feedback-lines.md"]);
+    expect(stored().changes).toEqual([{ commit: linked, at: expect.any(String), did: "It looks first", causes: ["no-look"] }]);
+    expect(tags().find((t: { key: string }) => t.key === old.key).said).toBe("did you even look");
+
+    answers(["wrong-tab"], []);
+    expect(box.twin(["sync", "reflect"]).err).toBe("");
+    expect(readFileSync(asked, "utf8")).not.toContain("- id: no-look\n  said");
+    expect(stored().names).toHaveLength(3);
+    expect(box.twin(["sync", "reflect"]).err).toBe("");
+    expect(calls()).toBe(2);
+
+    writeFileSync(join(box.bin, "claude"), "#!/bin/sh\necho no network >&2\nexit 1\n", { mode: 0o755 });
+    commit("improve: one more", 0);
+    expect(box.twin(["sync", "reflect"]).err).toBe("");
+    expect(stored().names).toHaveLength(3);
+    expect(readFileSync(join(box.repo, "state/reflect/index.md"), "utf8")).toContain("no network");
+
+    profile(false);
+    expect(box.twin(["sync", "reflect"]).err).toBe("");
+    expect(tags().find((t: { key: string }) => t.key === old.key).said).toBe("");
+  } finally {
+    box.remove();
+  }
+}, 60_000);

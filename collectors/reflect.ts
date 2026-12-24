@@ -1,5 +1,4 @@
-import { $ } from "bun";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -7,22 +6,29 @@ import { defineCollector } from "../lib/collector.ts";
 import { DECLINED_FILE, handledAt, type LADDER, MIN_GROUP, openFixes, Proposal, PROPOSALS_FILE, readStored, REFLECT_DIR, type ROUTES, settledKeys, type StoredProposal } from "../lib/fixes.ts";
 import { readIdentity, type Rule } from "../lib/identity.ts";
 import { dateOf, shift } from "../lib/ledger.ts";
-import { clip, type Miss, MISS_DAYS, MISSES_FILE, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
+import { type Change, isLesson, LESSONS_FILE, LessonName, type Lessons, noteId, readLessons, UNTAGGED } from "../lib/lessons.ts";
+import { clip, isFromChat, type Miss, MISS_DAYS, MISSES_FILE, ownerWords, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
+import { bodyOf, NOTES_DIR, readNotes } from "../lib/notes.ts";
 import { ROOT } from "../lib/profile.ts";
-import { improveCommits } from "../lib/rounds.ts";
+import { type ImproveCommit, improveCommits } from "../lib/rounds.ts";
+import { redact } from "../lib/transcript.ts";
 import { VERIFIER_BLOCKS } from "../lib/verify.ts";
+import { sentWords } from "../lib/web/brief.ts";
 
 const MODEL = "sonnet";
-const KEEP_DAYS = 180;
+const KEEP_DAYS = 730;
 const COUNT_DAYS = 30;
 const EFFECT_DAYS = 14;
 const MAX_PROPOSALS = 5;
-const UNTAGGED = "untagged";
 const SETTLE_DAYS = 2;
 const DAY = 86_400_000;
 const TITLES_SHOWN = 2;
 const QUOTES = 3;
 const QUOTE_CHARS = 140;
+const SAMPLES = 3;
+const NOTE_CHARS = 400;
+const CHANGE_CHARS = 300;
+const NAMING_MS = 240_000;
 const LEVEL_LABEL: Record<(typeof LADDER)[number] | "unrated", string> = { unrated: "ยังไม่ระบุ (ร่างก่อนมีบันได)", structure: "โครงสร้าง (ทำผิดไม่ได้)", check: "ตัวตรวจใน engine หรือ hook", test: "test", verifier: "ผู้ตรวจอิสระตาม checklist", prose: "ข้อความ (ไม่มีอะไรบังคับ)" };
 const unenforced = (r: Rule | undefined) => {
   const by = r?.enforced_by?.trim() ?? "";
@@ -34,6 +40,11 @@ const Answer = z.object({
   tags: z.array(z.object({ key: z.string(), rule: z.string().nullable(), cause: z.string(), agentFault: z.boolean() })),
   proposals: z.array(Proposal),
 });
+const Named = z.object({
+  names: z.array(LessonName),
+  changes: z.array(z.object({ commit: z.string(), did: z.string(), causes: z.array(z.string()) })),
+});
+const Message = z.object({ at: z.string(), text: z.string() });
 const ClaudeOut = z.object({ is_error: z.boolean(), structured_output: z.unknown() });
 
 function prompt(misses: Miss[], rules: Rule[], known: Map<string, Tag>, owner: string): string {
@@ -53,6 +64,7 @@ Then propose changes, only for a root cause shared by ${MIN_GROUP} or more misse
 - level: the highest rung of this ladder that can catch the pattern, tried in order: structure (change the engine or the brief format so the mistake cannot happen), check (a gate in the engine or a hook that fails when it happens, its message naming what to do instead), test (a test that fails on the mistake), verifier (an ask the brief must carry, which the independent verifier judges against evidence every run, for judgment calls a check cannot decide; it observes and does not block yet), prose (a rule or mode text; nothing fails when the agent skips it). Pick prose only for taste or judgment no check or verifier row can decide.
 - check: for structure, check, test or verifier, what fails, where, and how to prove it fails on one of these misses as it happened; for prose, why no higher rung can catch it.
 - change: in Thai, the exact new or rewritten text, or for a non-rule route what to change. When a rule exists and keeps being broken, say why the current wording fails, and move it up the ladder rather than adding words: a rule whose enforced by is none and that is broken again is never fixed with more prose.
+- plain: one short English sentence, at most 90 characters, that tells ${owner} what will be different for them after the change. Everyday words: no file, rule, tool or engine names.
 Merge causes that one change would fix into one proposal, and return at most ${MAX_PROPOSALS}, the ones that cost the owner most first. Propose nothing rather than something weak. Never propose a change built on one miss.
 
 ## Rules
@@ -62,16 +74,86 @@ ${rules.map((r) => `- ${r.id}: ${r.rule} (enforced by: ${r.enforced_by || "none"
 ${misses.map((m) => `- key: ${m.key}\n  kind: ${m.kind}${m.project ? ` · project: ${m.project}` : ""}\n  context: ${m.context || "-"}\n  owner said: ${m.said}${known.has(m.key) ? `\n  earlier tag: rule ${known.get(m.key)!.rule ?? "null"}, cause ${known.get(m.key)!.cause}` : ""}`).join("\n")}`;
 }
 
-async function askClaude(text: string): Promise<z.infer<typeof Answer>> {
-  const { $schema: _, ...json } = z.toJSONSchema(Answer);
+type Unnamed = { id: string; said: string[] };
+
+function namingPrompt(unnamed: Unnamed[], commits: ImproveCommit[], causes: { id: string; first: string }[], owner: string): string {
+  return `${owner} has an AI agent that learns from being corrected. A page shows ${owner} each thing they taught it. Write for that page in plain everyday English that a person who does not code understands at a glance. Never name a person, client, project, file or tool, and never use the words agent, owner, brief, prototype or verification.
+
+Return names: one entry per item under "To name", with its id copied exactly.
+- mistake: what went wrong, past tense, at most 45 characters. Like "Said it was done before trying every part".
+- short: the same in two to four words, at most 24 characters. Like "Called done too early".
+- habit: what it does right once learned, as an instruction, at most 42 characters. Like "Try every part before saying done".
+Each name must differ from the others and say what is particular to its item.
+
+Return changes: one entry per item under "Changes", with its commit copied exactly.
+- causes: the ids under "Mistakes" that this change was clearly made to prevent. Most changes prevent none of them: return an empty list unless the change plainly targets that very mistake.
+- did: what the agent does differently since, one sentence of at most 80 characters, or an empty string when causes is empty.
+
+## To name
+${unnamed.map((u) => `- id: ${u.id}\n${u.said.map((s) => `  said: ${s}`).join("\n") || "  said: -"}`).join("\n") || "(none)"}
+
+## Mistakes
+${causes.map((c) => `- ${c.id} (first seen ${c.first})`).join("\n") || "(none)"}
+
+## Changes
+${commits.map((c) => `- commit: ${c.hash} (${dateOf(new Date(c.at))}): ${clip(c.what, CHANGE_CHARS)}`).join("\n") || "(none)"}`;
+}
+
+async function askClaude<T>(schema: z.ZodType<T>, text: string, withinMs?: number): Promise<T> {
+  const { $schema: _, ...json } = z.toJSONSchema(schema);
   const cwd = join(tmpdir(), "twin-reflect");
   mkdirSync(cwd, { recursive: true });
   const claude = Bun.which("claude") ?? "claude";
-  const r = await $`${claude} -p --safe-mode --no-session-persistence --tools "" --model ${MODEL} --output-format json --json-schema ${JSON.stringify(json)} < ${new Response(text)}`.cwd(cwd).quiet().nothrow();
-  if (r.exitCode !== 0) throw new Error(`claude -p exit ${r.exitCode}: ${(r.stderr.toString() || r.stdout.toString()).trim().split("\n")[0]}`);
-  const out = ClaudeOut.parse(JSON.parse(r.stdout.toString()));
+  const args = ["-p", "--safe-mode", "--no-session-persistence", "--tools", "", "--model", MODEL, "--output-format", "json", "--json-schema", JSON.stringify(json)];
+  const run = Bun.spawn([claude, ...args], { cwd, stdin: new Blob([text]), stdout: "pipe", stderr: "pipe", ...(withinMs ? { timeout: withinMs } : {}) });
+  const [said, wrong, code] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
+  if (run.signalCode) throw new Error(`claude -p ${run.signalCode}`);
+  if (code !== 0) throw new Error(`claude -p exit ${code}: ${(wrong || said).trim().split("\n")[0]}`);
+  const out = ClaudeOut.parse(JSON.parse(said));
   if (out.is_error) throw new Error("claude -p ตอบ error");
-  return Answer.parse(out.structured_output);
+  return schema.parse(out.structured_output);
+}
+
+function earlierWords(agent: string): (tag: Tag) => string {
+  const history = new Map(readJsonl(join(ROOT, "state/history/messages.jsonl"), Message).map((m) => [m.at, m.text]));
+  return ({ key, at }) => {
+    if (isFromChat({ key })) return ownerWords({ kind: "correction", said: history.get(at) ?? "" }, agent);
+    const prompt = join(ROOT, "runs", key, "prompt.md");
+    return existsSync(prompt) ? ownerWords({ kind: "sent-back", said: sentWords(readFileSync(prompt, "utf8")).said }, agent) : "";
+  };
+}
+
+const openFeedback = (): Unnamed[] =>
+  readNotes().notes.flatMap((n) => (n.kind === "feedback" && n.status === "open" ? [{ id: noteId(n.file), said: [redact(n.title), clip(redact(bodyOf(readFileSync(join(NOTES_DIR, n.file), "utf8"))), NOTE_CHARS)] }] : []));
+
+async function nameLessons(tags: Tag[], commits: ImproveCommit[], owner: string): Promise<{ lessons: Lessons; failed: string | null }> {
+  const kept = readLessons();
+  try {
+    const byCause = Map.groupBy(tags.filter(isLesson), (t) => t.cause);
+    const named = new Set(kept.names.map((n) => n.id));
+    const all: Unnamed[] = [...[...byCause].map(([id, times]) => ({ id, said: times.flatMap((t) => (t.said ? [t.said] : [])).slice(-SAMPLES) })), ...openFeedback()];
+    const unnamed = all.filter((u) => !named.has(u.id));
+    const causes = [...byCause].map(([id, times]) => ({ id, first: dateOf(new Date(times.map((t) => t.at).sort()[0] ?? 0)) }));
+    const judged = new Set(kept.changes.map((c) => c.commit));
+    const oldest = causes.map((c) => c.first).sort()[0];
+    const fresh = oldest ? commits.filter((c) => !judged.has(c.hash) && dateOf(new Date(c.at)) >= oldest) : [];
+    const names = kept.names.filter((n) => all.some((u) => u.id === n.id));
+    if (!unnamed.length && !fresh.length) return { lessons: { ...kept, names }, failed: null };
+    const answer = await askClaude(Named, namingPrompt(unnamed, fresh, causes, owner), NAMING_MS);
+    const wanted = new Set(unnamed.map((u) => u.id));
+    const got = new Map(answer.names.filter((n) => wanted.has(n.id)).map((n) => [n.id, n]));
+    const linked = new Map(answer.changes.map((c) => [c.commit, c]));
+    const firstOf = new Map(causes.map((c) => [c.id, c.first]));
+    const changes = fresh.map((c): Change => {
+      const day = dateOf(new Date(c.at));
+      const hit = linked.get(c.hash);
+      const own = hit?.did.trim() ? hit.causes.filter((id) => (firstOf.get(id) ?? "9") <= day) : [];
+      return { commit: c.hash, at: c.at, did: own.length ? (hit?.did.trim() ?? "") : "", causes: own };
+    });
+    return { lessons: { names: [...names, ...got.values()], changes: [...kept.changes, ...changes] }, failed: null };
+  } catch (e) {
+    return { lessons: kept, failed: e instanceof Error ? clip(e.message, QUOTE_CHARS) : "unknown" };
+  }
 }
 
 type Effect = { rule: Rule; changed: string; before: number; after: number };
@@ -95,7 +177,7 @@ export default defineCollector({
   timeoutSeconds: 900,
   inBrief: false,
   keep: "snapshot",
-  preserve: [TAGS_FILE, PROPOSALS_FILE, DECLINED_FILE],
+  preserve: [TAGS_FILE, PROPOSALS_FILE, DECLINED_FILE, LESSONS_FILE],
   defaultOn: true,
   requires: ["claude"],
   async run({ now, profile }) {
@@ -113,19 +195,26 @@ export default defineCollector({
     const known = new Map(stored.map((t) => [t.key, t]));
     const fresh = misses.filter((m) => !known.has(m.key));
     const last = readStored();
-    const answer = fresh.length || !last ? (misses.length ? await askClaude(prompt(misses, rules, known, profile.name)) : { tags: [], proposals: [] }) : null;
+    const answer = fresh.length || !last ? (misses.length ? await askClaude(Answer, prompt(misses, rules, known, profile.name)) : { tags: [], proposals: [] }) : null;
     const byKey = new Map(misses.map((m) => [m.key, m]));
     const answered = new Map((answer?.tags ?? []).map((t) => [t.key, t]));
     const added = answer
       ? fresh.map((m): Tag => {
           const t = answered.get(m.key);
-          return { key: m.key, at: m.at, project: m.project, rule: t?.rule != null && ids.has(t.rule) ? t.rule : null, cause: t?.cause ?? UNTAGGED, agentFault: t?.agentFault ?? false };
+          return { key: m.key, at: m.at, project: m.project, rule: t?.rule != null && ids.has(t.rule) ? t.rule : null, cause: t?.cause ?? UNTAGGED, agentFault: t?.agentFault ?? false, said: "" };
         })
       : [];
-    const tags = [...stored, ...added].sort((a, b) => a.at.localeCompare(b.at));
+    const wordsBefore = stored.some((t) => !t.said) ? earlierWords(profile.name) : () => "";
+    const wordsOf = (t: Tag) => {
+      const miss = byKey.get(t.key);
+      return miss ? ownerWords(miss, profile.name) : t.said || wordsBefore(t);
+    };
+    const mayQuote = (t: Tag) => profile.sources.claudeCode || !isFromChat(t);
+    const tags = [...stored, ...added].map((t) => ({ ...t, said: mayQuote(t) ? wordsOf(t) : "" })).sort((a, b) => a.at.localeCompare(b.at));
     const tagged = new Map(tags.map((t) => [t.key, t]));
     const commits = improveCommits();
     const handled = handledAt(last, commits);
+    const { lessons, failed: unnamed } = await nameLessons(tags, commits, profile.name);
     const drafts = answer ? answer.proposals.map((p) => ({ ...p, rule: p.rule !== null && ids.has(p.rule) ? p.rule : null })) : last!.proposals;
     const proposals = openFixes(drafts, { misses, tags, handled, settled: settledKeys(commits) });
     const basedOn = answer ? misses.map((m) => m.key) : last!.basedOn;
@@ -146,6 +235,7 @@ export default defineCollector({
       `# ${profile.name} reflect · ${today}`,
       "",
       `${MISS_DAYS} วัน: พลาด ${misses.length} ครั้ง (ส่งกลับแก้ ${misses.filter((m) => m.kind === "sent-back").length} · ตำหนิในแชท ${misses.filter((m) => m.kind === "correction").length}) · ${profile.name} ผิดเอง ${faults} · จัดกลุ่มโดย claude -p ${MODEL}${answer ? "" : " (ไม่มีครั้งใหม่ ใช้ผลรอบก่อน)"}`,
+      ...(unnamed ? [`ตั้งชื่อเรื่องให้หน้า Growth ไม่สำเร็จ จะลองใหม่รอบหน้า: ${unnamed}`] : []),
       "",
       "## ข้อเสนอ (ร่าง ยังไม่ได้แก้อะไร)",
       ...(proposals.length ? proposals.flatMap(show) : ["- ยังไม่มีเรื่องที่พลาดซ้ำ 2 ครั้งขึ้นไป", ""]),
@@ -160,6 +250,7 @@ export default defineCollector({
       files: {
         "index.md": `${index}\n`,
         [TAGS_FILE]: tags.map((t) => JSON.stringify(t)).join("\n") + (tags.length ? "\n" : ""),
+        [LESSONS_FILE]: `${JSON.stringify(lessons, null, 1)}\n`,
         [PROPOSALS_FILE]: `${JSON.stringify({ at: answer || !last ? now.toISOString() : last.at, handled, basedOn, proposals: drafts }, null, 1)}\n`,
       },
       brief: "",

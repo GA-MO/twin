@@ -4,6 +4,7 @@ const FULL_AT = 160;
 const RESTS_AFTER = 1600;
 
 const faces = new Set<HTMLElement>();
+const glances = new Map<HTMLElement, Point>();
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 let mouse: Point | null = null;
 let frame = 0;
@@ -20,8 +21,8 @@ const canLook = (e: HTMLElement) => e.dataset["away"] !== "yes" && !e.closest(".
 
 function turn() {
   frame = 0;
-  const at = mouse;
   const turns = [...faces].map((e) => {
+    const at = glances.get(e) ?? mouse;
     if (!at || !canLook(e)) return { e, to: null };
     const { left, top, width, height } = e.getBoundingClientRect();
     return { e, to: gazeTo({ x: left + width / 2, y: top + height / 2 }, at) };
@@ -40,6 +41,12 @@ function look(to: Point | null) {
   frame ||= requestAnimationFrame(turn);
 }
 
+export function glance(face: HTMLElement, at: Point | null) {
+  if (at && !isStill()) glances.set(face, at);
+  else glances.delete(face);
+  frame ||= requestAnimationFrame(turn);
+}
+
 const moved = (e: PointerEvent) => {
   if (e.pointerType === "mouse" && !isStill()) look({ x: e.clientX, y: e.clientY });
 };
@@ -53,6 +60,7 @@ export function followMouse(face: HTMLElement): () => void {
   faces.add(face);
   return () => {
     faces.delete(face);
+    glances.delete(face);
     for (const name of ["--gx", "--gy", "--own"]) face.style.removeProperty(name);
     if (faces.size) return;
     removeEventListener("pointermove", moved);

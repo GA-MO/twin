@@ -14,13 +14,13 @@ export const MIN_GROUP = 2;
 const MAX_PROPOSALS = 5;
 const DECLINED_KEPT = 500;
 
-export const Proposal = z.object({ title: z.string().min(1), keys: z.array(z.string()), rule: z.string().nullable(), route: z.enum(ROUTES), level: z.enum(LADDER), check: z.string(), change: z.string().min(1) });
-const StoredProposal = Proposal.extend({ level: z.union([Proposal.shape.level, z.literal("unrated")]).default("unrated"), check: Proposal.shape.check.default("") });
+export const Proposal = z.object({ title: z.string().min(1), keys: z.array(z.string()), rule: z.string().nullable(), route: z.enum(ROUTES), level: z.enum(LADDER), check: z.string(), change: z.string().min(1), plain: z.string().min(1) });
+const StoredProposal = Proposal.extend({ level: z.union([Proposal.shape.level, z.literal("unrated")]).default("unrated"), check: Proposal.shape.check.default(""), plain: z.string().default("") });
 export type StoredProposal = z.infer<typeof StoredProposal>;
 const Stored = z.object({ at: z.iso.datetime(), handled: z.iso.datetime().nullable(), basedOn: z.array(z.string()), proposals: z.array(StoredProposal) });
 export type Stored = z.infer<typeof Stored>;
 
-function readShape<T>(file: string, shape: z.ZodType<T>): T | null {
+export function readShape<T>(file: string, shape: z.ZodType<T>): T | null {
   const path = join(REFLECT_DIR, file);
   if (!existsSync(path)) return null;
   try {

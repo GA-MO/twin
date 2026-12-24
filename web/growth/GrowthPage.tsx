@@ -1,65 +1,27 @@
-import { useEffect, useState } from "react";
-import type { Fix, GrowthData, Round, WorkKind } from "../../lib/web/types.ts";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Fix, GrowthData, WorkKind } from "../../lib/web/types.ts";
 import { fixAct, useFeed, useNow } from "../feed.ts";
-import { dayName, localDay, plural } from "../format.ts";
 import { Face } from "../live/Face.tsx";
-import { claudeLink, useMe } from "../me.ts";
+import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
+import { keep, recall } from "../ui/memory.ts";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { useIsWide } from "../ui/wide.ts";
 import { Decisions } from "./Decisions.tsx";
-import { Spark, Trend } from "./Trend.tsx";
-import { covers, DID, headline, improvePrompt, type Kind, kindIn, kindName, reachOf, resultOf, share, total } from "./words.ts";
+import { LessonList } from "./Lessons.tsx";
+import { type SideProps, Start, WeekTile } from "./Side.tsx";
+import { type SkyHandle, SkyMap } from "./SkyMap.tsx";
+import { StoryCard, type StoryProps, TeachCard } from "./Story.tsx";
+import { Trend } from "./Trend.tsx";
+import { headline, type Kind, kindIn, kindName, learnedLine, total } from "./words.ts";
 
 const TOLD_MS = 8_000;
-const NEXT = 3;
 const LOW = 0.55;
-const idOf = (fix: Fix) => fix.keys[0] ?? "";
+const MOST_ON_MAP = 4;
 
-const ORDER = ["close", "approve", "answer", "dispatch"] as const;
-
-function FixButton({ fix, isMain }: { fix: Fix; isMain: boolean }) {
-  const { folder } = useMe();
-  return (
-    <a className={`btn ${isMain ? "main" : ""}`} href={claudeLink(folder, improvePrompt(fix.title))}>
-      Fix this
-    </a>
-  );
-}
-
-function Did({ did, trust }: Pick<GrowthData, "did" | "trust">) {
-  const go = useGo();
-  const count = new Map(did.map((d) => [d.action, d.count]));
-  const all = total(did);
-  return (
-    <section className="tile">
-      <h2>
-        Did for you this week
-        {all > 0 && (
-          <button className="link" onClick={() => go("growth", { did: "all" })}>
-            See all {all}
-          </button>
-        )}
-      </h2>
-      <div className="four">
-        {ORDER.map((action) => {
-          const n = count.get(action) ?? 0;
-          return (
-            <button key={action} disabled={!n} onClick={() => go("growth", { did: action })}>
-              <b>{n}</b>
-              <span>{DID[action][n === 1 ? 0 : 1]}</span>
-            </button>
-          );
-        })}
-      </div>
-      {trust.made > 0 && (
-        <p className="after">
-          You changed {trust.changed || "none"} of {trust.made} in 30 days.
-        </p>
-      )}
-    </section>
-  );
-}
+const VIEWS = { map: "Map", list: "List", trend: "Trend" } as const;
+type ViewName = keyof typeof VIEWS;
+const VIEW_NAMES = ["map", "list", "trend"] as const satisfies ViewName[];
 
 function Weakest({ kinds }: { kinds: WorkKind[] }) {
   return (
@@ -89,165 +51,165 @@ function Weakest({ kinds }: { kinds: WorkKind[] }) {
   );
 }
 
-function Next({ fixes }: { fixes: Fix[] }) {
-  const go = useGo();
-  const { name } = useMe();
-  return (
-    <section className="tile">
-      <h2>
-        Fix next {fixes.length > 0 && <span>{fixes.length} drafted</span>}
-      </h2>
-      {fixes.length ? (
-        <ul className="fixes">
-          {fixes.slice(0, NEXT).map((fix, i) => (
-            <li key={idOf(fix)}>
-              <button onClick={() => go("growth", { fix: idOf(fix) })}>
-                <span>{fix.title}</span>
-              </button>
-              <FixButton fix={fix} isMain={i === 0} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="after">Nothing right now. When {name} makes the same mistake twice, it drafts a fix here.</p>
-      )}
-    </section>
-  );
-}
-
-function Overview({ data, now }: { data: GrowthData; now: number }) {
+function Top({ data, view }: { data: GrowthData; view: ViewName }) {
   const { name } = useMe();
   const { title, more } = headline(data, name);
-  return (
-    <>
-      <div className="top">
+  const { count, rest } = learnedLine(data.lessons.filter((l) => l.isLearned).length, data.lessons.length, name);
+  if (view === "trend")
+    return (
+      <div className="top g-top">
         <h1>{title}</h1>
         <p>{more}</p>
       </div>
-      <Trend data={data} now={now} />
-      <div className="tiles">
-        <Did did={data.did} trust={data.trust} />
-        <Weakest kinds={data.weakest} />
-        <Next fixes={data.fixes} />
-      </div>
-    </>
-  );
-}
-
-function FixRow({ fix, isOn }: { fix: Fix; isOn: boolean }) {
-  const go = useGo();
+    );
   return (
-    <li>
-      <button className="step" aria-current={isOn ? "true" : undefined} onClick={() => go("growth", { fix: idOf(fix) })}>
-        <i />
-        <b>{fix.title}</b>
-        <em>{plural(fix.keys.length, "time")}</em>
-        <span>{reachOf(fix)}</span>
-      </button>
-    </li>
-  );
-}
-
-function RoundRow({ round, now }: { round: Round; now: number }) {
-  return (
-    <li className={`step past ${round.word === "worse" ? "worse" : ""}`} title={round.what.join("\n")}>
-      <i />
-      <b>{round.what[0]}</b>
-      <em>{resultOf(round)}</em>
-      <span>{dayName(localDay(round.date), now)}</span>
-    </li>
-  );
-}
-
-function Sheet({ fix, now, isBusy, onSkip, onBack }: { fix: Fix; now: number; isBusy: boolean; onSkip(): void; onBack: (() => void) | null }) {
-  const { canAct } = useMe();
-  const last = fix.said[0];
-  return (
-    <article className="paper" key={idOf(fix)}>
-      {onBack && (
-        <button className="btn plain back" onClick={onBack}>
-          Back
-        </button>
-      )}
-      <header>
-        <span>
-          Happened {plural(fix.keys.length, "time")}
-          {last && `, last ${last.at && dayName(last.at, now).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase()).replace(/^(\d)/, "on $1")}`}
+    <div className="top g-top">
+      <h1>
+        <span className="g-count" key={count}>
+          {count}
         </span>
-        <div>
-          <button className="btn" disabled={!canAct || isBusy} onClick={onSkip}>
-            Not this one
-          </button>
-          <FixButton fix={fix} isMain />
-        </div>
-      </header>
-      <h1>{fix.title}</h1>
-      <h2>What you said</h2>
-      <ul className="quotes">
-        {fix.said.map((s, i) => (
-          <li key={i}>
-            <p>{s.text}</p>
-            <span>{s.project ?? "In chat"}</span>
-          </li>
-        ))}
-      </ul>
-      <h2>What would change</h2>
-      <p>{fix.change}</p>
-      {fix.check && (
-        <>
-          <h2>How you will know it worked</h2>
-          <p>{fix.check}</p>
-        </>
-      )}
-    </article>
+        {rest}
+      </h1>
+      <p>
+        {!data.lessons.length
+          ? `Correct ${name} in Claude when it gets something wrong. Each thing you teach it shows up here.`
+          : view === "map"
+            ? `Each dot is one of them. After 14 days without saying it again, it moves in next to ${name}.`
+            : "After 14 days without saying it again, it counts as learned."}
+      </p>
+    </div>
   );
 }
 
-function Detail({ data, fix, now, isBusy, onSkip }: { data: GrowthData; fix: Fix; now: number; isBusy: boolean; onSkip(): void }) {
-  const go = useGo();
-  const isWide = useIsWide();
-  const { name } = useMe();
-  const back = () => go("growth");
-  const right = share(data.weeks.at(-1) ?? { runs: 0, right: 0 });
-  const sheet = <Sheet fix={fix} now={now} isBusy={isBusy} onSkip={onSkip} onBack={isWide ? null : back} />;
-  if (!isWide) return sheet;
+function Views({ view, onView }: { view: ViewName; onView(view: ViewName): void }) {
+  return (
+    <div className="g-view" role="group" aria-label="View">
+      {VIEW_NAMES.map((v) => (
+        <button key={v} aria-pressed={v === view} onClick={() => onView(v)}>
+          {VIEWS[v]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type LayoutProps = { data: GrowthData; view: ViewName; onView(view: ViewName): void; opened: string | null; story: ReactNode; now: number; side: SideProps; onLesson(id: string): void; onClose(): void };
+
+function TrendView({ data, now }: Pick<LayoutProps, "data" | "now">) {
   return (
     <>
-      <div className="heads">
-        <div className="top">
-          <h1>{data.fixes.length === 1 ? "1 fix is ready for you." : `${data.fixes.length} fixes are ready for you.`}</h1>
-          <p>{covers(data.faults, data.fixes.length, name)}</p>
-        </div>
-        <button className="sums" onClick={back} aria-label="Back to the trend">
-          <Spark data={data} />
-          {right !== null && (
-            <span className={data.word === "worse" ? "late" : ""}>
-              <b>{right}%</b> right this week
-            </span>
-          )}
-          <span>
-            <b>{total(data.did)}</b> done for you
-          </span>
-        </button>
-      </div>
-      <div className="pair">
-        <div className="steps">
-          <ul>
-            {data.fixes.map((f) => (
-              <FixRow key={idOf(f)} fix={f} isOn={f === fix} />
-            ))}
-          </ul>
-          {data.rounds.length > 0 && (
-            <ul>
-              {[...data.rounds].reverse().map((r) => (
-                <RoundRow key={r.date} round={r} now={now} />
-              ))}
-            </ul>
-          )}
-        </div>
-        {sheet}
-      </div>
+      <Trend data={data} now={now} />
+      <Weakest kinds={data.weakest} />
     </>
+  );
+}
+
+function useStoryFocus(isOpen: boolean, opened: string | null, from: ".g-list" | ".g-world" | ".g-narrow") {
+  const last = useRef<{ id: string | null } | null>(null);
+  useEffect(() => {
+    if (isOpen) {
+      last.current = { id: opened };
+      document.querySelector<HTMLElement>("[data-story]")?.focus({ preventScroll: true });
+      return;
+    }
+    const was = last.current;
+    last.current = null;
+    if (!was) return;
+    const opener = was.id === null ? `[data-do="Teach"]` : `${from} :is([data-dot="${CSS.escape(was.id)}"],[data-lesson="${CSS.escape(was.id)}"])`;
+    document.querySelector<HTMLElement>(opener)?.focus({ preventScroll: from !== ".g-narrow" });
+  }, [isOpen, opened, from]);
+}
+
+function WideView({ data, view, onView, opened, story, now, side, onLesson, onClose }: LayoutProps) {
+  const sky = useRef<SkyHandle>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const was = useRef(view);
+  const [isFlying, setFlying] = useState(false);
+  const isOpen = story !== null;
+
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = view;
+    if (before === view) return;
+    if (before === "trend" || view === "trend") return sky.current?.settle();
+    sky.current?.fly(view === "list", (id) => list.current?.querySelector(`[data-lesson="${CSS.escape(id)}"] .g-mark`)?.getBoundingClientRect());
+    setFlying(true);
+    const timer = setTimeout(() => setFlying(false), 640);
+    return () => {
+      clearTimeout(timer);
+      setFlying(false);
+    };
+  }, [view]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+
+  useStoryFocus(isOpen, opened, view === "list" ? ".g-list" : ".g-world");
+
+  const hint = isOpen ? "Press Esc to go back" : view === "map" ? "Click a dot to see its story" : view === "list" ? "Click a line to see its story" : "";
+  return (
+    <main className={["g-page", `is-${view}`, isOpen && "is-open", isFlying && "is-morph"].filter(Boolean).join(" ")}>
+      <SkyMap ref={sky} lessons={data.lessons} opened={view === "map" ? opened : null} isWide isShown={view === "map"} story={view === "map" ? story : null} onOpen={onLesson} onClose={() => isOpen && onClose()} />
+      <Top data={data} view={view} />
+      <Views view={view} onView={onView} />
+      <div ref={list} className="g-list">
+        <LessonList lessons={data.lessons} opened={opened} onOpen={(id) => (id === opened ? onClose() : onLesson(id))} />
+      </div>
+      {view === "trend" && (
+        <div className="g-trend">
+          <TrendView data={data} now={now} />
+        </div>
+      )}
+      <div className="g-side" inert={isOpen}>
+        <Start {...side} />
+        <WeekTile data={data} onDid={side.onDid} />
+      </div>
+      {isOpen && view !== "map" && (
+        <div className="g-panel" key={opened ?? "teach"} data-story tabIndex={-1}>
+          {story}
+        </div>
+      )}
+      {isOpen && (
+        <button className="btn g-back" onClick={onClose}>
+          Close
+        </button>
+      )}
+      {data.lessons.length > 0 && <p className="g-hint">{hint}</p>}
+    </main>
+  );
+}
+
+function NarrowView({ data, view, onView, opened, story, now, side, onLesson, onClose }: LayoutProps) {
+  useStoryFocus(story !== null, opened, ".g-narrow");
+  if (story)
+    return (
+      <main className="page growth g-narrow">
+        <button className="btn plain back" onClick={onClose}>
+          Back
+        </button>
+        <div data-story tabIndex={-1}>
+          {story}
+        </div>
+      </main>
+    );
+  return (
+    <main className="page growth g-narrow">
+      <Top data={data} view={view} />
+      <Views view={view} onView={onView} />
+      {view === "map" && <SkyMap lessons={data.lessons} opened={null} isWide={false} isShown story={null} onOpen={onLesson} onClose={() => {}} />}
+      {view === "trend" && <TrendView data={data} now={now} />}
+      <Start {...side} />
+      {view === "list" && (
+        <div className="g-lessons">
+          <LessonList lessons={data.lessons} opened={null} onOpen={onLesson} />
+        </div>
+      )}
+      <WeekTile data={data} onDid={side.onDid} />
+    </main>
   );
 }
 
@@ -266,36 +228,84 @@ function useSkips() {
     const result = await fixAct({ keys, act });
     setBusy(false);
     setTold(result.ok ? { id: Date.now(), text: act === "decline" ? "Set aside" : "Put back", undo: act === "decline" ? keys : null } : { id: Date.now(), text: result.why, undo: null });
-    return result.ok;
   };
   return { told, isBusy, send, dismiss: () => setTold(null) };
 }
 
-type Shown = { fix: string | null; did: Kind | null; at: string | null };
+function useChecked(asked: number[]): [number, () => void] {
+  const [seen, setSeen] = useState(() => Number(recall("checked") ?? 0));
+  const see = () => {
+    const newest = Math.max(seen, ...asked);
+    keep("checked", `${newest}`);
+    setSeen(newest);
+  };
+  return [asked.filter((at) => at > seen).length, see];
+}
 
-function View({ data, fix, did, at }: { data: GrowthData } & Shown) {
+type Shown = { lesson: string | null; isTeach: boolean; did: Kind | null; at: string | null };
+
+function View({ data, lesson, isTeach, did, at }: { data: GrowthData } & Shown) {
   const now = useNow();
   const go = useGo();
+  const isWide = useIsWide();
   const { name } = useMe();
   const { told, isBusy, send, dismiss } = useSkips();
-  const shown = data.fixes.find((f) => fix !== null && f.keys.includes(fix));
-  const isNew = data.weeks.every((w) => !w.runs) && !total(data.did) && !data.fixes.length;
+  const [picked, setPicked] = useState<ViewName | null>(null);
+  const [toCheck, see] = useChecked(data.asked);
+  const view = picked ?? (isWide ? "map" : "list");
+  const opened = data.lessons.find((l) => l.id === lesson);
+  const isNew = data.weeks.every((w) => !w.runs) && !total(data.did) && !data.lessons.length && !data.teach.length;
 
-  const skip = async (skipped: Fix) => {
-    const next = data.fixes[data.fixes.indexOf(skipped) + 1] ?? data.fixes.find((f) => f !== skipped);
-    if (await send(skipped.keys, "decline")) go("growth", next ? { fix: idOf(next) } : {});
+  const props: Omit<StoryProps, "lesson"> = { fixes: data.fixes, now, isBusy, onSkip: (fix: Fix) => void send(fix.keys, "decline") };
+  const story = opened ? <StoryCard {...props} lesson={opened} {...(isWide && view === "map" ? { most: MOST_ON_MAP } : {})} /> : isTeach && data.teach.length ? <TeachCard teach={data.teach} /> : null;
+
+  const close = () => go("growth");
+  const show = (query: Record<string, string>) => {
+    if (view === "trend") setPicked("map");
+    go("growth", query);
+  };
+  const side: SideProps = {
+    data,
+    toCheck,
+    onLesson: (id) => show({ lesson: id }),
+    onTeach: () => show({ teach: "all" }),
+    onDid: (kind) => {
+      if (kind === "check") see();
+      go("growth", { did: kind });
+    },
+  };
+  const layout: LayoutProps = {
+    data,
+    view,
+    onView: (next) => {
+      if (next === view) return;
+      if (story) close();
+      setPicked(next);
+    },
+    opened: opened?.id ?? null,
+    story,
+    now,
+    side,
+    onLesson: side.onLesson,
+    onClose: close,
   };
 
   return (
     <>
       {isNew ? (
-        <Empty title="Nothing to measure yet.">Send {name} a job in Claude. Each week this page shows how many came out right the first time.</Empty>
+        <main className="page growth">
+          <Empty title="Nothing to show yet.">
+            Send {name} a job in Claude, and tell it when something is wrong. This page shows what it learned from you.
+          </Empty>
+        </main>
       ) : did && total(data.did) ? (
-        <Decisions did={data.did} kind={did} at={at} now={now} />
-      ) : shown ? (
-        <Detail data={data} fix={shown} now={now} isBusy={isBusy} onSkip={() => void skip(shown)} />
+        <main className="page growth">
+          <Decisions did={data.did} trust={data.trust} kind={did} at={at} now={now} />
+        </main>
+      ) : isWide ? (
+        <WideView {...layout} />
       ) : (
-        <Overview data={data} now={now} />
+        <NarrowView {...layout} />
       )}
       {told && (
         <div className="problem told" role="status" key={told.id}>
@@ -311,16 +321,20 @@ function View({ data, fix, did, at }: { data: GrowthData } & Shown) {
 
 function Loading() {
   return (
-    <main className="page growth" aria-label="Loading">
+    <main className="page growth g-loading" aria-label="Loading">
       <div className="top bones">
-        <Bone w={260} h={26} />
-        <Bone w={380} />
+        <Bone w={420} h={26} />
+        <Bone w={560} />
       </div>
-      <div className="trend" />
-      <div className="tiles">
-        {[0, 1, 2].map((i) => (
-          <section key={i} className="tile bones">
-            {[52, 80, 66, 74].map((w) => (
+      <div className="g-orbits" aria-hidden="true">
+        <span className="bone" />
+        <span className="bone" />
+        <span className="bone" />
+      </div>
+      <div className="g-side">
+        {[4, 3].map((rows) => (
+          <section key={rows} className="tile bones">
+            {[52, 80, 66, 74].slice(0, rows).map((w) => (
               <Bone key={w} w={`${w}%`} h={18} />
             ))}
           </section>
@@ -330,14 +344,14 @@ function Loading() {
   );
 }
 
-export function GrowthPage({ fix, did, at }: { fix: string | null; did: string | null; at: string | null }) {
+export function GrowthPage({ lesson, isTeach, did, at }: { lesson: string | null; isTeach: boolean; did: string | null; at: string | null }) {
   const feed = useFeed("growth");
   if (feed.state === "loading") return <Loading />;
   if (feed.state === "failed") return <Failed why={feed.why} retry={feed.retry} />;
   return (
-    <main className="page growth">
-      <View data={feed.data} fix={fix} did={kindIn(did)} at={at} />
+    <>
+      <View data={feed.data} lesson={lesson} isTeach={isTeach} did={kindIn(did)} at={at} />
       {feed.problem && <Problem why={feed.problem} retry={feed.retry} />}
-    </main>
+    </>
   );
 }

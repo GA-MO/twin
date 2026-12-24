@@ -10,7 +10,7 @@ import { ASK_LIST_HEAD } from "../lib/briefs.ts";
 import { openAskIn } from "../lib/web/asks.ts";
 import { readBrief, sentWords, spoken, titleOf, withoutChecks } from "../lib/web/brief.ts";
 import { repoName } from "../lib/web/git.ts";
-import { ownerWords } from "../lib/web/growth.ts";
+import { ownerWords, type Tag } from "../lib/misses.ts";
 import { partsOf } from "../lib/web/self.ts";
 import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
 import { noteOf } from "../lib/briefs.ts";
@@ -21,7 +21,8 @@ import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
-import { CLOCK_SLACK_MS, historyOf, turnSender } from "../lib/decisions.ts";
+import { CLOCK_SLACK_MS, historyOf, isOwnerOrder, turnSender } from "../lib/decisions.ts";
+import { type Lesson, lessonsOf, plainName, saidAgain } from "../lib/lessons.ts";
 import { readLines } from "../lib/transcript.ts";
 import type { Task } from "../lib/steps.ts";
 import { stepsOf } from "../lib/web/steps.ts";
@@ -32,7 +33,8 @@ import type { GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/t
 import { gazeTo } from "../web/live/gaze.ts";
 import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from "../web/live/geometry.ts";
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
-import { approvedOf, changedOf, curve, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
+import { cardPlace, homeView, openView, spotsOf } from "../web/growth/sky.ts";
+import { approvedOf, cameBack, changedOf, isKind, learnedLine, standing, curve, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
 import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profile/words.ts";
 import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, shortTitle, tabsOf, turnOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
@@ -261,7 +263,7 @@ test("a change splits into its headline and the rest", () => {
 });
 
 test("a turn belongs to who sent it, not to the next one sent a moment later, and a clock a little behind is forgiven", () => {
-  const sent = (at: number, cause: "owner" | "notification") => ({ at: new Date(at), action: "answer" as const, run: "r", cause, said: "" });
+  const sent = (at: number, cause: "owner" | "notification") => ({ at: new Date(at), action: "answer" as const, run: "r", cause, isOrder: false, said: "" });
   const [first, second] = [100_000, 101_000];
   const both = [sent(first - 200, "notification"), sent(second - 200, "owner")];
   expect(turnSender(both, "r", 0, first)).toBe("twin");
@@ -269,6 +271,112 @@ test("a turn belongs to who sent it, not to the next one sent a moment later, an
   expect(turnSender([sent(first + 500, "owner")], "r", 0, first)).toBe("owner");
   expect(turnSender([sent(first + CLOCK_SLACK_MS + 1, "owner")], "r", 0, first)).toBeNull();
   expect(turnSender(both, "other", 0, first)).toBeNull();
+  expect(turnSender([{ ...sent(first, "notification"), isOrder: true }], "r", 0, first)).toBe("owner");
+});
+
+test("an order the owner gave and the twin only passed on is not a decision of the twin's, by the flag or by how it begins", () => {
+  for (const order of ['เจ้าของสั่ง "เริ่มเลย" ให้เปลี่ยนแนว', "เจ้าของให้ลงงานนี้ถึง uat แล้ว", 'คำตอบเจ้าของ: "เอา B"', 'Owner: "ship it"', "The owner picked B", "ทำตามที่เจ้าของสั่ง: เอา B"]) expect([order, isOwnerOrder(order)]).toEqual([order, true]);
+  for (const own of ["gamo ตอบแทนเจ้าของ: เลือก A ตามที่เจ้าของเลือกไว้", "Decided for the owner: keep A", "ตอบข้อที่ถาม: เอา A ไม่เอา B (เจ้าของสั่งแล้วว่าห้ามยาวขึ้น)", "The owner has not answered, so keep A", "อย่า push จนกว่าเจ้าของสั่ง ทำแค่ commit", "รอเจ้าของสั่งก่อน", "ไม่ใช่เรื่องที่เจ้าของสั่ง ตัดออก", "เจ้าของจะดูเองทีหลัง ทำข้อ 2 ต่อเลย", "เจ้าของน่าจะชอบแบบ A มากกว่า เลือก A", "Owner will review later, go with A", "The owner can decide later; for now use option B", "owner-only route: return 403 for others", "Keep the button", ""]) expect([own, isOwnerOrder(own)]).toEqual([own, false]);
+
+  const at = (s: number) => new Date(Date.parse("2026-01-05T10:00:00Z") + s * 1000).toISOString();
+  const bash = (s: number, command: string) => JSON.stringify({ type: "assistant", timestamp: at(s), message: { content: [{ type: "tool_use", id: `t${s}`, name: "Bash", input: { command } }] } });
+  const file = join(dir, "orders.jsonl");
+  const run = (n: number) => `0105-10${String(n).padStart(2, "0")}-harbor-x`;
+  writeFileSync(
+    file,
+    [
+      JSON.stringify({ type: "user", timestamp: at(0), message: { content: "<task-notification> done" } }),
+      bash(1, `bun twin.ts followup ${run(1)} --owner "Keep the button"`),
+      bash(2, `bun twin.ts followup ${run(2)} --fix 'Owner: "it moved again"'`),
+      bash(3, `bun twin.ts followup ${run(3)} <<'EOF'\nOwner: ship it\nEOF`),
+      bash(4, `bun twin.ts followup ${run(4)} "Keep the button --owner"`),
+      bash(5, `bun twin.ts followup ${run(5)} <<'EOF'\nKeep the button\nEOF`),
+      bash(6, `bun twin.ts close --owner ${run(6)}`),
+      bash(7, `bun twin.ts close ${run(7)}`),
+      bash(8, `bun twin.ts followup ${run(8)} "$(cat <<'EOF'\nOwner: ship it\nEOF\n)"`),
+      bash(9, `bun twin.ts followup "${run(9)}" --owner "Keep the button"`),
+      bash(10, `bun twin.ts followup ${run(10)} <<< "Owner: ship it"`),
+      bash(11, `bun twin.ts followup ${run(11)} --approve push && echo "Owner told"`),
+    ].join("\n"),
+  );
+  expect(historyOf([file]).decisions.map((d) => d.run)).toEqual([run(4), run(5), run(7), run(11)]);
+});
+
+const tagged = (key: string, date: string, cause: string, extra: Partial<Tag> = {}): Tag => ({ key, at: `${date}T05:00:00.000Z`, project: "harbor", rule: null, cause, agentFault: true, said: `about ${key}`, ...extra });
+const improved = (hash: string, date: string, what: string, ...fixed: string[]) => ({ hash, at: `${date}T06:00:00.000Z`, what, fixed });
+
+test("a lesson counts the days since it was last said, is learned at 14, and tells what was changed for it and when", () => {
+  const tags = [tagged("a", "2026-01-01", "no-look"), tagged("b", "2026-01-10", "no-look"), tagged("c", "2026-01-06", "wrong-tab"), tagged("d", "2026-01-19", "taste", { agentFault: false }), tagged("e", "2026-01-19", "untagged")];
+  const commits = [improved("h1", "2026-01-05", "look first", "a"), improved("h2", "2026-01-07", "close tabs"), improved("h3", "2026-01-08", "nothing to do with it")];
+  const named = { names: [{ id: "no-look", mistake: "Did not look", short: "No look", habit: "Look first" }], changes: [{ commit: "h2", at: commits[1]!.at, did: "Tabs are closed", causes: ["wrong-tab"] }] };
+  const lessons = lessonsOf(tags, named, { commits, fixes: [{ keys: ["b", "z"] }], today: "2026-01-20" });
+  expect(lessons.map((l) => [l.id, l.days, l.isLearned])).toEqual([["no-look", 10, false], ["wrong-tab", 14, true]]);
+  const [noLook, wrongTab] = [lessons[0]!, lessons[1]!];
+  expect(noLook).toMatchObject({ mistake: "Did not look", fix: ["b", "z"] });
+  expect(noLook.events.map((e) => [e.kind, e.text])).toEqual([["said", "about a"], ["changed", "look first"], ["said", "about b"]]);
+  expect([cameBack(noLook), standing(noLook)]).toEqual([true, "Came back"]);
+  expect(wrongTab).toMatchObject({ mistake: "Wrong tab", habit: "Wrong tab", fix: null });
+  expect(wrongTab.events.map((e) => e.text)).toEqual(["about c", "Tabs are closed"]);
+  expect([cameBack(wrongTab), standing(wrongTab)]).toEqual([false, "14 days"]);
+  expect(lessonsOf([], named, { commits, fixes: [], today: "2026-01-20" })).toEqual([]);
+  expect(plainName("a_b-c")).toBe("A b c");
+});
+
+test("saying it again counts only a mistake that was already corrected before, in the week it was said", () => {
+  const tags = [tagged("a", "2026-01-01", "x"), tagged("b", "2026-01-12", "x"), tagged("c", "2026-01-12", "y"), tagged("d", "2026-01-13", "x", { agentFault: false }), tagged("e", "2026-01-05", "x")];
+  const at = (date: string) => Date.parse(`${date}T00:00:00Z`);
+  expect(saidAgain(tags, at("2026-01-10"), at("2026-01-17"))).toBe(1);
+  expect(saidAgain(tags, at("2026-01-03"), at("2026-01-10"))).toBe(1);
+  expect(saidAgain([], 0, at("2026-01-17"))).toBe(0);
+});
+
+const lesson = (id: string, days: number, extra: Partial<Lesson> = {}): Lesson => ({ id, mistake: id, short: id, habit: id, days, isLearned: days >= 14, events: [{ kind: "said", at: 0, project: null, text: "" }], fix: null, ...extra });
+
+test("the Growth title holds from no lesson to all of them", () => {
+  const said = (learned: number, all: number) => Object.values(learnedLine(learned, all, "nova")).join("");
+  expect([said(0, 0), said(0, 3), said(1, 3), said(21, 32), said(5, 5), said(1, 1), said(0, 1)]).toEqual([
+    "Nothing taught yet.",
+    "None of the 3 things you taught nova has stuck yet.",
+    "1 of the 3 things you taught nova has stuck.",
+    "21 of the 32 things you taught nova have stuck.",
+    "All 5 things you taught nova have stuck.",
+    "The one thing you taught nova has stuck.",
+    "The one thing you taught nova has not stuck yet.",
+  ]);
+});
+
+test("every lesson the map has room for gets its own place on its ring, however many there are", () => {
+  for (const [late, learned] of [[0, 0], [1, 1], [2, 30], [11, 21], [60, 90]] as const) {
+    const lessons = [...Array.from({ length: late }, (_, i) => lesson(`late${i}`, i % 14)), ...Array.from({ length: learned }, (_, i) => lesson(`ok${i}`, 14 + i))];
+    const spots = [...spotsOf(lessons, null).values()];
+    const places = new Set(spots.map((s) => `${s.x.toFixed(1)} ${s.y.toFixed(1)}`));
+    expect([places.size, spots.filter((s) => s.ring === "out").length, spots.filter((s) => s.ring === "in").length]).toEqual([spots.length, Math.min(late, 25), Math.min(learned, 40)]);
+    expect(spots.every((s) => Number.isFinite(s.x) && Number.isFinite(s.y))).toBe(true);
+  }
+  expect(spotsOf([lesson("new", 14), lesson("old", 20)], "new").get("new")?.ring).toBe("out");
+});
+
+test("the map and an open story stay inside the window at every size", () => {
+  const inset = { left: 28, right: 444, top: 142, bottom: 52, hasNames: true };
+  for (const size of [{ w: 1024, h: 700 }, { w: 1280, h: 720 }, { w: 1920, h: 1080 }]) {
+    const home = homeView(size, inset);
+    expect(home.x - 484 * home.k).toBeGreaterThanOrEqual(0);
+    expect(home.x + 484 * home.k).toBeLessThanOrEqual(size.w - 444 + 1);
+    for (const x of [-250, 250]) {
+      const place = cardPlace({ x, y: 120 }, 560);
+      const { k, x: ox, y: oy } = openView(size, place, 560);
+      expect(ox + place.x * k).toBeGreaterThanOrEqual(0);
+      expect(ox + (place.x + 440) * k).toBeLessThanOrEqual(size.w);
+      expect(oy + (place.y + 560) * k).toBeLessThanOrEqual(size.h);
+    }
+  }
+});
+
+test("answers to check are the ones a worker asked for, not every message the twin sent", () => {
+  const asked = { action: "answer" as const, asked: { text: "A or B?", list: [] } };
+  const sent = { action: "answer" as const, asked: null };
+  expect([isKind(asked, "check"), isKind(sent, "check"), isKind(sent, "answer"), isKind({ action: "close", asked: null }, "check"), isKind(sent, "all")]).toEqual([true, false, true, false, true]);
+  expect(kindIn("check")).toBe("check");
 });
 
 test("the time of a last action reads as just now, minutes or hours", () => {
@@ -699,10 +807,12 @@ test("the trend starts at the first week with jobs, skips an empty one, and ever
 });
 
 test("a relayed send-back shows the owner's own words, and a message typed in chat stays whole", () => {
-  expect(ownerWords({ kind: "sent-back", said: 'The owner says: "the ring must not move" at y 420, and "keep the pill"' })).toBe("the ring must not move · keep the pill");
-  expect(ownerWords({ kind: "sent-back", said: "use the old button" })).toBe("use the old button");
-  expect(ownerWords({ kind: "correction", said: 'why does "Save changes" do nothing [Attached image "a.png" is saved at: /x/a.png]' })).toBe('why does "Save changes" do nothing');
-  expect(ownerWords({ kind: "correction", said: "x".repeat(900) }).length).toBeLessThan(230);
+  expect(ownerWords({ kind: "sent-back", said: 'The owner says: "the ring must not move" at y 420, and "keep the pill"' }, "nok")).toBe("the ring must not move · keep the pill");
+  expect(ownerWords({ kind: "sent-back", said: "use the old button" }, "nok")).toBe("use the old button");
+  expect(ownerWords({ kind: "sent-back", said: "Owner: use the old button" }, "nok")).toBe("use the old button");
+  expect(ownerWords({ kind: "sent-back", said: "nok opened the page: the 'round' button is off" }, "nok")).toBe("");
+  expect(ownerWords({ kind: "correction", said: 'why does "Save changes" do nothing [Attached image "a.png" is saved at: /x/a.png]' }, "nok")).toBe('why does "Save changes" do nothing');
+  expect(ownerWords({ kind: "correction", said: "x".repeat(900) }, "nok").length).toBeLessThan(230);
 });
 
 test("the reply shown is what was said, without the lines twin adds for the worker", () => {

@@ -9,8 +9,8 @@ export type Action = (typeof ACTIONS)[number];
 export const ACTION_LABEL: Record<Action, string> = { answer: "ตอบ worker", approve: "อนุมัติ gate", close: "ปิดงาน", dispatch: "ส่งงานใหม่" };
 
 type Cause = "owner" | "notification" | "schedule";
-export type Command = { at: Date; action: Action; run: string | null; cause: Cause; said: string };
-export type Decision = Omit<Command, "cause"> & { cause: Exclude<Cause, "owner">; corrected: { at: Date; said: string } | null };
+export type Command = { at: Date; action: Action; run: string | null; cause: Cause; isOrder: boolean; said: string };
+export type Decision = Omit<Command, "cause" | "isOrder"> & { cause: Exclude<Cause, "owner">; corrected: { at: Date; said: string } | null };
 export type Exchange = { at: Date; asked: string; said: string };
 export const REPLIES = ["agreed", "objected", "other"] as const;
 export type Reply = (typeof REPLIES)[number];
@@ -42,12 +42,19 @@ const ASK_ACTIONS: [Action, RegExp][] = [
   ["approve", /\b(push|merge|deploy|ship)\b|เข้า (main|develop)|ลง (main|develop|uat|sit)|ขึ้น (uat|sit)/i],
   ["answer", /worker ถาม|ตอบ worker|ตอบแทน/],
 ];
-const HEREDOC_BODY = /(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\3(?=\n|$)/g;
+const HEREDOC_BODY = /((?<!<)<<-?\s*(['"]?)(\w+)\2[^\n]*)\n([\s\S]*?)\n\3(?=\n|$)/g;
 const TWIN_COMMAND = /(?:^|[;&|(]|\b(?:do|then|else)\s)\s*bun\s+(?:run\s+)?\S*twin\.ts\s+(followup|dispatch|close)\b([^\n;&|]*)/gm;
 const SENT = /ส่งแล้ว \d{4}-\d{4}-|เข้าคิวแล้ว|ส่ง turn \d+ แล้ว|ปิด \d{4}-\d{4}-/;
 const RUN_ID = /\b\d{4}-\d{4}-[\w.-]+/;
 const RUN_DATE = /^\d{4}-\d{4}-/;
 const NAME = /^\w[\w.-]*$/;
+export const ORDER_FLAG = "--owner";
+const QUOTED_ID = /^\s*(["'])([^"'\s]*)\1/;
+const HEREDOC_OPEN = /(?<!<)<<(?!<)/g;
+const hasOrderFlag = (rest: string) => (rest.replace(QUOTED_ID, " $2").split(/["'<]/)[0] ?? "").split(/\s+/).includes(ORDER_FLAG);
+const ORDER_CHARS = 130;
+const DECIDED_FOR_OWNER = /(ตอบ|ตัดสิน)แทนเจ้าของ|(for|on behalf of) the owner/i;
+const OWNER_ORDER = [/^(\S*(จาก|คำตอบ|ตามที่))?เจ้าของ(?!\s*(ยัง|ไม่|หลับ|จะ|น่าจะ|อาจ|คง|ชอบ|อยาก))/, /^[^(]*(?<!หลัง|จนกว่า|รอ|ถ้า|เพราะ|ไม่ใช่|(?<!ตาม)ที่)เจ้าของสั่ง/, /\(เจ้าของ(สั่ง|เลือก|รับ)[^)]*["']/, /^(the )?owner\b(?!'s|-|\s+(has not|is|did not|has yet|will|can|may|might|would|should|could|prefers|likes)\b)/i];
 const QUESTION = "AskUserQuestion";
 const CORRECTION_DAYS = 7;
 export const CLOCK_SLACK_MS = 2_000;
@@ -92,15 +99,32 @@ function runsIn(rest: string, before: string): (string | null)[] {
   return runs ?? [null];
 }
 
-function commandsIn(shell: string): { action: Action; run: string | null }[] {
-  const text = shell.replace(HEREDOC_BODY, "$1");
-  return [...text.matchAll(TWIN_COMMAND)].flatMap(({ 1: verb, 2: rest = "", index }): { action: Action; run: string | null }[] => {
+export function isOwnerOrder(message: string): boolean {
+  const head = message.replace(/\s+/g, " ").trim().slice(0, ORDER_CHARS);
+  return !DECIDED_FOR_OWNER.test(head) && OWNER_ORDER.some((re) => re.test(head));
+}
+
+type Said = Pick<Command, "action" | "run" | "isOrder">;
+
+function commandsIn(shell: string): Said[] {
+  const bodies: string[] = [];
+  const text = shell.replace(HEREDOC_BODY, (_, head: string, _quote, _tag, body: string) => {
+    bodies.push(body);
+    return head;
+  });
+  return [...text.matchAll(TWIN_COMMAND)].flatMap(({ 0: line, 1: verb, 2: rest = "", index }): Said[] => {
     if (verb === "dispatch") {
       const [project = "", slug = ""] = rest.trim().split(/\s+/);
-      return NAME.test(project) && NAME.test(slug) ? [{ action: "dispatch", run: `${project}-${slug}` }] : [];
+      return NAME.test(project) && NAME.test(slug) ? [{ action: "dispatch", run: `${project}-${slug}`, isOrder: hasOrderFlag(rest) }] : [];
     }
     const action = verb === "close" ? "close" : /--approve\b/.test(rest) ? "approve" : "answer";
-    return runsIn(rest, text.slice(0, index)).map((run) => ({ action, run }));
+    const before = text.slice(0, index);
+    const start = index + line.length - rest.length;
+    const quoted = text.slice(start).replace(QUOTED_ID, " $2").match(/^(?:[^\n"'<;&|]|<<<)*["']([\s\S]*)/)?.[1];
+    const isHeredoc = quoted === undefined ? rest.search(HEREDOC_OPEN) >= 0 : quoted.startsWith("$(cat <<");
+    const message = isHeredoc ? (bodies[before.match(HEREDOC_OPEN)?.length ?? 0] ?? "") : (quoted ?? "");
+    const isOrder = hasOrderFlag(rest) || (verb === "followup" && isOwnerOrder(message));
+    return runsIn(rest, before).map((run) => ({ action, run, isOrder }));
   });
 }
 
@@ -217,7 +241,7 @@ export function historyOf(files: string[]): History {
     const by = run === null ? undefined : commands.find((c) => c.cause === "owner" && c.at > at && +c.at - +at <= CORRECTION_DAYS * 86_400_000 && c.run !== null && runKey(c.run) === runKey(run) && (CORRECTION.test(c.said) || REFUSED.test(c.said)));
     return by ? { at: by.at, said: by.said } : null;
   };
-  const decisions: Decision[] = commands.flatMap(({ cause, ...d }) => (cause === "owner" ? [] : [{ ...d, cause, corrected: correctedBy(d.run, d.at) }]));
+  const decisions: Decision[] = commands.flatMap(({ cause, isOrder, ...d }) => (cause === "owner" || isOrder ? [] : [{ ...d, cause, corrected: correctedBy(d.run, d.at) }]));
   return { commands, decisions, exchanges, asks, seen };
 }
 
@@ -226,5 +250,5 @@ export function turnSender(commands: Command[], run: string, afterMs: number, st
   if (!near.length) return null;
   const before = near.filter((c) => +c.at <= startedMs);
   const sent = before.length ? before : near;
-  return sent.some((c) => c.cause === "owner") ? "owner" : "twin";
+  return sent.some((c) => c.cause === "owner" || c.isOrder) ? "owner" : "twin";
 }

@@ -7,6 +7,7 @@ import { renderBrief, renderTodo, type Viewer } from "./lib/brief.ts";
 import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
 import { loadOwnerCommand, runOwnerCommand } from "./lib/command.ts";
+import { ORDER_FLAG } from "./lib/decisions.ts";
 import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, unmetRequirement } from "./lib/collector.ts";
 import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
 import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, markTold, markVerify, notifyDone, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
@@ -127,13 +128,18 @@ async function followupCmd(args: string[]) {
     }
     return args[i - 1] !== "--pick";
   });
-  const fixAt = rest.slice(0, 2).indexOf("--fix");
-  if (fixAt >= 0) rest.splice(fixAt, 1);
+  const lead = (name: string) => {
+    const at = rest.slice(0, 3).indexOf(name);
+    if (at >= 0) rest.splice(at, 1);
+    return at >= 0;
+  };
+  const fix = lead("--fix");
+  lead(ORDER_FLAG);
   const [id, ...message] = rest;
-  if (!id) throw new Error("ใช้: followup <id> [--fix] [--approve push,shared-write,delete] [--secret <name>[,<name>]] [--pick l1=B] [--take] <ข้อความ | < stdin>");
+  if (!id) throw new Error("ใช้: followup <id> [--owner] [--fix] [--approve push,shared-write,delete] [--secret <name>[,<name>]] [--pick l1=B] [--take] <ข้อความ | < stdin>");
   const text = message.join(" ").trim() || (process.stdin.isTTY || picks.length ? "" : (await Bun.stdin.text()).trim());
   if (!text && !picks.length) throw new Error("ต้องมีข้อความ ทาง argument หรือ stdin");
-  const { queued, view } = await followup(id, approve, text, { take, secrets, fix: fixAt >= 0, picks: picks.map(parsePick) });
+  const { queued, view } = await followup(id, approve, text, { take, secrets, fix, picks: picks.map(parsePick) });
   console.log(queued ? `เข้าคิวแล้ว จะส่งต่อทันทีที่ turn ${view.turn} จบ · รอผล: bun twin.ts wait ${id}` : `ส่ง turn ${view.turn} แล้ว · รอผล: bun twin.ts wait ${id}`);
 }
 
@@ -734,7 +740,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       console.log(describe(await waitFor(id)));
     },
   },
-  followup: { help: "followup <id> [--fix] [--approve gates] [--secret names] [--pick l1=B] [--take] <ข้อความ>  ส่ง turn ถัดไป (--fix เมื่อเจ้าของส่งงานกลับไปแก้เพราะผลผิด; อนุมัติ gate เฉพาะ turn นั้น; --secret เพิ่ม secret ให้งานตั้งแต่ turn นี้; --pick แบบที่เจ้าของเลือกให้ส่วนที่ ล็อก ไว้ ซ้ำได้ ผสมได้ด้วย + เช่น l1=A+C; --take รับงานของ session อื่น)", run: followupCmd },
+  followup: { help: "followup <id> [--owner] [--fix] [--approve gates] [--secret names] [--pick l1=B] [--take] <ข้อความ>  ส่ง turn ถัดไป (--owner เมื่อส่งต่อคำที่เจ้าของสั่งหรือเลือกแล้ว ไม่ใช่ตัดสินแทน; --fix เมื่อเจ้าของส่งงานกลับไปแก้เพราะผลผิด; อนุมัติ gate เฉพาะ turn นั้น; --secret เพิ่ม secret ให้งานตั้งแต่ turn นี้; --pick แบบที่เจ้าของเลือกให้ส่วนที่ ล็อก ไว้ ซ้ำได้ ผสมได้ด้วย + เช่น l1=A+C; --take รับงานของ session อื่น)", run: followupCmd },
   told: {
     help: "told <id> <turn>  จดว่าแชทที่ส่งงานรู้แล้วว่าเจ้าของตอบ turn นี้จากหน้าเว็บ (แถบใช้เอง)",
     run: async ([id, turn]) => {
@@ -742,7 +748,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       markTold(id, Number(turn));
     },
   },
-  close: { help: "close <id> [--discard] [--stop] [--take]  ลบ worktree + branch local ของงาน", run: closeCmd },
+  close: { help: "close <id> [--owner] [--discard] [--stop] [--take]  ลบ worktree + branch local ของงาน (--owner เมื่อเจ้าของสั่งปิด)", run: closeCmd },
   take: {
     help: "take <id>  ย้ายงานของ session อื่นมาเป็นของ session นี้",
     run: async ([id]) => {

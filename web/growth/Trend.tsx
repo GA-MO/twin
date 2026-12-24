@@ -97,17 +97,3 @@ export function Trend({ data, now }: { data: GrowthData; now: number }) {
     </section>
   );
 }
-
-export function Spark({ data }: { data: GrowthData }) {
-  const points = pointsOf(data.weeks);
-  const last = points.at(-1);
-  if (!last || points.length < 2) return null;
-  return (
-    <span className="spark" aria-hidden="true">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-        <path d={curve(points)} />
-      </svg>
-      <i style={at(last)} />
-    </span>
-  );
-}

@@ -102,6 +102,8 @@ When a run's work lands, add a line to the `## Story` of the note it served, wit
 
 A run whose branch is already merged into develop/uat/sit/main can be closed without asking; `bun twin.ts daily` also closes those every morning.
 
+When a followup or a close carries out what the owner said or picked, add `--owner` right after the command (`followup <id> --owner "…"`). Leave it out when you decided for them. The Growth page counts every followup without it as a decision you made for the owner.
+
 A followup sent while the worker is still running is queued and starts the moment the current turn ends. To change direction now, `close --stop` is the only interrupt.
 
 Approval holds for that one turn only. Production is not a gate and cannot be approved through dispatch: the owner deploys production from their own session.

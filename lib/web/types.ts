@@ -1,5 +1,5 @@
 import type { Action } from "../decisions.ts";
-import type { ROUTES } from "../fixes.ts";
+import type { Lesson } from "../lessons.ts";
 import type { Word } from "../ledger.ts";
 import type { FaceLook } from "../looks.ts";
 import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.ts";
@@ -132,9 +132,11 @@ export type Round = { date: string; what: string[] } & ({ word: "early"; daysLef
 
 export type WorkKind = { kind: string; runs: number; right: number };
 
-export type Fix = { keys: string[]; title: string; route: (typeof ROUTES)[number]; change: string; check: string; said: { text: string; at: number; project: string | null }[] };
+export type Fix = { keys: string[]; lesson: string | null; title: string; change: string; check: string };
 
-export type GrowthData = { weeks: Week[]; word: Word; rounds: Round[]; weakest: WorkKind[]; did: { action: Action; count: number }[]; trust: { made: number; changed: number }; fixes: Fix[]; faults: { all: number; covered: number } };
+export type Teach = { file: string; title: string; words: string };
+
+export type GrowthData = { weeks: Week[]; word: Word; rounds: Round[]; weakest: WorkKind[]; did: { action: Action; count: number }[]; changed: number; asked: number[]; trust: { made: number; changed: number }; lessons: Lesson[]; again: { week: number; before: number }; fixes: Fix[]; teach: Teach[] };
 
 export type Decided = { id: string; at: number; action: Action; run: string | null; project: string | null; title: string; asked: Spoken | null; reported: Spoken | null; gates: string[]; said: Spoken | null; changed: { at: number; said: string } | null };
 

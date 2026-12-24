@@ -6,6 +6,7 @@ import "./projects/projects.css";
 import "./profile/profile.css";
 import "./notes/notes.css";
 import "./growth/growth.css";
+import "./growth/sky.css";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { FaceLook } from "../lib/looks.ts";
@@ -120,7 +121,7 @@ function App() {
           {page === "live" && <LivePage job={query.get("job")} />}
           {page === "projects" && <ProjectsPage />}
           {page === "notes" && <NotesPage note={query.get("note")} />}
-          {page === "growth" && <GrowthPage fix={query.get("fix")} did={query.get("did")} at={query.get("at")} />}
+          {page === "growth" && <GrowthPage lesson={query.get("lesson")} isTeach={query.has("teach")} did={query.get("did")} at={query.get("at")} />}
           {page === "profile" && (
             <ChooseLookContext value={chooseLook}>
               <ProfilePage read={query.get("read")} />

@@ -1,4 +1,5 @@
-import type { Decided, Fix, GrowthData, Round, Week } from "../../lib/web/types.ts";
+import type { Lesson } from "../../lib/lessons.ts";
+import type { Decided, GrowthData, Round, Week } from "../../lib/web/types.ts";
 import { dayName, daysAgo, localDay, plural } from "../format.ts";
 
 const KINDS: Record<string, string> = {
@@ -38,26 +39,36 @@ export function resultOf(round: Round): string {
 
 export const verdictOf = (round: Round) => ({ better: "Better", worse: "Worse", unclear: "Too close to call", thin: "", early: "" })[round.word];
 
-const ROUTES: Record<Fix["route"], string> = {
-  rule: "Changes one of its rules",
-  mode: "Changes what it knows about you",
-  skill: "Changes one of its skills",
-  contract: "Changes what workers are told",
-  collector: "Changes what it reads",
-  engine: "Changes how it works",
-  project: "Only for one project",
-};
+export const improvePrompt = (title: string) => `Improve: fix only this draft from state/reflect/proposals.json: "${title}"`;
 
-export function reachOf({ route, said }: Pick<Fix, "route" | "said">): string {
-  const projects = new Set(said.map((s) => s.project));
-  const [only] = projects;
-  return route === "project" && projects.size === 1 && only ? `Only for ${only}` : ROUTES[route];
+export const draftPrompt = ({ id, mistake }: Pick<Lesson, "id" | "mistake">) => `Improve: draft a fix for one repeated mistake, "${mistake}" (cause ${id} in state/reflect/tags.jsonl). Show me the draft before you change anything.`;
+export const teachPrompt = (file: string) => `Improve: handle only this feedback note: notes/${file}`;
+
+export const FULL_DAYS = 14;
+
+export const timesSaid = ({ events }: Pick<Lesson, "events">) => events.filter((e) => e.kind === "said").length;
+
+export const cameBack = ({ events }: Pick<Lesson, "events">) => events.some((e, i) => e.kind === "changed" && events.slice(i + 1).some((after) => after.kind === "said"));
+
+export const titleOf = ({ isLearned, habit, mistake }: Pick<Lesson, "isLearned" | "habit" | "mistake">) => (isLearned ? habit : mistake);
+
+export const daysOf = ({ days }: Pick<Lesson, "days">) => `${days} of ${FULL_DAYS} days`;
+
+export function standing(l: Lesson): string {
+  if (l.isLearned) return plural(l.days, "day");
+  if (cameBack(l)) return "Came back";
+  const times = timesSaid(l);
+  return times === 1 ? "Said once" : `Said ${times} times`;
 }
 
-export const covers = ({ all, covered }: GrowthData["faults"], count: number, name: string) =>
-  `${count === 1 ? "It covers" : "They cover"} ${covered === all ? (all === 2 ? "both" : `all ${all}`) : `${covered} of the ${all}`} times ${name} got something wrong in two weeks.`;
+export function learnedLine(learned: number, all: number, name: string): { count: string; rest: string } {
+  if (!all) return { count: "Nothing", rest: " taught yet." };
+  if (!learned) return all === 1 ? { count: "The one thing", rest: ` you taught ${name} has not stuck yet.` } : { count: "None", rest: ` of the ${all} things you taught ${name} has stuck yet.` };
+  if (learned === all) return { count: `${all === 1 ? "The one thing" : `All ${all} things`}`, rest: ` you taught ${name} ${all === 1 ? "has" : "have"} stuck.` };
+  return { count: `${learned}`, rest: ` of the ${all} things you taught ${name} ${learned === 1 ? "has" : "have"} stuck.` };
+}
 
-export const improvePrompt = (title: string) => `Improve: fix only this draft from state/reflect/proposals.json: "${title}"`;
+export const byTimes = (lessons: Lesson[]) => lessons.toSorted((a, b) => timesSaid(b) - timesSaid(a) || a.days - b.days);
 
 export type Point = { x: number; y: number; week: Week; percent: number };
 
@@ -116,16 +127,11 @@ export function placeOf(date: string, points: Point[]): { x: number; y: number }
 }
 
 type Action = Decided["action"];
-export type Kind = Action | "all";
+export type Kind = Action | "all" | "check";
 
-export const DID: Record<Action, [string, string]> = {
-  close: ["job closed", "jobs closed"],
-  approve: ["request approved", "requests approved"],
-  answer: ["question answered", "questions answered"],
-  dispatch: ["job sent out", "jobs sent out"],
-};
 export const KINDS_DONE = ["answer", "approve", "close", "dispatch"] as const satisfies Action[];
-export const kindIn = (text: string | null): Kind | null => (text === "all" ? text : (KINDS_DONE.find((k) => k === text) ?? null));
+export const kindIn = (text: string | null): Kind | null => (text === "all" || text === "check" ? text : (KINDS_DONE.find((k) => k === text) ?? null));
+export const isKind = (d: Pick<Decided, "action" | "asked">, kind: Kind) => kind === "all" || (kind === "check" ? d.action === "answer" && d.asked !== null : d.action === kind);
 export const total = (did: GrowthData["did"]) => did.reduce((n, d) => n + d.count, 0);
 
 export const DEEDS: Record<Action, string> = { answer: "Answered", approve: "Approved", close: "Closed", dispatch: "Sent out" };

@@ -74,6 +74,8 @@ Read `docs/design.md` first: its decisions hold unless the evidence below breaks
 
 "Improve: fix only …" (the web page's Fix this button) names one draft by its title. Do steps 1 to 8 for that draft only: find it in `state/reflect/proposals.json`, check it against its quotes, and leave the other drafts alone. End the commit message with one trailer line per key of that draft, `Fixed-miss: <key>`. The trailers close this draft and keep the others open; an `improve:` commit without them closes every draft.
 
+"Improve: draft a fix for one repeated mistake" (Draft a fix) names a cause: read its lines in `state/reflect/tags.jsonl`, draft one change by the ladder above, show it, and land it only on the owner's yes, with a `Fixed-miss:` line per key of that cause. "Improve: handle only this feedback note" (Teach) names one note: do steps 1 to 8 for that note only, end the commit with `Fixed-miss: none` so the drafts stay open, and set the note to `status: done`.
+
 ## Measuring on demand
 
 "eval", "วัดผล", "พังไหม": run `bun twin.ts eval` and relay its lines as they are. "ดีขึ้นไหม", "แย่ลงไหม": answer from the audit's main number (`bun twin.ts sync audit`, then `state/audit/index.md`). "รัน eval ชุดเต็ม", "วัดเต็ม": `bun twin.ts eval full`, which takes tens of minutes of the machine; run it only when the owner asks, and relay its few lines.

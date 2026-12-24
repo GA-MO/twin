@@ -51,11 +51,11 @@ Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, 
 <table>
   <tr>
     <td width="50%"><img alt="The Notes page: the notes that need you come first, with one note open beside the list." src="site/public/web/notes.webp"></td>
-    <td width="50%"><img alt="The Growth page: the share of jobs that needed nothing more from you rises from 45% to 84% in eight weeks, with what to fix next." src="site/public/web/growth.webp"></td>
+    <td width="50%"><img alt="The Growth page: 12 of the 17 things you taught your agent have stuck, drawn as dots around it, with what to do next." src="site/public/web/growth.webp"></td>
   </tr>
   <tr>
     <td valign="top"><b>Notes</b><br>What needs you, what you decided and why. Search all of it, and mark things done.</td>
-    <td valign="top"><b>Growth</b><br>Whether your agent is getting better, what to fix next, and every answer it gave for you.</td>
+    <td valign="top"><b>Growth</b><br>What you taught your agent, what it still gets wrong, and every answer it gave for you.</td>
   </tr>
 </table>
 

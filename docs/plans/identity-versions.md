@@ -61,14 +61,14 @@ Size: กลาง. One run, one reviewer.
 One limit has to be on the line: a verdict is about the week, not only the version. When the main model or the Claude Code version changed in the same window, the line says so instead of giving credit. The 23 Dec cut is already such a case: the main model changed to claude-opus-5-6 on 22 Dec.
 
 **On the Growth page.** Owner, 24 Dec: "ต้องแก้ ui web ไหม" → "ใส่ plan". The page already lists each improve round with its result before and after, but not what the round changed, so the result and its cause are in two places.
-- Clicking a round opens the sheet a drafted fix already opens there, with what changed in it: each rule, red line, autonomy level or prose section, old text beside new. A changed autonomy level or red line comes first. No new page, no new entry in the menu.
-- What a round changed is the identity just before its first commit against the identity at its last one. Rounds from before versions had names are matched by time, so their list may hold an edit made the same day outside the round; the sheet says so for those.
+- Clicking a round on the Trend view opens a card like the one a lesson opens there, with what changed in it: each rule, red line, autonomy level or prose section, old text beside new. A changed autonomy level or red line comes first. No new page, no new entry in the menu.
+- What a round changed is the identity just before its first commit against the identity at its last one. Rounds from before versions had names are matched by time, so their list may hold an edit made the same day outside the round; the card says so for those.
 - A round that changed only engine code says nothing about the owner changed, and lists its commits.
 - The page only shows. Taking a part back stays in chat, where the agent can say what else it touches; there is no button for it.
 - The model-change note above appears here too, beside the result.
-- Before building: one still of the opened sheet with the real 23 Dec round (11 rules, 5 red lines, 3 levels and 17 sections changed), the longest case there is, for the owner's yes.
+- Before building: one still of the opened card with the real 23 Dec round (11 rules, 5 red lines, 3 levels and 17 sections changed), the longest case there is, for the owner's yes.
 
-Done when: a version older than 7 days shows its verdict, a newer one shows the days left, and the 23 Dec version carries the model change beside its verdict. On the Growth page the 23 Dec round opens to the same entries as `identity diff`, an engine-only round says so, and the sheet is checked in Chrome at 375, 768 and 1280.
+Done when: a version older than 7 days shows its verdict, a newer one shows the days left, and the 23 Dec version carries the model change beside its verdict. On the Growth page the 23 Dec round opens to the same entries as `identity diff`, an engine-only round says so, and the card is checked in Chrome at 375, 768 and 1280.
 
 Size: กลาง. One run, one reviewer.
 

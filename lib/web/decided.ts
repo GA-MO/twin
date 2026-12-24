@@ -6,7 +6,7 @@ import { readTurn, readRunFile, RUNS, type Run } from "../dispatch.ts";
 import { type LedgerDecision, WINDOW_DAYS } from "../ledger.ts";
 import { redact } from "../transcript.ts";
 import { plainSlug, sentWords, spoken, titleOf, type Turn, turnsOf } from "./brief.ts";
-import { ledger } from "./growth.ts";
+import { ledger } from "./days.ts";
 import { blank, needOf } from "./jobs.ts";
 import type { Decided } from "./types.ts";
 

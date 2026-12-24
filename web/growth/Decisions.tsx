@@ -1,15 +1,20 @@
 import type { Decided, GrowthData } from "../../lib/web/types.ts";
 import { useGet } from "../feed.ts";
 import { claudeLink, useMe } from "../me.ts";
+import { plural } from "../format.ts";
 import { useGo } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Bubble } from "../ui/Bubble.tsx";
 import { useIsWide } from "../ui/wide.ts";
-import { approvedOf, changedOf, changePrompt, DEEDS, type Kind, KINDS_DONE, momentOf, total, whenOf } from "./words.ts";
+import { type Vars } from "./Story.tsx";
+import { approvedOf, changedOf, changePrompt, DEEDS, isKind, type Kind, KINDS_DONE, momentOf, total, whenOf } from "./words.ts";
 
-function Row({ d, kind, now, isOn, onOpen }: { d: Decided; kind: Kind; now: number; isOn: boolean; onOpen(): void }) {
+const LATE_ROWS = 12;
+
+function Row({ d, at, kind, now, isOn, onOpen }: { d: Decided; at: number; kind: Kind; now: number; isOn: boolean; onOpen(): void }) {
+  const style: Vars = { "--i": at };
   return (
-    <li>
+    <li className={at < LATE_ROWS ? "g-late" : ""} style={style}>
       <button className={`step ${d.changed ? "worse" : ""}`} aria-current={isOn ? "true" : undefined} onClick={onOpen}>
         <i />
         <b>{d.title}</b>
@@ -59,19 +64,19 @@ function LoadingRows() {
   );
 }
 
-export function Decisions({ did, kind, at, now }: Pick<GrowthData, "did"> & { kind: Kind; at: string | null; now: number }) {
+export function Decisions({ did, trust, kind, at, now }: Pick<GrowthData, "did" | "trust"> & { kind: Kind; at: string | null; now: number }) {
   const go = useGo();
   const isWide = useIsWide();
   const { name } = useMe();
   const got = useGet<Decided[]>("/api/decided", total(did));
   if (got.state === "failed") return <Failed why={got.why} retry={got.retry} />;
   const all = got.state === "ready" ? got.data : null;
-  const rows = all?.filter((d) => kind === "all" || d.action === kind) ?? [];
+  const rows = all?.filter((d) => isKind(d, kind)) ?? [];
   const picked = rows.find((d) => d.id === at);
   const shown = picked ?? (isWide ? rows[0] : undefined);
   const back = (
     <button className={isWide ? "btn" : "btn plain back"} onClick={() => go("growth")}>
-      {isWide ? "Back to the trend" : "Back"}
+      Back
     </button>
   );
   const open = (d: Decided) => go("growth", { did: kind, at: d.id });
@@ -81,30 +86,45 @@ export function Decisions({ did, kind, at, now }: Pick<GrowthData, "did"> & { ki
       {!isWide && back}
       <div className="heads">
         <div className="top">
-          <h1>
-            {name} decided {total(did)} things for you this week.
-          </h1>
-          <p>{all && changedOf(all)}</p>
+          {kind === "check" ? (
+            <>
+              <h1>
+                {name} answered {all ? plural(rows.length, "question") : "questions"} this week.
+              </h1>
+              <p>A worker asked, and {name} answered for you.</p>
+            </>
+          ) : (
+            <>
+              <h1>
+                {name} decided {plural(total(did), "thing")} for you this week.
+              </h1>
+              <p>
+                {all && changedOf(all)} {all && trust.made > 0 && `In 30 days, ${trust.changed || "none"} of ${trust.made}.`}
+              </p>
+            </>
+          )}
         </div>
         {isWide && back}
       </div>
-      <div className="tabs" role="group" aria-label="Kind of decision">
-        {(["all", ...KINDS_DONE] as const).map((k) => {
-          const n = k === "all" ? total(did) : (did.find((d) => d.action === k)?.count ?? 0);
-          return (
-            <button key={k} aria-pressed={k === kind} disabled={!n} onClick={() => go("growth", { did: k })}>
-              {k === "all" ? "All" : DEEDS[k]}
-              <i>{n}</i>
-            </button>
-          );
-        })}
-      </div>
+      {kind !== "check" && (
+        <div className="tabs" role="group" aria-label="Kind of decision">
+          {(["all", ...KINDS_DONE] as const).map((k) => {
+            const n = k === "all" ? total(did) : (did.find((d) => d.action === k)?.count ?? 0);
+            return (
+              <button key={k} aria-pressed={k === kind} disabled={!n} onClick={() => go("growth", { did: k })}>
+                {k === "all" ? "All" : DEEDS[k]}
+                <i>{n}</i>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="pair">
         {all ? (
           <div className="steps">
-            <ul>
-              {rows.map((d) => (
-                <Row key={d.id} d={d} kind={kind} now={now} isOn={d === shown} onOpen={() => open(d)} />
+            <ul key={kind}>
+              {rows.map((d, i) => (
+                <Row key={d.id} d={d} at={i} kind={kind} now={now} isOn={d === shown} onOpen={() => open(d)} />
               ))}
             </ul>
           </div>

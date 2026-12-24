@@ -1,3 +1,4 @@
+import { type Lesson, LEARNED_DAYS } from "../../lib/lessons.ts";
 import type { Brief, Decided, Engine, GrowthData, Job, JobDetail, LiveData, Me, NoteDetail, NoteKind, NoteRow, NoteStatus, NotesData, PageData, ProfileData, ProjectsData, Sub, Week } from "../../lib/web/types.ts";
 
 const MINUTE = 60_000;
@@ -107,6 +108,25 @@ export function sampleAt(now: number): Sample {
   const details = Object.fromEntries(rows.map((n): [string, NoteDetail] => [n.file, { note: n, source: null, parts: null, html: paper, media: [], more: 0, docs: [], mentions: [] }]));
 
   const week = (back: number, runs: number, right: number, wrong: number): Week => ({ from: day(-7 * back - 6), to: day(-7 * back), runs, right, wrong, more: runs - right - wrong });
+  const lesson = (id: string, days: number, mistake: string, short: string, habit: string, times: number, fix: string[] | null = null): Lesson => ({
+    id,
+    mistake,
+    short,
+    habit,
+    days,
+    isLearned: days >= LEARNED_DAYS,
+    fix,
+    events: Array.from({ length: times }, (_, i) => ({ kind: "said", at: ago((days + (times - 1 - i) * 6) * DAY), project: "booking-site", text: "The gap under the title is off again." })),
+  });
+  const habits = ["Read every comment on the design", "Fix small things right away", "Look at the page before saying it is done", "Fix it everywhere, not in one place", "Bring choices that are ready to pick", "Close browser tabs when done", "Try a tool before judging it", "Match the other pages", "Ask once, before a long job", "Test the longest name on every button", "Keep the design you approved", "Say what is left, not only what is done"];
+  const lessons = [
+    lesson("spacing", 3, "Spacing was off from the design", "Spacing is off", "Match the spacing in the design", 3, ["spacing", "spacing-2", "spacing-3"]),
+    lesson("branch", 5, "Answered about the wrong branch", "Wrong branch", "Read the branch name first", 2, ["branch", "branch-2"]),
+    lesson("extra", 9, "Added a button you did not ask for", "Added extras", "Add only what you asked for", 2),
+    lesson("phone", 11, "Fixed on desktop, still broken on phone", "Broken on phone", "Try it on a phone too", 1),
+    lesson("long", 12, "Wrote a long answer to a short question", "Long answers", "Keep answers short", 1),
+    ...habits.map((habit, i) => lesson(`habit-${i}`, 15 + i * 3, habit, habit, habit, 1)),
+  ];
   const growth: GrowthData = {
     weeks: [week(7, 11, 5, 4), week(6, 14, 7, 4), week(5, 12, 7, 3), week(4, 16, 9, 4), week(3, 15, 10, 3), week(2, 18, 12, 3), week(1, 17, 12, 3), week(0, 19, 16, 1)],
     word: "better",
@@ -127,11 +147,18 @@ export function sampleAt(now: number): Sample {
       { action: "dispatch", count: 6 },
     ],
     trust: { made: 126, changed: 5 },
+    changed: 1,
+    asked: [ago(3 * DAY), ago(DAY), ago(DAY / 2)],
+    again: { week: 2, before: 5 },
     fixes: [
-      { keys: ["spacing", "spacing-2", "spacing-3"], title: "Compare the spacing with the design before it reports", route: "contract", change: "Workers lay the screen over the design at each width.", check: "No spacing complaint in the next 10 screens.", said: [{ text: "The gap under the title is off again.", at: ago(DAY), project: "booking-site" }] },
-      { keys: ["branch", "branch-2"], title: "Read the branch name before it answers a question about it", route: "rule", change: "It checks the branch first.", check: "Two weeks with no wrong branch.", said: [{ text: "That is on develop, not main.", at: ago(3 * DAY), project: "api-gateway" }] },
+      { keys: ["spacing", "spacing-2", "spacing-3"], lesson: "spacing", title: "Compare the spacing with the design before it reports", change: "Every screen is laid over the design at each width before you see it.", check: "" },
+      { keys: ["branch", "branch-2"], lesson: "branch", title: "Read the branch name before it answers a question about it", change: "It reads the branch name before it answers.", check: "" },
     ],
-    faults: { all: 6, covered: 5 },
+    teach: [
+      { file: `${day(-2)}-feedback-dates.md`, title: "Write dates with the month's name", words: "03/04 can be read two ways" },
+      { file: `${day(-5)}-feedback-tables.md`, title: "Keep tables under five columns", words: "I cannot read this on my phone" },
+    ],
+    lessons,
   };
 
   const known = (topic: string, sure: number) => ({ topic, sure });

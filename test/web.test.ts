@@ -655,7 +655,7 @@ test("every look has a picture for each character in every mood", async () => {
   }
 });
 
-test("Growth counts the week, shows each drafted fix with the owner's words, and Not this one is kept until it is undone", async () => {
+test("Growth counts the week, shows each lesson with its fix and the feedback nobody handled yet, and Not this one is kept until it is undone", async () => {
   const run = (id: string, touch: "none" | "more" | "fix", kind: string) => ({ id, project: "harbor", kind, touch, settled: true, dropped: false });
   const day = (ago: number, runs: unknown[], decisions: unknown[] = []) => JSON.stringify({ date: localDate(daysBack(ago)), prompts: 1, goAheads: 0, corrections: 0, chases: 0, asks: 0, model: null, version: null, decisions, recommended: [], runs });
   const decision = (action: string) => ({ at: daysBack(1).toISOString(), action, run: null, cause: "notification", correctedAt: null, corrected: null });
@@ -663,7 +663,9 @@ test("Growth counts the week, shows each drafted fix with the owner's words, and
   const miss = (key: string, said: string) => ({ key, kind: "sent-back", at: daysBack(2).toISOString(), project: "harbor", said, context: "" });
   s.write("state/audit/misses.json", JSON.stringify([miss("r/turn-2", 'They said "the button moved"'), miss("q/turn-2", "again"), miss("z/turn-2", "changed my mind"), { key: 7 }]));
   s.write("state/reflect/tags.jsonl", ["r/turn-2", "q/turn-2", "z/turn-2"].map((key) => JSON.stringify({ key, at: daysBack(2).toISOString(), project: "harbor", rule: null, cause: "c", agentFault: key !== "z/turn-2" })).join("\n"));
-  s.write("state/reflect/proposals.json", JSON.stringify({ at: daysBack(1).toISOString(), handled: null, basedOn: [], proposals: [{ title: "Look before handing over", keys: ["r/turn-2", "q/turn-2"], rule: null, route: "engine", level: "check", check: "-", change: "Open it first" }] }));
+  s.write("state/reflect/proposals.json", JSON.stringify({ at: daysBack(1).toISOString(), handled: null, basedOn: [], proposals: [{ title: "Look before handing over", keys: ["r/turn-2", "q/turn-2"], rule: null, route: "engine", level: "check", check: "-", change: "Open it first", plain: "It opens the page first" }] }));
+  s.write(`notes/${localDate(daysBack(1))}-feedback-lines.md`, `---\nkind: feedback\nstatus: open\n---\n# No lines around boxes\n\n"the lines make it look cheap"\n`);
+  s.write(`notes/${localDate(daysBack(1))}-feedback-old.md`, `---\nkind: feedback\nstatus: done\n---\n# Handled\n`);
 
   const growth = watch("growth");
   const first = await growth.until((m) => m.ok);
@@ -671,8 +673,10 @@ test("Growth counts the week, shows each drafted fix with the owner's words, and
   expect(first.data.weeks.map((w) => [w.runs, w.right, w.wrong, w.more]).slice(-2)).toEqual([[1, 1, 0, 0], [3, 1, 1, 1]]);
   expect(first.data.weakest).toEqual([{ kind: "design", runs: 3, right: 1 }]);
   expect(first.data.did.filter((d) => d.count).map((d) => d.action).sort()).toEqual(["answer", "close"]);
-  expect(first.data.faults).toEqual({ all: 2, covered: 2 });
-  expect(first.data.fixes).toMatchObject([{ title: "Look before handing over", check: "", said: [{ text: "the button moved", project: "harbor" }, { text: "again" }] }]);
+  expect(first.data.lessons).toMatchObject([{ id: "c", mistake: "C", days: 2, isLearned: false, fix: ["r/turn-2", "q/turn-2"] }]);
+  expect(first.data.again).toEqual({ week: 1, before: 0 });
+  expect(first.data.teach).toEqual([{ file: `${localDate(daysBack(1))}-feedback-lines.md`, title: "No lines around boxes", words: "the lines make it look cheap" }]);
+  expect(first.data.fixes).toMatchObject([{ title: "Look before handing over", check: "", change: "It opens the page first", lesson: "c" }]);
 
   const keys = first.data.fixes[0]!.keys;
   expect(await (await post("/api/fix", { keys, act: "decline" })).json()).toEqual({ ok: true });

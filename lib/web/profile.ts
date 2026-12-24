@@ -4,7 +4,7 @@ import { type Identity, readIdentity } from "../identity.ts";
 import { HOME, loadProfile, type Profile, ROOT } from "../profile.ts";
 import { readSkills, type Skill } from "../skills.ts";
 import { savedCopies } from "./git.ts";
-import { firstDay } from "./growth.ts";
+import { firstDay } from "./days.ts";
 import type { Connection, Failure, MayColumn, ProfileData, SkillRow } from "./types.ts";
 import type { Service, Usage } from "./usage.ts";
 

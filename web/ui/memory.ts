@@ -1,4 +1,4 @@
-const KEPT = { offered: () => localStorage, updatedFrom: () => sessionStorage };
+const KEPT = { offered: () => localStorage, checked: () => localStorage, learned: () => localStorage, updatedFrom: () => sessionStorage };
 type Key = keyof typeof KEPT;
 
 export function recall(key: Key): string | null {
