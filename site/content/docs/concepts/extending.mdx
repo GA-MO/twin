@@ -137,6 +137,8 @@ export default definePage({
 </script>
 ```
 
+A source can hold a wish instead of an address. `ask` says what to find, `shape` says what comes back, and Claude searches the web for it once a day. It sees only the wish, the date, what it found before, and the email address of your Claude account, which Claude Code adds to every request. `twin.store.set("cups", 5)` keeps a value in `profile/pages/<name>/store/`, one file for each key.
+
 The page runs in a frame of its own. It cannot reach the internet, the rest of the web page, or anything outside `uses` and `can`. Every name it may use is in [`reference.md`](https://github.com/GA-MO/twin/blob/main/.claude/skills/mod/reference.md) of the skill. Those names stay the same across updates, and a release that breaks one is stopped by a test.
 
 `page.ts` runs on your computer with your rights, like a command or a collector. Do not copy one from someone you do not trust.

@@ -34,7 +34,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | The owner's other computers: sync identity, notes and journal now, or join one (`machines join <url>`) | `bun twin.ts machines`; the version not in use after both changed the same lines: `profile/conflicts/` (merge what the owner picks, then delete the copy) |
 | Fresh data now | `bun twin.ts sync <collector>` (names = files in `collectors/` and `profile/collectors/`) |
 | The owner's own commands, collectors, skills and instructions | `profile/commands/`, `profile/collectors/`, `profile/skills/`, `profile/CLAUDE.md` (see "The owner's own additions") |
-| The owner's own web pages, characters and buttons, and which of them are paused | `bun twin.ts page`, `bun twin.ts look`, `state/mods/index.md` |
+| The owner's own web pages, characters and buttons, and which of them are paused | `bun twin.ts page`, `bun twin.ts look`, `state/mods/index.md`; their earlier versions: `bun twin.ts mod log <name>` |
 
 A collector that is off is off in the profile: `bun twin.ts profile collector.<name>=on`. Calendar and inbox work only on macOS; projects and deps need `devRoot`.
 

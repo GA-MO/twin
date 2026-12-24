@@ -34,7 +34,7 @@ Only `title` is required, up to 60 characters.
 |---|---|
 | `uses` | names under Data |
 | `can` | names under Actions; anything else is refused |
-| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (120), `run`. Each one runs and fails alone. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes |
+| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (60), `run`; or a wish that Claude looks for, see Sources that look. Each one runs and fails alone. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes |
 | `on` | handlers for Events, run with the page closed too |
 | `actions` | its own actions, run after a press; `confirm: true` asks first |
 
@@ -42,7 +42,7 @@ Only `title` is required, up to 60 characters.
 
 ## Inside the page
 
-`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no storage, no pop-ups and no frames inside it: data comes through `twin`.
+`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no `localStorage` (use `twin.store`), no pop-ups and no frames inside it: data comes through `twin`.
 
 ```js
 const stop = twin.on(({ jobs, about, sources, path }) => draw(jobs, sources.beans));
@@ -52,16 +52,50 @@ twin.send("table.ready", { table: 4 });
 twin.path = "table/4";
 ```
 
-- `twin.on(fn)` calls `fn` at once and each time something changes. A source is `{ value, at, failed }`: `value` is the last good one or `null`, `at` its time in ms, `failed` is `null` or `{ why, since }`.
+- `twin.on(fn)` calls `fn` at once and each time something changes. A source is `{ value, at, looked, failed }`: `value` is the last good one or `null`, `at` its time in ms, `looked` when it last worked (later than `at` when it found nothing new), `failed` is `null` or `{ why, since }`.
 - `twin.when(event, fn)` hears an event while the page is open.
 - `twin.do(action, input)` answers `{ state: "done", value? }`, `{ state: "declined" }` or `{ state: "failed", why }`. Show `why`.
 - `twin.send(name, data)` reaches the owner's other pages as `my:<name>`.
+- `twin.store` is what the page remembers, see Memory.
 - `twin.path` is the place inside the page. Setting it changes the address, so Back and a reload work; the new value also arrives in `twin.on`.
 - Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-wait`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-card`, `--twin-drop`, `--twin-out` (easing), `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
 - The owner's character: `about.look.twin.picture` goes straight into `<img src>`. It has no eyes: draw them at `at` (two points), `w` wide and `h` high, on a square of 64 × 64.
 - An error while the page loads or inside a `twin.on` or `twin.when` function pauses the page. An error after a press shows a line above it.
 
 `profile/pages/order.json` is a list of page names in tab order. Without it they are in alphabetical order.
+
+## Sources that look
+
+When the owner says what they want and names no site, a source holds the wish and Claude searches for it:
+
+```ts
+import { z } from "zod";
+
+sources: {
+  cafes: {
+    ask: "New cafés in Bangkok worth a visit, at most five",
+    shape: z.object({ items: z.array(z.object({ title: z.string(), why: z.string(), url: z.url(), date: z.iso.date() })) }),
+  },
+}
+```
+
+- `shape` must have `items`, each with a `url` and a `date`: show both, so the owner can open the page it came from. Write the wish in the owner's language, with how recent and how many.
+- It looks once a day; `everyMinutes` changes that, 60 at the least. One search takes one to three minutes. `twin.do("source.refresh", { source: "cafes" })` looks now, after a press: show that it is looking.
+- Only things not shown in the last 30 days come back. When a round finds nothing new, the last items stay with their `at`.
+- It gets the wish, the date and what was shown before. It cannot see the owner's data, and it can only search and read public pages.
+- Two rounds of one wish differ, and it can miss something. When there is a site the owner trusts, `run` is faster and complete. One page may use both.
+
+## Memory
+
+```js
+const cups = (await twin.store.get("cups")) ?? 0;
+const saved = await twin.store.set("cups", cups + 1);
+if (saved.state === "failed") say(saved.why);
+await twin.store.remove("cups");
+twin.store.on(({ key, value }) => draw());
+```
+
+It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. No press and no entry in `can` is needed. Use one key for each thing that changes alone, so that two computers do not change the same one.
 
 ## Data
 
@@ -90,7 +124,7 @@ Each has `name`, `id`, `at` and the field in brackets.
 
 `job.started` `job.asks` `job.stuck` `job.done` `job.closed` (`job`) · `note.added` `note.changed` `note.due` (`note`) · `todo.added` `todo.cleared` (`todo`) · `meeting.soon` (`meeting`, 10 to 20 minutes before) · `project.pushed` `project.idle` (`project`) · `lesson.again` `lesson.held` (`lesson`) · `collector.ok` `collector.failed` (`collector`) · `update.ready` (`version`) · `mod.paused` (`mod`) · `look.changed` (`look`) · `day.started` (`date`) · `my:<name>` (`from`, `data`)
 
-An open page hears them within seconds, `on` in `page.ts` at the next `sync` when no page is open. Each reaches a handler once. A handler that throws is tried three times, then the page pauses. A page does not hear what it did itself.
+An open page hears them within seconds, `on` in `page.ts` at the next `sync` when no page is open. Each reaches a handler once. A handler that throws is tried again after a minute and after five more, then the page pauses. A page does not hear what it did itself.
 
 ## Actions
 
@@ -98,13 +132,14 @@ An open page hears them within seconds, `on` in `page.ts` at the next `sync` whe
 |---|---|---|
 | `open` | `{ page, path? }`, `{ job }`, `{ note }` or `{ project }` | goes there |
 | `toast` | `{ text }` | a short message; from `on`, a notification |
-| `refresh` | `{ source? }` | runs the page's own sources now |
+| `refresh` | `{ source? }` | runs the page's own `run` sources now |
 | `look.set` | `{ look }` | changes the character |
 | `send` | `{ name, data }` | the same as `twin.send` |
 | `note.add` | `{ title, kind?, project?, due?, text? }` | adds a note, with Undo |
 | `note.status` | `{ file, status }` | with Undo |
 | `note.step` | `{ file, at, line }` from the note's `steps` | ticks or unticks it, with Undo |
 | `collector.run` | `{ name }` | runs a collector now |
+| `source.refresh` | `{ source }` with a wish | looks again now, up to three minutes |
 | `job.answer` | `{ job, text }` | asks the owner first |
 | `job.approve` | `{ job }` | asks the owner first |
 | `job.pick` | `{ job, picks: { l1: "name" } }` from the job's `needs.picks` | asks the owner first |
@@ -112,7 +147,7 @@ An open page hears them within seconds, `on` in `page.ts` at the next `sync` whe
 | `chat.open` | `{ text }` | asks first, then fills in a message in Claude |
 | `link.open` | `{ url }` | asks first, then opens a new tab |
 
-The first five run at once. The next four and the page's own actions need a real press inside the page. The rest open twin's own window over the page, in twin's words, and the owner presses there. From `on` nobody is pressing: those that ask are kept as a line for the owner, and the others run. A page that does more than 30 things an hour by itself pauses.
+The first five run at once. The next five and the page's own actions need a real press inside the page. The rest open twin's own window over the page, in twin's words, and the owner presses there. From `on` nobody is pressing: those that ask are kept as a line for the owner until the job moves on, `source.refresh` is refused, and the others run. Text that looks like a password or a key is refused. A page that does more than 30 things an hour by itself pauses.
 
 ## Buttons
 

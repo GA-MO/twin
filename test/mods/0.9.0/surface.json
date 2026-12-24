@@ -3097,6 +3097,55 @@
     "date"
    ],
    "additionalProperties": false
+  },
+  "source <name>": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "value": {},
+    "at": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "looked": {
+     "type": [
+      "number",
+      "null"
+     ]
+    },
+    "failed": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "why": {
+         "type": "string"
+        },
+        "since": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "why",
+        "since"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "value",
+    "at",
+    "looked",
+    "failed"
+   ],
+   "additionalProperties": false
   }
  },
  "takes": {
@@ -3328,6 +3377,21 @@
    },
    "required": [
     "name"
+   ],
+   "additionalProperties": false
+  },
+  "action source.refresh": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "maxLength": 200,
+     "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    }
+   },
+   "required": [
+    "source"
    ],
    "additionalProperties": false
   },
@@ -3934,6 +3998,7 @@
   "note.status": "undo",
   "note.step": "undo",
   "collector.run": "undo",
+  "source.refresh": "undo",
   "job.answer": "ask",
   "job.approve": "ask",
   "job.pick": "ask",

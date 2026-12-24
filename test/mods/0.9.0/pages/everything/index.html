@@ -23,5 +23,10 @@
   $("water").onclick = async () => ($("said").textContent = JSON.stringify(await twin.do("water")));
   $("deep").onclick = () => { twin.path = "deeper/still"; };
   void twin.send;
+  const off = twin.store.on(({ key, value }) => ($("said").textContent = `${key} ${value}`));
+  const seen = (await twin.store.get("seen")) ?? 0;
+  const kept = await twin.store.set("seen", seen + 1);
+  if (kept.state !== "done" || (await twin.store.get("seen")) !== seen + 1 || (await twin.store.remove("nothing")).state !== "done") throw new Error("the page does not remember");
+  off();
 </script>
 </html>

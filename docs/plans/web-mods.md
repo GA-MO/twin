@@ -258,10 +258,19 @@ Disk, news, packages, meetings and repeats are only text on disk today. Their co
 | `job.done` when a job is done | also when it finished and waits to be landed | a finished job whose chat is closed shows as asking, so the event would never have come |
 | Frames inside a page | are removed, and WebRTC with them | the policy that blocks the network does not cover WebRTC, and a frame inside the frame gave a page a fresh copy of it |
 | The names are written in `docs/owner-files.md` | in `.claude/skills/mod/reference.md`, which it points to | every session that writes a note would have read them |
+| `claude -p` for `ask` gets "no settings and none of the owner's identity" | `--safe-mode` and `--setting-sources ""` together, with a system prompt of its own | checked against a recorded request: the first alone sent the paths in the owner's permission rules, the second alone the memory folder's path and rules |
+| `ask` every 24 hours | the same, and one that failed tries again after an hour | a day without news for one lost connection is too long |
+| `refresh` runs the page's sources | those with `run`; one that asks Claude takes `source.refresh` | `refresh` needs no press, and a search is minutes of Claude's time |
+| A source is `{ value, at, failed }` | plus `looked` | a round that found nothing has to say when it looked |
+| Store keys | lower case only | macOS and Windows keep `A.json` and `a.json` in one file |
+| A version is saved before a change, "with the reason" | the reason reads `before "bigger gold price"` | the version holds the page as it was before that change |
+| | a page's memory is not saved while `page look` and `page try` open it | taking a picture must not count as a visit |
+| A failed handler is tried on the next round | after a minute, then after five more | an open page looks every 2 seconds, so three tries were over in 5 |
 | Try every mod on the new code | `bun twin.ts page try`, run by `update` after setup in the new code | the old code cannot say what the new one does |
 
 Known limits:
 
+- Claude Code puts the e-mail of the signed-in account in every request, `ask` included, and has no switch for it. The page a search reads could ask for it; in a test page that did, Claude refused and said so in its answer.
 - A press counts for five seconds, as the browser counts it. A page that is pressed for one thing can use that press for another of its Undo or Own actions. It cannot press in the engine's window.
 - A `preconnect` link written in the page's HTML is taken out, but one a script makes still opens a connection, and the host name in it can carry a few words out. No policy in the browser covers it.
 - Removing WebRTC is done by a script inside the frame and is best effort. `page.ts` is the owner's own code either way.

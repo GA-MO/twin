@@ -39,6 +39,7 @@ for (const version of versions) {
       const kept = (id: string) => JSON.parse(readFileSync(join(s.repo, "state/brief", `${id}.json`), "utf8"));
       for (const page of pages) for (const [, source] of readFileSync(join(dir, "pages", page, "page.ts"), "utf8").matchAll(/^ {4}(\w+): \{ everyMinutes/gm)) expect(`${source} ${kept(`${page}.${source}`).status}`).toBe(`${source} ${source === "down" ? "error" : "ok"}`);
       expect(s.twin(["_mod", "act", "everything", "double"], "21").out.trim()).toBe(`{"value":42}`);
+      for (const times of [1, 2]) expect(s.twin(["_mod", "act", "everything", "count"], "null").out.trim()).toBe(`{"value":${times}}`);
     } finally {
       s.remove();
     }
