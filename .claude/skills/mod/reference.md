@@ -57,7 +57,7 @@ twin.path = "table/4";
 - `twin.do(action, input)` answers `{ state: "done", value? }`, `{ state: "declined" }` or `{ state: "failed", why }`. Show `why`.
 - `twin.send(name, data)` reaches the owner's other pages as `my:<name>`.
 - `twin.path` is the place inside the page. Setting it changes the address, so Back and a reload work; the new value also arrives in `twin.on`.
-- Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-card`, `--twin-drop`, `--twin-out` (easing), `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
+- Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-wait`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-card`, `--twin-drop`, `--twin-out` (easing), `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
 - The owner's character: `about.look.twin.picture` goes straight into `<img src>`. It has no eyes: draw them at `at` (two points), `w` wide and `h` high, on a square of 64 × 64.
 - An error while the page loads or inside a `twin.on` or `twin.when` function pauses the page. An error after a press shows a line above it.
 
@@ -129,6 +129,23 @@ The first five run at once. The next four and the page's own actions need a real
 | `project` | `{project}` |
 | `note` | `{note}` (the file) `{title}` `{project}` `{kind}` |
 | `job` | `{job}` (the id) `{title}` `{project}` `{state}` |
+
+## Colours
+
+`profile/theme.json`, every name optional, each `#rrggbb`:
+
+```json
+{ "ink": "#f6f1e7", "fore": "#2a241c", "live": "#0b63b0", "late": "#9a4a00", "rain": ["#ff8fc7", "#ffc857", "#6ee7d8"] }
+```
+
+| Name | Where |
+|---|---|
+| `ink`, `panel`, `raised`, `selected` | the background, then each layer above it |
+| `fore`, `body`, `mut` | headings, text, quiet text |
+| `live`, `late`, `wait`, `asleep` | work and buttons, lateness and warnings, the glow round a job that waits for the owner, what is at rest |
+| `rain` | 2 to 12 colours of the line round that job |
+
+What is left out follows from the ones given, and so does every other shade on the page. A light `ink` with a dark `fore` makes a light page. Text and buttons have to reach 4.5 to 1, or the file is refused and `page try` names the pair.
 
 ## Characters
 

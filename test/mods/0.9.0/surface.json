@@ -3862,6 +3862,66 @@
     "say"
    ],
    "additionalProperties": false
+  },
+  "file theme.json": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "ink": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "panel": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "raised": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "selected": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "asleep": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "mut": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "body": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "fore": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "live": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "late": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "wait": {
+     "type": "string",
+     "pattern": "^#[0-9a-f]{6}$"
+    },
+    "rain": {
+     "minItems": 2,
+     "maxItems": 12,
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+     }
+    }
+   },
+   "additionalProperties": false
   }
  },
  "levels": {
@@ -3892,6 +3952,7 @@
   "--twin-mut",
   "--twin-live",
   "--twin-late",
+  "--twin-wait",
   "--twin-asleep",
   "--twin-rain",
   "--twin-line",

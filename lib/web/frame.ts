@@ -10,7 +10,7 @@ const WEB = join(CODE_ROOT, "web");
 const HIDDEN = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const FACE = /^[a-z0-9-]+\.webp$/;
 const FONT = /^[A-Za-z0-9-]+\.woff2$/;
-export const FRAME_TOKENS = ["ink", "panel", "raised", "selected", "fore", "body", "mut", "live", "late", "asleep", "rain", "line", "fill", "fill-hover", "card", "drop", "out"] as const;
+export const FRAME_TOKENS = ["ink", "panel", "raised", "selected", "fore", "body", "mut", "live", "late", "wait", "asleep", "rain", "line", "fill", "fill-hover", "card", "drop", "out"] as const;
 
 const frameCsp = (here: string) =>
   [
@@ -31,13 +31,13 @@ const FONTS = [
   ...["400", "500", "600"].map((w) => ["PlexThai", w, `PlexThai-${w}`, "unicode-range:U+0E00-0E7F;"]),
 ];
 
-export function frameStyle(tokens: string): string {
+export function frameStyle(tokens: string, isLight: boolean): string {
   const values = new Map([...tokens.matchAll(/--([a-z0-9-]+):([^;}]+)[;}]/g)].map((m) => [m[1]!, m[2]!.trim()] as const));
   const own = FRAME_TOKENS.map((t) => `--twin-${t}:${values.get(t) ?? "initial"}`);
   const fonts = FONTS.map(([family, weight, file, range]) => `@font-face{font-family:"Twin ${family}";font-weight:${weight};font-display:swap;${range}src:url(fonts/${file}.woff2)}`);
   return `${fonts.join("\n")}
 :root{${own.join(";")};--twin-font:"Twin Geist","Twin PlexThai",system-ui,sans-serif}
-:where(:root){color-scheme:dark;background:var(--twin-ink);color:var(--twin-fore);font:400 14px/1.5 var(--twin-font);-webkit-font-smoothing:antialiased}
+:where(:root){color-scheme:${isLight ? "light" : "dark"};background:var(--twin-ink);color:var(--twin-fore);font:400 14px/1.5 var(--twin-font);-webkit-font-smoothing:antialiased}
 :where(body){margin:0}
 :where(button,input,textarea,select){font:inherit;color:inherit}`;
 }

@@ -24,6 +24,7 @@ import { createModHub, modTabs } from "./mods.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
+import { readTheme } from "../theme.ts";
 import { VERSION } from "../version.ts";
 import { createReader } from "./read.ts";
 import { createStages } from "./stages.ts";
@@ -39,9 +40,12 @@ const NEWS_MS = 5_000;
 const WHEN_MAX = 100;
 const CLIENT = join(CODE_ROOT, "web");
 
+const TOKENS = readFileSync(join(CLIENT, "tokens.css"), "utf8");
+const INDEX = readFileSync(join(CLIENT, "index.html"), "utf8");
+
 type Asset = { body: Blob; type: string };
 
-export async function bundle(): Promise<{ assets: Map<string, Asset>; build: string }> {
+export async function bundle(): Promise<{ assets: Map<string, Asset>; build: string; style: string }> {
   const out = await Bun.build({
     entrypoints: [join(CLIENT, "app.tsx")],
     target: "browser",
@@ -63,7 +67,13 @@ export async function bundle(): Promise<{ assets: Map<string, Asset>; build: str
     ...folder("live/faces", "faces", ".webp", "image/webp"),
     ["/icon.svg", { body: Bun.file(join(CLIENT, "icon.svg")), type: "image/svg+xml" }],
   ]);
-  return { assets, build: Bun.hash(code.join("\n")).toString(36) };
+  return { assets, build: Bun.hash(code.join("\n")).toString(36), style: code[out.outputs.findIndex((o) => basename(o.path) === "app.css")] ?? "" };
+}
+
+const painted = (css: string) => readTheme().theme?.recolour(css) ?? css;
+function pageHtml(): string {
+  const { theme } = readTheme();
+  return theme ? INDEX.replace('content="dark"', `content="${theme.isLight ? "light" : "dark"}"`).replace(/(name="theme-color" content=")[^"]+/, `$1${theme.ink}`) : INDEX;
 }
 
 async function bundleShim(): Promise<string> {
@@ -136,9 +146,9 @@ const BAD_BODY = { ok: false, why: "The page sent something this server does not
 export type Web = { url: string; port: number; done: Promise<"stop" | "restart">; stop(): Promise<void> };
 
 export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, hasEmptyMods = false): Promise<Web | { already: string }> {
-  const [{ assets, build }, shim] = await Promise.all([bundle(), bundleShim()]);
-  const frames = createFrames(shim, () => frameStyle(readFileSync(join(CLIENT, "tokens.css"), "utf8")));
-  const fixed: Omit<Me, "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null, build };
+  const [{ assets, build, style }, shim] = await Promise.all([bundle(), bundleShim()]);
+  const frames = createFrames(shim, () => frameStyle(painted(TOKENS), readTheme().theme?.isLight ?? false));
+  const fixed: Omit<Me, "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const stages = createStages(() => feeds.notes.poke());
@@ -168,7 +178,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = idleMs === null || openPages ? null : setTimeout(() => done.resolve("stop"), idleMs);
   };
-  const meNow = (): Me => ({ ...fixed, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings(), buttons: readButtons().buttons } });
+  const meNow = (): Me => ({ ...fixed, build: `${build}${readTheme().theme?.sign ?? ""}`, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings(), buttons: readButtons().buttons } });
   const news = createFeed(async () => {
     await refreshPages();
     return meNow();
@@ -229,10 +239,11 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if (req.method !== "GET") return notFound();
       if (parts[1] === "faces" && parts[2] === "own") return facePicture(parts[3] ?? "", parts[4] ?? "");
       const asset = assets.get(path);
+      if (path === "/app.css") return new Response(painted(style), { headers: { ...SECURITY_HEADERS, "content-type": "text/css; charset=utf-8" } });
       if (asset) return new Response(asset.body, { headers: { ...SECURITY_HEADERS, "content-type": asset.type } });
       const isPage = path === "/" || PAGES.some((p) => path === `/${p}`) || (parts[1] === "my" && PAGE_NAME.test(parts[2] ?? ""));
       const headers = { ...SECURITY_HEADERS, "content-security-policy": `${SECURITY_HEADERS["content-security-policy"]}; ${frames.hostPolicy(host)}` };
-      return isPage ? new Response(Bun.file(join(CLIENT, "index.html")), { headers }) : notFound();
+      return isPage ? new Response(pageHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } }) : notFound();
     }
     if (req.method === "POST") {
       if (kind === "answer") return act(req, Answer, async (body) => {

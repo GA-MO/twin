@@ -60,7 +60,7 @@ export async function available(): Promise<Available | null> {
   return { upstream, subjects, version: await versionAt(upstream), changelog: (await git("show", `${upstream}:${CHANGELOG}`)).text() };
 }
 
-const hasMods = () => ["pages", "looks", "buttons.json"].some((f) => existsSync(join(PROFILE_DIR, f)));
+const hasMods = () => ["pages", "looks", "buttons.json", "theme.json"].some((f) => existsSync(join(PROFILE_DIR, f)));
 
 export async function update(): Promise<string[]> {
   const profile = readProfile();
@@ -87,7 +87,7 @@ export async function update(): Promise<string[]> {
   if (setup.exitCode !== 0) throw new Error(`${tr("โค้ดใหม่ลงแล้ว แต่ setup ซ้ำไม่ผ่าน", "the new code is in, but setup failed")}: ${setup.stderr.toString().trim() || setup.text().trim()} · ${retry()}`);
   if (hasMods()) {
     const tried = await $`${process.execPath} ${join(ROOT, "twin.ts")} page try`.cwd(ROOT).quiet().nothrow();
-    told.push(tr("ลองหน้า ตัวละคร และปุ่มของคุณบนโค้ดใหม่แล้ว:", "tried your own pages, characters and buttons on the new code:"), ...(tried.exitCode === 0 ? tried.text() : tried.stderr.toString()).split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
+    told.push(tr("ลองหน้า ตัวละคร ปุ่ม และสีของคุณบนโค้ดใหม่แล้ว:", "tried your own pages, characters, buttons and colours on the new code:"), ...(tried.exitCode === 0 ? tried.text() : tried.stderr.toString()).split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
   }
   told.push(tr("ตั้งค่าซ้ำแล้ว:", "set up again:"), ...setup.text().split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
   return told;

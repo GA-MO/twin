@@ -25,7 +25,9 @@ export const onMe = (hear: typeof hearMe) => {
 export function followNews(source: EventSource) {
   source.addEventListener("me", (e: MessageEvent<string>) => {
     const message = JSON.parse(e.data) as { ok: true; data: Me } | { ok: false };
-    if (message.ok) hearMe?.(message.data);
+    if (!message.ok) return;
+    hearMe?.(message.data);
+    if (build !== null && message.data.build !== build) void reloadIfNew();
   });
   source.addEventListener("open", () => void reloadIfNew());
 }

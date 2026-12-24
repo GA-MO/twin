@@ -20,7 +20,7 @@ import { faultsIn, NOTES_DIR, notesSince, saidOf } from "./lib/notes.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
-import { readButtons } from "./lib/buttons.ts";
+import { badFiles } from "./lib/bad-files.ts";
 import { findChrome } from "./lib/chrome.ts";
 import { ownLooks } from "./lib/look-file.ts";
 import { isOpenName, OPEN, readOpen } from "./lib/open/index.ts";
@@ -539,7 +539,7 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
   const list = (words: string[]) => words.join(", ") || "-";
   for (const { name: page, manifest: m } of pages) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}`);
   for (const p of paused) console.log(`⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.why} · ${p.file}`);
-  if (what === "try") for (const b of [...badLooks().map((l) => l.why), ...readButtons().bad.map((w) => `profile/buttons.json: ${w}`)]) console.log(`⚠ ${b}`);
+  if (what === "try") for (const b of [...badLooks().map((l) => l.why), ...badFiles()]) console.log(`⚠ ${b}`);
   if (what === undefined && !pages.length && !paused.length) console.log(tr("ยังไม่มีหน้าของเจ้าของ", "The owner has no pages yet"));
 }
 

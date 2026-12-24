@@ -1,5 +1,5 @@
 import { type AttentionItem, defineCollector } from "../lib/collector.ts";
-import { readButtons } from "../lib/buttons.ts";
+import { badFiles } from "../lib/bad-files.ts";
 import { tr } from "../lib/lang.ts";
 import { readState } from "../lib/mod-state.ts";
 import { badLooks, outsideImports, readPages, refreshPages } from "../lib/mods.ts";
@@ -19,7 +19,7 @@ export default defineCollector({
     const { asks } = readState();
     const title = (name: string) => pages.find((p) => p.name === name)?.manifest.title ?? name;
     const imports = outsideImports();
-    const broken = [...badLooks().map((b) => ({ key: b.id, why: b.why })), ...readButtons().bad.map((why, i) => ({ key: `button-${i}`, why: `profile/buttons.json: ${why}` }))];
+    const broken = [...badLooks().map((b) => ({ key: b.id, why: b.why })), ...badFiles().map((why, i) => ({ key: `file-${i}`, why }))];
     const items: AttentionItem[] = [
       ...paused.map((p) => ({ key: `mods:paused:${p.name}`, title: tr(`หน้า ${p.title} หยุดอยู่: ${p.why} (${p.file})`, `the page ${p.title} is paused: ${p.why} (${p.file})`), score: 55 })),
       ...asks.map((a) => ({ key: `mods:ask:${a.id}`, title: tr(`หน้า ${title(a.page)} ขอ ${a.action}: เปิดหน้าเว็บของ twin แล้วกด Look`, `the page ${title(a.page)} asks for ${a.action}: open twin's web page and press Look`), score: 60 })),

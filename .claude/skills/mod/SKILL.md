@@ -1,6 +1,6 @@
 ---
 name: mod
-description: "Make or change something of the owner's own in twin's web page: a whole page with its own tab, a character, or a button on projects, notes and jobs. Use for \"ทำหน้า…ของฉัน\", \"อยากเห็น…ในหน้าเว็บ\", \"เพิ่มราคาทองในหน้า Home\", \"ทำตัวละคร…\", \"เพิ่มปุ่ม…\", \"make me a page that…\", \"my page is paused\", or when a Fix button opened this chat."
+description: "Make or change something of the owner's own in twin's web page: a whole page with its own tab, a character, a button on projects, notes and jobs, or its colours. Use for \"ทำหน้า…ของฉัน\", \"อยากเห็น…ในหน้าเว็บ\", \"เพิ่มราคาทองในหน้า Home\", \"ทำตัวละคร…\", \"เพิ่มปุ่ม…\", \"เปลี่ยนสีหน้าเว็บ\", \"make me a page that…\", \"my page is paused\", or when a Fix button opened this chat."
 ---
 
 # mod
@@ -10,7 +10,7 @@ The owner asks in their own words and gets it on the page. You write files under
 ## 1. Choose where it goes
 
 - One more thing to watch ("add the gold price"): run `bun twin.ts page` and put it in a page that already fits, as one more source. A new page only when none fits, because every page is a tab.
-- A character: `profile/looks/<name>/`. A button that opens Claude with a sentence filled in: `profile/buttons.json`.
+- A character: `profile/looks/<name>/`. A button that opens Claude with a sentence filled in: `profile/buttons.json`. Other colours for the whole web page: `profile/theme.json`.
 - Something the five built-in pages should do for everyone is not a mod. Say so.
 
 Ask only what changes the result, one question at a time. Otherwise choose and show it.
@@ -41,11 +41,15 @@ Pictures made elsewhere work too: 384 × 384 WebP with no eyes, then `look check
 
 `profile/buttons.json` is a list. The button fills in a message in Claude and the owner sends it. `bun twin.ts page try` says what is wrong with the file.
 
-## 5. A paused mod
+## 5. Colours
+
+`profile/theme.json` recolours every page, the owner's own included (`reference.md`, Colours). Start from `ink`, `fore` and `live`, run `bun twin.ts page try`, and look at Live, Projects and Notes. Colours that cannot be read are refused with the pair that fails, and the page keeps its usual ones.
+
+## 6. A paused mod
 
 `bun twin.ts page` names each paused page with its file and what failed. Fix the file: it goes on by itself once the file changes. When the cause was outside the file, `bun twin.ts page resume <name>`. A name that the engine no longer has is an engine bug: tell the owner, and write it as a note of kind feedback.
 
-## 6. Before you say it is done
+## 7. Before you say it is done
 
 - The pictures were looked at, at all three widths, with data and without.
 - `bun twin.ts page try` shows no ⚠, and `git status` shows no change outside `profile/`.

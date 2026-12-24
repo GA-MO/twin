@@ -5,6 +5,7 @@ import { EVENTS } from "../lib/events.ts";
 import { LookFile } from "../lib/look-file.ts";
 import { Collected } from "../lib/open/collectors.ts";
 import { OPEN } from "../lib/open/index.ts";
+import { ThemeFile } from "../lib/theme.ts";
 import { FRAME_TOKENS } from "../lib/web/frame.ts";
 
 export const Surface = z.object({
@@ -20,7 +21,7 @@ const named = (kind: string, all: Record<string, z.ZodType>, io: "input" | "outp
 
 export const surfaceNow = (): Surface => ({
   gives: Object.fromEntries([...named("data", Object.fromEntries(Object.entries(OPEN).map(([name, s]) => [name, s.schema])), "output"), ...named("data", { "collector:<name>": Collected }, "output"), ...named("event", EVENTS, "output")]),
-  takes: Object.fromEntries([...named("action", Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.input])), "input"), ...named("file", { "look.json": LookFile, "buttons.json": Button }, "input")]),
+  takes: Object.fromEntries([...named("action", Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.input])), "input"), ...named("file", { "look.json": LookFile, "buttons.json": Button, "theme.json": ThemeFile }, "input")]),
   levels: Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.level])),
   tokens: FRAME_TOKENS.map((t) => `--twin-${t}`),
 });

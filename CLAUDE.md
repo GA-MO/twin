@@ -40,13 +40,13 @@ A collector that is off is off in the profile: `bun twin.ts profile collector.<n
 
 ## Skills here
 
-`onboard` (interview → `<name>-mode`) · `improve` (feedback → changes) · `dispatch` (work in another project) · `idea` (idea → project: a new product, AI product or AI skill/tool starts here, by `docs/playbooks.md`) · `meeting` (meeting → decisions, actions) · `computer` (desktop apps and websites, by OS and browser capability) · `mod` (the owner's own page, character or button in the web page).
+`onboard` (interview → `<name>-mode`) · `improve` (feedback → changes) · `dispatch` (work in another project) · `idea` (idea → project: a new product, AI product or AI skill/tool starts here, by `docs/playbooks.md`) · `meeting` (meeting → decisions, actions) · `computer` (desktop apps and websites, by OS and browser capability) · `mod` (the owner's own page, character, button or colours in the web page).
 
 Why the engine is built this way: `docs/design.md`. Read it before changing the engine.
 
 ## The owner's own additions
 
-A command, collector, skill or standing instruction the owner asks for goes under `profile/` (`commands/<name>.ts`, `collectors/<name>.ts`, `skills/<name>/SKILL.md`, `CLAUDE.md`), never in the engine. Read `docs/owner-files.md` for the shapes first. A page, a character or a button in the web page goes through the `mod` skill.
+A command, collector, skill or standing instruction the owner asks for goes under `profile/` (`commands/<name>.ts`, `collectors/<name>.ts`, `skills/<name>/SKILL.md`, `CLAUDE.md`), never in the engine. Read `docs/owner-files.md` for the shapes first. A page, a character, a button or colours in the web page go through the `mod` skill.
 
 @profile/CLAUDE.md
 

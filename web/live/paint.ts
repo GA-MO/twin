@@ -2,9 +2,6 @@ import type { View } from "./camera.ts";
 import { type Path, pointAt } from "./geometry.ts";
 import type { Edge } from "./lights.ts";
 
-const BLUE = "79 179 255";
-const AMBER = "255 179 71";
-const GREY = "190 197 212";
 const DOTS = 28;
 const LIGHT_R = 115;
 const RIPPLE_S = 0.9;
@@ -23,11 +20,21 @@ function sprite(rgb: string): HTMLCanvasElement {
   return e;
 }
 
-const colour = (e: Edge) => (e.kind === "ask" ? AMBER : BLUE);
 const isQuietLine = (e: Edge) => e.kind === "done" || e.kind === "held";
 
 export function createPainter(canvas: HTMLCanvasElement) {
   const c = canvas.getContext("2d")!;
+  const token = (name: string) => {
+    c.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name);
+    return [1, 3, 5].map((i) => parseInt(String(c.fillStyle).slice(i, i + 2), 16)).join(" ");
+  };
+  const BLUE = token("--live");
+  const AMBER = token("--late");
+  const GREY = token("--wire");
+  const LIGHT = token("--light");
+  const BLUE_CORE = token("--wire-live");
+  const AMBER_CORE = token("--wire-late");
+  const colour = (e: Edge) => (e.kind === "ask" ? AMBER : BLUE);
   const glow: Record<string, HTMLCanvasElement> = { [BLUE]: sprite(BLUE), [AMBER]: sprite(AMBER) };
   let w = 0;
   let h = 0;
@@ -45,7 +52,7 @@ export function createPainter(canvas: HTMLCanvasElement) {
 
   const grid = ({ x, y, k }: View) => {
     const g = (k < 0.6 ? DOTS * 2 : DOTS) * k;
-    c.fillStyle = "rgb(255 255 255 / .085)";
+    c.fillStyle = `rgb(${LIGHT} / .085)`;
     c.beginPath();
     for (let gx = ((x % g) + g) % g; gx < w; gx += g) for (let gy = ((y % g) + g) % g; gy < h; gy += g) c.rect(gx - 0.9, gy - 0.9, 1.8, 1.8);
     c.fill();
@@ -112,7 +119,7 @@ export function createPainter(canvas: HTMLCanvasElement) {
     const r = 24 * z * b.big;
     c.globalAlpha = b.a;
     c.drawImage(glow[b.rgb]!, px - r, py - r, r * 2, r * 2);
-    c.fillStyle = b.rgb === AMBER ? "#fff3dc" : "#dff1ff";
+    c.fillStyle = `rgb(${b.rgb === AMBER ? AMBER_CORE : BLUE_CORE})`;
     c.beginPath();
     c.arc(px, py, 2.4 * z, 0, 7);
     c.fill();
@@ -170,7 +177,7 @@ export function createPainter(canvas: HTMLCanvasElement) {
       for (const { e, path } of wires) socket(e, path, z, s.hitSpan(e));
       for (const at of s.ripples) {
         const q = (s.clock - at) / RIPPLE_S;
-        c.strokeStyle = `rgb(255 255 255 / ${0.5 * (1 - q) ** 1.5})`;
+        c.strokeStyle = `rgb(${LIGHT} / ${0.5 * (1 - q) ** 1.5})`;
         c.lineWidth = 1.6 * z;
         c.beginPath();
         c.arc(0, 0, 34 + (1 - (1 - q) ** 3) * 34, 0, 7);

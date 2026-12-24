@@ -1,0 +1,1 @@
+{ "ink": "#1a1026", "fore": "#f3ecff", "live": "#ff8fc7", "late": "#ffc857", "wait": "#6ee7d8", "asleep": "#5a4a72", "panel": "#24163a", "raised": "#2a1a42", "selected": "#352252", "body": "#d5c9e8", "mut": "#a99bc2", "rain": ["#ff8fc7", "#ffc857", "#6ee7d8"] }
