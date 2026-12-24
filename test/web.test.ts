@@ -423,6 +423,10 @@ test("a note that says where it stands is sent in parts, with nothing in them th
   s.write("notes/2026-01-05-bill.md", "---\nkind: todo\nwaiting: Client, 2026-01-02\nnext: Draft a reminder\n---\n# Bill\n\nOut, **not** paid.\n\n## Steps\n- [x] Sent · <img src=x onerror=alert(1)>\n- [ ] 1. Paid\n\n## Story\n- 2026-01-02 [Sent](javascript:alert(1)) · Nok · 4b1f2ac\n\n## More\n\nThe bank");
   const { note, parts, html } = await (await fetch(`${web.url}/api/note/2026-01-05-bill.md`)).json();
   expect(note.waiting).toEqual({ who: "Client", since: "2026-01-02" });
+  const feed = watch("notes");
+  const listed = await feed.until((m) => m.ok && m.data.notes.some((n) => n.title === "Bill"));
+  expect(listed.ok && listed.data.notes.filter((n) => n.steps || n.next).map((n) => [n.title, n.next, n.steps])).toEqual([["Bill", "Draft a reminder", { done: 1, all: 2 }]]);
+  await feed.close();
   expect(parts).toEqual({
     lead: "Out, <strong>not</strong> paid.",
     next: "Draft a reminder",

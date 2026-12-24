@@ -2,21 +2,7 @@ import { useState } from "react";
 import type { Stage } from "../../lib/stages.ts";
 import type { NoteStages } from "../../lib/web/types.ts";
 import { sinceOf } from "../format.ts";
-import { furthest, saidOfStage } from "./list.ts";
-
-export function StageDots({ stages }: { stages: NoteStages }) {
-  const at = furthest(stages);
-  return (
-    <span className="reached">
-      <s aria-hidden>
-        {stages.list.map((s) => (
-          <u key={s.name} data-state={s.state} />
-        ))}
-      </s>
-      <span>{at ? at.name : "Not landed"}</span>
-    </span>
-  );
-}
+import { saidOfStage } from "./list.ts";
 
 const BUILD = { passed: "The build of its latest code passed", failed: "The build of its latest code failed", running: "A build is running there" } as const;
 

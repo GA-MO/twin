@@ -34,7 +34,7 @@ import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from ".
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { approvedOf, changedOf, curve, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
 import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profile/words.ts";
-import { attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, tabsOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
+import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, shortTitle, tabsOf, turnOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
 
@@ -576,7 +576,7 @@ test("a job lands on the day it started, the oldest and today's included, and a 
   expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
 
-const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, replaced: null, stages: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
+const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, next: null, steps: null, replaced: null, stages: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
 
 test("a row says what is attached in one short word", () => {
   const said = (image: number, video: number, audio: number) => attachedOf(row({ media: { image, video, audio } }));
@@ -587,15 +587,11 @@ test("a row says what is attached in one short word", () => {
 test("a note is late only after its day has passed and only while it is open", () => {
   const when = (over: Partial<NoteRow>) => whenOf(row(over), NOON);
   expect(when({ due: "2026-03-09" })).toEqual({ text: "1 day late", tone: "late" });
-  expect(when({ due: "2026-03-10" })).toEqual({ text: "Today", tone: "today" });
-  expect(when({ due: "2026-03-11" })).toEqual({ text: "Tomorrow", tone: "soon" });
+  expect(when({ due: "2026-03-10" })).toEqual({ text: "Today", tone: "due" });
+  expect(when({ due: "2026-03-11" })).toEqual({ text: "Tomorrow", tone: "due" });
   expect(when({ due: "2026-03-09", status: "done" })).toEqual({ text: "1 Mar", tone: "written" });
   const dated = (over: Partial<NoteRow>) => datedOf(row(over), NOON);
   expect([dated({ due: "2026-03-09" }), dated({ due: "2026-03-10" }), dated({ due: "2026-03-11" }), dated({ due: "2027-01-02" }), dated({ date: "2026-03-09" }), dated({ due: "2026-03-09", status: "done" })]).toEqual(["Due yesterday", "Due today", "Due tomorrow", "Due 2 Jan 2027", "Written yesterday", "Written 1 Mar, done"]);
-  const words = (...notes: NoteRow[]) => heading(notes, "2026-03-10");
-  expect(words(row({ due: "2026-03-09" }), row({ due: "2026-03-10" }), row({ due: "2026-03-08" }), row({ due: "2026-04-01" }))).toBe("3 notes are due.");
-  expect(words(row({ due: "2026-03-09" }))).toBe("1 note is due.");
-  expect([words(row({})), words()]).toEqual(["Nothing is due.", "Nothing is due."]);
   expect(tabsOf([row({}), row({ status: "done" }), row({ kind: "meeting" })]).map((t) => `${t.name} ${t.count}`)).toEqual(["To do 1", "Decisions 0", "Ideas 0", "Facts 0", "Feedback 0", "Meetings 1"]);
 });
 
@@ -737,6 +733,61 @@ test("every level of trust has a column and only the levels that need a word get
   expect(may.map((m) => m.items.map((i) => i.text + (i.tag ? `:${i.tag}` : "")))).toEqual([["a"], ["b"], ["c", "d:Drafts it", "e:Only watches"], ["r"]]);
 });
 
+const TODAY = "2026-03-10";
+const wait = (who: string, since: string) => ({ waiting: { who, since } });
+
+test("the list is ordered by whose turn it is: late first, then the newest ask, and the oldest wait on others", () => {
+  const notes = [
+    row({ file: "idle" }),
+    row({ file: "asked-long-ago", ...wait("owner", "2026-01-20") }),
+    row({ file: "asked-now", ...wait("Owner", TODAY) }),
+    row({ file: "later", due: "2026-04-01" }),
+    row({ file: "late", due: "2026-03-09" }),
+    row({ file: "due-today", due: TODAY }),
+    row({ file: "client-new", ...wait("Client", "2026-03-09") }),
+    row({ file: "client-old-and-late", due: "2026-03-01", ...wait("Client", "2026-02-01") }),
+    row({ file: "asked-due-later", due: "2026-09-01", ...wait("owner", "2026-02-01") }),
+    row({ file: "replaced", replaced: "2026-03-02-b.md", ...wait("owner", TODAY) }),
+    row({ file: "closed", status: "done", ...wait("owner", TODAY) }),
+  ];
+  const { you, them, rest, closed } = groups(notes, null, TODAY);
+  const files = (list: NoteRow[]) => list.map((n) => n.file);
+  expect(files(you)).toEqual(["late", "due-today", "asked-now", "asked-due-later", "asked-long-ago"]);
+  expect(files(them)).toEqual(["client-old-and-late", "client-new"]);
+  expect(files(rest)).toEqual(["later", "idle", "replaced"]);
+  expect(files(closed)).toEqual(["closed"]);
+  expect(heading(notes, TODAY)).toBe("5 notes need you.");
+  expect(heading([row({ due: TODAY })], TODAY)).toBe("1 note needs you.");
+  expect([heading([row({})], TODAY), heading([], TODAY)]).toEqual(["Nothing needs you.", "Nothing needs you."]);
+});
+
+test("a row says on its right only what its group still needs to know", () => {
+  const aside = (over: Partial<NoteRow>) => {
+    const note = row({ project: "shop", ...over });
+    const { who, when, isLate } = asideOf(note, turnOf(note, TODAY)!, NOON);
+    return `${[who, when].filter(Boolean).join(", ")}${isLate ? "!" : ""}`;
+  };
+  expect(aside({ due: "2026-03-08" })).toBe("2 days late!");
+  expect(aside(wait("owner", "2026-03-08"))).toBe("2 days");
+  expect(aside(wait("owner", TODAY))).toBe("Since today");
+  expect(aside(wait("Client", "2026-03-09"))).toBe("Client, 1 day");
+  expect(aside(wait("Client", TODAY))).toBe("Client");
+  expect(aside({ due: "2026-03-08", ...wait("Client", "2026-03-01") })).toBe("Client, 2 days late!");
+  expect(aside({})).toBe("shop");
+  expect(aside({ due: "2026-04-01" })).toBe("shop, due 1 Apr");
+  expect(aside({ due: TODAY })).toBe("Due today");
+  expect(aside({ due: "2026-03-11", ...wait("Client", "2026-03-01") })).toBe("Client, due tomorrow");
+  expect(aside({ project: null })).toBe("");
+  expect(aside({ kind: "fact" })).toBe("shop");
+});
+
+test("a title drops its project only when the project is named beside it", () => {
+  const short = (title: string, project: string | null) => shortTitle(row({ title, project }));
+  expect(short("Tea Shop: paint the door", "tea-shop")).toBe("paint the door");
+  expect(short("tea: paint the door", "tea-shop")).toBe("tea: paint the door");
+  expect([short("tea-shop:", "tea-shop"), short("tea-shop:  ", "tea-shop"), short("a: b", null)]).toEqual(["tea-shop:", "tea-shop:  ", "a: b"]);
+});
+
 test("facts and decisions are kept, not open, until they are dropped or carry a day they are due", () => {
   const files = (notes: NoteRow[]) => notes.map((n) => n.file);
   const notes = [
@@ -748,10 +799,10 @@ test("facts and decisions are kept, not open, until they are dropped or carry a 
     row({ file: "fact-dropped", kind: "fact", status: "dropped" }),
     row({ file: "idea-done", kind: "idea", status: "done" }),
   ];
-  const all = groups(notes, null);
-  expect([files(all.due), files(all.recent), files(all.kept), files(all.closed)]).toEqual([["fact-due"], ["todo"], [], ["fact-due-done", "fact-dropped", "idea-done"]]);
-  const facts = groups(notes, "fact");
-  expect([files(facts.due), files(facts.kept), files(facts.closed)]).toEqual([["fact-due"], ["fact", "fact-done"], ["fact-due-done", "fact-dropped"]]);
+  const all = groups(notes, null, TODAY);
+  expect([files(all.you), files(all.rest), files(all.kept), files(all.closed)]).toEqual([["fact-due"], ["todo"], [], ["fact-due-done", "fact-dropped", "idea-done"]]);
+  const facts = groups(notes, "fact", TODAY);
+  expect([files(facts.you), files(facts.kept), files(facts.closed)]).toEqual([["fact-due"], ["fact", "fact-done"], ["fact-due-done", "fact-dropped"]]);
   expect(tabsOf(notes).map((t) => t.count)).toEqual([1, 0, 0, 3, 0]);
 });
 
@@ -767,8 +818,8 @@ test("a move takes only the notes it fits, and undo puts each one back to what i
 
 test("a decision that still waits for somebody is open, and is kept once it does not", () => {
   const waiting = { who: "owner", since: "2026-03-08" };
-  expect(groups([row({ kind: "decision", waiting })], null).recent).toHaveLength(1);
-  expect(groups([row({ kind: "decision" }), row({ kind: "decision", status: "done", waiting })], null)).toEqual({ due: [], recent: [], kept: [], closed: [] });
+  expect(groups([row({ kind: "decision", waiting })], null, TODAY).you).toHaveLength(1);
+  expect(groups([row({ kind: "decision" }), row({ kind: "decision", status: "done", waiting })], null, TODAY)).toEqual({ you: [], them: [], rest: [], kept: [], closed: [] });
 });
 
 test("a note says who it waits for and for how long, only while it is open", () => {

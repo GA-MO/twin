@@ -1,5 +1,6 @@
 export type StepState = "done" | "open" | "cut";
 export type NoteStep = { name: string; detail: string; state: StepState; line: string };
+export type StepCount = { done: number; all: number };
 export type StageMark = { kind: "on" | "checked"; stage: string };
 export type StoryLine = { date: string; what: string; by: string; mark: StageMark | null; commits: string[] };
 export type NoteOption = { name: string; detail: string; picture: string | null; state: StepState };
@@ -65,6 +66,11 @@ export function stepOf(text: string): NoteStep | null {
   const [first = "", ...more] = m[2]!.trim().split(DOT);
   const cut = first.match(/^~~(.+)~~$/)?.[1];
   return { name: cut ?? first, detail: more.join(DOT), state: cut ? "cut" : m[1] === " " ? "open" : "done", line: text };
+}
+
+export function countOf(steps: NoteStep[]): StepCount | null {
+  const kept = steps.filter((s) => s.state !== "cut");
+  return kept.length ? { done: kept.filter((s) => s.state === "done").length, all: kept.length } : null;
 }
 
 export function optionOf(text: string): NoteOption | null {

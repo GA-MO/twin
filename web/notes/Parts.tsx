@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { flippedStep, type NoteStep, type StoryLine } from "../../lib/note-shape.ts";
+import { countOf, flippedStep, type NoteStep, type StoryLine } from "../../lib/note-shape.ts";
 import type { Media, NoteParts, NoteRow } from "../../lib/web/types.ts";
 import { dayName, localDay, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
@@ -56,16 +56,15 @@ const STATE = { done: "Done", open: "Not done", cut: "Cut" } as const;
 function Tally({ steps, onFlip }: StepsProps) {
   const [isAll, setAll] = useState(false);
   const [from] = useState(() => Math.max(0, Math.min(steps.findIndex((s) => s.state === "open") - 1, steps.length - STEPS_SHOWN)));
-  const kept = steps.filter((s) => s.state !== "cut");
-  const done = kept.filter((s) => s.state === "done").length;
-  const cut = steps.length - kept.length;
+  const { done, all } = countOf(steps) ?? { done: 0, all: 0 };
+  const cut = steps.length - all;
   return (
     <section className="tally" aria-label="Steps">
       <h2>
-        {done} of {kept.length} done{cut > 0 && <span>{cut} cut</span>}
+        {done} of {all} done{cut > 0 && <span>{cut} cut</span>}
       </h2>
       <div className="bars" aria-hidden>
-        {kept.length <= BARS_MAX ? kept.map((_, i) => <i key={i} className={i < done ? "done" : ""} />) : <i className="part" style={{ backgroundSize: `${(done / kept.length) * 100}% 100%` }} />}
+        {all <= BARS_MAX ? Array.from({ length: all }, (_, i) => <i key={i} className={i < done ? "done" : ""} />) : <i className="part" style={{ backgroundSize: `${(done / all) * 100}% 100%` }} />}
       </div>
       <ol>
         {steps.map((s, i) =>

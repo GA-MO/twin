@@ -1,10 +1,16 @@
 import { expect, test } from "bun:test";
-import { eventOf, readShape } from "../lib/note-shape.ts";
+import { countOf, eventOf, readShape } from "../lib/note-shape.ts";
 import { bodyOf, checkNote } from "../lib/notes.ts";
 
 const head = (more = "", kind = "todo", status = "open") => `---\nkind: ${kind}\nstatus: ${status}\n${more}---\n# Title\n\n`;
 const known = (file: string) => file === "2026-01-01-here.md";
 const faults = (text: string) => checkNote(text, known, (name) => name === "a.png").map((f) => f.problem);
+
+test("steps are counted without the ones that were cut", () => {
+  const count = (body: string) => countOf(readShape(`## Steps\n${body}`).steps);
+  expect(count("- [x] a\n- [ ] b\n- [ ] ~~c~~\n- [x] ~~d~~")).toEqual({ done: 1, all: 2 });
+  expect([count("- [ ] ~~c~~"), count("")]).toEqual([null, null]);
+});
 
 test("a note is read as its first words, its steps, what happened newest first, and everything else untouched", () => {
   const shape = readShape(bodyOf(`${head()}The bill is out,\nthe money is not in.

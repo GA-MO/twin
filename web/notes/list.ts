@@ -1,4 +1,4 @@
-import { MEDIA_KINDS, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStages, type NoteStatus } from "../../lib/web/types.ts";
+import { MEDIA_KINDS, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStatus } from "../../lib/web/types.ts";
 import type { Stage } from "../../lib/stages.ts";
 import { dayName, daysAgo, localDay, plural } from "../format.ts";
 
@@ -54,8 +54,6 @@ export function waitOf(note: NoteRow, now: number): { who: string; days: number 
   return { who: OWNER.test(who) ? "you" : who, days: Math.max(0, daysAgo(localDay(since), now)) };
 }
 
-export const furthest = ({ list }: NoteStages): Stage | null => list.findLast((s) => s.state !== "off") ?? null;
-
 export function saidOfStage(stage: Stage, since: string, now: number): string {
   if (stage.state === "off") return stage.isSkipped ? "Not in here" : "Not there yet";
   if (stage.build === "failed") return "Build failed";
@@ -64,14 +62,14 @@ export function saidOfStage(stage: Stage, since: string, now: number): string {
   return stage.needsCheck ? "Not checked yet" : dayName(localDay(since), now);
 }
 
-export type When = { text: string; tone: "late" | "today" | "soon" | "written" };
+export type When = { text: string; tone: "late" | "due" | "written" };
 
 export function whenOf(note: NoteRow, now: number): When {
   if (!note.due || !isOpen(note)) return { text: dayName(localDay(note.date), now), tone: "written" };
   const days = daysAgo(localDay(note.due), now);
   if (days > 0) return { text: `${plural(days, "day")} late`, tone: "late" };
-  if (days === 0) return { text: "Today", tone: "today" };
-  return { text: days === -1 ? "Tomorrow" : dayName(localDay(note.due), now), tone: "soon" };
+  if (days === 0) return { text: "Today", tone: "due" };
+  return { text: days === -1 ? "Tomorrow" : dayName(localDay(note.due), now), tone: "due" };
 }
 
 const inLine = (day: string) => (/^(Today|Tomorrow|Yesterday)$/.test(day) ? day.toLowerCase() : day);
@@ -84,13 +82,55 @@ export function datedOf(note: NoteRow, now: number): string {
 
 export const aboutOf = ({ kind, project }: NoteRow) => (project ? `${KIND[kind]}, ${project}` : KIND[kind]);
 
-export function groups(notes: NoteRow[], kind: NoteKind | null): { due: NoteRow[]; recent: NoteRow[]; kept: NoteRow[]; closed: NoteRow[] } {
-  const mine = notes.filter((n) => kind === null || n.kind === kind);
-  const open = mine.filter(isOpen);
-  return { due: open.filter((n) => n.due).sort((a, b) => a.due!.localeCompare(b.due!)), recent: open.filter((n) => !n.due), kept: kind ? mine.filter((n) => stateOf(n) === "kept") : [], closed: mine.filter((n) => stateOf(n) === "closed") };
+export type Turn = "you" | "them" | "rest" | "kept";
+
+export function turnOf(note: NoteRow, today: string): Turn | null {
+  const state = stateOf(note);
+  if (state !== "open") return state === "kept" ? "kept" : null;
+  if (note.replaced) return "rest";
+  if (note.waiting) return OWNER.test(note.waiting.who) ? "you" : "them";
+  return note.due && note.due <= today ? "you" : "rest";
 }
 
+const NO_DUE = "9999";
+type Due = Pick<NoteRow, "due">;
+const reached = ({ due }: Due, today: string): Due => ({ due: due && due <= today ? due : null });
+const byDue = (a: Due, b: Due) => (a.due ?? NO_DUE).localeCompare(b.due ?? NO_DUE);
+const since = ({ waiting }: NoteRow) => waiting?.since ?? "";
+
+export function groups(notes: NoteRow[], kind: NoteKind | null, today: string): Record<Turn | "closed", NoteRow[]> {
+  const of = Object.groupBy(
+    notes.filter((n) => kind === null || n.kind === kind),
+    (n) => turnOf(n, today) ?? "closed",
+  );
+  return {
+    you: (of.you ?? []).sort((a, b) => byDue(reached(a, today), reached(b, today)) || since(b).localeCompare(since(a))),
+    them: (of.them ?? []).sort((a, b) => since(a).localeCompare(since(b))),
+    rest: (of.rest ?? []).sort(byDue),
+    kept: kind ? (of.kept ?? []) : [],
+    closed: of.closed ?? [],
+  };
+}
+
+export const TURNS: Record<Turn, string> = { you: "Your turn", them: "Waiting for others", rest: "Everything else", kept: "Kept" };
+
 export function heading(notes: NoteRow[], today: string): string {
-  const due = notes.filter((n) => isOpen(n) && n.due && n.due <= today).length;
-  return due ? `${plural(due, "note")} ${due === 1 ? "is" : "are"} due.` : "Nothing is due.";
+  const yours = notes.filter((n) => turnOf(n, today) === "you").length;
+  return yours ? `${plural(yours, "note")} ${yours === 1 ? "needs" : "need"} you.` : "Nothing needs you.";
+}
+
+const plain = (name: string) => name.toLowerCase().replace(/[\s_.-]/g, "");
+
+export function shortTitle({ title, project }: NoteRow): string {
+  const at = title.indexOf(": ");
+  return project && at > 0 && plain(title.slice(0, at)) === plain(project) ? title.slice(at + 2).trim() || title : title;
+}
+
+export function asideOf(note: NoteRow, turn: Turn, now: number): { who: string; when: string; isLate: boolean } {
+  const { text, tone } = whenOf(note, now);
+  const wait = waitOf(note, now);
+  const waited = wait?.days ? plural(wait.days, "day") : "";
+  const who = turn === "you" ? "" : ((turn === "them" ? wait?.who : note.project) ?? "");
+  const due = tone === "late" ? text : tone === "due" ? `${who ? "due" : "Due"} ${inLine(text)}` : "";
+  return { who, when: due || (turn === "you" ? waited || "Since today" : turn === "them" ? waited : ""), isLate: tone === "late" };
 }

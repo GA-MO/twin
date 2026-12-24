@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactNode, useDeferredValue, useEffect, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useDeferredValue, useEffect, useState } from "react";
 import { flippedStep, type NoteStep } from "../../lib/note-shape.ts";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
 import { notesAct, stepAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
@@ -11,12 +11,12 @@ import { JobSheet } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { Gallery, Viewer } from "./Attached.tsx";
-import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, waitOf, whenOf } from "./list.ts";
+import { aboutOf, asideOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, shortTitle, tabsOf, type Turn, TURNS, turnOf, undoOf, whenOf } from "./list.ts";
 import { Files } from "./Files.tsx";
 import { Mentions, NoteLinks, Replaced } from "./Links.tsx";
 import { Parts } from "./Parts.tsx";
 import { Prose } from "./Prose.tsx";
-import { StageDots } from "./Stages.tsx";
+import { Ring } from "./Ring.tsx";
 import { useIsWide } from "../ui/wide.ts";
 
 function useLater<T>(value: T, ms: number): T {
@@ -28,29 +28,44 @@ function useLater<T>(value: T, ms: number): T {
   return late;
 }
 
-type RowProps = { note: NoteRow; line?: string; isOn: boolean; isLeaving: boolean; now: number; onOpen(): void; pick: { isPicked: boolean; onPick(): void } | null };
+type RowProps = { note: NoteRow; turn: Turn | null; line?: string; isOn: boolean; isLeaving: boolean; now: number; onOpen(): void; pick: { isPicked: boolean; onPick(): void } | null };
 
-function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
+function Aside({ note, turn, now }: { note: NoteRow; turn: Turn; now: number }) {
+  const { who, when, isLate } = asideOf(note, turn, now);
+  if (!who && !when) return null;
+  return (
+    <em className={isLate ? "over" : ""}>
+      {who && <bdi>{who}</bdi>}
+      {who && when ? `, ${when}` : when}
+    </em>
+  );
+}
+
+function Row({ note, turn, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
+  const isFound = line !== undefined || turn === null;
+  const look = ["nr", isFound ? "nr-found" : turn === "you" ? "nr-own" : "nr-slim", turn === null && "closed", isLeaving && "leaving"].filter(Boolean).join(" ");
   const when = whenOf(note, now);
-  const isClosed = stateOf(note) === "closed";
-  const wait = line ? null : waitOf(note, now);
-  const about = [aboutOf(note), attachedOf(note), isClosed && "closed"].filter(Boolean).join(", ");
-  const look = ["nr", when.tone, isClosed && "closed", isLeaving && "leaving"].filter(Boolean).join(" ");
-  const inside = (
+  const inside = isFound ? (
     <>
       <b>{note.title}</b>
-      <em>{when.text}</em>
-      {note.stages && !isClosed && <StageDots stages={note.stages} />}
-      <span>
-        {wait && <mark>Waiting for {wait.who}</mark>}
-        {line || about}
-      </span>
+      <em className={when.tone === "late" ? "over" : ""}>{when.text}</em>
+      <span>{line || [aboutOf(note), attachedOf(note), turn === null && "closed"].filter(Boolean).join(", ")}</span>
+    </>
+  ) : (
+    <>
+      <b>{turn === "them" ? note.title : shortTitle(note)}</b>
+      <Aside note={note} turn={turn} now={now} />
+      {turn === "you" && (note.next || note.project) && (
+        <span>
+          {note.next && <mark>{note.next}</mark>} {note.project && <bdi>{note.project}</bdi>}
+        </span>
+      )}
     </>
   );
   if (pick)
     return (
       <li>
-        <label className={`${look} pick`}>
+        <label className={`${look} pick`} data-turn={turn}>
           <input type="checkbox" checked={pick.isPicked} onChange={pick.onPick} />
           {inside}
         </label>
@@ -61,6 +76,7 @@ function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
       <a
         href={`/notes?note=${encodeURIComponent(note.file)}`}
         className={look}
+        data-turn={turn}
         aria-current={isOn ? "true" : undefined}
         onClick={(e) => {
           if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -68,7 +84,7 @@ function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
           onOpen();
         }}
       >
-        <i aria-hidden />
+        {note.steps && turn ? <Ring {...note.steps} /> : <i aria-hidden />}
         {inside}
       </a>
     </li>
@@ -124,7 +140,7 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
   );
 }
 
-function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob, children }: { row: NoteRow; rowOf: ReadonlyMap<string, NoteRow>; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onFlip(at: number, step: NoteStep): Promise<boolean>; onJob(id: string): void; children?: ReactNode }) {
+function Reading({ row, turn, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob, children }: { row: NoteRow; turn: Turn | null; rowOf: ReadonlyMap<string, NoteRow>; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onFlip(at: number, step: NoteStep): Promise<boolean>; onJob(id: string): void; children?: ReactNode }) {
   const got = useGet<NoteDetail>(`/api/note/${encodeURIComponent(row.file)}`, `${row.changedAt} ${row.mediaStamp}`);
   const [viewed, setViewed] = useState<{ name: string; opened: number } | null>(null);
   const [isWhole, setWhole] = useState(false);
@@ -147,7 +163,7 @@ function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob
     </>
   );
   return (
-    <article className={`read ${when.tone}`}>
+    <article className="read" data-turn={turn}>
       {children}
       <header>
         <p>{aboutOf(row)}</p>
@@ -314,38 +330,40 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const query = useLater(useDeferredValue(text.trim()), 140);
   const found = useGet<SearchHit[]>(query ? `/api/search?q=${encodeURIComponent(query)}` : null, data.notes.length);
 
-  const { due, recent, kept, closed } = groups(data.notes, kind);
+  const { closed, ...open } = groups(data.notes, kind, data.today);
+  const rails = (["you", "them", "rest", "kept"] as const).flatMap((turn) => (open[turn].length ? [{ turn, notes: open[turn] }] : []));
+  const inRails = rails.flatMap((r) => r.notes);
   const { canAct } = useMe();
   const { leaving, told, flip, dismiss, move } = useMoves();
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   const rowOf = new Map(data.notes.map((n) => [n.file, n]));
   const hits = query && found.state === "ready" ? found.data.flatMap((h) => (rowOf.has(h.file) ? [{ row: rowOf.get(h.file)!, line: h.line }] : [])) : null;
-  const first = hits ? hits[0]?.row : (due[0] ?? recent[0] ?? kept[0] ?? closed[0]);
+  const first = hits ? hits[0]?.row : (inRails[0] ?? closed[0]);
   const picked = file ? rowOf.get(file) : undefined;
   const shown = !isWide ? picked : picked && (!hits || hits.some((h) => h.row === picked)) ? picked : file && !picked && !hits ? undefined : first;
   const isGone = file !== null && !picked;
   const job = data.jobs.find((j) => j.job.id === opened)?.job;
-  const open = (row: NoteRow) => go("notes", { note: row.file });
+  const read = (row: NoteRow) => go("notes", { note: row.file });
   const row = (n: NoteRow, line?: string) => (
     <Row
       key={n.file}
       note={n}
+      turn={turnOf(n, data.today)}
       isOn={isWide && n === shown}
       isLeaving={leaving.has(n.file)}
       now={now}
-      onOpen={() => open(n)}
+      onOpen={() => read(n)}
       pick={chosen && { isPicked: chosen.has(n.file), onPick: () => setChosen(chosen.has(n.file) ? new Set([...chosen].filter((f) => f !== n.file)) : new Set([...chosen, n.file])) }}
-      {...(line ? { line } : {})}
+      {...(line === undefined ? {} : { line })}
     />
   );
-  const rails = ([["Due", due], ["Recent", recent], ["Kept", kept]] satisfies [string, NoteRow[]][]).filter(([, notes]) => notes.length > 0);
-  const listed = query ? (hits ?? []).map((h) => h.row) : [...due, ...recent, ...kept];
+  const listed = query ? (hits ?? []).map((h) => h.row) : inRails;
   const chosenRows = chosen ? data.notes.filter((n) => chosen.has(n.file)) : [];
   const inList = new Set(listed.map((n) => n.file));
   const hasAll = listed.length > 0 && listed.every((n) => chosen?.has(n.file));
 
   const reading = shown && (
-    <Reading key={shown.file} row={shown} rowOf={rowOf} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onFlip={(at, step) => flip(shown.file, at, step)} onJob={setOpened}>
+    <Reading key={shown.file} row={shown} turn={turnOf(shown, data.today)} rowOf={rowOf} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && read(shown))} onFlip={(at, step) => flip(shown.file, at, step)} onJob={setOpened}>
       {!isWide && (
         <button className="btn plain back" onClick={() => go("notes")}>
           All notes
@@ -410,10 +428,17 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
           ) : (
             <>
               {isGone && <p className="none">That note is not here any more.</p>}
-              {rails.map(([name, notes]) => (
-                <ul key={name} className="rail" aria-label={name}>
-                  {notes.map((n) => row(n))}
-                </ul>
+              {rails.map(({ turn, notes }, i) => (
+                <Fragment key={turn}>
+                  {(i > 0 || turn === "you" || turn === "them") && (
+                    <h2>
+                      {TURNS[turn]} <span>{notes.length}</span>
+                    </h2>
+                  )}
+                  <ul className="rail" aria-label={TURNS[turn]}>
+                    {notes.map((n) => row(n))}
+                  </ul>
+                </Fragment>
               ))}
               {!rails.length && <p className="none">No open notes of this kind.</p>}
               <More key={kind ?? "all"} rows={closed} label={`${plural(closed.length, "closed note")}`} render={(n) => row(n)} />
@@ -422,7 +447,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
                   <h2>Could not be read</h2>
                   <ul>
                     {data.problems.map((p) => (
-                      <li key={p.file} className="nr late">
+                      <li key={p.file} className="nr nr-found" data-turn="you">
                         <i aria-hidden />
                         <b>{p.file}</b>
                         <span>{p.problem}</span>

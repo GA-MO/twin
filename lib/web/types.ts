@@ -2,7 +2,7 @@ import type { Action } from "../decisions.ts";
 import type { ROUTES } from "../fixes.ts";
 import type { Word } from "../ledger.ts";
 import type { FaceLook } from "../looks.ts";
-import type { NoteOption, NoteStep, StoryLine } from "../note-shape.ts";
+import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.ts";
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
 
@@ -92,7 +92,7 @@ export type Sheet = { rows: string[][]; of: number; isTooLarge?: true };
 
 export type NoteStages = { list: Stage[]; commits: string[]; lost: string[]; since: string; readAt: number | null };
 
-export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; waiting: Waiting | null; replaced: string | null; stages: NoteStages | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
+export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; waiting: Waiting | null; next: string | null; steps: StepCount | null; replaced: string | null; stages: NoteStages | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
 
 export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 

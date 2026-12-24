@@ -50,11 +50,11 @@ twin คือ repo ที่คุณ clone ครั้งเดียว เ�
 
 <table>
   <tr>
-    <td width="50%"><img alt="หน้า Notes เรียงโน้ตตามวันครบกำหนด และเปิดโน้ตหนึ่งใบไว้ข้างกัน" src="site/public/web/notes.webp"></td>
+    <td width="50%"><img alt="หน้า Notes ขึ้นต้นด้วยโน้ตที่รอคุณ และเปิดโน้ตหนึ่งใบไว้ข้างกัน" src="site/public/web/notes.webp"></td>
     <td width="50%"><img alt="หน้า Growth งานที่คุณไม่ต้องแก้ต่อเพิ่มจาก 45% เป็น 84% ในแปดสัปดาห์ พร้อมเรื่องที่ควรแก้ต่อไป" src="site/public/web/growth.webp"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Notes</b><br>อะไรถึงกำหนด เคยตัดสินใจอะไรไว้เพราะอะไร ค้นได้ทุกใบ และกดปิดได้เลย</td>
+    <td valign="top"><b>Notes</b><br>ใบไหนรอคุณ เคยตัดสินใจอะไรไว้เพราะอะไร ค้นได้ทุกใบ และกดปิดได้เลย</td>
     <td valign="top"><b>Growth</b><br>agent ดีขึ้นไหม ควรแก้อะไรต่อ และทุกคำตอบที่มันตอบแทนคุณ</td>
   </tr>
 </table>

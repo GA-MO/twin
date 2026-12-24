@@ -88,18 +88,19 @@ export function sampleAt(now: number): Sample {
     repos: null,
   };
 
-  const note = (slug: string, title: string, kind: NoteKind, project: string | null, age: number, rest: Partial<NoteRow> = {}): NoteRow => ({ file: `${day(-age)}-${slug}.md`, title, kind, status: "open", project, date: day(-age), due: null, waiting: null, replaced: null, stages: null, changedAt: ago(age * DAY + 2 * HOUR), media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...rest });
+  const note = (slug: string, title: string, kind: NoteKind, project: string | null, age: number, rest: Partial<NoteRow> = {}): NoteRow => ({ file: `${day(-age)}-${slug}.md`, title, kind, status: "open", project, date: day(-age), due: null, waiting: null, next: null, steps: null, replaced: null, stages: null, changedAt: ago(age * DAY + 2 * HOUR), media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...rest });
   const status = (s: NoteStatus) => ({ status: s });
   const refund = note("refund-rule", "Refunds go back to the card, never to store credit", "decision", "checkout-web", 0, status("done"));
   const rows: NoteRow[] = [
-    note("old-login", "Turn off the old login", "todo", "api-gateway", 9, { due: day(-2) }),
-    note("domain", "Renew the domain before it expires", "todo", null, 6, { due: day(1) }),
+    note("old-login", "Turn off the old login", "todo", "api-gateway", 9, { due: day(-2), next: "Move the last two apps", steps: { done: 1, all: 3 } }),
+    note("domain", "Renew the domain before it expires", "todo", null, 6, { waiting: { who: "owner", since: day(-1) }, next: "Approve the renewal" }),
     note("reminder", "Send a reminder the day before a stay", "todo", "booking-site", 2, { due: day(3) }),
     refund,
     note("review", "Design review: calendar first, filters later", "meeting", "booking-site", 0, status("done")),
     note("stories", "A page for each customer story", "idea", "company-site", 1, status("thinking")),
     note("totals", "Totals are rounded once, at the end", "fact", "billing-api", 1, status("done")),
     note("gift-cards", "Gift cards that arrive by email", "idea", "checkout-web", 4),
+    note("photos", "Photos of the new rooms", "todo", "booking-site", 5, { waiting: { who: "Client", since: day(-4) }, steps: { done: 2, all: 5 } }),
   ];
   const notes: NotesData = { today: day(0), notes: rows, jobs: [], problems: [] };
   const paper = `<p>Two old apps still sign in the old way. After Friday nobody else does.</p><h2>Before turning it off</h2><ul><li>Move the two apps to the new login.</li><li>Tell support which message people will see.</li><li>Keep the old one ready to turn on again for a week.</li></ul><h2>Done when</h2><ul><li>No sign-in has used the old login for 24 hours.</li></ul>`;

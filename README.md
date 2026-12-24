@@ -50,11 +50,11 @@ Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, 
 
 <table>
   <tr>
-    <td width="50%"><img alt="The Notes page: a timeline of what is due, with one note open beside it." src="site/public/web/notes.webp"></td>
+    <td width="50%"><img alt="The Notes page: the notes that need you come first, with one note open beside the list." src="site/public/web/notes.webp"></td>
     <td width="50%"><img alt="The Growth page: the share of jobs that needed nothing more from you rises from 45% to 84% in eight weeks, with what to fix next." src="site/public/web/growth.webp"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Notes</b><br>What is due, what you decided and why. Search all of it, and mark things done.</td>
+    <td valign="top"><b>Notes</b><br>What needs you, what you decided and why. Search all of it, and mark things done.</td>
     <td valign="top"><b>Growth</b><br>Whether your agent is getting better, what to fix next, and every answer it gave for you.</td>
   </tr>
 </table>
