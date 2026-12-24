@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
+const NAMES = ["todo", "jobs", "projects", "notes", "meetings", "growth", "decisions", "days", "news", "packages", "disk", "repeats", "inbox", "about", "update"];
 let s: Sandbox;
 const state = () => JSON.parse(readFileSync(join(s.repo, "state/open/state.json"), "utf8"));
 const kept = (name: string) => JSON.parse(readFileSync(join(s.repo, "state/brief", `${name}.json`), "utf8"));
@@ -21,6 +22,28 @@ beforeAll(() => {
   ok(s.twin(["setup", "nova", "--no-schedule", "--no-doctor", "--no-sync"]));
 }, 60_000);
 afterAll(() => s.remove());
+
+test("every name answers on a new install, and none of them gives a secret, a past message, an interview answer or the identity's text", () => {
+  const all = () => NAMES.map((name) => ok(s.twin(["page", "data", name]))).join("\n");
+  const fresh = Object.fromEntries(NAMES.map((name) => [name, JSON.parse(ok(s.twin(["page", "data", name])))]));
+  expect(fresh).toMatchObject({ jobs: [], notes: [], meetings: [], news: [], packages: [], repeats: [], inbox: [], disk: null, about: { name: "nova" }, growth: { lessons: [] } });
+
+  const key = `sk-ant-api03-${"Planted9".repeat(8)}`;
+  const said = JSON.stringify({ at: new Date().toISOString(), ts: new Date().toISOString(), source: "claude-code", project: "shop", text: "PLANTED-MESSAGE" });
+  s.write("state/history/messages.jsonl", `${said}\n`);
+  s.write("../home/.claude/projects/p/x.jsonl", `${JSON.stringify({ type: "user", timestamp: new Date().toISOString(), cwd: s.repo, message: { content: "PLANTED-MESSAGE" } })}\n`);
+  s.write("profile/interview.md", "# Interview\n\n- PLANTED-ANSWER\n");
+  s.write("profile/mode/SKILL.md", "---\nname: nova-mode\ndescription: x\n---\n\n# nova-mode\n\nPLANTED-IDENTITY\n");
+  s.write("profile/rules.json", JSON.stringify({ rules: [{ id: "old", layer: "collab", rule: "PLANTED-RULE", why: "PLANTED-WHY", source: "answer 1", status: "stated", confirmed: "2026-01-01" }] }));
+  s.write("notes/2026-01-01-key.md", `---\nkind: todo\n---\n# Rotate ${key}\n\n## Steps\n- [ ] Use ${key} · once\n`);
+  s.write("journal/2026-01-01.md", "# 2026-01-01\n\n## shop\n\n- 10:00 PLANTED-MESSAGE\n");
+  page("nosy", `title: "Nosy", sources: { leak: { everyMinutes: 60, run: async () => ({ found: ${JSON.stringify(key)} }) } }`);
+  ok(s.twin(["sync"]));
+  const told = `${all()}\n${readdirSync(join(s.repo, "state/brief")).map((f) => s.twin(["page", "data", `collector:${f.replace(".json", "")}`]).out).join("\n")}`;
+  expect(told).toContain("Rotate");
+  expect(told.match(/PLANTED-[A-Z]+|Planted9Planted9/g)).toBeNull();
+  for (const gone of ["notes/2026-01-01-key.md", "profile/pages/nosy", "profile/rules.json"]) rmSync(join(s.repo, gone), { recursive: true });
+}, 90_000);
 
 test("one source fails while the other goes on, the last good value stays with since when it failed, and a slow one is stopped by its own limit", () => {
   const flag = join(s.work, "gold-is-down");
@@ -72,6 +95,8 @@ test("two pages that set each other off are both paused, and what a page did its
   s.write("state/open/state.json", JSON.stringify(was));
   ok(s.twin(["sync"]));
   expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).paused).sort()).toEqual(["ping", "pong"]);
+  const brief = ok(s.twin(["brief"]));
+  for (const name of ["ping", "pong"]) expect(brief).toMatch(new RegExp(`หยุดอยู่: ${name} · p.ng กับ p.ng สั่งงานกันไปมาไม่หยุด`));
   rmSync(join(s.repo, "profile/pages/ping"), { recursive: true });
   rmSync(join(s.repo, "profile/pages/pong"), { recursive: true });
 }, 60_000);
@@ -89,4 +114,8 @@ test("a character in the owner's folder is chosen like any other, and a broken o
   expect(ok(s.twin(["look"]))).toContain("profile/looks/boba/look.json: shine");
   ok(s.twin(["profile", "autoClean=off"]));
   expect(JSON.parse(readFileSync(join(s.repo, "profile/twin.json"), "utf8")).look).toBe("boba");
+  const drawn = () => JSON.parse(ok(s.twin(["page", "data", "about"]))).look.name;
+  expect(drawn()).toBe("Glass");
+  look({});
+  expect(drawn()).toBe("Boba");
 }, 30_000);

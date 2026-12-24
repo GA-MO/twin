@@ -122,3 +122,46 @@ inChrome("a page asks to push, the engine's own window says what will happen, an
     expect(notes()).toHaveLength(1);
   });
 }, 120_000);
+
+inChrome("a page that breaks pauses alone and comes back once it is mended, a job that moved on is refused, and an event reaches a page once across a restart", async () => {
+  const project = f.project("books");
+  const log = join(f.work, "heard");
+  page("calm", `{ title: "Calm", on: { "job.asks": async ({ job }) => { (await import("node:fs")).appendFileSync(${JSON.stringify(log)}, job.title + "\\n"); } } }`, "<!doctype html><p>calm</p>");
+  page("shaky", `{ title: "Shaky" }`, "<!doctype html><script>const cups = undefined;\ncups.pour()</script>");
+  page("till", `{ title: "Till", uses: ["jobs"], can: ["job.approve"] }`, CAFE);
+  const run = f.dispatch(project, "ledger", f.brief("Ledger"));
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/my/shaky`);
+    expect(await tab.until(`document.querySelector(".state h2")?.textContent === "Shaky is paused."`)).toBe(true);
+    expect(await tab.run(`document.querySelector(".state .err").textContent`)).toContain("Cannot read properties of undefined (reading 'pour') (index.html:2)");
+    const fix = decodeURIComponent(String(await tab.run(`document.querySelector(".state a.btn").href`)));
+    expect(fix).toContain("profile/pages/shaky/page.ts. It stopped with: TypeError");
+    await tab.go(`${web.url}/my/calm`);
+    expect(await tab.until(`document.body.textContent.includes("calm")`, true)).toBe(true);
+    await tab.go(`${web.url}/my/shaky`);
+    page("shaky", `{ title: "Shaky" }`, "<!doctype html><p>steady</p>");
+    expect(await tab.until(`document.querySelector(".my iframe") !== null`, false, 15_000)).toBe(true);
+    expect(await tab.until(`document.body.textContent.includes("steady")`, true)).toBe(true);
+
+    f.finish("ledger", { commits: 1, outcome: "needs-approval", question: "Push it?", gates_requested: ["push"] });
+    await f.reviewed(run);
+    await tab.go(`${web.url}/my/till`);
+    expect(await tab.until("window.job !== undefined && window.job !== null", true, 20_000)).toBe(true);
+    await tab.press(100, 110);
+    expect(await tab.until(`document.querySelector("dialog[open]") !== null`)).toBe(true);
+    await Bun.sleep(600);
+    f.finish("ledger", { did: "Sent by the chat" });
+    expect(f.twin(["followup", run, "--take", "Wait with it"]).code).toBe(0);
+    await tab.run(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Push").click()`);
+    expect(await tab.until(`said.at(-1)?.state === "failed"`, true, 15_000)).toBe(true);
+    expect(await tab.runInside("said.at(-1).why")).toBe("This job has moved on since you opened it.");
+    expect(f.prompts("ledger")).not.toContain("--approve");
+  });
+  await web.stop();
+  f.twin(["sync", "notes"]);
+  web = await f.serve();
+  await Bun.sleep(4_000);
+  f.twin(["sync", "notes"]);
+  expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([...new Set(readFileSync(log, "utf8").trim().split("\n"))]);
+  expect(readFileSync(log, "utf8")).toContain("Ledger");
+}, 150_000);
