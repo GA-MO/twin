@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { modChild } from "./child.ts";
 import { shown } from "./extensions.ts";
@@ -42,7 +42,7 @@ const filesIn = (dir: string) => readdirSync(dir, { recursive: true, withFileTyp
 export function signOf(name: string): string {
   const dir = pageDir(name);
   if (!existsSync(dir)) return "";
-  const files = filesIn(dir).map((f) => {
+  const files = filesIn(dir).filter((f) => !f.startsWith(join(dir, "store") + sep)).map((f) => {
     const { mtimeMs, size } = statSync(f);
     return `${f}:${mtimeMs}:${size}`;
   });

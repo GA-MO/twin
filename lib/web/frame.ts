@@ -61,7 +61,7 @@ function engineFile([kind = "", ...rest]: string[]): string | null {
 function ownFile(page: string, parts: string[]): string | null {
   const dir = pageDir(page);
   const file = join(dir, ...parts);
-  if (parts.some((p) => !p || p.startsWith(".")) || HIDDEN.has(extname(file).toLowerCase()) || !existsSync(file)) return null;
+  if (parts[0]?.toLowerCase() === "store" || parts.some((p) => !p || p.startsWith(".")) || HIDDEN.has(extname(file).toLowerCase()) || !existsSync(file)) return null;
   return inside(realpathSync(dir), realpathSync(file)) && statSync(file).isFile() ? file : null;
 }
 

@@ -7,10 +7,12 @@ export type FromFrame =
   | { twin: "when"; events: string[] }
   | { twin: "do"; id: number; action: string; input: unknown }
   | { twin: "path"; path: string }
+  | { twin: "keep"; id: number; key: string; value?: unknown }
   | ({ twin: "error" } & FrameError);
 
 export type FrameEvent = { id: string; name: string; at: number } & Record<string, unknown>;
-export type ToFrame = { twin: "data"; data: Record<string, unknown> } | { twin: "path"; path: string } | { twin: "event"; event: FrameEvent } | { twin: "answer"; id: number; outcome: Outcome };
+export type Kept = { set: Record<string, unknown>; gone: string[]; isAll: boolean };
+export type ToFrame = ({ twin: "store" } & Kept) | { twin: "data"; data: Record<string, unknown> } | { twin: "path"; path: string } | { twin: "event"; event: FrameEvent } | { twin: "answer"; id: number; outcome: Outcome };
 
 const TEXT_MAX = 4_000;
 const text = (v: unknown, max = TEXT_MAX) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -27,6 +29,8 @@ export function heardFrom(raw: unknown): FromFrame | null {
       return Array.isArray(m["events"]) ? { twin: "when", events: m["events"].filter((e) => typeof e === "string").slice(0, 100) } : null;
     case "do":
       return typeof m["id"] === "number" ? { twin: "do", id: m["id"], action: text(m["action"], 100), input: m["input"] } : null;
+    case "keep":
+      return typeof m["id"] === "number" ? { twin: "keep", id: m["id"], key: text(m["key"], 100), value: m["value"] } : null;
     case "path":
       return { twin: "path", path: text(m["path"], 500) };
     case "error":

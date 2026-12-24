@@ -19,8 +19,8 @@ import { growthData } from "./growth.ts";
 import { ACT_HEADER, isOwnHost, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
 import { mediaResponse, sheetOf } from "./media.ts";
-import { askings, breakPage, closeAsk, doForPage, ModBroke, ModDo, ModId, openAsk, resumeByOwner, undoForPage } from "./mod-do.ts";
-import { createModHub, modTabs } from "./mods.ts";
+import { askings, breakPage, closeAsk, doForPage, keepForPage, ModBroke, ModDo, ModId, ModStore, openAsk, resumeByOwner, undoForPage } from "./mod-do.ts";
+import { createModHub, modTabs, type Trial } from "./mods.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
@@ -34,6 +34,7 @@ import { createUsage } from "./usage.ts";
 export const WEB_PORT = 4700;
 const PORT_TRIES = 20;
 const BODY_MAX = 64 * 1024;
+const STORE_BODY_MAX = 8 * 1024 * 1024;
 const HEARTBEAT_MS = 20_000;
 const LAST_WORD_MS = 50;
 const NEWS_MS = 5_000;
@@ -124,9 +125,9 @@ function stream(subscribe: Subscribe, news: Feed, onClose: () => void): Response
   return new Response(body, { headers: { ...SECURITY_HEADERS, "content-type": "text/event-stream" } });
 }
 
-async function readBody<T>(req: Request, shape: z.ZodType<T>): Promise<T | null> {
+async function readBody<T>(req: Request, shape: z.ZodType<T>, max = BODY_MAX): Promise<T | null> {
   const raw = await req.text();
-  if (raw.length > BODY_MAX) return null;
+  if (raw.length > max) return null;
   try {
     return shape.safeParse(JSON.parse(raw)).data ?? null;
   } catch {
@@ -147,7 +148,7 @@ const PAGES_WAIT_MS = 700;
 
 export type Web = { url: string; port: number; done: Promise<"stop" | "restart">; stop(): Promise<void> };
 
-export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, hasEmptyMods = false): Promise<Web | { already: string }> {
+export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, trial: Trial | null = null): Promise<Web | { already: string }> {
   const [{ assets, build, style }, shim] = await Promise.all([bundle(), bundleShim()]);
   const frames = createFrames(shim, () => frameStyle(painted(TOKENS), readTheme().theme?.isLight ?? false));
   const fixed: Omit<Me, "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
@@ -185,7 +186,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     await refreshPages();
     return meNow();
   }, NEWS_MS);
-  const hub = createModHub(() => ({ now: new Date(), reader: () => reader }), tracked, hasEmptyMods);
+  const hub = createModHub(() => ({ now: new Date(), reader: () => reader }), tracked, trial);
   const poke = () => {
     PAGES.forEach((p) => feeds[p].poke());
     news.poke();
@@ -213,10 +214,10 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     return json(result, result.ok ? 200 : 409);
   };
 
-  const modAct = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<DoResult | Outcome> | Outcome): Promise<Response> => {
+  const modAct = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<DoResult | Outcome> | Outcome | Record<string, Outcome>, max?: number): Promise<Response> => {
     const no = (why: string, status: number) => json({ state: "failed", why } satisfies Outcome, status);
     if (!fixed.canAct) return no(READ_ONLY.why, 403);
-    const body = await readBody(req, shape);
+    const body = await readBody(req, shape, max);
     if (body === null) return no(BAD_BODY.why, 400);
     if (isStopping) return no(STOPPING.why, 503);
     const result = await run(body);
@@ -263,6 +264,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if (kind === "mod") {
         server.timeout(req, 0);
         if (rest[0] === "do") return modAct(req, ModDo, (body) => doForPage(body, reader));
+        if (rest[0] === "store") return modAct(req, ModStore, (body) => keepForPage(body, trial !== null), STORE_BODY_MAX);
         if (rest[0] === "undo") return modAct(req, ModId, undoForPage);
         if (rest[0] === "ask") return modAct(req, ModId, (body) => openAsk(body, reader));
         if (rest[0] === "broke") return modAct(req, ModBroke, breakPage);
@@ -336,7 +338,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       const server = Bun.serve({
         hostname: "127.0.0.1",
         port: p,
-        maxRequestBodySize: BODY_MAX,
+        maxRequestBodySize: STORE_BODY_MAX,
         fetch: (req, s) => handle(req, s).catch((e: unknown) => json({ ok: false, why: e instanceof Error ? e.message : String(e) }, 500)),
       });
       const stop = async () => {

@@ -15,7 +15,8 @@ export type SourceContext = { now: Date; secret(name: string): Promise<string | 
 type RunSource = { everyMinutes: number; timeoutSeconds?: number; run(ctx: SourceContext): Promise<unknown>; ask?: never; shape?: never };
 type AskSource = { everyMinutes?: number; ask: string; shape: z.ZodType; run?: never; timeoutSeconds?: never };
 export type Source = RunSource | AskSource;
-export type Twin = { do: Do; send(name: string, data?: unknown): Promise<Outcome> };
+export type Store = { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<Outcome>; remove(key: string): Promise<Outcome> };
+export type Twin = { store: Store; do: Do; send(name: string, data?: unknown): Promise<Outcome> };
 export type ModContext = SourceContext & { twin: Twin };
 export type OwnAction = { label?: string; confirm?: boolean; run(input: unknown, ctx: ModContext): Promise<unknown> };
 type Handler<E extends EventName | OwnEventName> = (event: EventOf<E>, ctx: ModContext) => unknown;

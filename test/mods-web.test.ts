@@ -178,3 +178,51 @@ inChrome("a page that breaks pauses alone and comes back once it is mended, a jo
   expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([...new Set(readFileSync(log, "utf8").trim().split("\n"))]);
   expect(readFileSync(log, "utf8")).toContain("Ledger");
 }, 150_000);
+
+inChrome("a page remembers after a reload and a restart, hears what its own handlers and another tab change, reaches only its own memory and says when it is full", async () => {
+  page("water", `{ title: "Water", actions: { drink: { run: async (_, { twin }) => { const n = Number((await twin.store.get("cups")) ?? 0); return twin.store.set("cups", n + 1); } } } }`, `<!doctype html><button style="position:fixed;inset:0">Drink</button><script>
+const heard = (window.heard = []);
+twin.store.on((c) => heard.push(c.key + "=" + JSON.stringify(c.value)));
+document.querySelector("button").onclick = () => twin.do("drink");
+</script>`);
+  const file = (key: string) => join(f.repo, `profile/pages/water/store/${key}.json`);
+  await withTab(WIDE, async (tab) => {
+    const open = async () => {
+      await tab.go(`${web.url}/my/water`);
+      expect(await tab.until("window.heard !== undefined", true)).toBe(true);
+    };
+    await open();
+    expect(await tab.runInside(`twin.store.get("cups")`)).toBeUndefined();
+    expect(await tab.runInside(`Promise.all([twin.store.set("cups", 4), twin.store.set("cups", 5), twin.store.set("tea.2026-12-25", { milk: true })])`)).toEqual([{ state: "done" }, { state: "done" }, { state: "done" }]);
+    expect(readFileSync(file("cups"), "utf8")).toBe("5");
+    expect(await tab.runInside("heard")).toEqual([]);
+
+    await tab.runInside(`void twin.store.set("last", "word")`);
+    await open();
+    expect(await tab.runInside(`Promise.all(["cups", "tea.2026-12-25", "last"].map((k) => twin.store.get(k)))`)).toEqual([5, { milk: true }, "word"]);
+    await tab.press(600, 400);
+    expect(await tab.until(`heard.includes("cups=6")`, true, 8_000)).toBe(true);
+    f.write("profile/pages/water/store/cups.json", "9");
+    expect(await tab.until(`heard.includes("cups=9")`, true, 8_000)).toBe(true);
+    expect(await tab.runInside(`twin.store.remove("last")`)).toEqual({ state: "done" });
+    expect(readdirSync(join(f.repo, "profile/pages/water/store")).sort()).toEqual(["cups.json", "tea.2026-12-25.json"]);
+
+    for (const key of ["../x", "../../other/store/x", "", "A", "__proto__", "con", "a/b", "x".repeat(81)]) expect(await tab.runInside(`twin.store.set(${JSON.stringify(key)}, 1)`)).toMatchObject({ state: "failed", why: expect.stringContaining("is not a key") });
+    const post = (body: object) => tab.run(`fetch("/api/mod/store", { method: "POST", headers: { "content-type": "application/json", "x-twin-act": "1" }, body: ${JSON.stringify(JSON.stringify(body))} }).then((r) => r.json())`);
+    expect(await post({ page: "water", set: { "../../other/x": 1 }, gone: [] })).toMatchObject({ "../../other/x": { state: "failed" } });
+    expect(await post({ page: "../water", set: { x: 1 }, gone: [] })).toMatchObject({ x: { state: "failed" } });
+    for (const value of ["NaN", "Infinity", "undefined", "new Date()", "new Map()", "() => 1", "{ a: [1, NaN] }"]) expect(await tab.runInside(`twin.store.set("odd", ${value})`)).toMatchObject({ state: "failed", why: expect.stringContaining("cannot be saved") });
+    expect(await tab.runInside(`twin.store.set("big", "x".repeat(33000))`)).toEqual({ state: "failed", why: "big is 33 KB, and one key holds up to 32 KB." });
+    expect(await tab.runInside(`twin.store.get("big")`)).toBeUndefined();
+    const full = await tab.runInside(`Promise.all(Array.from({ length: 40 }, (_, i) => twin.store.set("part" + i, "x".repeat(32000)))).then((all) => [all.filter((o) => o.state === "done").length, all.at(-1).why])`);
+    expect(full).toEqual([32, "This page remembers 1 MB already, which is the most it may."]);
+  });
+  const { port } = new URL(web.url);
+  await web.stop();
+  web = await f.serve(Number(port));
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/my/water`);
+    expect(await tab.until("window.heard !== undefined", true)).toBe(true);
+    expect(await tab.runInside(`twin.store.get("cups")`)).toBe(9);
+  });
+}, 90_000);

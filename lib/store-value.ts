@@ -1,0 +1,24 @@
+export const STORE_KEYS = 200;
+export const STORE_KEY_BYTES = 32 * 1024;
+export const STORE_BYTES = 1024 * 1024;
+const KEY = /^(?!(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))[a-z0-9](?:[a-z0-9._-]{0,78}[a-z0-9])?$/;
+
+export const keyProblem = (key: unknown): string | null => (typeof key === "string" && KEY.test(key) ? null : `${JSON.stringify(key)} is not a key: use up to 80 of a-z 0-9 . _ -, starting and ending with a letter or a number.`);
+
+export function valueProblem(value: unknown, at = "The value"): string | null {
+  if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return null;
+  if (Array.isArray(value)) {
+    for (const [i, v] of value.entries()) {
+      const problem = valueProblem(v, `${at}[${i}]`);
+      if (problem) return problem;
+    }
+    return null;
+  }
+  const isPlain = typeof value === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+  if (!isPlain) return `${at} is ${typeof value === "object" ? "an object that is not plain" : String(value)}, which cannot be saved: use text, numbers, true or false, null, lists and plain objects.`;
+  for (const [key, v] of Object.entries(value)) {
+    const problem = v === undefined ? null : valueProblem(v, `${at}.${key}`);
+    if (problem) return problem;
+  }
+  return null;
+}

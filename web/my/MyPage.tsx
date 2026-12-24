@@ -7,11 +7,12 @@ import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
-import { breakAct, doAct, isPressedIn, resumeAct, undoAct } from "./doing.ts";
+import { breakAct, doAct, isPressedIn, resumeAct, storeAct, undoAct } from "./doing.ts";
 import { useAsks } from "./useAsks.tsx";
 
 const SLOW_MS = 10_000;
 const WHY_MAX = 500;
+const GATHER_MS = 500;
 const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
 
 type Broken = { why: string; since: number | null };
@@ -102,6 +103,41 @@ function useModFeed(name: string, events: string[] | null, hear: (message: ModMe
   return { problem, retry: () => setAttempt((n) => n + 1) };
 }
 
+type Write = { value: unknown; ids: number[] };
+
+function useStore(page: string, answer: (id: number, outcome: Outcome) => void): (id: number, key: string, value: unknown) => void {
+  const writes = useRef(new Map<string, Write>());
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const before = useRef<Promise<void>>(Promise.resolve());
+  const flush = useEffectEvent((isLeaving: boolean) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const batch = [...writes.current];
+    writes.current = new Map();
+    if (!batch.length) return;
+    const body = { page, set: Object.fromEntries(batch.flatMap(([key, w]) => (w.value === undefined ? [] : [[key, w.value]]))), gone: batch.flatMap(([key, w]) => (w.value === undefined ? [key] : [])) };
+    const send = async () => {
+      const said = await storeAct(body, isLeaving);
+      const lost: Outcome = "why" in said && typeof said.why === "string" ? { state: "failed", why: said.why } : { state: "failed", why: LOST };
+      const each: Record<string, Outcome> = "state" in said && typeof said.state === "string" ? {} : { ...said };
+      for (const [key, { ids }] of batch) for (const id of ids) answer(id, each[key] ?? lost);
+    };
+    before.current = isLeaving ? send() : before.current.then(send);
+  });
+  useEffect(() => {
+    const leave = () => flush(true);
+    addEventListener("pagehide", leave);
+    return () => {
+      removeEventListener("pagehide", leave);
+      flush(true);
+    };
+  }, []);
+  return (id, key, value) => {
+    writes.current.set(key, { value, ids: [...(writes.current.get(key)?.ids ?? []), id] });
+    timer.current ??= setTimeout(() => flush(false), GATHER_MS);
+  };
+}
+
 function Frame({ tab, path, onBroken }: { tab: ModTab; path: string; onBroken(why: string): void }) {
   const { mods } = useMe();
   const go = useGo();
@@ -119,6 +155,7 @@ function Frame({ tab, path, onBroken }: { tab: ModTab; path: string; onBroken(wh
   const early = useRef<FrameEvent[]>([]);
 
   const say = (message: ToFrame) => frame.current?.contentWindow?.postMessage(message, "*");
+  const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
   const wrong = ({ why, where, isFatal }: FrameError) => {
     const words = where ? `${why} (${where})` : why;
     if (isFatal) onBroken(words);
@@ -129,6 +166,7 @@ function Frame({ tab, path, onBroken }: { tab: ModTab; path: string; onBroken(wh
     if ("ok" in message) {
       if (message.ok) setData(message.data);
     } else if (message.kind === "notice") setNotice(message.why);
+    else if (message.kind === "store") say({ twin: "store", set: message.set, gone: message.gone, isAll: message.isAll });
     else if (message.kind === "event") {
       if (isLoaded) say({ twin: "event", event: message.event });
       else early.current.push(message.event);
@@ -179,7 +217,8 @@ function Frame({ tab, path, onBroken }: { tab: ModTab; path: string; onBroken(wh
     else if (message?.twin === "do") {
       const { id, action, input } = message;
       void act(action, input).then((outcome) => say({ twin: "answer", id, outcome }));
-    } else if (message?.twin === "error") wrong(message);
+    } else if (message?.twin === "keep") keep(message.id, message.key, message.value);
+    else if (message?.twin === "error") wrong(message);
     else if (message?.twin === "path") {
       framePath.current = message.path;
       goMy(tab.name, message.path);

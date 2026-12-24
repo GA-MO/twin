@@ -8,7 +8,7 @@ import type { OwnLook } from "../looks.ts";
 import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.ts";
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
-import type { FrameEvent } from "./frame-talk.ts";
+import type { FrameEvent, Kept } from "./frame-talk.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
@@ -30,7 +30,9 @@ export type DoBody = { page: string; action: string; input: unknown; isPressed: 
 export type ModTab = { name: string; title: string; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null };
 
 
-export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string };
+export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string } | ({ kind: "store" } & Kept);
+
+export type StoreBody = { page: string; set: Record<string, unknown>; gone: string[] };
 
 export type JobState = "working" | "asking" | "stuck" | "paused" | "ship" | "done";
 

@@ -12,6 +12,7 @@ import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import type { SourceValue } from "../page.ts";
+import { readStore, storeSign } from "../store.ts";
 import type { ModMessage, ModTab } from "./types.ts";
 
 const SOURCE_MS = 5_000;
@@ -36,11 +37,13 @@ const emptied = (value: unknown): unknown => {
   return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, Array.isArray(v) && key !== "at" ? [] : v]));
 };
 
-type Ear = { page: string; events: Set<string>; since: number | null; sent: Set<string>; send(message: ModMessage): void };
+type Ear = { page: string; events: Set<string>; since: number | null; sent: Set<string>; store: Map<string, string> | null; send(message: ModMessage): void };
+export type Trial = "now" | "empty";
 
 export type ModHub = { join(page: string, events: string[], since: number | null, send: (message: string) => void): () => void; poke(): void };
 
-export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subprocess) => void, isEmpty = false): ModHub {
+export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subprocess) => void, trial: Trial | null = null): ModHub {
+  const isEmpty = trial === "empty";
   const values = new Map<string, { at: number; value: unknown }>();
   const running = new Set<string>();
   const feeds = new Map<string, { sign: string; feed: Feed }>();
@@ -112,6 +115,26 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     return true;
   };
 
+  const stores = new Map<string, { sign: string; texts: Map<string, string> }>();
+  const textsOf = (page: string): Map<string, string> => {
+    if (isEmpty) return new Map();
+    const sign = storeSign(page);
+    const known = stores.get(page);
+    if (known?.sign === sign) return known.texts;
+    const texts = new Map([...readStore(page)].map(([key, value]) => [key, JSON.stringify(value)]));
+    stores.set(page, { sign, texts });
+    return texts;
+  };
+  const tellStore = (ear: Ear) => {
+    const now = textsOf(ear.page);
+    const was = ear.store;
+    if (was === now) return;
+    ear.store = now;
+    const set = Object.fromEntries([...now].filter(([key, text]) => was?.get(key) !== text).map(([key, text]) => [key, JSON.parse(text)]));
+    const gone = [...(was?.keys() ?? [])].filter((key) => !now.has(key));
+    if (was === null || Object.keys(set).length || gone.length) ear.send({ kind: "store", set, gone, isAll: was === null });
+  };
+
   const listen = async () => {
     if (isLooking) return;
     isLooking = true;
@@ -119,6 +142,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     timer = null;
     try {
       const here = [...ears];
+      for (const ear of here) tellStore(ear);
       const wanted = [...new Set(here.flatMap((e) => [...e.events]))];
       if (!wanted.length && !readPages().pages.some((p) => p.manifest.on.length)) return;
       const ctx = context();
@@ -135,7 +159,10 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
         ear.since = now;
         ear.send({ kind: "from", at: now });
       }
-      delivering ??= deliver().finally(() => (delivering = null));
+      delivering ??= deliver().finally(() => {
+        delivering = null;
+        for (const ear of ears) tellStore(ear);
+      });
     } catch (e) {
       console.error(e instanceof Error ? e.message : e);
     } finally {
@@ -152,8 +179,9 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
       const leave = feedOf(page)?.subscribe((raw) => sendText(raw)) ?? (() => {});
       const unknown = events.filter((e) => !isEvent(e));
       if (unknown.length) send({ kind: "notice", why: `There is no event named ${unknown.join(", ")}.` });
+      const ear: Ear = { page, events: new Set(events.filter(isEvent)), since, sent: new Set(), store: null, send };
+      tellStore(ear);
       if (!isLive) return leave;
-      const ear: Ear = { page, events: new Set(events.filter(isEvent)), since, sent: new Set(), send };
       ears.add(ear);
       void listen();
       return () => {
@@ -167,6 +195,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     },
     poke() {
       values.clear();
+      for (const ear of ears) tellStore(ear);
       for (const { feed } of feeds.values()) feed.poke();
     },
   };

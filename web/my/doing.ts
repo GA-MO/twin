@@ -1,6 +1,6 @@
 import type { Outcome } from "../../lib/actions.ts";
 import { ACT_HEADER } from "../../lib/web/guard.ts";
-import type { AskThen, DoBody, DoResult } from "../../lib/web/types.ts";
+import type { AskThen, DoBody, DoResult, StoreBody } from "../../lib/web/types.ts";
 import { LOST, pushAct, reply, settled, updateAct } from "../feed.ts";
 import { claudeLink } from "../me.ts";
 
@@ -18,6 +18,18 @@ async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke"
   try {
     const r = await fetch(`/api/mod/${kind}`, { method: "POST", headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as T | Outcome;
+  } catch {
+    return { state: "failed", why: LOST };
+  }
+}
+
+const KEEPALIVE_MAX = 60_000;
+
+export async function storeAct(body: StoreBody, isLeaving = false): Promise<Record<string, Outcome> | Outcome> {
+  const text = JSON.stringify(body);
+  try {
+    const r = await fetch("/api/mod/store", { method: "POST", keepalive: isLeaving && text.length < KEEPALIVE_MAX, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: text });
+    return (await r.json()) as Record<string, Outcome> | Outcome;
   } catch {
     return { state: "failed", why: LOST };
   }

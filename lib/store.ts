@@ -1,0 +1,72 @@
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import type { Outcome } from "./actions.ts";
+import { writeJson } from "./mod-state.ts";
+import { pageDir } from "./mods.ts";
+import { keyProblem, STORE_BYTES, STORE_KEY_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
+
+export type Changes = { set: Record<string, unknown>; gone: string[] };
+
+const storeDir = (page: string) => join(pageDir(page), "store");
+const fileOf = (page: string, key: string) => join(storeDir(page), `${key}.json`);
+const bytesOf = (text: string) => Buffer.byteLength(text);
+
+export const storeKeys = (page: string): string[] => (existsSync(storeDir(page)) ? readdirSync(storeDir(page)).flatMap((f) => (f.endsWith(".json") && keyProblem(f.slice(0, -5)) === null ? [f.slice(0, -5)] : [])) : []);
+
+export const storeSign = (page: string): string =>
+  storeKeys(page)
+    .map((key) => {
+      const { mtimeMs, size } = statSync(fileOf(page, key));
+      return `${key}:${mtimeMs}:${size}`;
+    })
+    .join("\n");
+
+export function getStored(page: string, key: string): unknown {
+  if (keyProblem(key) !== null || !existsSync(fileOf(page, key))) return undefined;
+  try {
+    return z.json().parse(JSON.parse(readFileSync(fileOf(page, key), "utf8")));
+  } catch {
+    return undefined;
+  }
+}
+
+export const readStore = (page: string): Map<string, unknown> => new Map(storeKeys(page).flatMap((key) => {
+  const value = getStored(page, key);
+  return value === undefined ? [] : [[key, value] as const];
+}));
+
+function put(page: string, key: string, value: unknown): string | null {
+  const problem = keyProblem(key) ?? valueProblem(value);
+  if (problem) return problem;
+  const size = bytesOf(JSON.stringify(value));
+  if (size > STORE_KEY_BYTES) return `${key} is ${Math.ceil(size / 1024)} KB, and one key holds up to ${STORE_KEY_BYTES / 1024} KB.`;
+  const others = storeKeys(page).filter((k) => k !== key);
+  if (others.length >= STORE_KEYS) return `This page remembers ${STORE_KEYS} keys already, which is the most it may.`;
+  if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, size) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
+  writeJson(fileOf(page, key), value);
+  return null;
+}
+
+function remove(page: string, key: string): string | null {
+  const problem = keyProblem(key);
+  if (problem === null) rmSync(fileOf(page, key), { force: true });
+  return problem;
+}
+
+const outcomeOf = (work: () => string | null): Outcome => {
+  try {
+    const why = work();
+    return why === null ? { state: "done" } : { state: "failed", why };
+  } catch (e) {
+    return { state: "failed", why: `It could not be saved: ${e instanceof Error ? e.message : String(e)}` };
+  }
+};
+
+export const setStored = (page: string, key: string, value: unknown): Outcome => outcomeOf(() => put(page, key, value));
+export const removeStored = (page: string, key: string): Outcome => outcomeOf(() => remove(page, key));
+
+export const changeStore = (page: string, { set, gone }: Changes): Record<string, Outcome> => ({
+  ...Object.fromEntries(gone.map((key) => [key, removeStored(page, key)])),
+  ...Object.fromEntries(Object.entries(set).map(([key, value]) => [key, setStored(page, key, value)])),
+});

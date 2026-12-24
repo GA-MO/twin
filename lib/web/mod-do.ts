@@ -4,13 +4,14 @@ import { modChild } from "../child.ts";
 import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
 import { type PageMod, pageNamed, pausePage, resumePage } from "../mods.ts";
+import { changeStore } from "../store.ts";
 import { redact } from "../transcript.ts";
 import { changeLook, syncNow } from "./act.ts";
 import { engineNow } from "./engine.ts";
 import { approveLabel, gateWords } from "./gates.ts";
 import { savedCopies } from "./git.ts";
 import type { OpenRun, Reader } from "./read.ts";
-import type { AskWindow, DoResult, ModAsking } from "./types.ts";
+import type { AskWindow, DoResult, ModAsking, StoreBody } from "./types.ts";
 
 const OWN_MS = 60_000;
 const UNDO_KEPT = 50;
@@ -21,6 +22,7 @@ const Text = z.string().max(100);
 export const ModDo = z.object({ page: Text, action: Text, input: z.unknown(), isPressed: z.boolean(), isConfirmed: z.boolean() });
 export const ModId = z.object({ id: Text });
 export const ModBroke = z.object({ id: Text, stamp: Text, why: z.string().min(1).max(4_000) });
+export const ModStore = z.object({ page: Text, set: z.record(Text, z.unknown()), gone: z.array(Text) }) satisfies z.ZodType<StoreBody>;
 export type ModDo = z.infer<typeof ModDo>;
 
 const engine = { sync: syncNow, setLook: async (look: string) => changeLook({ look }).then((r) => (r.ok ? null : r.why)) };
@@ -211,6 +213,12 @@ export async function resumeByOwner({ id }: { id: string }): Promise<Outcome> {
   await resumePage(id);
   return { state: "done" };
 }
+
+export const keepForPage = (body: StoreBody, isTrial: boolean): Record<string, Outcome> => {
+  const every = (outcome: Outcome) => Object.fromEntries([...Object.keys(body.set), ...body.gone].map((key) => [key, outcome]));
+  if (!pageNamed(body.page)) return every({ state: "failed", why: "This page is paused." });
+  return isTrial ? every({ state: "done" }) : changeStore(body.page, body);
+};
 
 export async function closeAsk({ id }: { id: string }): Promise<Outcome> {
   await dropAsk(id);

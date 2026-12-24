@@ -10,7 +10,8 @@ import { act, askOwner, countAct, refusal } from "./mod-act.ts";
 import { changeState, modOf, readState } from "./mod-state.ts";
 import { type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
 import { isOpenName, OPEN } from "./open/index.ts";
-import type { ModContext, Page } from "./page.ts";
+import type { ModContext, Page, Store } from "./page.ts";
+import { getStored, removeStored, setStored } from "./store.ts";
 import { getSecret } from "./secrets.ts";
 import { changeLook, syncNow } from "./web/act.ts";
 
@@ -87,7 +88,15 @@ function contextFor(name: string, page: Page, chain: number, did: { has(n: numbe
     if (outcome.state === "done") await did.add(n);
     return outcome;
   };
-  const ctx: ModContext = { now: new Date(), secret: getSecret, twin: { do: run, send: (event, data) => run("send", { name: event, data }) } };
+  const keep = async (work: () => Outcome): Promise<Outcome> => {
+    const n = calls++;
+    if (did.has(n)) return { state: "done" };
+    const outcome = work();
+    if (outcome.state === "done") await did.add(n);
+    return outcome;
+  };
+  const store: Store = { get: async (key) => getStored(name, key), set: (key, value) => keep(() => setStored(name, key, value)), remove: (key) => keep(() => removeStored(name, key)) };
+  const ctx: ModContext = { now: new Date(), secret: getSecret, twin: { store, do: run, send: (event, data) => run("send", { name: event, data }) } };
   return ctx;
 }
 

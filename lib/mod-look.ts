@@ -5,6 +5,7 @@ import { shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
 import { readPages, refreshPages } from "./mods.ts";
 import { ROOT } from "./profile.ts";
+import type { Trial } from "./web/mods.ts";
 
 const OUT = join(ROOT, "state/pages");
 const PORT = 4760;
@@ -14,9 +15,9 @@ const SETTLE_MS = 900;
 const LOAD_MS = 12_000;
 const DRAWN = `document.querySelector(".my .cover.gone") !== null || document.querySelector(".my > .state") !== null`;
 
-async function withPages<T>(hasEmptyMods: boolean, work: (url: string) => Promise<T>): Promise<T> {
+async function withPages<T>(trial: Trial, work: (url: string) => Promise<T>): Promise<T> {
   const { serveWeb } = await import("./web/serve.ts");
-  const web = await serveWeb(PORT + (hasEmptyMods ? 1 : 0), false, null, hasEmptyMods);
+  const web = await serveWeb(PORT + (trial === "empty" ? 1 : 0), false, null, trial);
   const url = "already" in web ? web.already : web.url;
   try {
     return await work(url);
@@ -42,7 +43,7 @@ export async function lookAtPage(name: string): Promise<string[]> {
   mkdirSync(OUT, { recursive: true });
   const lines: string[] = [];
   for (const kind of ["now", "empty"] as const)
-    await withPages(kind === "empty", (url) =>
+    await withPages(kind, (url) =>
       withTab({ width: 1280, height: HEIGHT }, async (tab) => {
         for (const width of WIDTHS) {
           await tab.resize({ width, height: HEIGHT });
@@ -61,7 +62,7 @@ export async function tryPages(): Promise<string[]> {
   await refreshPages();
   const { pages } = readPages();
   if (!pages.length) return [];
-  await withPages(false, (url) =>
+  await withPages("now", (url) =>
     withTab({ width: 1280, height: HEIGHT }, async (tab) => {
       for (const { name } of pages) await open(tab, url, name);
     }),
