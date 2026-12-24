@@ -72,6 +72,13 @@ test("a worker's branch and worktree are named after the agent in the profile", 
   expect(existsSync(join(project, ".claude/worktrees/gamo-save-btn"))).toBe(false);
 }, 120_000);
 
+test("closing a job whose brief names a note says which line to add to it", () => {
+  s.write("notes/2026-11-01-save.md", "---\nkind: todo\n---\n# Save\n");
+  const id = idFrom(s.twin(["dispatch", project, "from-note"], BRIEF.replace("src/save.ts", "notes/2026-11-01-save.md, src/save.ts")).out);
+  expect(s.twin(["wait", id]).out).toContain("ทำแล้ว");
+  expect(s.twin(["close", id]).out).toMatch(new RegExp(`## Story ของ notes/2026-11-01-save.md: - \\d{4}-\\d\\d-\\d\\d <ได้อะไร> · ${id}`));
+}, 120_000);
+
 test("a worker commits as the project's git identity, whatever identity it copies from the log", () => {
   s.git(project, "config", "user.name", "Owner");
   s.git(project, "config", "user.email", "owner@example.com");

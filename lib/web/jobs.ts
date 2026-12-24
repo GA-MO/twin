@@ -1,4 +1,4 @@
-import { isOpen } from "../briefs.ts";
+import { briefHead, isOpen } from "../briefs.ts";
 import type { RunSummary, RunView } from "../dispatch.ts";
 import { redact } from "../transcript.ts";
 import { isQuiet, lane } from "../../mods/twin/hooks/lanes.ts";
@@ -26,10 +26,6 @@ export function questionsIn(text: string): { text: string; list: string[] } {
   const { intro, items } = numbered(text);
   return items.filter((q) => ASKS.test(q)).length * 2 > items.length ? { text: intro, list: items } : { text, list: [] };
 }
-
-export const briefHead = (prompt: string): string => prompt.trimStart().split(/\n\s*\n/)[0] ?? "";
-
-export const noteOf = (prompt: string): string | null => briefHead(prompt).match(/\bnotes\/([^\s/,)]+\.md)\b/)?.[1] ?? null;
 
 export const planOf = (slug: string, prompt: string): string | null =>
   prompt.match(/\bdocs\/plans\/([\w.-]+\.md)\b/)?.[0] ?? (slug.startsWith("plan-") ? `docs/plans/${slug}.md` : null);

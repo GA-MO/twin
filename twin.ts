@@ -15,6 +15,7 @@ import { ownerFiles } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
 import { isMainMachine, readMachine } from "./lib/machine.ts";
 import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoaded, outsideNotice, oversize, refreshMode, writeMode } from "./lib/mode.ts";
+import { faultsIn, NOTES_DIR, notesSince, saidOf } from "./lib/notes.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
@@ -308,6 +309,15 @@ async function guard() {
           ? "แก้ไฟล์ใน project อื่นจากที่นี่ไม่ได้: ส่งงานผ่าน dispatch skill ให้ worker ทำใน worktree ของ project นั้น"
           : null;
   if (reason) deny(reason);
+}
+
+const NOTE_TOUCHED_MS = 15_000;
+
+async function noteCheck() {
+  const { tool_input: input } = JSON.parse(await Bun.stdin.text()) as { tool_input?: { file_path?: string; command?: string } };
+  const isOnNotes = input?.command !== undefined ? input.command.includes("notes") : inside(canonical(NOTES_DIR), canonical(input?.file_path ?? ROOT));
+  const bad = isOnNotes ? faultsIn(notesSince(Date.now() - NOTE_TOUCHED_MS)) : [];
+  if (bad.length) console.log(JSON.stringify({ decision: "block", reason: `${tr("โน้ตที่เพิ่งเขียนต้องแก้ (รูปแบบอยู่ใน CLAUDE.md, Notes format)", "The note just written needs a fix (the format is in CLAUDE.md, Notes format)")}\n${bad.map((b) => saidOf(b.file, b.faults)).join("\n")}` }));
 }
 
 type BandAction = { kind: "answer"; id: string; take: boolean; text: string } | { kind: "approve"; id: string; take: boolean; gates: string } | { kind: "take"; id: string };
@@ -812,6 +822,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: web,
   },
   guard: { help: "guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", run: guard },
+  "note-check": { help: "note-check  PostToolUse hook: ตรวจรูปแบบโน้ตที่เพิ่งเขียน แล้วบอก agent ว่าต้องแก้ตรงไหน", run: noteCheck },
   "band-hook": { help: "band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", run: bandHook },
 };
 

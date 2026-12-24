@@ -13,11 +13,40 @@ status: open | thinking | started | done | dropped
 project: <optional, a name from state/projects/index.md>
 due: <optional, YYYY-MM-DD>
 source: <optional, url or notes-inbox:<id>>
+waiting: <optional, who it waits for>, <YYYY-MM-DD since when>
+next: <optional, the next thing to do, in English, up to 60 characters>
 ---
 # <title>
+
+<one short sentence: where it stands>
+
+## Steps
+- [x] <done> · <when, or a detail>
+- [ ] <not done yet>
+- [ ] ~~<no longer needed>~~ · <why>
+
+## Story
+- <YYYY-MM-DD> <what happened> · <who decided or how> · <commit>
 ```
 
-Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/`, the folder named after the note that uses them; a folder with no note of that name shows in the brief, and closing a run that named it writes that note (kind fact, status done, the runs and notes that use it). A note with a bad frontmatter shows as ⚠ in the brief. `จำไว้ว่า…` → `kind: fact`; `ตัดสินใจแล้วว่า…` → `kind: decision`; `เตือน/ต้องทำ…` → `kind: todo`.
+Everything after the title is optional, and a note with none of it is shown as plain text. The parts serve two readers: the owner sees them on the Notes page without reading the note, and the next agent carries on from them without reading what came before.
+
+| Work | Uses |
+|---|---|
+| a payment, an email, a client's answer | `waiting`, `next`, two or three steps |
+| a series, a list of projects or fixes | Steps, one line each; six or more, long ones, or a cut one show as a bar with a count |
+| a choice between designs | the pictures in the note's folder and a line for each in the text, with no other part, so the pictures show first |
+| a rule, a decision, a fact | the text alone |
+
+- `waiting: owner` means the owner has to do something. Take the line out when it stops being true.
+- `next` is a button on the page. It opens Claude with this note and those words, so write what a press should do: "Draft a reminder", not "Reminder".
+- The first paragraph shows beside `waiting` when it is up to 240 characters.
+- `## Steps` and `## Story` keep these English names; the lines under them are in the owner's language. Story is newest first, so a new line goes on top. Each step and each Story line stays on one line of the file.
+- Keep a part only when it says something. An idea nobody started has no steps.
+
+A hook (`bun twin.ts note-check`) reads each note after it is written and hands back what is wrong: an unknown field, `waiting` with no real date, Steps with no box, a Story line with no date, an item that runs over two lines, a link to a note that is not there, or `status: done` with a step still open. A note written some other way is checked by the brief while it is open.
+
+Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/`, the folder named after the note that uses them; a folder with no note of that name shows in the brief, and closing a run that named it writes that note (kind fact, status done, the runs and notes that use it). `จำไว้ว่า…` → `kind: fact`; `ตัดสินใจแล้วว่า…` → `kind: decision`; `เตือน/ต้องทำ…` → `kind: todo`.
 
 ## The owner's own additions
 

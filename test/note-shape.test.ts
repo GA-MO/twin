@@ -1,0 +1,89 @@
+import { expect, test } from "bun:test";
+import { eventOf, readShape } from "../lib/note-shape.ts";
+import { bodyOf, checkNote } from "../lib/notes.ts";
+
+const head = (more = "", kind = "todo", status = "open") => `---\nkind: ${kind}\nstatus: ${status}\n${more}---\n# Title\n\n`;
+const known = (file: string) => file === "2026-01-01-here.md";
+const faults = (text: string) => checkNote(text, known).map((f) => f.problem);
+
+test("a note is read as its first words, its steps, what happened newest first, and everything else untouched", () => {
+  const shape = readShape(bodyOf(`${head()}The bill is out,\nthe money is not in.
+
+## Steps
+- [x] Invoice sent · 4 Dec · IV-3
+- [ ] Paid
+- [ ] ~~Call them~~ · not needed
+
+Two words about the bank.
+
+## Story
+- 2026-12-04 Bill sent · with the PDF · emailed
+- 2026-12-18 Not paid yet
+
+## Notes
+- [ ] a box that is not a step
+- 2026-01-01 a date that is not the story
+`));
+  expect(shape.lead).toBe("The bill is out, the money is not in.");
+  expect(shape.steps).toEqual([
+    { name: "Invoice sent", detail: "4 Dec · IV-3", state: "done" },
+    { name: "Paid", detail: "", state: "open" },
+    { name: "Call them", detail: "not needed", state: "cut" },
+  ]);
+  expect(shape.story).toEqual([
+    { date: "2026-12-18", what: "Not paid yet", by: "", commits: [] },
+    { date: "2026-12-04", what: "Bill sent · with the PDF", by: "emailed", commits: [] },
+  ]);
+  expect(shape.rest).toBe("## Steps\n\nTwo words about the bank.\n\n\n## Notes\n- [ ] a box that is not a step\n- 2026-01-01 a date that is not the story");
+});
+
+test("nothing is taken out of a note that has none of the parts, and code is never read as one", () => {
+  const plain = "- a list first\n\n## Plan\n\n1. one";
+  expect(readShape(plain)).toEqual({ lead: "", steps: [], story: [], rest: plain });
+  const fenced = "```md\n## Steps\n- [x] an example\n```\n\n## Story of the harbor\n- 2026-01-01 not ours";
+  expect(readShape(fenced)).toEqual({ lead: "", steps: [], story: [], rest: fenced });
+  expect(readShape("")).toEqual({ lead: "", steps: [], story: [], rest: "" });
+  const long = "word ".repeat(80).trim();
+  expect(readShape(long)).toEqual({ lead: "", steps: [], story: [], rest: long });
+  expect(readShape("## Story\n").rest).toBe("");
+});
+
+test("the check names each thing that makes a note wrong and nothing else", () => {
+  const good = `${head("project: shop\nwaiting: Client, Bangkok, 2026-12-04\nnext: Draft a reminder\n")}See notes/2026-01-01-here.md, notes/<date>-<slug>.md and x/notes/2026-01-01-gone.md.\n\n## Steps\n- [x] Sent\n- [ ] Paid\n\n## Story\n- 2026-12-04 Sent\n`;
+  expect(faults(good)).toEqual([]);
+  expect(faults(head())).toEqual([]);
+  expect(faults("# no frontmatter")).toHaveLength(1);
+  expect(faults(head("", "plan"))[0]).toStartWith("kind: ");
+  for (const typo of ["wating", "due-date"]) expect(faults(head(`${typo}: 2026-12-04\n`))[0]).toContain(typo);
+  for (const waiting of ["Client", "Client 2026-12-04", ", 2026-12-04", "Client, 4 Dec", "Client, 2026-02-31", "Client, 2026-12", "Client, 2026"]) expect(faults(head(`waiting: ${waiting}\n`))[0]).toStartWith("waiting: ");
+  expect(faults(head(`next: ${"x".repeat(61)}\n`))[0]).toContain("61");
+  expect(faults(`${head()}## Steps\nask them\n`)).toHaveLength(1);
+  expect(faults(`${head()}## Story\n- 4 Dec Sent\n- 2026-13-04 Sent\n- 2026-12-04 Sent\n`)).toHaveLength(2);
+  expect(faults(`${head()}See notes/2026-01-02-gone.md and again notes/2026-01-02-gone.md`)).toHaveLength(1);
+});
+
+test("a finished note may not hold an open step, and one that was cut is not open", () => {
+  const steps = "## Steps\n- [x] Sent\n- [ ] ~~Call~~\n";
+  expect(faults(`${head("", "todo", "done")}${steps}`)).toEqual([]);
+  expect(faults(`${head("", "todo", "done")}${steps}- [ ] Paid\n`)).toHaveLength(1);
+  expect(faults(`${head("", "todo", "dropped")}${steps}- [ ] Paid\n`)).toEqual([]);
+});
+
+test("commits at the end of a story line are kept apart from who did it", () => {
+  const read = (line: string) => eventOf(`- 2026-12-04 ${line}`);
+  expect(read("On the test site · Nok · 4b1f2ac, 99e8d7c1")).toEqual({ date: "2026-12-04", what: "On the test site", by: "Nok", commits: ["4b1f2ac", "99e8d7c1"] });
+  expect(read("On the test site · 4b1f2ac")).toEqual({ date: "2026-12-04", what: "On the test site", by: "", commits: ["4b1f2ac"] });
+  expect(read("Painted · defaced")?.by).toBe("defaced");
+  expect(read("4b1f2ac")?.what).toBe("4b1f2ac");
+});
+
+test("a number at the end of a story line is not taken for a commit, and code on one line is not an open block", () => {
+  expect(eventOf("- 2026-12-05 Paid in full · 2500000")).toEqual({ date: "2026-12-05", what: "Paid in full", by: "2500000", commits: [] });
+  expect(readShape("```bun test``` passes.\n\n## Steps\n- [x] Sent").steps).toHaveLength(1);
+});
+
+test("a link between notes is read in every form it is written, and an item over two lines is reported", () => {
+  const here = "2026-01-01-here.md";
+  for (const link of [`[notes/${here}](${here})`, `[it](notes/${here})`, `notes/${here}|notes/${here}`, `\`notes/${here}\``, `notes/${here}.`]) expect(faults(`${head()}See ${link}`)).toEqual([]);
+  expect(faults(`${head()}## Steps\n- [x] Pack\n  - passport\n\n## Story\n- 2026-12-04 Asked for\n  a new color\n`)).toHaveLength(2);
+});

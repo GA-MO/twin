@@ -3,13 +3,13 @@ import { spawn } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, LOCK_MAX, LOCK_MIN, lockAsk, lockNote, mayTouchScreen, parseBrief, secretsNote } from "./briefs.ts";
+import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, LOCK_MAX, LOCK_MIN, lockAsk, lockNote, mayTouchScreen, noteOf, parseBrief, secretsNote } from "./briefs.ts";
 import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_PENDING, VERIFY_PID, verdictLines, type StoredVerdict, type Verdict } from "./verify.ts";
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
 import { notify } from "./os.ts";
 import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, TASK_NONE, TASK_OPEN, VERIFY_SKILL } from "./steps.ts";
-import { NOTES_DIR, readNotes } from "./notes.ts";
+import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
 import { renderMode } from "./mode.ts";
 import { tr } from "./lang.ts";
@@ -1047,6 +1047,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
       return [`เขียนโน้ตให้ไฟล์แนบไม่ได้: ${e instanceof Error ? e.message : String(e)}`];
     }
   })();
+  const note = noteOf(briefOf(id));
   return [
     removed ? `ปิด ${id} · ลบ worktree + branch local` : kept.failed ? `ปิด ${id} · ลบ branch local` : `ปิด ${id} · ลบ branch local แล้ว แต่ลบโฟลเดอร์ worktree ${view.worktree} ไม่ได้: ยังกิน disk อยู่`,
     ...keptLines(kept, view.worktree),
@@ -1054,6 +1055,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
     ...(stopped ? [`หยุด process ที่ค้าง ${stopped} ตัว`] : []),
     ...(swept ? [`ลบ worktree ที่ค้างอยู่ ${swept} อัน (งานอยู่ใน branch แล้ว)`] : []),
     ...adopted,
+    ...(note && isNote(note) ? [`เพิ่มใน ## Story ของ notes/${note}: - ${new Date().toLocaleDateString("sv-SE")} <ได้อะไร> · ${id}`] : []),
   ].join(" · ");
 }
 

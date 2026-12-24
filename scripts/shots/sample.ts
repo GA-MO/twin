@@ -88,7 +88,7 @@ export function sampleAt(now: number): Sample {
     repos: null,
   };
 
-  const note = (slug: string, title: string, kind: NoteKind, project: string | null, age: number, rest: Partial<NoteRow> = {}): NoteRow => ({ file: `${day(-age)}-${slug}.md`, title, kind, status: "open", project, date: day(-age), due: null, changedAt: ago(age * DAY + 2 * HOUR), media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...rest });
+  const note = (slug: string, title: string, kind: NoteKind, project: string | null, age: number, rest: Partial<NoteRow> = {}): NoteRow => ({ file: `${day(-age)}-${slug}.md`, title, kind, status: "open", project, date: day(-age), due: null, waiting: null, changedAt: ago(age * DAY + 2 * HOUR), media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...rest });
   const status = (s: NoteStatus) => ({ status: s });
   const refund = note("refund-rule", "Refunds go back to the card, never to store credit", "decision", "checkout-web", 0, status("done"));
   const rows: NoteRow[] = [
@@ -103,7 +103,7 @@ export function sampleAt(now: number): Sample {
   ];
   const notes: NotesData = { today: day(0), notes: rows, jobs: [], problems: [] };
   const paper = `<p>Two old apps still sign in the old way. After Friday nobody else does.</p><h2>Before turning it off</h2><ul><li>Move the two apps to the new login.</li><li>Tell support which message people will see.</li><li>Keep the old one ready to turn on again for a week.</li></ul><h2>Done when</h2><ul><li>No sign-in has used the old login for 24 hours.</li></ul>`;
-  const details = Object.fromEntries(rows.map((n): [string, NoteDetail] => [n.file, { note: n, source: null, html: paper, media: [], more: 0 }]));
+  const details = Object.fromEntries(rows.map((n): [string, NoteDetail] => [n.file, { note: n, source: null, parts: null, html: paper, media: [], more: 0 }]));
 
   const week = (back: number, runs: number, right: number, wrong: number): Week => ({ from: day(-7 * back - 6), to: day(-7 * back), runs, right, wrong, more: runs - right - wrong });
   const growth: GrowthData = {

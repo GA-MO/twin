@@ -2,6 +2,8 @@ import type { Action } from "../decisions.ts";
 import type { ROUTES } from "../fixes.ts";
 import type { Word } from "../ledger.ts";
 import type { FaceLook } from "../looks.ts";
+import type { NoteStep, StoryLine } from "../note-shape.ts";
+import type { Waiting } from "../notes.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
@@ -83,11 +85,13 @@ export type MediaKind = (typeof MEDIA_KINDS)[number];
 
 export type Media = { name: string; kind: MediaKind; at: number };
 
-export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
+export type NoteRow = { file: string; title: string; kind: NoteKind; status: NoteStatus; project: string | null; date: string; due: string | null; waiting: Waiting | null; changedAt: number; media: Record<MediaKind, number>; mediaStamp: string };
 
 export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 
-export type NoteDetail = { note: NoteRow; source: string | null; html: string; media: Media[]; more: number };
+export type NoteParts = { lead: string; next: string | null; steps: NoteStep[]; story: StoryLine[] };
+
+export type NoteDetail = { note: NoteRow; source: string | null; parts: NoteParts | null; html: string; media: Media[]; more: number };
 
 export type SearchHit = { file: string; line: string };
 

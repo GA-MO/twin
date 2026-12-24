@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
+import { briefHead } from "../briefs.ts";
 import { decidedIn } from "../dashboard.ts";
 import { CLOCK_SLACK_MS } from "../decisions.ts";
 import { readTurn, readRunFile, RUNS, type Run } from "../dispatch.ts";
@@ -6,7 +7,7 @@ import { type LedgerDecision, WINDOW_DAYS } from "../ledger.ts";
 import { redact } from "../transcript.ts";
 import { plainSlug, sentWords, spoken, titleOf, type Turn, turnsOf } from "./brief.ts";
 import { ledger } from "./growth.ts";
-import { blank, briefHead, needOf } from "./jobs.ts";
+import { blank, needOf } from "./jobs.ts";
 import type { Decided } from "./types.ts";
 
 const DAY = 86_400_000;

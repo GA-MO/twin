@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ASK_LIST_HEAD } from "../briefs.ts";
+import { ASK_LIST_HEAD, briefHead } from "../briefs.ts";
 import { RUNS } from "../dispatch.ts";
 import { HOME } from "../profile.ts";
 import { redact } from "../transcript.ts";
-import { blank, briefHead, numbered } from "./jobs.ts";
+import { blank, numbered } from "./jobs.ts";
 import { toHtml } from "./markdown.ts";
 import type { Brief, ReportRow, Spoken } from "./types.ts";
 

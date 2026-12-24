@@ -20,6 +20,8 @@ source: <url, or notes-inbox:<id> for an inbox item (id from state/inbox/*.md)>
 <the owner's words / the post text>
 ```
 
+When the owner decides something about it later, add a line to its `## Story` (`docs/owner-files.md`).
+
 The idea now survives a dead session, and an inbox item marked with `source: notes-inbox:<id>` stops showing as new.
 
 ## 2. Think it through

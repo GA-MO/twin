@@ -54,7 +54,34 @@ The kind comes from how you say it:
 
 Meeting notes are `kind: meeting`. The engine accepts one more kind, `seed`. A note's `status` is `open`, `thinking`, `started`, `done`, or `dropped`. A note can also carry `project` (a project name), `due` (a date), and `source` (a link).
 
-Open todos, ideas, and meeting actions appear in the brief. A note with a broken header shows with a ⚠ mark, so you can ask the agent to fix it.
+A note can also say where it stands. The agent writes these parts when they apply, and the Notes page shows them first:
+
+```md title="notes/2026-12-04-garden-invoice.md"
+---
+kind: todo
+status: open
+waiting: Client, 2026-12-04
+next: Draft a reminder
+---
+# Collect the payment for the new page
+
+The bill is out, the money is not in.
+
+## Steps
+- [x] Invoice sent · 4 Dec
+- [ ] Paid
+
+## Story
+- 2026-12-18 Not paid yet · you confirmed
+- 2026-12-04 Bill sent with the PDF
+```
+
+- `waiting` says who the note waits for and since when. `owner` means you.
+- `next` is a button on the page. It opens Claude with the note and that step.
+- `## Steps` shows as a line of dots, or as a bar with a count when there are more than five or one was cut.
+- `## Story` lists what happened, newest first.
+
+Open todos, ideas, and meeting actions appear in the brief. The agent is told at once when it writes a note in the wrong form. If one still slips through, the brief shows it with a ⚠ mark.
 
 If an open todo names a `project` and its `due` date has arrived, the morning `daily` job sends a worker to that project to draft a plan for it. The worker writes only the plan file, so the plan is ready when you open it.
 

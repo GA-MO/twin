@@ -419,6 +419,25 @@ test("notes are listed, searched in full and read, and no path reaches a file th
   for (const path of ["..%2Fsecret.md", "%2Fetc%2Fhosts", "2026-01-04-broken.md", ""]) expect((await fetch(`${web.url}/api/note/${path}`)).status).toBe(404);
 });
 
+test("a note that says where it stands is sent in parts, with nothing in them the page would run", async () => {
+  s.write("notes/2026-01-05-bill.md", "---\nkind: todo\nwaiting: Client, 2026-01-02\nnext: Draft a reminder\n---\n# Bill\n\nOut, **not** paid.\n\n## Steps\n- [x] Sent · <img src=x onerror=alert(1)>\n- [ ] 1. Paid\n\n## Story\n- 2026-01-02 [Sent](javascript:alert(1)) · Nok · 4b1f2ac\n\n## More\n\nThe bank");
+  const { note, parts, html } = await (await fetch(`${web.url}/api/note/2026-01-05-bill.md`)).json();
+  expect(note.waiting).toEqual({ who: "Client", since: "2026-01-02" });
+  expect(parts).toEqual({
+    lead: "Out, <strong>not</strong> paid.",
+    next: "Draft a reminder",
+    steps: [
+      { name: "Sent", detail: "&lt;img src=x onerror=alert(1)&gt;", state: "done" },
+      { name: "1. Paid", detail: "", state: "open" },
+    ],
+    story: [{ date: "2026-01-02", what: "<a>Sent</a>", by: "Nok", commits: ["4b1f2ac"] }],
+  });
+  expect(html).toContain("The bank");
+  expect(html).not.toContain("Steps");
+  expect((await (await fetch(`${web.url}/api/note/2026-01-02-tea.md`)).json()).parts).toBeNull();
+  rmSync(join(s.repo, "notes/2026-01-05-bill.md"));
+});
+
 test("a note shows the pictures, videos and sounds in its own folder, and no path reaches anything else", async () => {
   const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   const put = (path: string, body: string | Buffer) => {

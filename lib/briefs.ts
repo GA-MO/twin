@@ -108,6 +108,10 @@ export const KINDS = {
   },
 } as const satisfies Record<string, KindSpec>;
 
+export const briefHead = (prompt: string): string => prompt.trimStart().split(/\n\s*\n/)[0] ?? "";
+
+export const noteOf = (prompt: string): string | null => briefHead(prompt).match(/\bnotes\/([^\s/,)]+\.md)\b/)?.[1] ?? null;
+
 export type Kind = keyof typeof KINDS;
 
 export const isUiKind = (kind: string | undefined) => kind !== undefined && (kind.startsWith("ui") || kind === "design" || kind === "feel");

@@ -13,7 +13,8 @@ import { repoName } from "../lib/web/git.ts";
 import { ownerWords } from "../lib/web/growth.ts";
 import { partsOf } from "../lib/web/self.ts";
 import { commandWords, doingIn, roleOf, shorten } from "../lib/web/doing.ts";
-import { hasMovedOn, noteOf, planOf, questionsIn } from "../lib/web/jobs.ts";
+import { noteOf } from "../lib/briefs.ts";
+import { hasMovedOn, planOf, questionsIn } from "../lib/web/jobs.ts";
 import { toHtml } from "../lib/web/markdown.ts";
 import { DAYS, nextStep, rowsOf } from "../lib/web/projects.ts";
 import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from "../lib/web/profile.ts";
@@ -32,7 +33,7 @@ import { type ChatBox, FACE, jobPath, layout, pointAt, PORT, subPlaces } from ".
 import { advance, changeKind, type Edge, type Lanes, newEdge, nextLight } from "../web/live/lights.ts";
 import { approvedOf, changedOf, curve, headline as weekHeadline, kindIn, momentOf, placeOf, pointsOf, whenOf as decidedWhen } from "../web/growth/words.ts";
 import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profile/words.ts";
-import { attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, tabsOf, undoOf, whenOf } from "../web/notes/list.ts";
+import { attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, tabsOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
 
@@ -538,7 +539,7 @@ test("a job lands on the day it started, the oldest and today's included, and a 
   expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
 
-const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
+const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
 
 test("a row says what is attached in one short word", () => {
   const said = (image: number, video: number, audio: number) => attachedOf(row({ media: { image, video, audio } }));
@@ -725,4 +726,13 @@ test("a move takes only the notes it fits, and undo puts each one back to what i
   expect(changesFor("reopen", notes).map((c) => c.file)).toEqual(["c"]);
   expect(undoOf(done)).toEqual([{ file: "a", from: "done", to: "thinking" }]);
   expect([saidOf("done", 1), saidOf("drop", 3)]).toEqual(["1 note done", "3 notes dropped"]);
+});
+
+test("a note says who it waits for and for how long, only while it is open", () => {
+  const wait = (who: string, since: string, over: Partial<NoteRow> = {}) => waitOf(row({ waiting: { who, since }, ...over }), NOON);
+  expect(wait("Client", "2026-03-08")).toEqual({ who: "Client", days: 2 });
+  expect(wait("Owner", "2026-03-10")).toEqual({ who: "you", days: 0 });
+  expect(wait("Client", "2026-04-01")).toEqual({ who: "Client", days: 0 });
+  expect(wait("Client", "2026-03-08", { status: "done" })).toBeNull();
+  expect(waitOf(row({}), NOON)).toBeNull();
 });

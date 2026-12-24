@@ -1,5 +1,5 @@
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
-import { readNotes, type Note } from "../lib/notes.ts";
+import { faultsIn, readNotes, type Note } from "../lib/notes.ts";
 
 const BRIEF_TODOS = 3;
 const IMPROVE_AFTER_FEEDBACK = 5;
@@ -14,8 +14,9 @@ export default defineCollector({
   defaultOn: true,
   refreshOnBrief: true,
   async run({ now, profile }) {
-    const { notes, problems, orphans } = readNotes();
+    const { notes, problems: unread, orphans } = readNotes();
     const open = notes.filter((n) => n.status !== "done" && n.status !== "dropped");
+    const problems = [...unread, ...faultsIn(open.map((n) => n.file)).map(({ file, faults }) => ({ file, problem: faults.map((f) => `${f.problem} → ${f.fix}`).join("; ") }))];
     const feedback = open.filter((n) => n.kind === "feedback");
     const oldestDays = feedback.length ? (now.getTime() - Date.parse(feedback[0]!.file.slice(0, 10))) / 86_400_000 : 0;
     const items: AttentionItem[] = [

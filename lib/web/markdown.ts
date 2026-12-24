@@ -63,3 +63,8 @@ export function toHtml(markdown: string, attached: Attached | null = null): stri
     .transform(raw);
   return attached ? linkNames(html, attached) : html;
 }
+
+export function toInline(text: string, attached: Attached | null = null): string {
+  const inside = text && toHtml(text, attached).trim().match(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/)?.[1];
+  return inside || escape(text);
+}

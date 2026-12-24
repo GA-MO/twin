@@ -36,7 +36,7 @@ Set `status: done` once every action of the owner's has its own todo or run.
 ## 3. Route each of the owner's actions
 
 - Concrete work in an existing project → offer `dispatch` with a ready brief.
-- A task outside code → `notes/<date>-<slug>.md` with `kind: todo`, `due:` when known.
+- A task outside code → `notes/<date>-<slug>.md` with `kind: todo`, `due:` when known, and `waiting:` when it depends on someone else.
 - A message to someone else (a follow-up email, a reply in chat) → draft it in the owner's voice from `<name>-mode` and send only as far as its autonomy step allows.
 - A new project came out of the meeting → the `idea` skill, with the meeting note as `source:`.
 

@@ -62,6 +62,18 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && bun twin.ts note-check",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

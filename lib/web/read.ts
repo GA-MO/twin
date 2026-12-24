@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { noteOf } from "../briefs.ts";
 import { briefOf, hasQueued, lastTurn, openRunIds, readRun, type RunView, summarize, tailLines, transcriptOf } from "../dispatch.ts";
 import { loadProfile, ROOT } from "../profile.ts";
 import { type LiveSession, liveSessions, statusNow } from "../sessions.ts";
@@ -8,7 +9,7 @@ import { countOf, createAnswers } from "./answers.ts";
 import { type ChatStatus, type OpenAsk, openAskIn } from "./asks.ts";
 import { titleOf } from "./brief.ts";
 import { roleOf, shorten } from "./doing.ts";
-import { noteOf, planOf, type RunFacts, toJob, type TurnNow } from "./jobs.ts";
+import { planOf, type RunFacts, toJob, type TurnNow } from "./jobs.ts";
 import { readPulses } from "./pulse.ts";
 import { stepsOf, tasksSince } from "./steps.ts";
 import type { Answer, ChatAsk, Job } from "./types.ts";

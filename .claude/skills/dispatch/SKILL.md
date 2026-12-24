@@ -98,7 +98,7 @@ A run belongs to the session that dispatched it. The brief and `runs` list anoth
 | a correction to how the worker works | `bun twin.ts followup <id> "<their words>. ทำให้ผิดแบบนี้ซ้ำไม่ได้: เลือกอันที่แข็งที่สุดที่ทำได้ โครงสร้างโค้ด > type > lint หรือ CI check ที่ error บอกวิธีแก้ > test พิสูจน์ว่า check fail กับโค้ดที่ผิดจริง ถ้าทำเป็น check ไม่ได้ค่อยเขียนลง CLAUDE.md ของ project แล้ว commit ไปกับงานนี้"`. A rule in CLAUDE.md is the weakest layer: workers forget it, a failing check they cannot |
 | ปิดงาน | `bun twin.ts close <id>` (refuses with unpushed commits; `--discard` only if the owner says ทิ้ง) |
 
-When a run's work lands, set the todo note it served to `status: done` in the same turn; an open note with a due date is what makes `daily` draft a plan for it.
+When a run's work lands, add a line to the `## Story` of the note it served, with the commit, tick its step, and set the note to `status: done` in the same turn when nothing is left in it; an open note with a due date is what makes `daily` draft a plan for it.
 
 A run whose branch is already merged into develop/uat/sit/main can be closed without asking; `bun twin.ts daily` also closes those every morning.
 

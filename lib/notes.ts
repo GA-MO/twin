@@ -2,11 +2,23 @@ import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { tr } from "./lang.ts";
+import { eventOf, isDate, linesOf, stepOf } from "./note-shape.ts";
 import { ROOT } from "./profile.ts";
 
 export const NOTES_DIR = join(ROOT, "notes");
 
 export const NOTE_STATUSES = ["open", "thinking", "started", "done", "dropped"] as const;
+
+export type Waiting = { who: string; since: string };
+
+const NEXT_MAX = 60;
+
+const WaitingFor = z.string().transform((text, ctx): Waiting => {
+  const [, who = "", since = ""] = text.match(/^(.*\S)\s*,\s*(\S+)$/) ?? [];
+  if (who && isDate(since)) return { who, since };
+  ctx.addIssue({ code: "custom", message: tr('ต้องเป็น "<รอใคร>, <YYYY-MM-DD>" และ owner แปลว่ารอเจ้าของ', 'must read "<who>, <YYYY-MM-DD>", with owner for the owner') });
+  return z.NEVER;
+});
 
 export const NoteMeta = z.object({
   kind: z.enum(["idea", "todo", "decision", "fact", "meeting", "seed", "feedback"]),
@@ -14,6 +26,8 @@ export const NoteMeta = z.object({
   project: z.string().optional(),
   due: z.iso.date().optional(),
   source: z.string().optional(),
+  waiting: WaitingFor.optional(),
+  next: z.string().min(1).optional(),
 });
 
 export type Note = z.infer<typeof NoteMeta> & { file: string; title: string };
@@ -29,10 +43,59 @@ function frontmatter(text: string): Record<string, string> | null {
   return Object.fromEntries(
     m[1]!
       .split("\n")
-      .map((l) => l.match(/^(\w+):\s*(.*)$/))
+      .map((l) => l.match(/^([\w-]+):\s*(.*)$/))
       .filter((x): x is RegExpMatchArray => !!x)
-      .map((x) => [x[1]!, x[2]!.trim()]),
+      .map((x) => [x[1]!, x[2]!.trim().replace(/^(["'])(.*)\1$/, "$2")]),
   );
+}
+
+const whyBad = (error: z.ZodError) => error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+
+export const bodyOf = (text: string): string => text.replace(FRONTMATTER, "").replace(/^#\s+.+$/m, "").trim();
+
+export type NoteFault = { problem: string; fix: string; canWait?: true };
+
+const NOTE_LINK = /(?<![\w/.-])notes\/(\d{4}-\d{2}-\d{2}-[^\s/,()[\]|`"'<>*{}]+?\.md)\b/g;
+
+export function checkNote(text: string, isNote: (file: string) => boolean): NoteFault[] {
+  const fm = frontmatter(text);
+  if (!fm) return [{ problem: tr("ไม่มี frontmatter", "there is no frontmatter"), fix: tr("ขึ้นต้นไฟล์ด้วย ---, kind:, status:, ---", "start the file with ---, kind:, status:, ---") }];
+  const meta = NoteMeta.safeParse(fm);
+  const fields = Object.keys(NoteMeta.shape);
+  const unknown = Object.keys(fm).filter((k) => !fields.includes(k));
+  const lines = linesOf(bodyOf(text)).filter((l) => l.part !== null);
+  const steps = lines.filter((l) => l.part === "steps").flatMap((l) => stepOf(l.text) ?? []);
+  const undated = lines.filter((l) => l.part === "story" && /^[-*]\s/.test(l.text) && !eventOf(l.text));
+  const under = lines.filter((l) => /^\s+\S/.test(l.text));
+  const open = steps.filter((s) => s.state === "open");
+  const lost = [...new Set([...text.matchAll(NOTE_LINK)].map((m) => m[1]!))].filter((file) => !isNote(file));
+  return [
+    ...(meta.success ? [] : [{ problem: whyBad(meta.error), fix: tr("แก้ค่าใน frontmatter", "correct the value in the frontmatter") }]),
+    ...unknown.map((k) => ({ problem: tr(`ไม่รู้จักช่อง ${k}:`, `${k}: is not a field`), fix: tr(`ช่องที่มี: ${fields.join(", ")}`, `the fields are ${fields.join(", ")}`) })),
+    ...((fm.next?.length ?? 0) > NEXT_MAX ? [{ problem: tr(`next ยาว ${fm.next!.length} ตัวอักษร`, `next is ${fm.next!.length} characters long`), fix: tr(`เป็นข้อความบนปุ่ม ให้ไม่เกิน ${NEXT_MAX}`, `it is a button, so keep it to ${NEXT_MAX}`) }] : []),
+    ...(lines.some((l) => l.part === "steps") && !steps.length ? [{ problem: tr("## Steps ไม่มีขั้นตอน", "## Steps has no step"), fix: tr("เขียนเป็น - [ ] ชื่อ · รายละเอียด", "write each as - [ ] name · detail") }] : []),
+    ...undated.map((l) => ({ problem: tr(`บรรทัดใน ## Story ไม่มีวันที่จริง: ${l.text.slice(0, 80)}`, `a line in ## Story has no real date: ${l.text.slice(0, 80)}`), fix: tr("เขียนเป็น - YYYY-MM-DD เกิดอะไรขึ้น · ใคร", "write it as - YYYY-MM-DD what happened · who") })),
+    ...under.map((l) => ({ problem: tr(`บรรทัดย่อหน้าใน ## Steps หรือ ## Story จะหลุดจากข้อของมัน: ${l.text.trim().slice(0, 80)}`, `an indented line in ## Steps or ## Story comes loose from its item: ${l.text.trim().slice(0, 80)}`), fix: tr("เขียนแต่ละข้อให้จบในบรรทัดเดียว", "keep each item on one line") })),
+    ...lost.map((file) => ({ problem: tr(`ไม่มีโน้ต notes/${file}`, `there is no notes/${file}`), fix: tr("แก้ชื่อให้ตรงกับไฟล์จริง หรือเขียนโน้ตนั้น", "name the note that exists, or write it"), canWait: true as const })),
+    ...(meta.success && meta.data.status === "done" && open.length
+      ? [{ problem: tr(`status เป็น done แต่ยังมีขั้นตอนค้าง ${open.length} ข้อ`, `status is done with ${open.length} open steps`), fix: tr("ติ๊ก [x], ตัดออกด้วย - [ ] ~~ชื่อ~~ หรือเปิดโน้ตต่อ", "tick them, cut them with - [ ] ~~name~~, or reopen the note") }]
+      : []),
+  ];
+}
+
+export const isNote = (file: string): boolean => existsSync(join(NOTES_DIR, file));
+
+export const saidOf = (file: string, faults: NoteFault[]): string => [`notes/${file}`, ...faults.map((f) => `- ${f.problem} → ${f.fix}`)].join("\n");
+
+export const faultsIn = (files: string[]): { file: string; faults: NoteFault[] }[] =>
+  files.filter(isNote).flatMap((file) => {
+    const faults = checkNote(readFileSync(join(NOTES_DIR, file), "utf8"), isNote);
+    return faults.length ? [{ file, faults }] : [];
+  });
+
+export function notesSince(at: number): string[] {
+  if (!existsSync(NOTES_DIR)) return [];
+  return readdirSync(NOTES_DIR).filter((f) => f.endsWith(".md") && (statSync(join(NOTES_DIR, f), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= at);
 }
 
 export function readNotes(): { notes: Note[]; problems: NoteProblem[]; orphans: string[] } {
@@ -50,9 +113,11 @@ export function readNotes(): { notes: Note[]; problems: NoteProblem[]; orphans: 
       problems.push({ file, problem: "ไม่มี frontmatter" });
       continue;
     }
-    const meta = NoteMeta.safeParse(fm);
+    const { waiting, next, ...must } = fm;
+    const whole = NoteMeta.safeParse(fm);
+    const meta = whole.success ? whole : NoteMeta.safeParse(must);
     if (!meta.success) {
-      problems.push({ file, problem: meta.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+      problems.push({ file, problem: whyBad(meta.error) });
       continue;
     }
     const title = text.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? file.replace(/\.md$/, "");

@@ -45,6 +45,14 @@ export function attachedOf({ media }: NoteRow): string {
 export const mediaUrl = (note: string, { name, at }: Media, isSmall = false) =>
   `/api/media/${[note, ...name.split("/")].map(encodeURIComponent).join("/")}?v=${at}${isSmall ? "&small" : ""}`;
 
+const OWNER = /^(owner|you)$/i;
+
+export function waitOf(note: NoteRow, now: number): { who: string; days: number } | null {
+  if (!note.waiting || stateOf(note) === "closed") return null;
+  const { who, since } = note.waiting;
+  return { who: OWNER.test(who) ? "you" : who, days: Math.max(0, daysAgo(localDay(since), now)) };
+}
+
 export type When = { text: string; tone: "late" | "today" | "soon" | "written" };
 
 export function whenOf(note: NoteRow, now: number): When {

@@ -313,6 +313,14 @@ bun twin.ts guard
 
 The PreToolUse hook. Denies writes to `state/`, `runs/`, `journal/`, and `profile/twin.json`, and to other projects under `devRoot`.
 
+### `note-check`
+
+```bash
+bun twin.ts note-check
+```
+
+The PostToolUse hook. Reads the notes the agent has just written and tells it what to fix when one breaks the format. It never changes a note.
+
 <Callout type="info">
 Commands that start with `_` (`_drain`, `_clickcheck`, and `_done`) are internal. The engine calls them between worker turns.
 </Callout>

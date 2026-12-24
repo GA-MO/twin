@@ -1,4 +1,4 @@
-import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
+import { type MouseEvent, type ReactNode, useDeferredValue, useEffect, useState } from "react";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
 import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
 import { doingNow, plural } from "../format.ts";
@@ -10,7 +10,8 @@ import { JobSheet } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
 import { Gallery, Viewer } from "./Attached.tsx";
-import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, whenOf } from "./list.ts";
+import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, waitOf, whenOf } from "./list.ts";
+import { Parts } from "./Parts.tsx";
 import { useIsWide } from "../ui/wide.ts";
 
 function useLater<T>(value: T, ms: number): T {
@@ -27,13 +28,17 @@ type RowProps = { note: NoteRow; line?: string; isOn: boolean; isLeaving: boolea
 function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
   const when = whenOf(note, now);
   const isClosed = stateOf(note) === "closed";
+  const wait = line ? null : waitOf(note, now);
   const about = [aboutOf(note), attachedOf(note), isClosed && "closed"].filter(Boolean).join(", ");
   const look = ["nr", when.tone, isClosed && "closed", isLeaving && "leaving"].filter(Boolean).join(" ");
   const inside = (
     <>
       <b>{note.title}</b>
       <em>{when.text}</em>
-      <span>{line || about}</span>
+      <span>
+        {wait && <mark>Waiting for {wait.who}</mark>}
+        {line || about}
+      </span>
     </>
   );
   if (pick)
@@ -113,15 +118,27 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
   );
 }
 
-function Reading({ row, jobs, now, isBusy, onMove, onJob, children }: { row: NoteRow; jobs: Job[]; now: number; isBusy: boolean; onMove: ((move: Move) => void) | null; onJob(id: string): void; children?: ReactNode }) {
+function Reading({ row, jobs, now, isFound, isBusy, onMove, onJob, children }: { row: NoteRow; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onJob(id: string): void; children?: ReactNode }) {
   const got = useGet<NoteDetail>(`/api/note/${encodeURIComponent(row.file)}`, `${row.changedAt} ${row.mediaStamp}`);
   const [viewed, setViewed] = useState<{ name: string; opened: number } | null>(null);
+  const [isWhole, setWhole] = useState(false);
   const media = got.state === "ready" ? got.data.media : [];
   const at = media.findIndex((m) => m.name === viewed?.name);
   if (got.state === "ready" && viewed && at < 0) setViewed(null);
   const view = (name: string) => setViewed({ name, opened: performance.now() });
   const when = whenOf(row, now);
   const { canAct } = useMe();
+  const openNamed = (e: MouseEvent) => {
+    const index = e.target instanceof Element && e.target.closest("[data-media]")?.getAttribute("data-media");
+    const file = index ? media[Number(index)] : undefined;
+    if (file) view(file.name);
+  };
+  const whole = got.state === "ready" && (got.data.html.trim() || media.length > 0 || got.data.more > 0) && (
+    <>
+      <Gallery note={row.file} media={media} more={got.data.more} onOpen={view} />
+      {got.data.html.trim() && <div className="prose" dangerouslySetInnerHTML={{ __html: got.data.html }} />}
+    </>
+  );
   return (
     <article className={`read ${when.tone}`}>
       {children}
@@ -136,21 +153,19 @@ function Reading({ row, jobs, now, isBusy, onMove, onJob, children }: { row: Not
       {jobs.map((j) => (
         <RelatedJob key={j.id} job={j} onOpen={() => onJob(j.id)} />
       ))}
-      {got.state === "ready" && <Gallery note={row.file} media={media} more={got.data.more} onOpen={view} />}
-      {got.state === "ready" &&
-        (got.data.html.trim() ? (
-          <div
-            className="prose"
-            dangerouslySetInnerHTML={{ __html: got.data.html }}
-            onClick={(e) => {
-              const index = e.target instanceof Element && e.target.closest("[data-media]")?.getAttribute("data-media");
-              const file = index ? media[Number(index)] : undefined;
-              if (file) view(file.name);
-            }}
-          />
-        ) : (
-          <p className="prose">This note has only a title.</p>
-        ))}
+      {got.state === "ready" && (
+        <div onClick={openNamed}>
+          {got.data.parts && <Parts note={row} parts={got.data.parts} now={now} />}
+          {got.data.parts && whole ? (
+            <details className="whole" open={isWhole || isFound} onToggle={(e) => setWhole(e.currentTarget.open)}>
+              <summary className="btn">Read the whole note</summary>
+              {whole}
+            </details>
+          ) : (
+            whole || (!got.data.parts && <p className="prose">This note has only a title.</p>)
+          )}
+        </div>
+      )}
       {viewed && at >= 0 && (
         <Viewer key={viewed.opened} note={row.file} media={media} at={at} onMove={(name) => setViewed({ ...viewed, name })} onClose={() => setViewed((v) => (v?.opened === viewed.opened ? null : v))} />
       )}
@@ -307,7 +322,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const hasAll = listed.length > 0 && listed.every((n) => chosen?.has(n.file));
 
   const reading = shown && (
-    <Reading key={shown.file} row={shown} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onJob={setOpened}>
+    <Reading key={shown.file} row={shown} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onJob={setOpened}>
       {!isWide && (
         <button className="btn plain back" onClick={() => go("notes")}>
           All notes

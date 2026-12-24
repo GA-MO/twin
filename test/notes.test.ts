@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "./harness.ts";
 
@@ -66,4 +66,31 @@ test("closing a run writes the note for an evidence folder it used that has no n
   const titles: string[] = JSON.parse(readFileSync(join(sb.repo, "state/brief/notes.json"), "utf8")).items.map((i: { title: string }) => i.title);
   expect(titles.some((t) => t.includes("notes/2026-11-05-shop-qa/"))).toBe(false);
   expect(titles.some((t) => t.includes("notes/2026-11-05-wip/"))).toBe(true);
+});
+
+test("a note written wrong is handed back to the agent that wrote it, however it was written, and an old or good one is not", () => {
+  const good = "---\nkind: todo\nstatus: open\nwaiting: Client, 2026-11-04\n---\n# Bill\n\n## Steps\n- [x] Sent\n- [ ] Paid\n";
+  const bad = good.replace("Client, 2026-11-04", "Client");
+  const check = (tool_input: object) => sb.twin(["note-check"], JSON.stringify({ tool_name: "x", tool_input }));
+  const file = sb.write("notes/2026-11-07-bill.md", bad);
+  for (const input of [{ file_path: file }, { command: "cat >> notes/2026-11-07-bill.md <<'E'\nE" }, { command: "cd notes && python3 fix.py" }]) {
+    const said = check(input);
+    expect(said.code).toBe(0);
+    const { decision, reason } = JSON.parse(said.out);
+    expect(decision).toBe("block");
+    expect(reason).toContain("notes/2026-11-07-bill.md\n- waiting:");
+  }
+  expect(check({ command: "ls" }).out).toBe("");
+  expect(check({ file_path: join(sb.repo, "docs/design.md") }).out).toBe("");
+  sb.twin(["sync", "notes"]);
+  const brief = readFileSync(join(sb.repo, "state/brief/notes.json"), "utf8");
+  expect(brief).toContain("โน้ตรูปแบบผิด notes/2026-11-07-bill.md: waiting:");
+  expect(brief).toContain("todo: Bill (notes/2026-11-07-bill.md)");
+  utimesSync(file, 1, 1);
+  expect(check({ file_path: file }).out).toBe("");
+  sb.write("notes/2026-11-07-bill.md", good);
+  expect(check({ file_path: file }).out).toBe("");
+  sb.write("notes/2026-11-07-bill.md", good.replace("- [x] Sent", "sent").replace("- [ ] Paid", "paid"));
+  sb.twin(["sync", "notes"]);
+  expect(readFileSync(join(sb.repo, "state/brief/notes.json"), "utf8")).toContain("## Steps ไม่มีขั้นตอน");
 });

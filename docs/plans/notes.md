@@ -1,6 +1,6 @@
 # Notes: one shape for every kind of work
 
-ค้าง: Phase 1 (รูปแบบโน้ต ตัวตรวจ และหน้าที่อ่านสองอย่างนี้) รอเจ้าของสั่งเริ่ม
+ค้าง: Phase 2 (ลิงก์ เปิดไฟล์ ติ๊ก checklist และแถบ stage) รอเจ้าของสั่งเริ่ม · Phase 1 เสร็จ 24 ธ.ค.
 
 Owner, 24 Dec: "note มันควรทำได้มากกว่าเก็บเฉยๆไหมอะไรจะมีประโยชน์กับ ai และ คนก็ดูง่ายด้วย" → "ต้องออกแบบ note ให้ใช้ได้หลายๆงานไม่ใช่แค่ coding" → "ใส่ plan".
 
@@ -67,6 +67,13 @@ A skill loads when something calls it, and notes are written in the middle of ot
 - A check at the moment of writing, which tells the agent what to fix while it still has the context.
 
 ## Phase 1: the format, the check, and the page that reads them
+
+Built 24 Dec. What differs from the text below:
+- 20 of the open notes were filled in, not 28. The others had nobody to wait for, no steps, or were being worked on.
+- A missing attachment is not reported, only a missing note: owners delete videos on purpose and the note keeps the name.
+- The check reads `## Steps` alone, so the two finished notes with open boxes elsewhere are left as they were.
+- `write_note` still writes a note whose only fault is a link to a note that is not there yet, and says so.
+- Attachments of a note with parts sit under "Read the whole note". A note that waits for a choice leaves the parts out until Phase 3, so its pictures show first.
 
 **Format.** `lib/notes.ts` gets `waiting` and `next` in `NoteMeta` and one pure parser, `readShape(text)`, that returns the first paragraph, steps, story and the text left over. The page and the check both use it, so they cannot disagree.
 

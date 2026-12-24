@@ -239,7 +239,7 @@ bun twin.ts eval full
 
 ## Hook
 
-สองคำสั่งนี้ hook ของ Claude Code เรียกเอง คุณไม่ต้องรัน
+สามคำสั่งนี้ hook ของ Claude Code เรียกเอง คุณไม่ต้องรัน
 
 ### `bun twin.ts mode`
 
@@ -248,3 +248,7 @@ SessionStart hook ที่ setup ติดตั้ง เขียน `<ชื
 ### `bun twin.ts guard`
 
 PreToolUse hook กันการเขียนใน `state/`, `runs/`, `journal/`, `profile/twin.json` และโปรเจกต์อื่นใน devRoot
+
+### `bun twin.ts note-check`
+
+PostToolUse hook อ่านโน้ตที่ agent เพิ่งเขียน แล้วบอกว่าต้องแก้ตรงไหนถ้าผิดรูปแบบ มันไม่แก้โน้ตเอง
