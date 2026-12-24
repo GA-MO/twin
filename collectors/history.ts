@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
+import { langWritten, WRITES_FILE } from "../lib/lang.ts";
 import type { Profile } from "../lib/profile.ts";
 import { SKIP_PREFIX, exportFile, redact } from "../lib/transcript.ts";
 
@@ -180,9 +181,10 @@ export default defineCollector({
     const byTime = (a: Message, b: Message) => Date.parse(a.at) - Date.parse(b.at);
     const all = bySource.flat().sort(byTime);
     const kept = bySource.flatMap((list) => [...list].sort(byTime).slice(-KEEP_PER_SOURCE)).sort(byTime);
+    const writes = langWritten(all.filter((m) => m.source !== "git").map((m) => m.text));
     return {
       kind: "ok",
-      files: { "index.md": summary(all, kept.length, failed, profile, now), "messages.jsonl": kept.map((m) => JSON.stringify(m)).join("\n") + "\n" },
+      files: { "index.md": summary(all, kept.length, failed, profile, now), ...(writes ? { [WRITES_FILE]: `${writes}\n` } : {}), "messages.jsonl": kept.map((m) => JSON.stringify(m)).join("\n") + "\n" },
       brief: "",
       items: [],
     };

@@ -31,7 +31,7 @@ import { VERSION } from "./lib/version.ts";
 import { diff as versionDiff, log as versionLog, restore as restoreVersion } from "./lib/versions.ts";
 import { stepsReport } from "./collectors/audit.ts";
 import { liveSessions, ownerIsGone } from "./lib/sessions.ts";
-import { tr } from "./lib/lang.ts";
+import { LANGS, tr } from "./lib/lang.ts";
 import { checkSkills, renderFindings } from "./lib/skills.ts";
 import { evalTriggers } from "./evals/triggers.ts";
 import { decline } from "./lib/patterns.ts";
@@ -370,7 +370,7 @@ async function bandHook() {
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context } }));
 }
 
-const PROFILE_KEYS = `devRoot=<path|none> · radar=<ใครและสนใจอะไร|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · look=${LOOKS.join("|")} · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`;
+const PROFILE_KEYS = `devRoot=<path|none> · radar=<ใครและสนใจอะไร|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · language=th|en|auto · look=${LOOKS.join("|")} · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`;
 
 type HistoryRefresh = "cleared" | "rebuilt" | "skipped" | "failed";
 
@@ -412,6 +412,10 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
     } else if (key === "autoClean") {
       if (value !== "on" && value !== "off") throw new Error("autoClean ต้องเป็น on หรือ off");
       next.autoClean = value === "on";
+    } else if (key === "language") {
+      const language = LANGS.find((l) => l === value);
+      if (!language && value !== "auto") throw new Error(`language must be ${LANGS.join(", ")} or auto (got "${value}")`);
+      next.language = language;
     } else if (key === "look") {
       const look = LOOKS.find((l) => l === value);
       if (!look) throw new Error(`look ต้องเป็น ${LOOKS.join(" หรือ ")} (ได้ "${value}")`);

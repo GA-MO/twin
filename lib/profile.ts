@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
+import { LANGS, tr } from "./lang.ts";
 import { DEFAULT_LOOK, LOOKS } from "./looks.ts";
 
 export const CODE_ROOT = dirname(import.meta.dir);
@@ -13,7 +14,7 @@ export const PROFILE_FILE = join(PROFILE_DIR, "twin.json");
 export const MODE_DIR = join(PROFILE_DIR, "mode");
 export const INTERVIEW_FILE = join(PROFILE_DIR, "interview.md");
 
-export const AgentName = z.string().regex(/^[a-z][a-z0-9-]{1,19}$/, "ชื่อ agent ต้องเป็น a-z 0-9 - ยาว 2-20 ตัว ขึ้นต้นด้วยตัวอักษร (ใช้เป็นชื่อ skill <ชื่อ>-mode)");
+export const AgentName = z.string().regex(/^[a-z][a-z0-9-]{1,19}$/, tr("ชื่อ agent ต้องเป็น a-z 0-9 - ยาว 2-20 ตัว ขึ้นต้นด้วยตัวอักษร (ใช้เป็นชื่อ skill <ชื่อ>-mode)", "an agent name is 2 to 20 of a-z 0-9 -, starting with a letter (it becomes the skill name <name>-mode)"));
 
 export const DEFAULT_MAX_RUNS = 3;
 export const MAX_RUNS_CEILING = 20;
@@ -40,6 +41,7 @@ export const Profile = z.object({
   maxRuns: z.number().int().min(1).max(MAX_RUNS_CEILING).default(DEFAULT_MAX_RUNS),
   schedule: z.boolean().optional(),
   look: z.enum(LOOKS).catch(DEFAULT_LOOK),
+  language: z.enum(LANGS).optional(),
 });
 export type Profile = z.infer<typeof Profile>;
 
@@ -50,7 +52,7 @@ export function readProfile(): Profile | null {
 
 export function loadProfile(): Profile {
   const p = readProfile();
-  if (!p) throw new Error("ยังไม่ได้ setup: รัน bun twin.ts setup");
+  if (!p) throw new Error(tr("ยังไม่ได้ setup: รัน bun twin.ts setup", "not set up yet: run bun twin.ts setup"));
   return p;
 }
 

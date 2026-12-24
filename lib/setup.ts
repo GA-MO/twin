@@ -363,6 +363,7 @@ export async function setup(opts: SetupOptions): Promise<{ profile: Profile; log
     maxRuns: prev?.maxRuns ?? DEFAULT_MAX_RUNS,
     schedule: opts.schedule,
     look: prev?.look ?? DEFAULT_LOOK,
+    ...(prev?.language ? { language: prev.language } : {}),
   };
   const scope = profile.scope;
   checkModeLink(name, scope);

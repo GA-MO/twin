@@ -52,6 +52,3 @@ export const sizeIn = (size: Size, lang: Lang) => (lang === "th" ? THAI_SIZE[siz
 export const GLOSSARY = `This brief names its lines and sizes in Thai. These terms use the English names: ${LABELS.filter((l) => THAI[l] !== l)
   .map((l) => `${l} = ${THAI[l]}`)
   .join(", ")}; ${SIZES.map((s) => `${s} = ${THAI_SIZE[s]}`).join(", ")}.`;
-
-const HAS_THAI = /\p{Script=Thai}/u;
-export const langOf = (text: string): Lang => (HAS_THAI.test(text) ? "th" : "en");
