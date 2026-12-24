@@ -1,3 +1,4 @@
+import type { Outcome } from "../lib/actions.ts";
 import type { StepFlip } from "../lib/notes.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
@@ -186,6 +187,23 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
+
+export const settled = (run: string): Promise<Outcome> =>
+  new Promise((resolve) => {
+    const look = () => {
+      const sent = answers.get(run);
+      if (sent && sent.state !== "sent" && sent.state !== "failed") return;
+      listeners.delete(look);
+      resolve(!sent ? { state: "declined" } : sent.state === "failed" ? { state: "failed", why: sent.why } : { state: "done" });
+    };
+    listeners.add(look);
+    look();
+  });
+
+export function useHeld(run: string | null): Sent | null {
+  useSyncExternalStore(subscribe, () => version);
+  return run === null ? null : (answers.get(run) ?? null);
+}
 
 export function useSent(): (job: { id: string; turn: number }) => Sent | null {
   useSyncExternalStore(subscribe, () => version);

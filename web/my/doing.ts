@@ -1,0 +1,55 @@
+import type { Outcome } from "../../lib/actions.ts";
+import { ACT_HEADER } from "../../lib/web/guard.ts";
+import type { AskThen, DoBody, DoResult } from "../../lib/web/types.ts";
+import { LOST, pushAct, reply, settled, updateAct } from "../feed.ts";
+import { claudeLink } from "../me.ts";
+
+const HOST_PRESS_MS = 5_000;
+const pressed = { at: 0, leftAt: 0 };
+for (const type of ["pointerdown", "keydown"] as const) addEventListener(type, () => (pressed.at = performance.now()), true);
+addEventListener("blur", () => (pressed.leftAt = performance.now()));
+
+export function isPressedIn(frame: HTMLIFrameElement): boolean {
+  if (!navigator.userActivation.isActive) return false;
+  return performance.now() - pressed.at > HOST_PRESS_MS || (document.activeElement === frame && pressed.leftAt > pressed.at);
+}
+
+async function post<T>(kind: "do" | "undo" | "ask" | "drop", body: DoBody | { id: string }): Promise<T | Outcome> {
+  try {
+    const r = await fetch(`/api/mod/${kind}`, { method: "POST", headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
+    return (await r.json()) as T | Outcome;
+  } catch {
+    return { state: "failed", why: LOST };
+  }
+}
+
+const asResult = (r: DoResult | Outcome): DoResult => ("kind" in r ? r : { kind: "done", outcome: r, undo: null });
+
+export const doAct = async (body: DoBody): Promise<DoResult> => asResult(await post<DoResult>("do", body));
+export const openAsk = async (id: string): Promise<DoResult> => asResult(await post<DoResult>("ask", { id }));
+export const undoAct = (id: string) => post<Outcome>("undo", { id });
+export const dropAsk = (id: string) => post<Outcome>("drop", { id });
+
+const outcomeOf = (r: Awaited<ReturnType<typeof pushAct>>): Outcome => (r.ok ? { state: "done" } : { state: "failed", why: r.why });
+
+export async function perform(then: AskThen, folder: string): Promise<Outcome> {
+  switch (then.kind) {
+    case "reply":
+      reply(then.body, then.label);
+      return settled(then.body.run);
+    case "push":
+      return outcomeOf(await pushAct({ head: then.head }));
+    case "update":
+      return outcomeOf(await updateAct());
+    case "chat":
+      location.href = claudeLink(folder, then.text);
+      return { state: "done" };
+    case "link":
+      open(then.url, "_blank", "noopener,noreferrer");
+      return { state: "done" };
+    case "own": {
+      const result = await doAct({ page: then.page, action: then.action, input: then.input, isPressed: true, isConfirmed: true });
+      return result.kind === "done" ? result.outcome : { state: "failed", why: "It did not run." };
+    }
+  }
+}

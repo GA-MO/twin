@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createSocket } from "node:dgram";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { findChrome, withTab } from "../lib/chrome.ts";
 import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
@@ -61,3 +61,64 @@ inChrome("a hostile page reaches neither the page around it, nor the API, nor th
     stun.close();
   }
 }, 90_000);
+
+const CAFE = `<!doctype html><meta charset="utf-8"><title>Café</title>
+<button id="serve" style="position:fixed;left:20px;top:20px;width:200px;height:60px">Serve it</button>
+<button id="note" style="position:fixed;left:240px;top:20px;width:200px;height:60px">Write it down</button>
+<script>
+let job = null;
+const said = (window.said = []), done = (window.done = []);
+twin.on((data) => { job = data.jobs.find((j) => j.needs?.kind === "approve") ?? null; window.job = job; });
+twin.when("job.done", (e) => done.push(Date.now()));
+twin.when("job.asks", (e) => done.push("asks " + e.job.title));
+document.querySelector("#serve").onclick = () => twin.do("job.approve", { job: job.id }).then((o) => said.push(o));
+document.querySelector("#note").onclick = () => twin.do("note.add", { title: "From the café" }).then((o) => said.push(o));
+</script>`;
+
+inChrome("a page asks to push, the engine's own window says what will happen, and only the press there does it", async () => {
+  const project = f.project("shop");
+  page("cafe", `{ title: "Café", uses: ["jobs"], can: ["job.approve", "note.add", "toast"], on: { "job.done": async ({ job }, { twin }) => { await twin.do("note.add", { title: "Heard " + job.title }); } } }`, CAFE);
+  const notes = () => f.twin(["sync", "notes"]).code === 0 && readdirSync(join(f.repo, "notes")).filter((n) => /caf|heard/i.test(n));
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/my/cafe`);
+    expect(await tab.until("window.done !== undefined", true)).toBe(true);
+    await Bun.sleep(3_000);
+    const run = f.dispatch(project, "checkout-total", f.brief("Checkout total"));
+    f.finish("checkout-total", { commits: 3, outcome: "needs-approval", question: "Push it to develop?", gates_requested: ["push"] });
+    await f.reviewed(run);
+    expect(await tab.until("window.job !== null", true, 20_000)).toBe(true);
+    expect(await tab.until(`done.includes("asks Checkout total")`, true, 5_000)).toBe(true);
+
+    expect(await tab.runInside(`twin.do("job.approve", { job: job.id })`)).toEqual({ state: "failed", why: "It needs a press on the page." });
+    expect(await tab.runInside(`twin.do("note.add", { title: "sneaky" })`)).toEqual({ state: "failed", why: "It needs a press on the page." });
+    expect(await tab.runInside(`twin.do("code.push")`)).toMatchObject({ state: "failed", why: expect.stringContaining(`"can"`) });
+    expect(await tab.runInside(`twin.do("toast", { text: "Coffee is ready" })`)).toEqual({ state: "done" });
+    expect(await tab.until(`document.body.innerText.includes("Coffee is ready")`)).toBe(true);
+
+    await tab.press(100, 110);
+    expect(await tab.until(`document.querySelector("dialog[open] h2")?.textContent === "Push Checkout total?"`)).toBe(true);
+    const words = await tab.run(`document.querySelector("dialog[open]").innerText`);
+    expect(words).toContain("Café asks for this. The job in shop has 3 commits on the branch nova/checkout-total.");
+    expect(words).toContain("Push it to develop?");
+    await tab.run(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Not now").click()`);
+    expect(await tab.until(`said.at(-1)?.state === "declined"`, true)).toBe(true);
+    expect(f.prompts("checkout-total").split("=====").length).toBe(2);
+
+    await tab.press(100, 110);
+    expect(await tab.until(`document.querySelector("dialog[open]") !== null`)).toBe(true);
+    await Bun.sleep(600);
+    f.finish("checkout-total", { did: "Pushed" });
+    await tab.run(`[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent === "Push").click()`);
+    expect(await tab.until(`document.body.innerText.includes("Sending in a moment")`)).toBe(true);
+    expect(await tab.until(`said.at(-1)?.state === "done"`, true, 15_000)).toBe(true);
+    await f.reviewed(run);
+    expect(await tab.until(`typeof done.at(-1) === "number"`, true, 5_000)).toBe(true);
+
+    await tab.press(340, 110);
+    expect(await tab.until(`document.body.innerText.includes("The note is added.")`)).toBe(true);
+    expect(notes()).toHaveLength(2);
+    await tab.run(`[...document.querySelectorAll(".bar-line button")].find((b) => b.textContent === "Undo").click()`);
+    await Bun.sleep(500);
+    expect(notes()).toHaveLength(1);
+  });
+}, 120_000);

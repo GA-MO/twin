@@ -34,7 +34,7 @@ export async function chrome(args: string[]): Promise<string> {
 const START_MS = 20_000;
 const ANSWER_MS = 30_000;
 const Message = z.object({ id: z.number().optional(), method: z.string().optional(), sessionId: z.string().optional(), result: z.looseObject({}).optional(), error: z.object({ message: z.string() }).optional(), params: z.looseObject({}).optional() });
-const Evaluated = z.object({ result: z.object({ value: z.unknown() }), exceptionDetails: z.object({ text: z.string(), exception: z.object({ description: z.string().optional() }).optional() }).optional() });
+const Evaluated = z.object({ result: z.object({ value: z.unknown().optional() }), exceptionDetails: z.object({ text: z.string(), exception: z.object({ description: z.string().optional() }).optional() }).optional() });
 const Attached = z.object({ sessionId: z.string(), targetInfo: z.object({ type: z.string() }) });
 export type Size = { width: number; height: number };
 

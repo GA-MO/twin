@@ -74,6 +74,7 @@ const watch = <Now, Seen>({ events, everyMs, seen, read, keep, diff }: Watch<Now
 
 const jobEvent = (name: EventName, job: Job): Happened => ({ name, key: `${job.id}:${job.turn}`, about: `job:${job.id}`, data: { job } });
 const JOB_STATES: Partial<Record<Job["state"], EventName>> = { asking: "job.asks", stuck: "job.stuck", done: "job.done", ship: "job.done" };
+const arrivalOf = (job: Job) => (job.needs?.kind === "land" ? "job.done" : JOB_STATES[job.state]);
 
 const DueNote = z.object({ file: z.string(), changedAt: z.number(), isDue: z.boolean() });
 const isDue = (n: Note, today: string) => n.due !== null && n.due <= today && n.status !== "done" && n.status !== "dropped";
@@ -97,8 +98,8 @@ export const WATCHES: Record<string, AnyWatch> = {
       return [
         ...now.flatMap((job) => {
           const old = was.get(job.id);
-          const arrived = JOB_STATES[job.state];
-          const isSame = old !== undefined && old.turn === job.turn && JOB_STATES[old.state] === arrived;
+          const arrived = arrivalOf(job);
+          const isSame = old !== undefined && old.turn === job.turn && arrivalOf(old) === arrived;
           return [...(old ? [] : [jobEvent("job.started", job)]), ...(arrived && !isSame ? [jobEvent(arrived, job)] : [])];
         }),
         ...before.filter((j) => !open.has(j.id)).map((j) => jobEvent("job.closed", j)),

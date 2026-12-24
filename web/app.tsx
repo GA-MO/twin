@@ -17,6 +17,7 @@ import { GrowthPage } from "./growth/GrowthPage.tsx";
 import { Face } from "./live/Face.tsx";
 import { LivePage } from "./live/LivePage.tsx";
 import { type ChooseLook, ChooseLookContext, MeContext, NOBODY } from "./me.ts";
+import { ClosedAsks } from "./my/ClosedAsks.tsx";
 import { MyPage } from "./my/MyPage.tsx";
 import { Nav, TITLES } from "./my/Nav.tsx";
 import { NotesPage } from "./notes/NotesPage.tsx";
@@ -116,6 +117,7 @@ function App() {
           </ChooseLookContext>
         )}
         {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} goMy={goMy} />}
+        <ClosedAsks />
       </MeContext>
     </GoContext>
   );

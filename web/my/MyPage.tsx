@@ -1,13 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { heardFrom, type FrameError, type FrameEvent, type ToFrame } from "../../lib/web/frame-talk.ts";
-import type { ModMessage, ModTab } from "../../lib/web/types.ts";
+import type { Outcome } from "../../lib/actions.ts";
+import { type ModMessage, type ModTab, type OpenTo, PAGES } from "../../lib/web/types.ts";
 import { followNews, isRestarting, LOST } from "../feed.ts";
 import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
-import type { GoMy } from "../route.ts";
+import { type GoMy, useGo } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
+import { doAct, isPressedIn, undoAct } from "./doing.ts";
+import { useAsks } from "./useAsks.tsx";
 
 const SLOW_MS = 10_000;
+const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
 
 type Broken = { why: string; since: number | null };
 
@@ -88,6 +92,8 @@ function useModFeed(name: string, events: string[] | null, hear: (message: ModMe
 
 function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy: GoMy; onBroken(why: string): void }) {
   const { mods } = useMe();
+  const go = useGo();
+  const { ask, say: sayBar, bars, dialog } = useAsks();
   const frame = useRef<HTMLIFrameElement>(null);
   const [src] = useState(() => `${mods.at}${encodeURIComponent(tab.name)}/`);
   const [first] = useState(path);
@@ -116,6 +122,39 @@ function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy:
     }
   });
 
+  const openPlace = (to: OpenTo): Outcome => {
+    if ("job" in to) go("live", { job: to.job });
+    else if ("note" in to) go("notes", { note: to.note });
+    else if ("project" in to) go("projects");
+    else {
+      const own = PAGES.find((p) => p === to.page);
+      if (own) go(own);
+      else if (mods.tabs.some((t) => t.name === to.page)) goMy(to.page, to.path);
+      else return { state: "failed", why: `There is no page named ${to.page}.` };
+    }
+    return { state: "done" };
+  };
+
+  const undone = async (id: string) => {
+    const outcome = await undoAct(id);
+    if (outcome.state === "failed") sayBar({ text: outcome.why });
+  };
+
+  const act = async (action: string, input: unknown): Promise<Outcome> => {
+    const isPressed = frame.current !== null && isPressedIn(frame.current);
+    const result = await doAct({ page: tab.name, action, input, isPressed, isConfirmed: false });
+    if (result.kind === "ask") return ask(result.ask);
+    if (result.kind === "open") return openPlace(result.to);
+    if (result.kind === "toast") {
+      sayBar({ text: result.text });
+      return { state: "done" };
+    }
+    const { outcome, undo } = result;
+    if (result.isRefused && outcome.state === "failed") setNotice(outcome.why);
+    if (undo) sayBar({ text: DID[undo.action] ?? "Done.", label: "Undo", press: () => void undone(undo.id) });
+    return outcome;
+  };
+
   const onMessage = useEffectEvent((e: MessageEvent<unknown>) => {
     if (e.source !== frame.current?.contentWindow) return;
     const message = heardFrom(e.data);
@@ -124,7 +163,10 @@ function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy:
       setLoaded(true);
       for (const event of early.current.splice(0)) say({ twin: "event", event });
     } else if (message?.twin === "when") setEvents(message.events);
-    else if (message?.twin === "error") wrong(message);
+    else if (message?.twin === "do") {
+      const { id, action, input } = message;
+      void act(action, input).then((outcome) => say({ twin: "answer", id, outcome }));
+    } else if (message?.twin === "error") wrong(message);
     else if (message?.twin === "path") {
       framePath.current = message.path;
       goMy(tab.name, message.path);
@@ -172,6 +214,8 @@ function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy:
           </>
         )}
       </div>
+      <div className="bars">{bars}</div>
+      {dialog}
       {problem ? <Problem why={problem} retry={retry} /> : notice && <Notice tab={tab} why={notice} close={() => setNotice(null)} />}
     </>
   );
