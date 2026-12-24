@@ -28,7 +28,7 @@ export default definePage({
 });
 ```
 
-Only `title` is required.
+Only `title` is required, up to 60 characters.
 
 | Field | Holds |
 |---|---|
