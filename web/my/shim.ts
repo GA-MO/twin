@@ -36,7 +36,7 @@ Element.prototype.attachShadow = function (init) {
 
 const whereOf = (stack: string) => {
   const line = stack.split("\n").find((l) => l.includes(base) && !l.includes("/_twin/"));
-  return line ? line.slice(line.indexOf(base) + base.length).replace(/[)\s].*$/, "") : "";
+  return line ? line.slice(line.indexOf(base) + base.length).replace(/[)\s].*$/, "").replace(/^:/, "index.html:") : "";
 };
 const errorOf = (e: unknown, isFatal: boolean): FrameError => (e instanceof Error ? { why: `${e.name}: ${e.message}`, where: whereOf(e.stack ?? ""), isFatal } : { why: String(e), where: "", isFatal });
 const failed = (e: unknown, isFatal: boolean) => post({ twin: "error", ...errorOf(e, isFatal) });

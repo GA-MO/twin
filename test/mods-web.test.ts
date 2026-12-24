@@ -140,8 +140,19 @@ inChrome("a page that breaks pauses alone and comes back once it is mended, a jo
     await tab.go(`${web.url}/my/shaky`);
     expect(await tab.until(`document.querySelector(".state h2")?.textContent === "Shaky is paused."`)).toBe(true);
     expect(await tab.run(`document.querySelector(".state .err").textContent`)).toContain("Cannot read properties of undefined (reading 'pour') (index.html:2)");
-    const fix = decodeURIComponent(String(await tab.run(`document.querySelector(".state a.btn").href`)));
-    expect(fix).toContain(`profile/pages/shaky/page.ts. It stopped with "TypeError`);
+    expect(await tab.until(`decodeURIComponent(document.querySelector(".state a.btn").href).includes('in profile/pages/shaky/index.html. It stopped with "TypeError')`)).toBe(true);
+    const stops = async (name: string, html: string, where: RegExp, file: string) => {
+      page(name, `{ title: "${name}" }`, html);
+      await tab.go(`${web.url}/my/${name}`);
+      expect(await tab.until(`document.querySelector(".state h2")?.textContent === "${name} is paused."`, false, 15_000)).toBe(true);
+      expect(await tab.run(`document.querySelector(".state .err").textContent`)).toMatch(where);
+      expect(await tab.until(`decodeURIComponent(document.querySelector(".state a.btn").href).includes("in profile/pages/${name}/${file}. It stopped")`)).toBe(true);
+    };
+    await stops("ticks", "<!doctype html><script>twin.on((d) => { d.nothing.here.x })</script>", /reading 'here'\) \(index\.html:1:\d+\)$/, "index.html");
+    f.write("profile/pages/beads/draw.js", "twin.on((d) => {\n  d.nothing.here.x\n});");
+    await stops("beads", `<!doctype html><script src="draw.js"></script>`, /\(draw\.js:2:\d+\)$/, "draw.js");
+    await stops("wordy", `<!doctype html><script>twin.on(() => { throw new Error("long ".repeat(200)) })</script>`, /long \(index\.html:1:\d+\)$/, "index.html");
+    await stops("liar", `<!doctype html><script>twin.on(() => { throw "no (../../rules.json:1)" })</script>`, /rules\.json:1\)$/, "page.ts");
     await tab.go(`${web.url}/my/calm`);
     expect(await tab.until(`document.body.textContent.includes("calm")`, true)).toBe(true);
     await tab.go(`${web.url}/my/shaky`);

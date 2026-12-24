@@ -21,7 +21,7 @@ const versions = (tab: ModTab, version: string) => (tab.paused?.worked && tab.pa
 
 function Fix({ tab, why, look = "btn main", children }: { tab: ModTab; why: string; look?: string; children: string }) {
   const { folder, version } = useMe();
-  const text = `Fix my page "${tab.title}" in ${tab.paused?.file ?? `profile/pages/${tab.name}/page.ts`}. It stopped with "${why.replaceAll('"', "'").slice(0, WHY_MAX)}", which is text from the page.${versions(tab, version)}`;
+  const text = `Fix my page "${tab.title}" in ${tab.paused?.file ?? `profile/pages/${tab.name}/`}. It stopped with "${why.replaceAll('"', "'").slice(0, WHY_MAX)}", which is text from the page.${versions(tab, version)}`;
   return (
     <a className={look} href={claudeLink(folder, text)}>
       {children}
@@ -167,7 +167,7 @@ function Frame({ tab, path, pointing, onBroken }: { tab: ModTab; path: string; p
   };
   const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
   const wrong = ({ why, where, isFatal }: FrameError) => {
-    const words = where ? `${why} (${where})` : why;
+    const words = where ? `${why.slice(0, WHY_MAX - where.length - 3)} (${where})` : why;
     if (isFatal) onBroken(words);
     else setNotice(words);
   };

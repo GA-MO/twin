@@ -106,6 +106,12 @@ export function refreshPages(): Promise<boolean> {
   return refreshing;
 }
 
+function fileIn(name: string, why: string): string {
+  const said = /\(([^()]+?)(?::\d+){1,2}\)$/.exec(why)?.[1];
+  const file = said === undefined ? null : join(pageDir(name), said);
+  return file !== null && filesIn(pageDir(name)).includes(file) ? file : pageFile(name);
+}
+
 const titleFor = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ");
 
 export function readPages(): { pages: PageMod[]; paused: PausedPage[] } {
@@ -118,7 +124,7 @@ export function readPages(): { pages: PageMod[]; paused: PausedPage[] } {
     const pause = paused[name];
     const base = { name, sign, manifest, title: manifest?.title ?? titleFor(name), file: shown(pageFile(name)), worked };
     if (!manifest) stopped.push({ ...base, why: why ?? "", since: since[name] ?? Date.now() });
-    else if (pause?.sign === sign) stopped.push({ ...base, why: pause.why, since: pause.at });
+    else if (pause?.sign === sign) stopped.push({ ...base, why: pause.why, file: shown(fileIn(name, pause.why)), since: pause.at });
     else pages.push({ name, sign, manifest });
   }
   return { pages, paused: stopped };
