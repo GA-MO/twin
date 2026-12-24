@@ -60,3 +60,19 @@ test("options take --reps 1-10, --model and --again, and refuse anything else", 
   expect(parseOptions(["--reps", "3", "--model", "sonnet", "--again"])).toEqual({ reps: 3, again: true, model: "sonnet" });
   for (const bad of [["--reps", "0"], ["--reps", "11"], ["--reps", "1.5"], ["--reps", "-2"], ["--reps", "abc"], ["--reps"], ["--model"], ["--fast"]]) expect(() => parseOptions(bad)).toThrow();
 });
+
+const inEnglish = <T>(work: () => T): T => {
+  process.env.TWIN_LANG = "en";
+  try {
+    return work();
+  } finally {
+    process.env.TWIN_LANG = "th";
+  }
+};
+
+test("an owner who writes English reads what to fix in English", () => {
+  expect(() => inEnglish(() => readCases(file("{oops")))).toThrow("cannot be read as JSON");
+  expect(() => inEnglish(() => readCases(file(JSON.stringify([{ prompt: "x", expect: null, from: "example" }, { prompt: "x", expect: "mac", from: "example" }]))))).toThrow("a prompt is repeated: put each sentence in once (each item:");
+  expect(() => inEnglish(() => parseOptions(["--reps", "0"]))).toThrow('--reps must be a whole number, 1-10 (got "0")');
+  expect(inEnglish(() => firstSkill(JSON.stringify({ type: "result", is_error: true, result: "no credit" })))).toEqual({ error: "claude -p ended with an error: no credit" });
+});

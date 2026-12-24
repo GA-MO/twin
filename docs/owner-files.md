@@ -58,11 +58,11 @@ Everything after the title is optional, and a note with none of it is shown as p
 
 A hook (`bun twin.ts note-check`) reads each note after it is written and hands back what is wrong: an unknown field, `waiting` with no real date, Options or Steps with no box, two picks, a picture that is not in the folder while the choice is open, a Story line with no date, an item that runs over two lines, a flowchart that cannot be read, a link to a note that is not there, or `status: done` with a step still open. A note written some other way is checked by the brief while it is open.
 
-Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/`, the folder named after the note that uses them; a folder with no note of that name shows in the brief, and closing a run that named it writes that note (kind fact, status done, the runs and notes that use it). `จำไว้ว่า…` → `kind: fact`; `ตัดสินใจแล้วว่า…` → `kind: decision`; `เตือน/ต้องทำ…` → `kind: todo`.
+Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/`, the folder named after the note that uses them; a folder with no note of that name shows in the brief, and closing a run that named it writes that note (kind fact, status done, the runs and notes that use it). "remember that…" (`จำไว้ว่า…`) → `kind: fact`; "we decided…" (`ตัดสินใจแล้วว่า…`) → `kind: decision`; "remind me / I have to…" (`เตือน/ต้องทำ…`) → `kind: todo`.
 
 ## The owner's own additions
 
-When the owner asks for a command, a data source, a skill or a standing instruction of their own ("เพิ่มคำสั่ง X ของผมเอง"), write it under `profile/`, never in the engine: `profile/` is theirs and gitignored, so `git pull` of a new engine never touches it, and backup keeps it.
+When the owner asks for a command, a data source, a skill or a standing instruction of their own ("add my own command X", "เพิ่มคำสั่ง X ของผมเอง"), write it under `profile/`, never in the engine: `profile/` is theirs and gitignored, so `git pull` of a new engine never touches it, and backup keeps it.
 
 - A command is `profile/commands/<name>.ts` exporting `defineCommand({ usage?, help, run(args, { profile, secret }) })` from `../../lib/command.ts`. `bun twin.ts <name>` runs it at once and `bun twin.ts` lists it.
 - A collector is `profile/collectors/<name>.ts` exporting `defineCollector(...)` from `../../lib/collector.ts`, the same shape as `collectors/`. Its files go to `state/<name>/` and its brief section shows next sync: `bun twin.ts sync <name>`.

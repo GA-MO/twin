@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { z } from "zod";
 import { ACTIONS, type History, isChase, isCorrection, isGoAhead, REPLIES, type Reply } from "./decisions.ts";
+import { tr } from "./lang.ts";
 import { redact } from "./transcript.ts";
 
 export const LEDGER_FILE = "ledger.jsonl";
@@ -148,7 +149,7 @@ export function readLedger(path: string): Day[] {
           return null;
         }
       })();
-      if (!day?.success) throw new Error(`${path} บรรทัด ${i + 1} อ่านไม่ได้: แก้หรือลบบรรทัดนั้น (ประวัติของวันนั้นจะหาย) แล้ว sync อีกครั้ง`);
+      if (!day?.success) throw new Error(tr(`${path} บรรทัด ${i + 1} อ่านไม่ได้: แก้หรือลบบรรทัดนั้น (ประวัติของวันนั้นจะหาย) แล้ว sync อีกครั้ง`, `${path} line ${i + 1} cannot be read: correct or delete that line (that day's history is lost), then sync again`));
       return day.data;
     });
 }

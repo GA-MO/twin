@@ -26,7 +26,7 @@ export function cardsOf(runs: OpenRun[]): ProjectCard[] {
 }
 
 const withoutProject = (title: string, project: string) => (title.toLowerCase().startsWith(`${project.toLowerCase()}:`) ? title.slice(project.length + 1).trim() : title);
-const tidyPlan = (text: string) => text.replace(/^\/go\s+/, "").replace(/\s*ตาม docs\/plans\/\S+\s*$/, "").replaceAll("`", "");
+const tidyPlan = (text: string) => text.replace(/^\/go\s+/, "").replace(/\s*(?:ตาม|\bper|\bfollowing|\baccording to) docs\/plans\/\S+\s*$/, "").replaceAll("`", "");
 
 export function nextStep(project: string, notes: Note[], plans: Map<string, string>, now: number): NextStep | null {
   const own = notes.filter((n) => n.project === project && OPEN.includes(n.status));

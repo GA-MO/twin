@@ -1,3 +1,4 @@
+import { tr } from "./lang.ts";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
@@ -44,7 +45,7 @@ export const longestSections = (text: string, most: number) =>
     .join(" · ");
 
 export const oversize = (text: string) =>
-  text.length > MODE_MAX_CHARS ? `ตัวตนยาว ${text.length.toLocaleString()} ตัวอักษร เกินงบ ${MODE_MAX_CHARS.toLocaleString()} ที่ twin ตั้งไว้: ย่อ SKILL.md หรือย้ายรายละเอียดไปไฟล์ที่อ่านเมื่อใช้` : null;
+  text.length > MODE_MAX_CHARS ? tr(`ตัวตนยาว ${text.length.toLocaleString()} ตัวอักษร เกินงบ ${MODE_MAX_CHARS.toLocaleString()} ที่ twin ตั้งไว้: ย่อ SKILL.md หรือย้ายรายละเอียดไปไฟล์ที่อ่านเมื่อใช้`, `the identity is ${text.length.toLocaleString()} characters, over the ${MODE_MAX_CHARS.toLocaleString()} twin allows: shorten SKILL.md, or move detail to files read when needed`) : null;
 
 export function writeMode(): { text: string | null; changed: boolean } {
   const text = renderMode();
@@ -105,7 +106,7 @@ export function refreshMode(): string | null {
     try {
       return profile.scope === "global" && placeImport(true);
     } catch (e) {
-      return `เพิ่ม ${IMPORT} ใน ${USER_MEMORY()} ไม่ได้ (${(e as Error).message.split("\n")[0]}): session นอก repo นี้จะไม่มีตัวตน`;
+      return tr(`เพิ่ม ${IMPORT} ใน ${USER_MEMORY()} ไม่ได้ (${(e as Error).message.split("\n")[0]}): session นอก repo นี้จะไม่มีตัวตน`, `could not add ${IMPORT} to ${USER_MEMORY()} (${(e as Error).message.split("\n")[0]}): sessions outside this repo will have no identity`);
     }
   })();
   if (!text || !(added || changed)) return null;

@@ -40,3 +40,22 @@ test("ordinary sentences about passwords and keys stay readable", () => {
   ])
     expect(redact(text)).toBe(text);
 });
+
+const inEnglish = <T>(work: () => T): T => {
+  process.env.TWIN_LANG = "en";
+  try {
+    return work();
+  } finally {
+    process.env.TWIN_LANG = "th";
+  }
+};
+
+test("an owner who writes English reads hidden secrets in English, and hiding twice changes nothing", () => {
+  for (const [text, secret] of SECRETS) {
+    const once = inEnglish(() => redact(text));
+    expect(once).not.toContain(secret);
+    expect(once).toContain("[hidden");
+    expect(once).not.toContain("ซ่อน");
+  }
+  expect(inEnglish(() => redact(redact("password: hunter22 https://me:pw12345@host.dev")))).toBe("password: [hidden] https://me:[hidden]@host.dev");
+});

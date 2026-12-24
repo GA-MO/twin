@@ -100,6 +100,11 @@ test("an engine change whose fixtures still pass fully commits, and amending it 
   expect(again.code).toBe(0);
   expect(again.body).toContain("fixture split-bill ผ่านครบ");
   expect(evalCmd().out).toContain("(ผลเดิม เนื้อหาไม่เปลี่ยน)");
+  const english = sb.twin(["eval"], "", { ...env(), TWIN_LANG: "en" }).out;
+  expect(english).toMatch(/✅ the fast gate passed · \d+ seconds?\n· the contract has all \d+ key rules\n/);
+  expect(english).toContain("no fixture to run (the files they read are the same as HEAD)");
+  expect(english).toContain("commit improve: yes");
+  expect(english).not.toMatch(/\p{Script=Thai}/u);
   sb.write("test/extra.test.ts", "");
   sb.git(sb.repo, "add", "test/extra.test.ts");
   expect(evalCmd().out).not.toContain("(ผลเดิม");

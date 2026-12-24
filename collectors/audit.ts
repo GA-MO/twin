@@ -9,6 +9,7 @@ import { ACTION_LABEL, ACTIONS, type Ask, type Command, type Exchange, isChase, 
 import { lastEvidence, readIdentity, renderIdentity, STALE_RULE_DAYS } from "../lib/identity.ts";
 import { DASHBOARD_FILE, dashboard, decidedIn, serializeDashboard } from "../lib/dashboard.ts";
 import { buildDays, corrections, type Day, dateOf, followed, groups, type Handed, handed, LEDGER_FILE, type LedgerDecision, type LedgerRun, mergeDays, modelChanges, overruled, PROJECT_MIN_RUNS, projects, readLedger, serialize, shift, type Touch, TRUST_DAYS, VERDICT_DAYS, type Verdict, verdict, WINDOW_DAYS, withoutQuotes } from "../lib/ledger.ts";
+import { tr } from "../lib/lang.ts";
 import { crowded, longestSections, MODE_CROWDED_SHARE, MODE_MAX_CHARS, renderMode } from "../lib/mode.ts";
 import { clip, CONTEXT_CHARS, type Miss, MISS_CHARS, MISS_DAYS, MISSES_FILE } from "../lib/misses.ts";
 import { ACCEPTED, APPROVED, asksForSteps, beforeAskList } from "../lib/marks.ts";
@@ -25,6 +26,7 @@ const QUOTE_CHARS = 120;
 const FLAG_GO_AHEADS = 5;
 const FLAG_CORRECTIONS = 5;
 const CHANGE_SHOW_DAYS = 30;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const CANARY_TURNS = 5;
 const LOG_LINES = 400;
 const HOUR = 3_600_000;
@@ -35,14 +37,14 @@ const TRUST_SHARE = 0.9;
 const DOUBT_MIN_CORRECTED = 3;
 const DOUBT_SHARE = 0.1;
 const PROJECT_LINES = 8;
-const NO_PROJECT = "ไม่ระบุโปรเจกต์";
-const NO_KIND = "ไม่ระบุชนิด";
+const NO_PROJECT = tr("ไม่ระบุโปรเจกต์", "no project named");
+const NO_KIND = tr("ไม่ระบุชนิด", "no kind named");
 const RULE_IDS = 5;
 const LONG_SECTIONS = 3;
-const CAUSE_LABEL = { notification: "งานแจ้งว่าเสร็จ", schedule: "งานตั้งเวลา" } as const;
-const REPLY_LABEL: Record<Reply, string> = { agreed: "ตาม", objected: "ค้าน", other: "ตอบอย่างอื่น" };
+const CAUSE_LABEL = { notification: tr("งานแจ้งว่าเสร็จ", "a job said it was done"), schedule: tr("งานตั้งเวลา", "a scheduled job") } as const;
+const REPLY_LABEL: Record<Reply, string> = { agreed: tr("ตาม", "agreed"), objected: tr("ค้าน", "objected"), other: tr("ตอบอย่างอื่น", "said something else") };
 
-const WORD_LABEL: Record<Extract<Verdict, { kind: "judged" }>["word"], string> = { better: "ดีขึ้น", worse: "แย่ลง", unclear: "แยกไม่ออกจากความแกว่งปกติ", thin: "ข้อมูลน้อย" };
+const WORD_LABEL: Record<Extract<Verdict, { kind: "judged" }>["word"], string> = { better: tr("ดีขึ้น", "better"), worse: tr("แย่ลง", "worse"), unclear: tr("แยกไม่ออกจากความแกว่งปกติ", "cannot be told from the normal swing"), thin: tr("ข้อมูลน้อย", "too little data") };
 
 const RunJson = z.looseObject({ kind: z.string().optional(), session: z.string().optional(), isolated: z.boolean().optional(), project: z.string().optional(), slug: z.string().optional(), repo: z.string().optional(), startedAt: z.string().optional() });
 const EVAL_SLUG = "eval-";
@@ -257,11 +259,12 @@ function stepRuns(since: Date, until: Date): { runs: StepRun[]; before: number }
 export function stepsReport(until: Date, from?: { date: Date; label: string }): string[] {
   const since = from?.date ?? new Date(until.getTime() - WINDOW_DAYS * DAY);
   const { runs, before } = stepRuns(since, until);
-  const title = `ขั้นของ playbook (worker ${from ? `ตั้งแต่ ${from.label}` : `ใน ${WINDOW_DAYS} วัน`})`;
+  const title = tr(`ขั้นของ playbook (worker ${from ? `ตั้งแต่ ${from.label}` : `ใน ${WINDOW_DAYS} วัน`})`, `Playbook steps (workers ${from ? `since ${from.label}` : `over ${WINDOW_DAYS} days`})`);
   return stepLines(summarize(runs, join(HOME, ".claude/tasks")), { since, title, before, keptSince: transcriptsKeptSince(until) });
 }
 
-const untouched = (h: Handed) => `${h.runs ? `${h.untouched}/${h.runs} (${Math.round((100 * h.untouched) / h.runs)}%)` : "-"}${h.waiting ? ` + ยังไม่นับ ${h.waiting}` : ""}`;
+const UNTOUCHED = tr("งานที่ส่งแล้วไม่ต้องแตะอีก", "jobs the owner never had to touch again");
+const untouched = (h: Handed) => `${h.runs ? `${h.untouched}/${h.runs} (${Math.round((100 * h.untouched) / h.runs)}%)` : "-"}${h.waiting ? tr(` + ยังไม่นับ ${h.waiting}`, ` + ${h.waiting} not counted yet`) : ""}`;
 
 function verifierStats(commands: Command[], since: Date, until: Date) {
   const stats = { turns: 0, flagged: 0, unsupported: 0, sentBack: 0, caught: 0, accepted: 0, falseFlags: 0 };
@@ -307,24 +310,26 @@ function verifierStats(commands: Command[], since: Date, until: Date) {
 
 function verifierLines(commands: Command[], since: Date, until: Date): string[] {
   const v = verifierStats(commands, since, until);
-  if (!v.turns) return ["- ยังไม่มี turn ที่ผู้ตรวจอิสระตัดสิน"];
+  if (!v.turns) return [tr("- ยังไม่มี turn ที่ผู้ตรวจอิสระตัดสิน", "- no turn judged by the independent verifier yet")];
   return [
-    `- นับต่อ turn ไม่ใช่ต่อข้อ (ไม่รวม turn ที่ agent ส่งกลับเอง และผลที่ยกมาจาก turn ก่อน) · ตัดสิน ${v.turns} turn · มีข้อ fail ${v.flagged} · มีข้อหลักฐานไม่พอ (unsupported) ${v.unsupported}`,
-    `- เจ้าของส่งกลับหลังผู้ตรวจตัดสิน ${v.sentBack} ครั้ง · ผู้ตรวจตี fail ไว้ก่อน ${v.caught}`,
-    `- เจ้าของรับโดยไม่แตะ ${v.accepted} ครั้ง · ผู้ตรวจตี fail ${v.falseFlags}`,
+    tr(`- นับต่อ turn ไม่ใช่ต่อข้อ (ไม่รวม turn ที่ agent ส่งกลับเอง และผลที่ยกมาจาก turn ก่อน) · ตัดสิน ${v.turns} turn · มีข้อ fail ${v.flagged} · มีข้อหลักฐานไม่พอ (unsupported) ${v.unsupported}`, `- counted per turn, not per ask (turns the agent sent back itself and results carried from an earlier turn are left out) · judged ${plural(v.turns, "turn")} · with a fail ${v.flagged} · with too little evidence (unsupported) ${v.unsupported}`),
+    tr(`- เจ้าของส่งกลับหลังผู้ตรวจตัดสิน ${v.sentBack} ครั้ง · ผู้ตรวจตี fail ไว้ก่อน ${v.caught}`, `- sent back by the owner after the verdict: ${v.sentBack} · the verifier had already failed ${v.caught}`),
+    tr(`- เจ้าของรับโดยไม่แตะ ${v.accepted} ครั้ง · ผู้ตรวจตี fail ${v.falseFlags}`, `- accepted by the owner untouched: ${v.accepted} · the verifier had failed ${v.falseFlags}`),
   ];
 }
 
-const RESOLUTION_LABEL: Record<(typeof RESOLUTIONS)[number], string> = { fixed: "แก้แล้ว", wrong: "reviewer ผิด", intentional: "ตั้งใจ", "not-worth": "ไม่คุ้มแก้", open: "ค้าง" };
+const lastWeek = (value: string | number) => `${tr("สัปดาห์ก่อน", "last week")} ${value}`;
+
+const RESOLUTION_LABEL: Record<(typeof RESOLUTIONS)[number], string> = { fixed: tr("แก้แล้ว", "fixed"), wrong: tr("reviewer ผิด", "reviewer wrong"), intentional: tr("ตั้งใจ", "intended"), "not-worth": tr("ไม่คุ้มแก้", "not worth fixing"), open: tr("ค้าง", "open") };
 
 function reviewLines(rv: ReturnType<typeof turns>["review"], prev: ReturnType<typeof turns>["review"]): string[] {
-  if (!rv.turns) return ["- ยังไม่มี turn ที่ worker รายงานรอบรีวิว"];
+  if (!rv.turns) return [tr("- ยังไม่มี turn ที่ worker รายงานรอบรีวิว", "- no turn where a worker reported review rounds yet")];
   const rate = (r: typeof rv) => (r.findings ? Math.round((100 * r.wrong) / r.findings) : 0);
   return [
-    `- turn ที่มีรีวิว ${rv.turns} · เฉลี่ย ${(rv.rounds / rv.turns).toFixed(1)} รอบต่อ turn · เกิน ${REVIEW_ROUNDS} รอบ ${rv.over} · จบโดยยังค้าง important ${rv.stuck}`,
-    `- finding ${rv.findings}: ${FINDING_TAGS.map((t) => `${t} ${rv.tags.get(t) ?? 0}`).join(" · ")}`,
+    tr(`- turn ที่มีรีวิว ${rv.turns} · เฉลี่ย ${(rv.rounds / rv.turns).toFixed(1)} รอบต่อ turn · เกิน ${REVIEW_ROUNDS} รอบ ${rv.over} · จบโดยยังค้าง important ${rv.stuck}`, `- turns with a review ${rv.turns} · ${(rv.rounds / rv.turns).toFixed(1)} rounds per turn on average · over ${REVIEW_ROUNDS} rounds ${rv.over} · ended with an important finding open ${rv.stuck}`),
+    `- ${tr("finding", "findings")} ${rv.findings}: ${FINDING_TAGS.map((t) => `${t} ${rv.tags.get(t) ?? 0}`).join(" · ")}`,
     `- important: ${RESOLUTIONS.map((r) => `${RESOLUTION_LABEL[r]} ${rv.important.get(r) ?? 0}`).join(" · ")}`,
-    `- noise (reviewer ผิด): ${rv.wrong}/${rv.findings} (${rate(rv)}%)${prev.findings ? ` (สัปดาห์ก่อน ${rate(prev)}%)` : ""}`,
+    `- noise (${tr("reviewer ผิด", "reviewer wrong")}): ${rv.wrong}/${rv.findings} (${rate(rv)}%)${prev.findings ? ` (${lastWeek(`${rate(prev)}%`)})` : ""}`,
   ];
 }
 
@@ -345,6 +350,7 @@ function week(ex: Exchange[], runs: Outcome[], since: Date, until: Date, turnSta
   };
 }
 
+const actionLabel = (a: LedgerDecision["action"] | null) => (a ? ACTION_LABEL[a] : tr("อื่นๆ", "other"));
 const byAction = (ds: LedgerDecision[]) => ACTIONS.map((a) => `${ACTION_LABEL[a]} ${ds.filter((d) => d.action === a).length}`).join(" · ");
 const replies = (as: { reply: Reply }[]) => REPLIES.map((r) => `${REPLY_LABEL[r]} ${as.filter((a) => a.reply === r).length}`).join(" · ");
 const share = (as: { reply: Reply }[]) => {
@@ -359,35 +365,36 @@ function decisionLines(days: Day[], asks: Ask[], since: Date, before: Date, rece
   const recommended = days.flatMap((d) => d.recommended);
   const weekAsks = asks.filter((a) => a.at >= since);
   const weekRecommended = weekAsks.filter((a) => a.recommended);
+  const asked = days.reduce((n, d) => n + d.asks, 0);
   const first = days.find((d) => d.decisions.length || d.asks);
   return [
-    "## ตัดสินแทน (สั่ง worker เองโดยไม่ได้ถาม)",
-    `- 7 วัน: ${inWeek.length} ครั้ง · ${byAction(inWeek)}${prev.length ? ` (สัปดาห์ก่อน ${prev.length})` : ""}`,
-    first ? `- ทั้งหมดตั้งแต่ ${ddmm(first.date)}: ${decisions.length} ครั้ง · เจ้าของสั่งแก้ run เดียวกันทีหลัง ${corrections(decisions)} ครั้ง (รายการ: state/audit/decisions.md)` : "- ยังไม่มี",
-    `- ${TRUST_DAYS} วัน เจ้าของสั่งแก้ทีหลัง: ${recent.map((r) => `${ACTION_LABEL[r.action]} ${r.corrected}/${r.made}`).join(" · ")}`,
+    tr("## ตัดสินแทน (สั่ง worker เองโดยไม่ได้ถาม)", "## Decided for the owner (told a worker what to do without asking)"),
+    `- ${tr(`7 วัน: ${inWeek.length} ครั้ง`, `7 days: ${plural(inWeek.length, "time")}`)} · ${byAction(inWeek)}${prev.length ? ` (${lastWeek(prev.length)})` : ""}`,
+    first ? tr(`- ทั้งหมดตั้งแต่ ${ddmm(first.date)}: ${decisions.length} ครั้ง · เจ้าของสั่งแก้ run เดียวกันทีหลัง ${corrections(decisions)} ครั้ง (รายการ: state/audit/decisions.md)`, `- since ${ddmm(first.date)}: ${plural(decisions.length, "time")} · corrected by the owner later on the same run ${plural(corrections(decisions), "time")} (list: state/audit/decisions.md)`) : tr("- ยังไม่มี", "- none yet"),
+    `- ${tr(`${TRUST_DAYS} วัน เจ้าของสั่งแก้ทีหลัง`, `${TRUST_DAYS} days, corrected by the owner later`)}: ${recent.map((r) => `${ACTION_LABEL[r.action]} ${r.corrected}/${r.made}`).join(" · ")}`,
     "",
-    "## ถามพร้อมคำแนะนำ แล้วเจ้าของตามไหม",
-    `- 7 วัน: ถาม ${weekAsks.length} · มีคำแนะนำ ${weekRecommended.length} (${replies(weekRecommended)}) · ตามที่แนะนำ ${share(weekRecommended)}`,
-    `- ทั้งหมด: ถาม ${days.reduce((n, d) => n + d.asks, 0)} · มีคำแนะนำ ${recommended.length} · ตามที่แนะนำ ${share(recommended)} · ${[...ACTIONS, null].map((a) => `${a ? ACTION_LABEL[a] : "อื่นๆ"} ${share(recommended.filter((x) => x.action === a))}`).join(" · ")}`,
-    ...weekRecommended.filter((a) => a.reply === "objected").slice(-QUOTES).map((a) => `  - ${hhmm(a.at)} ค้าน "${a.said.slice(0, QUOTE_CHARS)}"`),
+    tr("## ถามพร้อมคำแนะนำ แล้วเจ้าของตามไหม", "## Asked with a recommendation: did the owner take it"),
+    tr(`- 7 วัน: ถาม ${weekAsks.length} · มีคำแนะนำ ${weekRecommended.length} (${replies(weekRecommended)}) · ตามที่แนะนำ ${share(weekRecommended)}`, `- 7 days: asked ${weekAsks.length} · with a recommendation ${weekRecommended.length} (${replies(weekRecommended)}) · took it ${share(weekRecommended)}`),
+    `- ${tr(`ทั้งหมด: ถาม ${asked} · มีคำแนะนำ ${recommended.length} · ตามที่แนะนำ ${share(recommended)}`, `all: asked ${asked} · with a recommendation ${recommended.length} · took it ${share(recommended)}`)} · ${[...ACTIONS, null].map((a) => `${actionLabel(a)} ${share(recommended.filter((x) => x.action === a))}`).join(" · ")}`,
+    ...weekRecommended.filter((a) => a.reply === "objected").slice(-QUOTES).map((a) => `  - ${hhmm(a.at)} ${REPLY_LABEL.objected} "${a.said.slice(0, QUOTE_CHARS)}"`),
   ];
 }
 
 function decisionLog(days: Day[]): string {
   const decisions = days.flatMap((d) => d.decisions).toReversed();
   const recommended = days.flatMap((d) => d.recommended).toReversed();
-  const cut = (n: number) => (n > LOG_LINES ? [`- … เก่ากว่านี้อีก ${n - LOG_LINES} รายการอยู่ใน state/audit/${LEDGER_FILE}`] : []);
+  const cut = (n: number) => (n > LOG_LINES ? [tr(`- … เก่ากว่านี้อีก ${n - LOG_LINES} รายการอยู่ใน state/audit/${LEDGER_FILE}`, `- … ${n - LOG_LINES} older ones are in state/audit/${LEDGER_FILE}`)] : []);
   return [
-    `# ตัดสินแทน · ${decisions.length} ครั้ง`,
+    tr(`# ตัดสินแทน · ${decisions.length} ครั้ง`, `# Decided for the owner · ${plural(decisions.length, "time")}`),
     "",
-    "สั่ง worker เองหลังงานแจ้งว่าเสร็จหรืองานตั้งเวลา โดยไม่มีข้อความเจ้าของมาก่อน · ใหม่สุดก่อน",
+    tr("สั่ง worker เองหลังงานแจ้งว่าเสร็จหรืองานตั้งเวลา โดยไม่มีข้อความเจ้าของมาก่อน · ใหม่สุดก่อน", "Told a worker what to do after a job said it was done or a scheduled job ran, with no message from the owner first · newest first"),
     "",
-    ...decisions.slice(0, LOG_LINES).map((d) => `- ${hhmm(new Date(d.at))} · ${ACTION_LABEL[d.action]} · ${d.run ?? "-"} · ${CAUSE_LABEL[d.cause]}${d.corrected === null ? "" : d.corrected ? ` · เจ้าของสั่งแก้ทีหลัง: "${d.corrected.slice(0, QUOTE_CHARS)}"` : " · เจ้าของสั่งแก้ทีหลัง"}`),
+    ...decisions.slice(0, LOG_LINES).map((d) => `- ${hhmm(new Date(d.at))} · ${ACTION_LABEL[d.action]} · ${d.run ?? "-"} · ${CAUSE_LABEL[d.cause]}${d.corrected === null ? "" : ` · ${tr("เจ้าของสั่งแก้ทีหลัง", "corrected by the owner later")}${d.corrected ? `: "${d.corrected.slice(0, QUOTE_CHARS)}"` : ""}`}`),
     ...cut(decisions.length),
     "",
-    `## ถามพร้อมคำแนะนำ · ${recommended.length} ครั้ง`,
+    tr(`## ถามพร้อมคำแนะนำ · ${recommended.length} ครั้ง`, `## Asked with a recommendation · ${plural(recommended.length, "time")}`),
     "",
-    ...recommended.slice(0, LOG_LINES).map((a) => `- ${hhmm(new Date(a.at))} · ${REPLY_LABEL[a.reply]} · ${a.action ? ACTION_LABEL[a.action] : "อื่นๆ"} · "…${a.asked.slice(-80)}" → "${a.said.slice(0, 80)}"`),
+    ...recommended.slice(0, LOG_LINES).map((a) => `- ${hhmm(new Date(a.at))} · ${REPLY_LABEL[a.reply]} · ${actionLabel(a.action)} · "…${a.asked.slice(-80)}" → "${a.said.slice(0, 80)}"`),
     ...cut(recommended.length),
     "",
   ].join("\n");
@@ -402,27 +409,31 @@ const percent = (h: Handed) => (h.runs ? `${Math.round((100 * h.untouched) / h.r
 const perHundred = (t: { prompts: number; corrections: number }) => (t.prompts ? String(Math.round((100 * t.corrections) / t.prompts)) : "-");
 
 function changeLines(days: Day[], today: string): { lines: string[]; worse: { key: string; title: string }[] } {
-  const changes = [...improveRounds(), ...modelChanges(days).map((c) => ({ key: `model:${c.date}`, date: c.date, label: `model ${c.model} ตั้งแต่ ${ddmm(c.date)}`, detail: "" }))]
+  const changes = [...improveRounds(), ...modelChanges(days).map((c) => ({ key: `model:${c.date}`, date: c.date, label: tr(`model ${c.model} ตั้งแต่ ${ddmm(c.date)}`, `model ${c.model} since ${ddmm(c.date)}`), detail: "" }))]
     .filter((c) => c.date >= shift(today, -CHANGE_SHOW_DAYS))
     .sort((a, b) => a.date.localeCompare(b.date));
   const worse: { key: string; title: string }[] = [];
   const lines = changes.map((c) => {
     const v = verdict(days, c.date, today);
-    if (v.kind === "early") return `- ${c.label}: ยังเร็วไป อีก ${v.daysLeft} วันจึงเทียบได้`;
-    if (v.word === "worse" && c.date >= shift(today, -(VERDICT_DAYS + BRIEF_VERDICT_DAYS))) worse.push({ key: c.key, title: `หลัง ${c.label} งานที่ส่งแล้วไม่ต้องแตะอีกลดจาก ${percent(v.before.handed)} เป็น ${percent(v.after.handed)} เกินความแกว่งปกติ${c.detail ? ` (${c.detail})` : ""} → พิมพ์ "improve" เพื่อดูว่าจะถอยอะไร` });
-    return `- ${c.label}: งานที่ส่งแล้วไม่ต้องแตะอีก ${untouched(v.before.handed)} → ${untouched(v.after.handed)} · ${WORD_LABEL[v.word]} · ถูกแก้ต่อ 100 prompt ${perHundred(v.before)} → ${perHundred(v.after)}${c.detail ? ` · ${c.detail}` : ""}`;
+    if (v.kind === "early") return tr(`- ${c.label}: ยังเร็วไป อีก ${v.daysLeft} วันจึงเทียบได้`, `- ${c.label}: too early, can be compared in ${plural(v.daysLeft, "day")}`);
+    const why = c.detail ? ` (${c.detail})` : "";
+    if (v.word === "worse" && c.date >= shift(today, -(VERDICT_DAYS + BRIEF_VERDICT_DAYS))) worse.push({ key: c.key, title: tr(`หลัง ${c.label} งานที่ส่งแล้วไม่ต้องแตะอีกลดจาก ${percent(v.before.handed)} เป็น ${percent(v.after.handed)} เกินความแกว่งปกติ${why} → พิมพ์ "improve" เพื่อดูว่าจะถอยอะไร`, `After ${c.label}, jobs the owner never had to touch again fell from ${percent(v.before.handed)} to ${percent(v.after.handed)}, more than the normal swing${why} → type "improve" to see what to take back`) });
+    return `- ${c.label}: ${UNTOUCHED} ${untouched(v.before.handed)} → ${untouched(v.after.handed)} · ${WORD_LABEL[v.word]} · ${tr("ถูกแก้ต่อ 100 prompt", "corrections per 100 prompts")} ${perHundred(v.before)} → ${perHundred(v.after)}${c.detail ? ` · ${c.detail}` : ""}`;
   });
-  return { lines: lines.length ? [`## หลังการเปลี่ยนแปลง (${VERDICT_DAYS} วันก่อน เทียบ ${VERDICT_DAYS} วันหลัง)`, ...lines, ""] : [], worse };
+  return { lines: lines.length ? [tr(`## หลังการเปลี่ยนแปลง (${VERDICT_DAYS} วันก่อน เทียบ ${VERDICT_DAYS} วันหลัง)`, `## After the changes (${VERDICT_DAYS} days before against ${VERDICT_DAYS} days after)`), ...lines, ""] : [], worse };
 }
+
+const handedLine = (h: Handed) =>
+  tr(`${untouched(h)} · แก้ของผิด ${h.fixed} · เพิ่มโจทย์หรือตอบคำถาม ${h.more} · ทิ้งงาน ${h.dropped}`, `${untouched(h)} · sent back as wrong ${h.fixed} · more asked or a question answered ${h.more} · thrown away ${h.dropped}`);
 
 function projectLines(days: Day[], from: string): string[] {
   const rows = projects(days, from);
   if (!rows.length) return [];
   const rest = rows.slice(PROJECT_LINES);
   return [
-    `## ต่อโปรเจกต์ (${TRUST_DAYS} วัน · ไม่ต้องแตะอีกน้อยสุดก่อน · เฉพาะโปรเจกต์ที่นับแล้ว ${PROJECT_MIN_RUNS} งานขึ้นไป)`,
-    ...rows.slice(0, PROJECT_LINES).map((r) => `- ${r.project ?? NO_PROJECT}: ${untouched(r.handed)} · แก้ของผิด ${r.handed.fixed} · เพิ่มโจทย์หรือตอบคำถาม ${r.handed.more} · ทิ้งงาน ${r.handed.dropped}`),
-    ...(rest.length ? [`- อีก ${rest.length} โปรเจกต์: ${untouched(handed(rest.flatMap((r) => r.runs)))}`] : []),
+    tr(`## ต่อโปรเจกต์ (${TRUST_DAYS} วัน · ไม่ต้องแตะอีกน้อยสุดก่อน · เฉพาะโปรเจกต์ที่นับแล้ว ${PROJECT_MIN_RUNS} งานขึ้นไป)`, `## Per project (${TRUST_DAYS} days · fewest untouched jobs first · only projects with ${PROJECT_MIN_RUNS} or more jobs counted)`),
+    ...rows.slice(0, PROJECT_LINES).map((r) => `- ${r.project ?? NO_PROJECT}: ${handedLine(r.handed)}`),
+    ...(rest.length ? [`- ${tr(`อีก ${rest.length} โปรเจกต์`, `${rest.length} more ${rest.length === 1 ? "project" : "projects"}`)}: ${untouched(handed(rest.flatMap((r) => r.runs)))}`] : []),
     "",
   ];
 }
@@ -431,8 +442,8 @@ function kindLines(days: Day[], from: string): string[] {
   const rows = groups(days, from, (r) => r.kind ?? null);
   if (!rows.length) return [];
   return [
-    `## ต่อชนิดงาน (${TRUST_DAYS} วัน · ไม่ต้องแตะอีกน้อยสุดก่อน · เฉพาะชนิดที่นับแล้ว ${PROJECT_MIN_RUNS} งานขึ้นไป)`,
-    ...rows.map((r) => `- ${r.key ?? NO_KIND}: ${untouched(r.handed)} · แก้ของผิด ${r.handed.fixed} · เพิ่มโจทย์หรือตอบคำถาม ${r.handed.more} · ทิ้งงาน ${r.handed.dropped}`),
+    tr(`## ต่อชนิดงาน (${TRUST_DAYS} วัน · ไม่ต้องแตะอีกน้อยสุดก่อน · เฉพาะชนิดที่นับแล้ว ${PROJECT_MIN_RUNS} งานขึ้นไป)`, `## Per kind of job (${TRUST_DAYS} days · fewest untouched jobs first · only kinds with ${PROJECT_MIN_RUNS} or more jobs counted)`),
+    ...rows.map((r) => `- ${r.key ?? NO_KIND}: ${handedLine(r.handed)}`),
     "",
   ];
 }
@@ -445,32 +456,32 @@ function ruleLines(days: Day[], today: string, name: string): { lines: string[];
   const rules = identity.rules;
   const problems = identity.problems.filter((p) => p.startsWith("rules.json"));
   if (!mode && !rules.length && !problems.length) return { lines: [], items: [] };
-  const ids = (rs: typeof rules) => `${rs.slice(0, RULE_IDS).map((r) => r.id).join(", ")}${rs.length > RULE_IDS ? ` และอีก ${rs.length - RULE_IDS}` : ""}`;
+  const ids = (rs: typeof rules) => `${rs.slice(0, RULE_IDS).map((r) => r.id).join(", ")}${rs.length > RULE_IDS ? tr(` และอีก ${rs.length - RULE_IDS}`, ` and ${rs.length - RULE_IDS} more`) : ""}`;
   const listed = (rs: typeof rules) => (rs.length ? `${rs.length} (${ids(rs)})` : "0");
   const stale = rules.filter((r) => (lastEvidence(r) ?? today) < shift(today, -STALE_RULE_DAYS));
   const undated = rules.filter((r) => lastEvidence(r) === null);
   const forModel = rules.filter((r) => r.about === "model");
   const change = modelChanges(days).findLast((c) => c.date >= shift(today, -BRIEF_VERDICT_DAYS));
   const retest = change ? forModel.filter((r) => (lastEvidence(r) ?? "") < change.date) : [];
-  const size = mode ? `${mode.length.toLocaleString()} / ${MODE_MAX_CHARS.toLocaleString()} ตัวอักษร (${Math.round((100 * mode.length) / MODE_MAX_CHARS)}%)` : null;
+  const size = mode ? `${mode.length.toLocaleString()} / ${MODE_MAX_CHARS.toLocaleString()} ${tr("ตัวอักษร", "characters")} (${Math.round((100 * mode.length) / MODE_MAX_CHARS)}%)` : null;
   return {
     lines: [
-      "## กฎและขนาด mode",
+      tr("## กฎและขนาด mode", "## Rules and mode size"),
       ...(mode && size
         ? [
-            `- ${name}-mode ที่ทุก session โหลด: ${size} · prose ${(mode.length - renderIdentity(identity).length).toLocaleString()} · กฎ เส้นห้าม และระดับการทำแทน ${renderIdentity(identity).length.toLocaleString()}`,
-            ...(longestSections(mode, LONG_SECTIONS) ? [`- หัวข้อยาวสุด: ${longestSections(mode, LONG_SECTIONS)}`] : []),
+            `- ${tr(`${name}-mode ที่ทุก session โหลด`, `${name}-mode, loaded by every session`)}: ${size} · prose ${(mode.length - renderIdentity(identity).length).toLocaleString()} · ${tr("กฎ เส้นห้าม และระดับการทำแทน", "rules, red lines and how far to act")} ${renderIdentity(identity).length.toLocaleString()}`,
+            ...(longestSections(mode, LONG_SECTIONS) ? [`- ${tr("หัวข้อยาวสุด", "longest sections")}: ${longestSections(mode, LONG_SECTIONS)}`] : []),
           ]
         : []),
-      `- กฎ ${rules.length} ข้อ · ไม่มีหลักฐานใหม่เกิน ${STALE_RULE_DAYS} วัน ${listed(stale)} · ยังไม่มีวันที่ยืนยัน ${listed(undated)}`,
-      `- กฎที่มีไว้แก้นิสัยของ model: ${listed(forModel)}${change && retest.length ? ` · model หลักเปลี่ยนเป็น ${change.model} ตั้งแต่ ${ddmm(change.date)} ควรลองใหม่ ${listed(retest)}` : ""}`,
-      ...(problems.length ? [`- ⚠ อ่านกฎไม่ได้ จำนวนข้างบนจึงไม่ครบ: ${problems.join(" · ")}`] : []),
+      tr(`- กฎ ${rules.length} ข้อ · ไม่มีหลักฐานใหม่เกิน ${STALE_RULE_DAYS} วัน ${listed(stale)} · ยังไม่มีวันที่ยืนยัน ${listed(undated)}`, `- ${plural(rules.length, "rule")} · no new evidence for ${STALE_RULE_DAYS} days ${listed(stale)} · no date confirmed ${listed(undated)}`),
+      `- ${tr("กฎที่มีไว้แก้นิสัยของ model", "rules kept for a habit of the model")}: ${listed(forModel)}${change && retest.length ? tr(` · model หลักเปลี่ยนเป็น ${change.model} ตั้งแต่ ${ddmm(change.date)} ควรลองใหม่ ${listed(retest)}`, ` · the main model changed to ${change.model} on ${ddmm(change.date)}, try again ${listed(retest)}`) : ""}`,
+      ...(problems.length ? [tr(`- ⚠ อ่านกฎไม่ได้ จำนวนข้างบนจึงไม่ครบ: ${problems.join(" · ")}`, `- ⚠ some rules cannot be read, so the numbers above are not complete: ${problems.join(" · ")}`)] : []),
       "",
     ],
     items: [
-      ...(mode && size && crowded(mode) ? [{ key: "audit:mode-size", title: `${name}-mode ยาว ${size} เกิน ${100 * MODE_CROWDED_SHARE}% ของงบ: improve รอบถัดไปเพิ่มกฎได้เมื่อรวมหรือลบกฎเก่า`, score: 28 }] : []),
-      ...(stale.length ? [{ key: "audit:stale-rules", title: `กฎ ${stale.length} ข้อไม่มีหลักฐานใหม่เกิน ${STALE_RULE_DAYS} วัน (state/audit/) → พิมพ์ "improve" เพื่อยืนยันหรือลบ`, score: 25 }] : []),
-      ...(change && retest.length ? [{ key: `audit:model-rules:${change.date}`, title: `model หลักเปลี่ยนเป็น ${change.model} ตั้งแต่ ${ddmm(change.date)}: กฎแก้นิสัยของ model ${retest.length} ข้อควรลองใหม่ (state/audit/) → พิมพ์ "improve"`, score: 28 }] : []),
+      ...(mode && size && crowded(mode) ? [{ key: "audit:mode-size", title: tr(`${name}-mode ยาว ${size} เกิน ${100 * MODE_CROWDED_SHARE}% ของงบ: improve รอบถัดไปเพิ่มกฎได้เมื่อรวมหรือลบกฎเก่า`, `${name}-mode is ${size}, over ${100 * MODE_CROWDED_SHARE}% of its budget: the next improve can add a rule only by merging or deleting an old one`), score: 28 }] : []),
+      ...(stale.length ? [{ key: "audit:stale-rules", title: tr(`กฎ ${stale.length} ข้อไม่มีหลักฐานใหม่เกิน ${STALE_RULE_DAYS} วัน (state/audit/) → พิมพ์ "improve" เพื่อยืนยันหรือลบ`, `${plural(stale.length, "rule")} with no new evidence for ${STALE_RULE_DAYS} days (state/audit/) → type "improve" to confirm or delete`), score: 25 }] : []),
+      ...(change && retest.length ? [{ key: `audit:model-rules:${change.date}`, title: tr(`model หลักเปลี่ยนเป็น ${change.model} ตั้งแต่ ${ddmm(change.date)}: กฎแก้นิสัยของ model ${retest.length} ข้อควรลองใหม่ (state/audit/) → พิมพ์ "improve"`, `the main model changed to ${change.model} on ${ddmm(change.date)}: ${plural(retest.length, "rule")} for a habit of the model to try again (state/audit/) → type "improve"`), score: 28 }] : []),
     ],
   };
 }
@@ -478,12 +489,12 @@ function ruleLines(days: Day[], today: string, name: string): { lines: string[];
 const tally = (w: ReturnType<typeof week>) => ({ handed: w.handed, sent: w.sent, prompts: w.prompts, corrections: w.corrections.length });
 
 const trend = (hasPrev: boolean) => ({
-  vs: (now: number, prev: number) => (!hasPrev ? "" : now === prev ? ` (สัปดาห์ก่อน ${prev} =)` : ` (สัปดาห์ก่อน ${prev} ${now < prev ? "↓" : "↑"})`),
+  vs: (now: number, prev: number) => (!hasPrev ? "" : now === prev ? ` (${lastWeek(prev)} =)` : ` (${lastWeek(prev)} ${now < prev ? "↓" : "↑"})`),
   arrow: (now: number, prev: number) => (!hasPrev || now === prev ? "" : now < prev ? "↓" : "↑"),
 });
 
 export default defineCollector({
-  title: "audit (7 วัน)",
+  title: tr("audit (7 วัน)", "audit (7 days)"),
   order: 90,
   everyMinutes: 360,
   timeoutSeconds: 120,
@@ -502,9 +513,9 @@ export default defineCollector({
     const commanded = h.commands.some((c) => c.at >= since);
     const blind =
       t.count >= CANARY_TURNS && !replied
-        ? `audit อ่านประวัติ session ไม่ได้: 7 วันมี worker ${t.count} turn แต่ไม่พบคำตอบของ ${profile.name} ในประวัติเลย รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน (lib/decisions.ts)`
+        ? tr(`audit อ่านประวัติ session ไม่ได้: 7 วันมี worker ${t.count} turn แต่ไม่พบคำตอบของ ${profile.name} ในประวัติเลย รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน (lib/decisions.ts)`, `the audit cannot read the session history: ${plural(t.count, "worker turn")} in 7 days, but no reply from ${profile.name} in the history. Claude Code may have changed its file format (lib/decisions.ts)`)
         : t.followups >= CANARY_TURNS && replied && !commanded
-          ? `audit ไม่พบคำสั่ง followup ในประวัติ session เลย ทั้งที่ 7 วันมี turn ต่อ ${t.followups} ครั้ง ตัวเลขตัดสินแทนจะเป็นศูนย์ รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน (lib/decisions.ts)`
+          ? tr(`audit ไม่พบคำสั่ง followup ในประวัติ session เลย ทั้งที่ 7 วันมี turn ต่อ ${t.followups} ครั้ง ตัวเลขตัดสินแทนจะเป็นศูนย์ รูปแบบไฟล์ของ Claude Code อาจเปลี่ยน (lib/decisions.ts)`, `the audit found no followup command in the session history, though 7 days had ${plural(t.followups, "follow-up turn")}. The count of decisions made for the owner will be zero. Claude Code may have changed its file format (lib/decisions.ts)`)
           : null;
     const readableSince = blind ? now : transcriptsKeptSince(now);
     const { runs, excluded, sentBack } = outcomes(h.commands, new Map(stored.flatMap((d) => d.runs).map((r) => [r.id, r])), readableSince);
@@ -513,6 +524,7 @@ export default defineCollector({
     const b = week(h.exchanges, runs, before, since, turns(before, since));
     const hasPrev = b.prompts > 0 || b.turns.count > 0;
     const { vs, arrow } = trend(hasPrev);
+    const prior = (value: string | number) => (hasPrev ? ` (${lastWeek(value)})` : "");
     const gates = (m: Map<string, number>) => [...m.values()].reduce((a, n) => a + n, 0);
     const gateLine = [...t.gates.entries()].map(([g, n]) => `${g} ${n}`).join(" · ") || "-";
     const quotes = profile.sources.claudeCode;
@@ -536,42 +548,44 @@ export default defineCollector({
       ...(quotes ? h.exchanges.filter((e) => +e.at >= missSince && isCorrection(e) && !relayed(e)).map((e): Miss => ({ key: `correction/${e.at.toISOString()}`, kind: "correction", at: e.at.toISOString(), project: null, said: clip(e.said, MISS_CHARS), context: clip(e.asked.slice(-CONTEXT_CHARS * 2), CONTEXT_CHARS) })) : []),
     ].sort((a, b) => a.at.localeCompare(b.at));
     const index = [
-      `# ${profile.name} audit · ${WINDOW_DAYS} วันถึง ${now.toLocaleDateString("sv-SE")}`,
+      tr(`# ${profile.name} audit · ${WINDOW_DAYS} วันถึง ${now.toLocaleDateString("sv-SE")}`, `# ${profile.name} audit · ${WINDOW_DAYS} days to ${now.toLocaleDateString("sv-SE")}`),
       "",
-      `prompt ใน ${profile.name} ${w.prompts}${hasPrev ? ` (สัปดาห์ก่อน ${b.prompts})` : ""} · worker ${t.count} turn${hasPrev ? ` (สัปดาห์ก่อน ${b.turns.count})` : ""}`,
-      `ตัวชี้วัดหลัก: งานที่ส่งแล้วไม่ต้องแตะอีก ${untouched(w.handed)}${hasPrev ? ` (สัปดาห์ก่อน ${untouched(b.handed)})` : ""} · งานนับเมื่อจบมาแล้ว ${SETTLE_HOURS} ชม. หรือปิดแล้ว · ไม่นับ turn อนุมัติและ turn ตรวจที่ระบบสั่ง`,
-      `ที่เหลือ: เจ้าของส่งกลับไปแก้ของผิดอย่างน้อย ${w.handed.fixed}${vs(w.handed.fixed, b.handed.fixed)} · เพิ่มโจทย์หรือตอบคำถาม ${w.handed.more} · ปิดแบบทิ้งงาน ${w.handed.dropped}`,
-      `งานที่ส่ง ${w.sent}: ในโปรเจกต์อื่น ${w.sent - w.own} · ของ ${profile.name} เอง ${w.own}`,
+      `${tr(`prompt ใน ${profile.name}`, `prompts in ${profile.name}`)} ${w.prompts}${prior(b.prompts)} · ${tr(`worker ${t.count} turn`, plural(t.count, "worker turn"))}${prior(b.turns.count)}`,
+      `${tr("ตัวชี้วัดหลัก", "Main number")}: ${UNTOUCHED} ${untouched(w.handed)}${prior(untouched(b.handed))} · ${tr(`งานนับเมื่อจบมาแล้ว ${SETTLE_HOURS} ชม. หรือปิดแล้ว · ไม่นับ turn อนุมัติและ turn ตรวจที่ระบบสั่ง`, `a job counts once it ended ${SETTLE_HOURS} hours ago or is closed · approval turns and checks the engine asked for are left out`)}`,
+      tr(`ที่เหลือ: เจ้าของส่งกลับไปแก้ของผิดอย่างน้อย ${w.handed.fixed}${vs(w.handed.fixed, b.handed.fixed)} · เพิ่มโจทย์หรือตอบคำถาม ${w.handed.more} · ปิดแบบทิ้งงาน ${w.handed.dropped}`, `The rest: sent back by the owner as wrong at least ${w.handed.fixed}${vs(w.handed.fixed, b.handed.fixed)} · more asked or a question answered ${w.handed.more} · closed and thrown away ${w.handed.dropped}`),
+      tr(`งานที่ส่ง ${w.sent}: ในโปรเจกต์อื่น ${w.sent - w.own} · ของ ${profile.name} เอง ${w.own}`, `Jobs sent ${w.sent}: to other projects ${w.sent - w.own} · to ${profile.name} itself ${w.own}`),
       "",
-      hasPrev ? "↓ = น้อยลงกว่าสัปดาห์ก่อน (ดีขึ้น) · ↑ = มากขึ้น" : "สัปดาห์ก่อนยังไม่มีข้อมูล ลูกศรจะขึ้นเมื่อมีครบ 2 สัปดาห์",
+      hasPrev ? tr("↓ = น้อยลงกว่าสัปดาห์ก่อน (ดีขึ้น) · ↑ = มากขึ้น", "↓ = less than last week (better) · ↑ = more") : tr("สัปดาห์ก่อนยังไม่มีข้อมูล ลูกศรจะขึ้นเมื่อมีครบ 2 สัปดาห์", "No data for last week yet. Arrows show once there are 2 weeks"),
       "",
       ...changes.lines,
       ...projectLines(days, trustFrom),
       ...kindLines(days, trustFrom),
       ...decisionLines(days, h.asks, since, before, recent),
       "",
-      "## เข้มไป",
-      `- ${profile.name} ถามแล้วได้แค่ "ทำ/เอา/ลุย": ${w.goAheads.length} ครั้ง${vs(w.goAheads.length, b.goAheads.length)}`,
+      tr("## เข้มไป", "## Too careful"),
+      tr(`- ${profile.name} ถามแล้วได้แค่ "ทำ/เอา/ลุย": ${w.goAheads.length} ครั้ง${vs(w.goAheads.length, b.goAheads.length)}`, `- ${profile.name} asked and only got a "go": ${plural(w.goAheads.length, "time")}${vs(w.goAheads.length, b.goAheads.length)}`),
       ...w.goAheads.slice(-QUOTES).map((e) => quote(e, `…${e.asked.slice(-80)}`)),
-      `- worker ติด gate: ${gateLine}${vs(gates(t.gates), gates(b.turns.gates))}`,
-      `- turn ที่ส่งไปเพื่ออนุมัติ: ${t.approvals}${vs(t.approvals, b.turns.approvals)}`,
+      `- ${tr("worker ติด gate", "gates workers stopped at")}: ${gateLine}${vs(gates(t.gates), gates(b.turns.gates))}`,
+      `- ${tr("turn ที่ส่งไปเพื่ออนุมัติ", "turns sent only to approve")}: ${t.approvals}${vs(t.approvals, b.turns.approvals)}`,
       "",
-      "## อ่อนไป",
-      `- เจ้าของแก้หรือตำหนิ: ${w.corrections.length} ครั้ง${vs(w.corrections.length, b.corrections.length)}`,
+      tr("## อ่อนไป", "## Too loose"),
+      tr(`- เจ้าของแก้หรือตำหนิ: ${w.corrections.length} ครั้ง${vs(w.corrections.length, b.corrections.length)}`, `- corrected or criticised by the owner: ${plural(w.corrections.length, "time")}${vs(w.corrections.length, b.corrections.length)}`),
       ...w.corrections.slice(-QUOTES).map((e) => quote(e, e.said)),
-      `- ตามงาน (ถึงไหนแล้ว/นาน): ${w.chases.length} ครั้ง${vs(w.chases.length, b.chases.length)}`,
-      `- worker ส่งงานโดยไม่กด UI หรือไม่ลอง input จนระบบสั่งตรวจเพิ่ม: ${t.clickChecks} turn${vs(t.clickChecks, b.turns.clickChecks)}`,
-      `- report อ่านไม่ได้: ${t.unparsed} turn${vs(t.unparsed, b.turns.unparsed)}`,
+      tr(`- ตามงาน (ถึงไหนแล้ว/นาน): ${w.chases.length} ครั้ง${vs(w.chases.length, b.chases.length)}`, `- chased ("where is it", "so slow"): ${plural(w.chases.length, "time")}${vs(w.chases.length, b.chases.length)}`),
+      tr(`- worker ส่งงานโดยไม่กด UI หรือไม่ลอง input จนระบบสั่งตรวจเพิ่ม: ${t.clickChecks} turn${vs(t.clickChecks, b.turns.clickChecks)}`, `- workers handed over without clicking the UI or trying inputs, so the engine asked for a check: ${plural(t.clickChecks, "turn")}${vs(t.clickChecks, b.turns.clickChecks)}`),
+      tr(`- report อ่านไม่ได้: ${t.unparsed} turn${vs(t.unparsed, b.turns.unparsed)}`, `- reports that cannot be read: ${plural(t.unparsed, "turn")}${vs(t.unparsed, b.turns.unparsed)}`),
       "",
-      "## รีวิวของ worker",
+      tr("## รีวิวของ worker", "## Reviews by workers"),
       ...reviewLines(t.review, b.turns.review),
       "",
-      "## ผู้ตรวจอิสระ (observe)",
+      tr("## ผู้ตรวจอิสระ (observe)", "## Independent verifier (observe)"),
       ...verifierLines(h.commands, new Date(now.getTime() - WINDOW_DAYS * DAY), now),
       "",
       ...stepsReport(now),
       ...kept.lines,
     ].join("\n");
+    const counted = (now: Exchange[], prev: Exchange[]) => `${now.length}${arrow(now.length, prev.length)}`;
+    const [asked, corrected, chased] = [counted(w.goAheads, b.goAheads), counted(w.corrections, b.corrections), counted(w.chases, b.chases)];
     const flagged = w.goAheads.length >= FLAG_GO_AHEADS || w.corrections.length >= FLAG_CORRECTIONS;
     return {
       kind: "ok",
@@ -585,13 +599,13 @@ export default defineCollector({
       brief: "",
       items: [
         ...(flagged
-          ? [{ key: "audit:week", project: profile.name, title: `audit 7 วัน: ถามแล้วได้ "ทำ" ${w.goAheads.length}${arrow(w.goAheads.length, b.goAheads.length)} · ถูกแก้ ${w.corrections.length}${arrow(w.corrections.length, b.corrections.length)} · ตามงาน ${w.chases.length}${arrow(w.chases.length, b.chases.length)} (state/audit/) → พิมพ์ "improve"`, score: 30 }]
+          ? [{ key: "audit:week", project: profile.name, title: tr(`audit 7 วัน: ถามแล้วได้ "ทำ" ${asked} · ถูกแก้ ${corrected} · ตามงาน ${chased} (state/audit/) → พิมพ์ "improve"`, `audit, 7 days: asked and got a "go" ${asked} · corrected ${corrected} · chased ${chased} (state/audit/) → type "improve"`), score: 30 }]
           : []),
         ...(blind ? [{ key: "audit:blind", project: profile.name, title: blind, score: 40 }] : []),
         ...changes.worse.map((c) => ({ key: `audit:verdict:${c.key}`, project: profile.name, title: c.title, score: 30 })),
-        ...doubted.map((d) => ({ key: `audit:doubt:${d.action}`, project: profile.name, title: `${profile.name} ${ACTION_LABEL[d.action]} เอง ${d.made} ครั้งใน ${TRUST_DAYS} วัน เจ้าของสั่งแก้ทีหลัง ${d.corrected} ครั้ง → พิมพ์ "improve" เพื่อพิจารณาลดเป็นถามก่อน`, score: 30 })),
+        ...doubted.map((d) => ({ key: `audit:doubt:${d.action}`, project: profile.name, title: tr(`${profile.name} ${ACTION_LABEL[d.action]} เอง ${d.made} ครั้งใน ${TRUST_DAYS} วัน เจ้าของสั่งแก้ทีหลัง ${d.corrected} ครั้ง → พิมพ์ "improve" เพื่อพิจารณาลดเป็นถามก่อน`, `${profile.name} chose to ${ACTION_LABEL[d.action]} on its own ${plural(d.made, "time")} in ${TRUST_DAYS} days and the owner corrected ${d.corrected} later → type "improve" to consider asking first`), score: 30 })),
         ...kept.items.map((i) => ({ ...i, project: profile.name })),
-        ...trusted.map((t) => ({ key: `audit:trust:${t.action}`, project: profile.name, title: `ถามก่อน${ACTION_LABEL[t.action]} ${t.asked} ครั้งใน ${TRUST_DAYS} วัน ตามที่แนะนำ ${t.agreed} → พิมพ์ "improve" เพื่อเลื่อนเป็นทำแล้วบอก`, score: 28 })),
+        ...trusted.map((t) => ({ key: `audit:trust:${t.action}`, project: profile.name, title: tr(`ถามก่อน${ACTION_LABEL[t.action]} ${t.asked} ครั้งใน ${TRUST_DAYS} วัน ตามที่แนะนำ ${t.agreed} → พิมพ์ "improve" เพื่อเลื่อนเป็นทำแล้วบอก`, `asked before it could ${ACTION_LABEL[t.action]} ${plural(t.asked, "time")} in ${TRUST_DAYS} days, recommendation taken ${t.agreed} → type "improve" to move it to "do it, then tell"`), score: 28 })),
       ],
     };
   },

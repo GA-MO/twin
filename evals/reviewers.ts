@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { tasteSection } from "../lib/contract.ts";
+import { tr } from "../lib/lang.ts";
 import { ROOT } from "../lib/profile.ts";
 
 const USAGE = "bun evals/reviewers.ts [--cases profile/evals/reviewers/cases.json] [--arms none,taste,taste-polish,taste-unslop] [--reps 2] [--parallel 4] [--resume <results.json>] [id ...]";
@@ -40,7 +41,7 @@ const take = (flag: string) => {
   const at = argv.indexOf(flag);
   if (at < 0) return undefined;
   const v = argv[at + 1];
-  if (!v || v.startsWith("--")) throw new Error(`${flag} ต้องมีค่า · ${USAGE}`);
+  if (!v || v.startsWith("--")) throw new Error(tr(`${flag} ต้องมีค่า · ${USAGE}`, `${flag} needs a value · ${USAGE}`));
   argv.splice(at, 2);
   return v;
 };
@@ -50,21 +51,21 @@ const parallel = Number(take("--parallel") ?? 4);
 const armsArg = take("--arms");
 const resume = take("--resume");
 const arms = (armsArg ? armsArg.split(",") : Object.keys(ARMS)).map((a) => {
-  if (!Object.hasOwn(ARMS, a)) throw new Error(`ไม่รู้จัก arm ${a}: ${Object.keys(ARMS).join(", ")}`);
+  if (!Object.hasOwn(ARMS, a)) throw new Error(tr(`ไม่รู้จัก arm ${a}: ${Object.keys(ARMS).join(", ")}`, `unknown arm ${a}: ${Object.keys(ARMS).join(", ")}`));
   return a as Arm;
 });
 const unknownFlag = argv.find((a) => a.startsWith("--"));
-if (unknownFlag) throw new Error(`ไม่รู้จัก ${unknownFlag} · ${USAGE}`);
-if (!existsSync(casesFile)) throw new Error(`ไม่พบ ${casesFile} · ${USAGE}`);
+if (unknownFlag) throw new Error(tr(`ไม่รู้จัก ${unknownFlag} · ${USAGE}`, `unknown option ${unknownFlag} · ${USAGE}`));
+if (!existsSync(casesFile)) throw new Error(tr(`ไม่พบ ${casesFile} · ${USAGE}`, `${casesFile} is not found · ${USAGE}`));
 const all = z.array(Case).parse(JSON.parse(readFileSync(casesFile, "utf8")));
 const cases = argv.length ? all.filter((c) => argv.includes(c.id)) : all;
 const base = dirname(casesFile);
 const imagePath = (p: string) => resolve(base, p);
-for (const c of cases) for (const p of c.images) if (!existsSync(imagePath(p))) throw new Error(`${c.id}: ไม่พบภาพ ${p}`);
+for (const c of cases) for (const p of c.images) if (!existsSync(imagePath(p))) throw new Error(tr(`${c.id}: ไม่พบภาพ ${p}`, `${c.id}: the image ${p} is not found`));
 
 const tasteFile = join(ROOT, "profile", "taste.md");
 const tasteFor = (c: Case) => {
-  if (!existsSync(tasteFile)) throw new Error("ไม่พบ profile/taste.md: arm ที่ใช้ taste รันไม่ได้");
+  if (!existsSync(tasteFile)) throw new Error(tr("ไม่พบ profile/taste.md: arm ที่ใช้ taste รันไม่ได้", "profile/taste.md is not found: the arms that use taste cannot run"));
   const lines = readFileSync(tasteFile, "utf8").split("\n").filter((l) => !(l.startsWith("- ") && c.holdout.some((h) => l.includes(h))));
   return tasteSection(lines.join("\n"));
 };
@@ -138,14 +139,15 @@ await Promise.all(
       const row = await job();
       rows.push(row);
       save();
-      console.error(`${row.case} ${row.arm}#${row.rep} · ${row.matched ? `จับได้ ${row.caught}/${cases.find((c) => c.id === row.case)!.complaints.length} · นอกเหนือ ${row.noise}` : "ล้ม"}`);
+      const caught = `${row.caught}/${cases.find((c) => c.id === row.case)!.complaints.length}`;
+      console.error(`${row.case} ${row.arm}#${row.rep} · ${row.matched ? tr(`จับได้ ${caught} · นอกเหนือ ${row.noise}`, `caught ${caught} · beyond them ${row.noise}`) : tr("ล้ม", "failed")}`);
     }
   }),
 );
 save();
 
 const total = (arm: Arm) => rows.filter((r) => r.arm === arm && r.matched);
-console.log(`arm · จับได้ (ทุกรอบรวม) · อยู่ใน ${TOP} ข้อแรก · finding ต่อรอบ · ข้อที่เจ้าของไม่ได้ติ ต่อรอบ · ล้ม`);
+console.log(tr(`arm · จับได้ (ทุกรอบรวม) · อยู่ใน ${TOP} ข้อแรก · finding ต่อรอบ · ข้อที่เจ้าของไม่ได้ติ ต่อรอบ · ล้ม`, `arm · caught (all rounds) · in the first ${TOP} · findings per round · not a complaint of the owner, per round · failed`));
 for (const arm of arms) {
   const ok = total(arm);
   const want = ok.reduce((s, r) => s + cases.find((c) => c.id === r.case)!.complaints.length, 0);
@@ -155,4 +157,4 @@ for (const arm of arms) {
   const per = (f: (r: Row) => number) => (ok.length ? (ok.reduce((s, r) => s + f(r), 0) / ok.length).toFixed(1) : "-");
   console.log(`${arm} · ${pct(caught)} · ${pct(top)} · ${per((r) => r.findings?.length ?? 0)} · ${per((r) => r.noise)} · ${rows.filter((r) => r.arm === arm && !r.matched).length}`);
 }
-console.log(`ทุกแถว: ${file}`);
+console.log(tr(`ทุกแถว: ${file}`, `every row: ${file}`));

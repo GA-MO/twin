@@ -3,6 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
+import { tr } from "../lib/lang.ts";
 import { ROOT } from "../lib/profile.ts";
 
 const SOURCE = join(ROOT, "native/calendar.swift");
@@ -30,7 +31,7 @@ type Event = z.infer<typeof Event>;
 async function ensureBinary() {
   if (existsSync(BIN) && statSync(BIN).mtimeMs >= statSync(SOURCE).mtimeMs) return;
   const r = await $`swiftc -O ${SOURCE} -o ${BIN} -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker ${PLIST}`.quiet().nothrow();
-  if (r.exitCode !== 0) throw new Error(`คอมไพล์ตัวอ่าน Calendar ไม่ได้: ${r.stderr.toString().trim().split("\n")[0]}`);
+  if (r.exitCode !== 0) throw new Error(tr(`คอมไพล์ตัวอ่าน Calendar ไม่ได้: ${r.stderr.toString().trim().split("\n")[0]}`, `could not compile the Calendar reader: ${r.stderr.toString().trim().split("\n")[0]}`));
 }
 
 const day = (d: Date) => d.toLocaleDateString("sv-SE");
@@ -39,15 +40,15 @@ const joinLink = (e: Event) => [e.url, e.location, e.notes].join(" ").match(JOIN
 const platform = (link: string | null) => (!link ? "" : link.includes("teams") ? " · Teams" : link.includes("meet.google") ? " · Meet" : " · Zoom");
 
 const line = (e: Event) =>
-  e.allDay ? `- ทั้งวัน: ${e.title} (${e.calendar})` : `- ${hm(e.start)}–${hm(e.end)} ${e.title}${platform(joinLink(e))}${e.attendees > 1 ? ` · ${e.attendees} คน` : ""}`;
+  e.allDay ? `- ${tr("ทั้งวัน", "all day")}: ${e.title} (${e.calendar})` : `- ${hm(e.start)}–${hm(e.end)} ${e.title}${platform(joinLink(e))}${e.attendees > 1 ? ` · ${e.attendees} ${tr("คน", "people")}` : ""}`;
 
 const detail = (e: Event) => {
   const link = joinLink(e);
-  return [line(e), `  ปฏิทิน: ${e.calendar}`, ...(e.location ? [`  ที่: ${e.location}`] : []), ...(link ? [`  ลิงก์: ${link}`] : [])].join("\n");
+  return [line(e), `  ${tr("ปฏิทิน", "calendar")}: ${e.calendar}`, ...(e.location ? [`  ${tr("ที่", "place")}: ${e.location}`] : []), ...(link ? [`  ${tr("ลิงก์", "link")}: ${link}`] : [])].join("\n");
 };
 
 export default defineCollector({
-  title: "ประชุม / นัด",
+  title: tr("ประชุม / นัด", "Meetings"),
   order: 5,
   everyMinutes: 10,
   timeoutSeconds: 180,
@@ -57,7 +58,7 @@ export default defineCollector({
   async run({ now }) {
     await ensureBinary();
     const r = await $`${BIN} ${DAYS_AHEAD}`.quiet().nothrow();
-    if (r.exitCode === 2) return { kind: "off", why: `ยังไม่ได้อนุญาตให้อ่าน Calendar: รัน ${BIN} ใน Terminal แล้วกด Allow` };
+    if (r.exitCode === 2) return { kind: "off", why: tr(`ยังไม่ได้อนุญาตให้อ่าน Calendar: รัน ${BIN} ใน Terminal แล้วกด Allow`, `reading Calendar is not allowed yet: run ${BIN} in Terminal and press Allow`) };
     if (r.exitCode !== 0) throw new Error(r.stderr.toString().trim() || `twin-calendar exit ${r.exitCode}`);
     const { calendars, events } = Output.parse(JSON.parse(r.stdout.toString()));
     const sorted = events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
@@ -68,7 +69,7 @@ export default defineCollector({
     const next = on(tomorrow);
     const byDay = new Map<string, Event[]>();
     for (const e of sorted) byDay.set(day(new Date(e.start)), [...(byDay.get(day(new Date(e.start))) ?? []), e]);
-    const index = [`# นัด ${DAYS_AHEAD} วันข้างหน้า`, `ปฏิทินที่เห็น: ${calendars.join(", ")}`, ""];
+    const index = [tr(`# นัด ${DAYS_AHEAD} วันข้างหน้า`, `# Next ${DAYS_AHEAD} days`), tr(`ปฏิทินที่เห็น: ${calendars.join(", ")}`, `Calendars available: ${calendars.join(", ")}`), ""];
     for (const [d, es] of byDay) index.push(`## ${d}`, ...es.map(detail), "");
     const items: AttentionItem[] = sorted
       .filter((e) => !e.allDay)
@@ -76,12 +77,12 @@ export default defineCollector({
       .filter(({ minutes }) => minutes >= -5 && minutes <= SOON_MINUTES)
       .map(({ e, minutes }) => ({
         key: `calendar:${e.start}:${e.title}`,
-        title: `ประชุม ${hm(e.start)} ${e.title}${minutes > 0 ? ` อีก ${minutes} นาที` : " กำลังเริ่ม"}${joinLink(e) ? ` · ${joinLink(e)}` : ""}`,
+        title: `${tr("ประชุม", "Meeting")} ${hm(e.start)} ${e.title}${minutes > 0 ? tr(` อีก ${minutes} นาที`, ` in ${minutes} min`) : tr(" กำลังเริ่ม", " is starting")}${joinLink(e) ? ` · ${joinLink(e)}` : ""}`,
         score: 80,
       }));
     const brief = [
-      ...(today.length ? today.map(line) : ["- วันนี้ไม่มีนัดเหลือ"]),
-      ...(next.length ? [`พรุ่งนี้: ${next.slice(0, TOMORROW_LINES).map((e) => (e.allDay ? e.title : `${hm(e.start)} ${e.title}`)).join(" · ")}`] : []),
+      ...(today.length ? today.map(line) : [tr("- วันนี้ไม่มีนัดเหลือ", "- nothing left today")]),
+      ...(next.length ? [`${tr("พรุ่งนี้", "Tomorrow")}: ${next.slice(0, TOMORROW_LINES).map((e) => (e.allDay ? e.title : `${hm(e.start)} ${e.title}`)).join(" · ")}`] : []),
     ].join("\n");
     return { kind: "ok", files: { "index.md": index.join("\n") }, brief, items };
   },

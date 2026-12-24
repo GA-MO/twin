@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { type Size, sizeOf } from "./labels.ts";
+import { tr } from "./lang.ts";
 import { SKILL_MISSING } from "./marks.ts";
 
 export const PLAYBOOK_NAMED = "playbook for it.";
@@ -253,30 +254,30 @@ export function summarize(runs: StepRun[], tasksRoot: string): StepSummary {
 }
 
 const pct = (n: number, of: number) => (of ? `${n}/${of} (${Math.round((100 * n) / of)}%)` : "-");
-const finishLine = (label: string, f: Finish) => `- ${label}: ทำ ${f.done} · ข้ามพร้อมเหตุผล ${f.skipped} · ค้าง ${f.open} · ไม่มีในลิสต์ ${f.missing}`;
+const finishLine = (label: string, f: Finish) => tr(`- ${label}: ทำ ${f.done} · ข้ามพร้อมเหตุผล ${f.skipped} · ค้าง ${f.open} · ไม่มีในลิสต์ ${f.missing}`, `- ${label}: done ${f.done} · skipped with a reason ${f.skipped} · open ${f.open} · not in the list ${f.missing}`);
 const EXAMPLES = 3;
-const examples = (ids: string[]) => (ids.length ? [`  - เช่น ${[...new Set(ids)].slice(0, EXAMPLES).join(", ")}`] : []);
+const examples = (ids: string[]) => (ids.length ? [`  - ${tr("เช่น", "for example")} ${[...new Set(ids)].slice(0, EXAMPLES).join(", ")}`] : []);
 
 export function stepLines(s: StepSummary, w: StepWindow, top = 5): string[] {
   const notes = [
-    ...(w.before ? [`- ไม่นับ ${w.before} งานที่ส่งก่อนมีกฎ task list`] : []),
-    ...(w.since < w.keptSince ? [`- Claude ลบ task list ที่เก่ากว่า ${w.keptSince.toLocaleDateString("sv-SE")} แล้ว ช่วงก่อนนั้นจะนับว่าไม่มี task list`] : []),
+    ...(w.before ? [tr(`- ไม่นับ ${w.before} งานที่ส่งก่อนมีกฎ task list`, `- not counted: ${w.before} run${w.before === 1 ? "" : "s"} sent before the task list rule`)] : []),
+    ...(w.since < w.keptSince ? [tr(`- Claude ลบ task list ที่เก่ากว่า ${w.keptSince.toLocaleDateString("sv-SE")} แล้ว ช่วงก่อนนั้นจะนับว่าไม่มี task list`, `- Claude has deleted task lists older than ${w.keptSince.toLocaleDateString("sv-SE")}; runs before that count as having none`)] : []),
   ];
-  if (!s.runs) return [`## ${w.title}`, "- ยังไม่มีงานของ worker ที่ใช้กฎ task list ในช่วงนี้", ...notes, ""];
+  if (!s.runs) return [`## ${w.title}`, tr("- ยังไม่มีงานของ worker ที่ใช้กฎ task list ในช่วงนี้", "- no worker run under the task list rule in this period yet"), ...notes, ""];
   const skipped = [...s.steps.entries()].filter(([, r]) => r.skipped).sort((a, b) => b[1].skipped - a[1].skipped || b[1].seen - a[1].seen).slice(0, top);
   return [
     `## ${w.title}`,
-    `- worker ที่ลงขั้นของ playbook ใน task list: ${pct(s.listed, s.runs)}`,
+    tr(`- worker ที่ลงขั้นของ playbook ใน task list: ${pct(s.listed, s.runs)}`, `- workers that put the playbook steps in the task list: ${pct(s.listed, s.runs)}`),
     finishLine("deslop", s.deslop),
     finishLine("no-comments", s.noComments),
-    `- ลงครบทุกขั้นของ playbook: ${pct(s.complete.known - s.complete.short.length, s.complete.known)}`,
+    tr(`- ลงครบทุกขั้นของ playbook: ${pct(s.complete.known - s.complete.short.length, s.complete.known)}`, `- every playbook step listed: ${pct(s.complete.known - s.complete.short.length, s.complete.known)}`),
     ...examples(s.complete.short),
-    `- ติ๊กเสร็จแต่ไม่มีร่องรอยใน transcript: deslop ${pct(s.deslop.bare.length, s.deslop.checked)} · no-comments ${pct(s.noComments.bare.length, s.noComments.checked)}${s.untraced ? ` · ไม่มี transcript ให้ตรวจ ${s.untraced} งาน` : ""}`,
+    `- ${tr("ติ๊กเสร็จแต่ไม่มีร่องรอยใน transcript", "ticked as done with no trace in the transcript")}: deslop ${pct(s.deslop.bare.length, s.deslop.checked)} · no-comments ${pct(s.noComments.bare.length, s.noComments.checked)}${s.untraced ? tr(` · ไม่มี transcript ให้ตรวจ ${s.untraced} งาน`, ` · ${s.untraced} run${s.untraced === 1 ? "" : "s"} with no transcript to check`) : ""}`,
     ...examples([...s.deslop.bare, ...s.noComments.bare]),
-    ...(s.skills.size ? [`- skill ที่ contract สั่ง (เรียกจริง/งานที่เข้าเงื่อนไข รวมที่ข้ามพร้อมเหตุผล): ${[...s.skills.entries()].map(([k, u]) => `${k} ${u.traced}/${u.checked}${u.due > u.checked ? ` (ไม่มี transcript ${u.due - u.checked})` : ""}`).join(" · ")}`] : []),
-    `- check turn เพราะ task ค้าง ไม่มี task list หรือไม่ได้เรียก skill: ${s.checkTurns}`,
+    ...(s.skills.size ? [`- ${tr("skill ที่ contract สั่ง (เรียกจริง/งานที่เข้าเงื่อนไข รวมที่ข้ามพร้อมเหตุผล)", "skills the contract asks for (really called/runs they apply to, skips with a reason included)")}: ${[...s.skills.entries()].map(([k, u]) => `${k} ${u.traced}/${u.checked}${u.due > u.checked ? tr(` (ไม่มี transcript ${u.due - u.checked})`, ` (no transcript ${u.due - u.checked})`) : ""}`).join(" · ")}`] : []),
+    tr(`- check turn เพราะ task ค้าง ไม่มี task list หรือไม่ได้เรียก skill: ${s.checkTurns}`, `- check turns for open tasks, no task list or a skill not called: ${s.checkTurns}`),
     ...notes,
-    ...(skipped.length ? ["- ขั้นที่ข้ามบ่อย (ข้าม/เจอ):", ...skipped.map(([name, r]) => `  - ${name}: ${r.skipped}/${r.seen}${r.reasons.length ? ` · ${r.reasons.slice(0, 2).join(" | ")}` : ""}`)] : []),
+    ...(skipped.length ? [tr("- ขั้นที่ข้ามบ่อย (ข้าม/เจอ):", "- steps skipped often (skipped/seen):"), ...skipped.map(([name, r]) => `  - ${name}: ${r.skipped}/${r.seen}${r.reasons.length ? ` · ${r.reasons.slice(0, 2).join(" | ")}` : ""}`)] : []),
     "",
   ];
 }

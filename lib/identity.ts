@@ -1,36 +1,57 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { type Lang, lang, tr } from "./lang.ts";
 import { PROFILE_DIR } from "./profile.ts";
 
-export const LAYERS = {
-  identity: "ตัวตน",
-  tools: "เครื่องมือ",
-  work: "งาน",
-  life: "นอกงาน",
-  collab: "ทำงานกับเขา",
-  decisions: "การตัดสินใจ",
-} as const;
-export type Layer = keyof typeof LAYERS;
-const Layer = z.enum(Object.keys(LAYERS) as [Layer, ...Layer[]]);
+const LAYER_WORDS = {
+  identity: { th: "ตัวตน", en: "Who they are" },
+  tools: { th: "เครื่องมือ", en: "Tools" },
+  work: { th: "งาน", en: "Work" },
+  life: { th: "นอกงาน", en: "Outside work" },
+  collab: { th: "ทำงานกับเขา", en: "Working with them" },
+  decisions: { th: "การตัดสินใจ", en: "Decisions" },
+} as const satisfies Record<string, Record<Lang, string>>;
+export type Layer = keyof typeof LAYER_WORDS;
+const LAYER_IDS = Object.keys(LAYER_WORDS) as [Layer, ...Layer[]];
+const Layer = z.enum(LAYER_IDS);
+export const layerName = (layer: Layer): string => LAYER_WORDS[layer][lang()];
 
-export const STARTER_TOPICS: Record<Layer, string[]> = {
-  identity: ["บทบาท", "ทีมและองค์กร", "วันปกติ", "ภาษาที่ใช้"],
-  tools: ["เครื่องและ OS", "อีเมลและปฏิทิน", "แชท", "เอกสารและงาน", "AI ที่ใช้"],
-  work: ["ประเภทงาน", "โปรเจกต์และลูกค้า", "งานประจำ", "คนที่ทำงานด้วย"],
-  life: ["หาความรู้เรื่องอะไร", "งานอดิเรก", "อ่านหรือติดตามอะไร"],
-  collab: ["ให้ guide หรือทำให้เลย", "ละเอียดแค่ไหน", "น้ำเสียง", "เมื่อไหร่ควรถาม"],
-  decisions: ["เส้นห้าม", "เกณฑ์ที่ตัดสินเองได้", "ระดับการทำแทนต่อหมวด"],
+const STARTER_TOPICS: Record<Lang, Record<Layer, string[]>> = {
+  th: {
+    identity: ["บทบาท", "ทีมและองค์กร", "วันปกติ", "ภาษาที่ใช้"],
+    tools: ["เครื่องและ OS", "อีเมลและปฏิทิน", "แชท", "เอกสารและงาน", "AI ที่ใช้"],
+    work: ["ประเภทงาน", "โปรเจกต์และลูกค้า", "งานประจำ", "คนที่ทำงานด้วย"],
+    life: ["หาความรู้เรื่องอะไร", "งานอดิเรก", "อ่านหรือติดตามอะไร"],
+    collab: ["ให้ guide หรือทำให้เลย", "ละเอียดแค่ไหน", "น้ำเสียง", "เมื่อไหร่ควรถาม"],
+    decisions: ["เส้นห้าม", "เกณฑ์ที่ตัดสินเองได้", "ระดับการทำแทนต่อหมวด"],
+  },
+  en: {
+    identity: ["role", "team and organisation", "a normal day", "languages"],
+    tools: ["computers and OS", "mail and calendar", "chat", "documents and tasks", "AI they use"],
+    work: ["kinds of work", "projects and customers", "routines", "people they work with"],
+    life: ["what they are learning", "hobbies", "what they read or follow"],
+    collab: ["guide them or just do it", "how detailed", "tone", "when to ask"],
+    decisions: ["red lines", "what may be decided alone", "how far to act, per category"],
+  },
 };
 
-export const LEVELS = {
-  observe: "ดูเงียบ ยังไม่เสนอ",
-  ask: "ถามก่อนทุกครั้ง",
-  draft: "ร่างไว้ให้กดส่ง",
-  tell: "ทำแล้วบอก",
-  silent: "ทำเงียบ",
-} as const;
-const Level = z.enum(Object.keys(LEVELS) as [keyof typeof LEVELS, ...(keyof typeof LEVELS)[]]);
+const LEVEL_WORDS = {
+  observe: { th: "ดูเงียบ ยังไม่เสนอ", en: "watch, suggest nothing yet" },
+  ask: { th: "ถามก่อนทุกครั้ง", en: "ask every time" },
+  draft: { th: "ร่างไว้ให้กดส่ง", en: "draft it, the owner sends" },
+  tell: { th: "ทำแล้วบอก", en: "do it, then tell" },
+  silent: { th: "ทำเงียบ", en: "do it silently" },
+} as const satisfies Record<string, Record<Lang, string>>;
+type LevelId = keyof typeof LEVEL_WORDS;
+const LEVEL_IDS = Object.keys(LEVEL_WORDS) as [LevelId, ...LevelId[]];
+const levelName = (level: LevelId): string => LEVEL_WORDS[level][lang()];
+
+export const HEADINGS = {
+  th: { redLines: "เส้นห้ามข้าม", autonomy: "ระดับการทำแทน", rules: "กฎ" },
+  en: { redLines: "Never", autonomy: "How far to act", rules: "Rules" },
+} as const satisfies Record<Lang, Record<string, string>>;
+const Level = z.enum(LEVEL_IDS);
 
 const Rule = z.object({
   id: z.string().min(1),
@@ -91,12 +112,9 @@ export type Identity = {
   problems: string[];
 };
 
-const LAYER_BY_LABEL = new Map(Object.entries(LAYERS).map(([k, v]) => [v, k as Layer]));
+const LAYER_BY_LABEL = new Map<string, Layer>(LAYER_IDS.flatMap((id) => [[LAYER_WORDS[id].th, id], [LAYER_WORDS[id].en, id], [id, id]]));
 
-const layerOf = (cell: string): Layer | undefined => {
-  const label = cell.replaceAll("*", "").trim();
-  return LAYER_BY_LABEL.get(label as (typeof LAYERS)[Layer]) ?? (Object.hasOwn(LAYERS, label) ? (label as Layer) : undefined);
-};
+const layerOf = (cell: string): Layer | undefined => LAYER_BY_LABEL.get(cell.replaceAll("*", "").trim());
 const count = (cell: string) => (/^\d+$/.test(cell) ? Number(cell) : Number.NaN);
 
 export function parseCoverage(text: string): { rows: CoverageRow[]; problems: string[] } {
@@ -115,26 +133,26 @@ export function parseCoverage(text: string): { rows: CoverageRow[]; problems: st
       lastAsked: cells[4] === "-" ? null : cells[4],
     });
     if (row.success) rows.push(row.data);
-    else problems.push(`coverage.md แถว "${line.slice(0, 60)}" อ่านไม่ได้: ต้องมี 5 ช่อง ชั้น | หัวข้อ | มั่นใจ 0-3 | หลักฐาน | ถามล่าสุด (YYYY-MM-DD หรือ -)`);
+    else problems.push(tr(`coverage.md แถว "${line.slice(0, 60)}" อ่านไม่ได้: ต้องมี 5 ช่อง ชั้น | หัวข้อ | มั่นใจ 0-3 | หลักฐาน | ถามล่าสุด (YYYY-MM-DD หรือ -)`, `the coverage.md row "${line.slice(0, 60)}" cannot be read: it needs 5 cells, layer | topic | confidence 0-3 | evidence | last asked (YYYY-MM-DD or -)`));
   }
   return { rows, problems };
 }
 
 export function renderCoverage(rows: CoverageRow[]): string {
   return [
-    "# รู้จักเจ้าของแค่ไหน",
+    tr("# รู้จักเจ้าของแค่ไหน", "# How well the owner is known"),
     "",
-    "มั่นใจ: 0 ยังไม่รู้ · 1 เดา · 2 ได้ยินจากเจ้าของ · 3 ได้ยินและเห็นจากหลักฐานตรงกัน. หลักฐาน: จำนวนคำตอบหรือ quote ที่รองรับ.",
+    tr("มั่นใจ: 0 ยังไม่รู้ · 1 เดา · 2 ได้ยินจากเจ้าของ · 3 ได้ยินและเห็นจากหลักฐานตรงกัน. หลักฐาน: จำนวนคำตอบหรือ quote ที่รองรับ.", "Confidence: 0 not known · 1 guessed · 2 heard from the owner · 3 heard, and evidence agrees. Evidence: how many answers or quotes support it."),
     "",
-    "| ชั้น | หัวข้อ | มั่นใจ | หลักฐาน | ถามล่าสุด |",
+    tr("| ชั้น | หัวข้อ | มั่นใจ | หลักฐาน | ถามล่าสุด |", "| Layer | Topic | Confidence | Evidence | Last asked |"),
     "|---|---|---|---|---|",
-    ...rows.map((r) => `| ${LAYERS[r.layer]} | ${r.topic} | ${r.confidence} | ${r.evidence} | ${r.lastAsked ?? "-"} |`),
+    ...rows.map((r) => `| ${layerName(r.layer)} | ${r.topic} | ${r.confidence} | ${r.evidence} | ${r.lastAsked ?? "-"} |`),
     "",
   ].join("\n");
 }
 
 export const starterCoverage = () =>
-  renderCoverage(Object.entries(STARTER_TOPICS).flatMap(([layer, topics]) => topics.map((topic) => ({ layer: layer as Layer, topic, confidence: 0, evidence: 0, lastAsked: null }))));
+  renderCoverage(LAYER_IDS.flatMap((layer) => STARTER_TOPICS[lang()][layer].map((topic) => ({ layer, topic, confidence: 0, evidence: 0, lastAsked: null }))));
 
 function parseJson<T>(name: string, read: () => string, schema: z.ZodType<T>, problems: string[]): T | null {
   try {
@@ -176,25 +194,27 @@ export function readIdentity(): Identity {
   };
 }
 
-export const forbid = (r: Identity["redLines"][number]) => `ห้าม${/^[A-Za-z0-9]/.test(r.never) ? " " : ""}${r.never}`;
+export const forbid = (r: Identity["redLines"][number]) => tr(`ห้าม${/^[A-Za-z0-9]/.test(r.never) ? " " : ""}${r.never}`, `Never: ${r.never}`);
 
 export function renderIdentity(id: Identity): string {
   const out: string[] = [];
-  if (id.redLines.length) out.push("## เส้นห้ามข้าม", "", ...id.redLines.map((r) => `- ${forbid(r)}`), "");
+  const heading = HEADINGS[lang()];
+  const levels = LEVEL_IDS.map(levelName).join(" → ");
+  if (id.redLines.length) out.push(`## ${heading.redLines}`, "", ...id.redLines.map((r) => `- ${forbid(r)}`), "");
   if (id.autonomy.length)
     out.push(
-      "## ระดับการทำแทน",
+      `## ${heading.autonomy}`,
       "",
-      "| หมวด | ระดับ | เกณฑ์ |",
+      tr("| หมวด | ระดับ | เกณฑ์ |", "| Category | Level | Criteria |"),
       "|---|---|---|",
-      ...id.autonomy.map((c) => `| ${c.name} | ${LEVELS[c.level]}${c.ceiling ? ` (สูงสุด: ${LEVELS[c.ceiling]})` : ""} | ${c.criteria.join("; ") || "-"} |`),
+      ...id.autonomy.map((c) => `| ${c.name} | ${levelName(c.level)}${c.ceiling ? ` (${tr("สูงสุด", "at most")}: ${levelName(c.ceiling)})` : ""} | ${c.criteria.join("; ") || "-"} |`),
       "",
-      `ระดับ: ${Object.values(LEVELS).join(" → ")}. หมวดที่ไม่อยู่ในตาราง: ถามก่อนทุกครั้ง. เลื่อนขึ้นเมื่อเจ้าของบอกเท่านั้น; ทำผิดเรื่องใหญ่ในหมวดไหน ลดหมวดนั้นลงหนึ่งระดับแล้วบอกเจ้าของ. เส้นห้ามชนะทุกระดับ.`,
+      tr(`ระดับ: ${levels}. หมวดที่ไม่อยู่ในตาราง: ถามก่อนทุกครั้ง. เลื่อนขึ้นเมื่อเจ้าของบอกเท่านั้น; ทำผิดเรื่องใหญ่ในหมวดไหน ลดหมวดนั้นลงหนึ่งระดับแล้วบอกเจ้าของ. เส้นห้ามชนะทุกระดับ.`, `Levels: ${levels}. A category not in the table: ask every time. A level goes up only when the owner says so; after a serious mistake in a category, take it down one level and tell the owner. A red line wins at every level.`),
       "",
     );
-  if (id.rules.length) out.push("## กฎ", "", ...id.rules.map((r) => `- ${r.rule}${r.status === "observed" ? " (เห็นจากหลักฐาน)" : ""}`), "");
-  if (out.length) out.splice(2, 0, "เหตุผลและที่มาของแต่ละข้อ รวมทั้งหัวข้อถัดไป อยู่ใน ../red-lines.json, ../autonomy.json, ../rules.json (นับจาก Base directory) เปิดอ่านเมื่อไม่แน่ใจว่าข้อไหนใช้กับกรณีตรงหน้า", "");
-  if (id.problems.length) out.push(`⚠ ไฟล์ตัวตนบางไฟล์อ่านไม่ได้ ให้แก้ก่อนเชื่อส่วนนั้น: ${id.problems.join(" · ")}`);
+  if (id.rules.length) out.push(`## ${heading.rules}`, "", ...id.rules.map((r) => `- ${r.rule}${r.status === "observed" ? tr(" (เห็นจากหลักฐาน)", " (seen in evidence)") : ""}`), "");
+  if (out.length) out.splice(2, 0, tr("เหตุผลและที่มาของแต่ละข้อ รวมทั้งหัวข้อถัดไป อยู่ใน ../red-lines.json, ../autonomy.json, ../rules.json (นับจาก Base directory) เปิดอ่านเมื่อไม่แน่ใจว่าข้อไหนใช้กับกรณีตรงหน้า", "Why each one holds and where it came from, for the next sections too, is in ../red-lines.json, ../autonomy.json, ../rules.json (from the Base directory): open them when unsure which one fits the case at hand"), "");
+  if (id.problems.length) out.push(`⚠ ${tr("ไฟล์ตัวตนบางไฟล์อ่านไม่ได้ ให้แก้ก่อนเชื่อส่วนนั้น", "some identity files cannot be read; fix them before relying on that part")}: ${id.problems.join(" · ")}`);
   return out.join("\n").trim();
 }
 

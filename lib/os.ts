@@ -72,7 +72,7 @@ async function cron(load: boolean): Promise<string[]> {
   if (!load) return [tr("ยังไม่ได้ลง crontab เพิ่มบรรทัดนี้เอง (crontab -e):", "Not in crontab yet. Add these lines yourself (crontab -e):"), ...lines];
   if (!Bun.which("crontab")) return [tr("ไม่มี crontab: ตั้งตารางเวลาเองให้รันบรรทัดนี้", "No crontab: schedule these lines yourself"), ...lines];
   const current = await $`crontab -l`.quiet().nothrow();
-  if (current.exitCode !== 0 && !/no crontab/i.test(current.stderr.toString())) throw new Error(`อ่าน crontab ไม่ได้: ${current.stderr.toString().trim()}`);
+  if (current.exitCode !== 0 && !/no crontab/i.test(current.stderr.toString())) throw new Error(tr(`อ่าน crontab ไม่ได้: ${current.stderr.toString().trim()}`, `could not read the crontab: ${current.stderr.toString().trim()}`));
   const kept = (current.exitCode === 0 ? current.text() : "").split("\n").filter((l) => !l.endsWith(`# ${KEY}`));
   while (kept.length && kept.at(-1) === "") kept.pop();
   await $`crontab - < ${new Response([...kept, ...lines, ""].join("\n"))}`.quiet();
@@ -104,17 +104,17 @@ export async function removeSchedule(load: boolean): Promise<string[]> {
       if (load) await $`launchctl bootout ${`gui/${process.getuid?.()}/${label(j)}`}`.quiet().nothrow();
       if (existsSync(file)) {
         rmSync(file);
-        out.push(`เอา ${label(j)} ออก`);
+        out.push(tr(`เอา ${label(j)} ออก`, `removed ${label(j)}`));
       }
     }
   } else if (process.platform === "win32") {
-    if (load) for (const j of JOBS) if (Bun.spawnSync(["schtasks", "/Delete", "/F", "/TN", label(j)]).exitCode === 0) out.push(`เอา ${label(j)} ออก`);
+    if (load) for (const j of JOBS) if (Bun.spawnSync(["schtasks", "/Delete", "/F", "/TN", label(j)]).exitCode === 0) out.push(tr(`เอา ${label(j)} ออก`, `removed ${label(j)}`));
   } else if (load && Bun.which("crontab")) {
     const current = await $`crontab -l`.quiet().nothrow();
     const lines = current.exitCode === 0 ? current.text().split("\n") : [];
     if (lines.some((l) => l.endsWith(`# ${KEY}`))) {
       await $`crontab - < ${new Response(lines.filter((l) => !l.endsWith(`# ${KEY}`)).join("\n"))}`.quiet();
-      out.push("เอาบรรทัด cron ออก");
+      out.push(tr("เอาบรรทัด cron ออก", "removed the cron lines"));
     }
   }
   return out;

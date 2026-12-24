@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tr } from "./lang.ts";
 import { ROOT } from "./profile.ts";
 
 const TIMEOUT_MS = 120_000;
@@ -25,7 +26,9 @@ export function firstSkill(line: string): Fired | null {
   if (!e.success) return null;
   if (e.data.type === "result") {
     const failed = e.data.is_error === true || (e.data.subtype !== undefined && e.data.subtype !== "success");
-    return failed ? { error: `claude -p จบด้วย error: ${typeof e.data.result === "string" ? e.data.result.slice(0, 200) : (e.data.subtype ?? "unknown")}` } : { skill: null };
+    if (!failed) return { skill: null };
+    const why = typeof e.data.result === "string" ? e.data.result.slice(0, 200) : (e.data.subtype ?? "unknown");
+    return { error: tr(`claude -p จบด้วย error: ${why}`, `claude -p ended with an error: ${why}`) };
   }
   if (e.data.type !== "assistant") return null;
   for (const c of e.data.message?.content ?? []) {

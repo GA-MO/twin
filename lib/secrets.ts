@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { tr } from "./lang.ts";
 import { readProfile } from "./profile.ts";
 
 export const LEGACY_SERVICE = "twin";
@@ -63,16 +64,16 @@ export async function workerEnv(names: string[], get: (name: string) => Promise<
   const env: Record<string, string> = {};
   for (const name of names) {
     const value = await get(name);
-    if (!value) throw new Error(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`);
+    if (!value) throw new Error(tr(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`, `there is no secret ${name}: set it with bun twin.ts secret ${name}`));
     env[secretEnv(name)] = value;
   }
   return env;
 }
 
 export async function setSecret(name: string, value: string): Promise<void> {
-  if (!SECRET_NAME.test(name)) throw new Error(`ชื่อ secret ต้องเป็น a-z0-9-: ${name}`);
+  if (!SECRET_NAME.test(name)) throw new Error(tr(`ชื่อ secret ต้องเป็น a-z0-9-: ${name}`, `a secret name may use only a-z0-9-: ${name}`));
   const service = servicesFor(agentName())[0]!;
   const store = stores(service)[0];
-  if (!store) throw new Error("Bun นี้ไม่มี Bun.secrets: อัปเกรด Bun (bun upgrade) แล้วลองใหม่");
+  if (!store) throw new Error(tr("Bun นี้ไม่มี Bun.secrets: อัปเกรด Bun (bun upgrade) แล้วลองใหม่", "this Bun has no Bun.secrets: upgrade Bun (bun upgrade) and try again"));
   await store.set(service, name, value);
 }

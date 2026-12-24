@@ -7,6 +7,7 @@ import { DECLINED_FILE, handledAt, type LADDER, MIN_GROUP, openFixes, Proposal, 
 import { readIdentity, type Rule } from "../lib/identity.ts";
 import { dateOf, shift } from "../lib/ledger.ts";
 import { type Change, isLesson, keptIn, LESSONS_FILE, LessonName, type Lessons, noteId, readLessons, readRemoved, REMOVED_FILE, UNTAGGED } from "../lib/lessons.ts";
+import { tr } from "../lib/lang.ts";
 import { clip, isFromChat, type Miss, MISS_DAYS, MISSES_FILE, ownerWords, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
 import { bodyOf, NOTES_DIR, readNotes } from "../lib/notes.ts";
 import { ROOT } from "../lib/profile.ts";
@@ -29,12 +30,14 @@ const SAMPLES = 3;
 const NOTE_CHARS = 400;
 const CHANGE_CHARS = 300;
 const NAMING_MS = 240_000;
-const LEVEL_LABEL: Record<(typeof LADDER)[number] | "unrated", string> = { unrated: "ยังไม่ระบุ (ร่างก่อนมีบันได)", structure: "โครงสร้าง (ทำผิดไม่ได้)", check: "ตัวตรวจใน engine หรือ hook", test: "test", verifier: "ผู้ตรวจอิสระตาม checklist", prose: "ข้อความ (ไม่มีอะไรบังคับ)" };
+const LEVEL_LABEL: Record<(typeof LADDER)[number] | "unrated", string> = { unrated: tr("ยังไม่ระบุ (ร่างก่อนมีบันได)", "not set (drafted before the ladder)"), structure: tr("โครงสร้าง (ทำผิดไม่ได้)", "structure (the mistake cannot happen)"), check: tr("ตัวตรวจใน engine หรือ hook", "a check in the engine or a hook"), test: "test", verifier: tr("ผู้ตรวจอิสระตาม checklist", "the independent verifier, by checklist"), prose: tr("ข้อความ (ไม่มีอะไรบังคับ)", "prose (nothing enforces it)") };
 const unenforced = (r: Rule | undefined) => {
   const by = r?.enforced_by?.trim() ?? "";
   return !by || /^(none|-|ไม่มี)$/i.test(by) || (/^verifier\b/i.test(by) && !VERIFIER_BLOCKS);
 };
-const ROUTE_LABEL: Record<(typeof ROUTES)[number], string> = { rule: "rules.json", mode: "mode prose", skill: "skill", contract: "worker contract", collector: "collector/brief", engine: "engine (lib, hook, test)", project: "CLAUDE.md ของโปรเจกต์" };
+const ROUTE_LABEL: Record<(typeof ROUTES)[number], string> = { rule: "rules.json", mode: "mode prose", skill: "skill", contract: "worker contract", collector: "collector/brief", engine: "engine (lib, hook, test)", project: tr("CLAUDE.md ของโปรเจกต์", "the project's CLAUDE.md") };
+
+const NONE = tr("- ไม่มี", "- none");
 
 const Answer = z.object({
   tags: z.array(z.object({ key: z.string(), rule: z.string().nullable(), cause: z.string(), agentFault: z.boolean() })),
@@ -47,9 +50,13 @@ const Named = z.object({
 const Message = z.object({ at: z.string(), text: z.string() });
 const ClaudeOut = z.object({ is_error: z.boolean(), structured_output: z.unknown() });
 
+const OWNER_WRITES = tr("The owner writes Thai.", "The owner's language is the one their words below are written in.");
+const TITLE_LINE = tr("one Thai line", "one line in the owner's language,");
+const OWNERS_LANGUAGE = tr("Thai", "the owner's language");
+
 function prompt(misses: Miss[], rules: Rule[], known: Map<string, Tag>, owner: string): string {
   const causes = [...new Set([...known.values()].map((t) => t.cause))];
-  return `You review the mistakes of ${owner}'s AI agent so it can get better. Below are the times in the last two weeks the owner sent a delegated task back to be fixed (sent-back) or corrected the agent in chat (correction). The owner writes Thai.
+  return `You review the mistakes of ${owner}'s AI agent so it can get better. Below are the times in the last two weeks the owner sent a delegated task back to be fixed (sent-back) or corrected the agent in chat (correction). ${OWNER_WRITES}
 
 For every miss, return a tag:
 - agentFault: true only when the agent could have avoided it: it broke one of the rules below, ignored the brief or the design it was given, guessed instead of checking, or handed over work it had not checked. false when the owner changed their mind, added new scope, or gave taste feedback the agent could not have known.
@@ -57,13 +64,13 @@ For every miss, return a tag:
 - cause: a short English kebab-case label of the root cause, not the symptom. Reuse a label from this list when it fits: ${causes.join(", ") || "(none yet)"}.
 
 Then propose changes, only for a root cause shared by ${MIN_GROUP} or more misses with agentFault true:
-- title: one Thai line naming the mistake pattern.
+- title: ${TITLE_LINE} naming the mistake pattern.
 - keys: the keys of the misses it covers.
 - rule: the id of the rule to rewrite, or null for a new rule.
 - route: where the fix belongs: rule (rules.json), mode (who the owner is, prose), skill (a skill step misled the agent), contract (how delegated workers must work and verify), collector (wrong data in the agent's brief), engine (a gate, brief format, hook or test in the engine), project (holds in one project only, goes to that project's CLAUDE.md).
 - level: the highest rung of this ladder that can catch the pattern, tried in order: structure (change the engine or the brief format so the mistake cannot happen), check (a gate in the engine or a hook that fails when it happens, its message naming what to do instead), test (a test that fails on the mistake), verifier (an ask the brief must carry, which the independent verifier judges against evidence every run, for judgment calls a check cannot decide; it observes and does not block yet), prose (a rule or mode text; nothing fails when the agent skips it). Pick prose only for taste or judgment no check or verifier row can decide.
 - check: for structure, check, test or verifier, what fails, where, and how to prove it fails on one of these misses as it happened; for prose, why no higher rung can catch it.
-- change: in Thai, the exact new or rewritten text, or for a non-rule route what to change. When a rule exists and keeps being broken, say why the current wording fails, and move it up the ladder rather than adding words: a rule whose enforced by is none and that is broken again is never fixed with more prose.
+- change: in ${OWNERS_LANGUAGE}, the exact new or rewritten text, or for a non-rule route what to change. When a rule exists and keeps being broken, say why the current wording fails, and move it up the ladder rather than adding words: a rule whose enforced by is none and that is broken again is never fixed with more prose.
 - plain: one short English sentence, at most 90 characters, that tells ${owner} what will be different for them after the change. Everyday words: no file, rule, tool or engine names.
 Merge causes that one change would fix into one proposal, and return at most ${MAX_PROPOSALS}, the ones that cost the owner most first. Propose nothing rather than something weak. Never propose a change built on one miss.
 
@@ -110,7 +117,7 @@ async function askClaude<T>(schema: z.ZodType<T>, text: string, withinMs?: numbe
   if (run.signalCode) throw new Error(`claude -p ${run.signalCode}`);
   if (code !== 0) throw new Error(`claude -p exit ${code}: ${(wrong || said).trim().split("\n")[0]}`);
   const out = ClaudeOut.parse(JSON.parse(said));
-  if (out.is_error) throw new Error("claude -p ตอบ error");
+  if (out.is_error) throw new Error(tr("claude -p ตอบ error", "claude -p answered with an error"));
   return schema.parse(out.structured_output);
 }
 
@@ -182,7 +189,7 @@ export default defineCollector({
   requires: ["claude"],
   async run({ now, profile }) {
     const source = join(ROOT, "state/audit", MISSES_FILE);
-    if (!existsSync(source)) return { kind: "off", why: "ยังไม่มีข้อมูลจาก audit: bun twin.ts sync audit" };
+    if (!existsSync(source)) return { kind: "off", why: tr("ยังไม่มีข้อมูลจาก audit: bun twin.ts sync audit", "no data from the audit yet: bun twin.ts sync audit") };
     const misses = readMisses(source);
     const { rules } = readIdentity();
     const ids = new Set(rules.map((r) => r.id));
@@ -223,29 +230,37 @@ export default defineCollector({
     const failing = effects(rules, kept, today);
     const countFrom = shift(today, -COUNT_DAYS);
     const recent = kept.filter((t) => t.agentFault && dateOf(new Date(t.at)) >= countFrom);
-    const perRule = [...Map.groupBy(recent, (t) => t.rule ?? `(ไม่มี rule) ${t.cause}`).entries()].sort((a, b) => b[1].length - a[1].length);
+    const perRule = [...Map.groupBy(recent, (t) => t.rule ?? `${tr("(ไม่มี rule)", "(no rule)")} ${t.cause}`).entries()].sort((a, b) => b[1].length - a[1].length);
     const faults = misses.filter((m) => tagged.get(m.key)?.agentFault).length;
+    const of = (kind: Miss["kind"]) => misses.filter((m) => m.kind === kind).length;
     const show = (p: StoredProposal) => [
       `### ${p.title}`,
-      `- ${p.keys.length} ครั้ง · แก้ที่ ${ROUTE_LABEL[p.route]}${p.rule ? ` · rule ${p.rule}` : " · rule ใหม่"}`,
-      `- ระดับ: ${LEVEL_LABEL[p.level]}${/^-?$/.test(p.check.trim()) ? "" : ` · ${p.check}`}`,
-      `- เสนอ: ${p.change}`,
+      `- ${tr(`${p.keys.length} ครั้ง · แก้ที่`, `${p.keys.length} times · fix in`)} ${ROUTE_LABEL[p.route]} · ${p.rule ? `rule ${p.rule}` : tr("rule ใหม่", "new rule")}`,
+      `- ${tr("ระดับ", "level")}: ${LEVEL_LABEL[p.level]}${/^-?$/.test(p.check.trim()) ? "" : ` · ${p.check}`}`,
+      `- ${tr("เสนอ", "proposal")}: ${p.change}`,
       ...p.keys.slice(-QUOTES).flatMap((k) => (byKey.has(k) ? [`  - ${byKey.get(k)!.project ?? profile.name} ${dateOf(new Date(byKey.get(k)!.at))} "${clip(byKey.get(k)!.said, QUOTE_CHARS)}"`] : [])),
       "",
     ];
+    const named = `${proposals.slice(0, TITLES_SHOWN).map((p) => clip(p.title, 60)).join(" · ")}${proposals.length > TITLES_SHOWN ? " …" : ""}`;
     const index = [
       `# ${profile.name} reflect · ${today}`,
       "",
-      `${MISS_DAYS} วัน: พลาด ${misses.length} ครั้ง (ส่งกลับแก้ ${misses.filter((m) => m.kind === "sent-back").length} · ตำหนิในแชท ${misses.filter((m) => m.kind === "correction").length}) · ${profile.name} ผิดเอง ${faults} · จัดกลุ่มโดย claude -p ${MODEL}${answer ? "" : " (ไม่มีครั้งใหม่ ใช้ผลรอบก่อน)"}`,
-      ...(unnamed ? [`ตั้งชื่อเรื่องให้หน้า Growth ไม่สำเร็จ จะลองใหม่รอบหน้า: ${unnamed}`] : []),
+      tr(
+        `${MISS_DAYS} วัน: พลาด ${misses.length} ครั้ง (ส่งกลับแก้ ${of("sent-back")} · ตำหนิในแชท ${of("correction")}) · ${profile.name} ผิดเอง ${faults} · จัดกลุ่มโดย claude -p ${MODEL}${answer ? "" : " (ไม่มีครั้งใหม่ ใช้ผลรอบก่อน)"}`,
+        `${MISS_DAYS} days: ${misses.length} ${misses.length === 1 ? "miss" : "misses"} (sent back ${of("sent-back")} · corrected in chat ${of("correction")}) · ${profile.name}'s own fault ${faults} · grouped by claude -p ${MODEL}${answer ? "" : " (nothing new, the last result is used)"}`,
+      ),
+      ...(unnamed ? [tr(`ตั้งชื่อเรื่องให้หน้า Growth ไม่สำเร็จ จะลองใหม่รอบหน้า: ${unnamed}`, `naming the lessons for the Growth page failed, will try again next time: ${unnamed}`)] : []),
       "",
-      "## ข้อเสนอ (ร่าง ยังไม่ได้แก้อะไร)",
-      ...(proposals.length ? proposals.flatMap(show) : ["- ยังไม่มีเรื่องที่พลาดซ้ำ 2 ครั้งขึ้นไป", ""]),
-      "## rule ที่แก้แล้วยังพลาด",
-      ...(failing.length ? failing.map((f) => `- ${f.rule.id} (แก้หรือยืนยันล่าสุด ${f.changed}): ${EFFECT_DAYS} วันก่อน ${f.before} · ${EFFECT_DAYS} วันหลัง ${f.after} · ${unenforced(f.rule) ? "ย้ายขึ้นบันไดหรือถอด" : "ตัวบังคับยังรั่ว: แก้ตัวบังคับหรือถอด"}`) : ["- ไม่มี"]),
+      tr("## ข้อเสนอ (ร่าง ยังไม่ได้แก้อะไร)", "## Proposals (drafts, nothing changed yet)"),
+      ...(proposals.length ? proposals.flatMap(show) : [tr("- ยังไม่มีเรื่องที่พลาดซ้ำ 2 ครั้งขึ้นไป", "- no mistake made twice or more yet"), ""]),
+      tr("## rule ที่แก้แล้วยังพลาด", "## Rules changed but still broken"),
+      ...(failing.length ? failing.map((f) => tr(
+        `- ${f.rule.id} (แก้หรือยืนยันล่าสุด ${f.changed}): ${EFFECT_DAYS} วันก่อน ${f.before} · ${EFFECT_DAYS} วันหลัง ${f.after} · ${unenforced(f.rule) ? "ย้ายขึ้นบันไดหรือถอด" : "ตัวบังคับยังรั่ว: แก้ตัวบังคับหรือถอด"}`,
+        `- ${f.rule.id} (last changed or confirmed ${f.changed}): ${EFFECT_DAYS} days before ${f.before} · ${EFFECT_DAYS} days after ${f.after} · ${unenforced(f.rule) ? "move it up the ladder or drop it" : "what enforces it still leaks: fix that or drop the rule"}`,
+      )) : [NONE]),
       "",
-      `## พลาดต่อ rule (${COUNT_DAYS} วัน)`,
-      ...(perRule.length ? perRule.map(([rule, ts]) => `- ${rule}: ${ts.length}${byRule.has(rule) && unenforced(byRule.get(rule)) && ts.length >= MIN_GROUP ? " · ไม่มีอะไรบังคับ: ย้ายขึ้นบันได ไม่ใช่เพิ่มคำ" : ""}`) : ["- ไม่มี"]),
+      tr(`## พลาดต่อ rule (${COUNT_DAYS} วัน)`, `## Misses per rule (${COUNT_DAYS} days)`),
+      ...(perRule.length ? perRule.map(([rule, ts]) => `- ${rule}: ${ts.length}${byRule.has(rule) && unenforced(byRule.get(rule)) && ts.length >= MIN_GROUP ? tr(" · ไม่มีอะไรบังคับ: ย้ายขึ้นบันได ไม่ใช่เพิ่มคำ", " · nothing enforces it: move it up the ladder, do not add words") : ""}`) : [NONE]),
     ].join("\n");
     return {
       kind: "ok",
@@ -257,8 +272,8 @@ export default defineCollector({
       },
       brief: "",
       items: [
-        ...(proposals.length ? [{ key: `reflect:proposals:${basedOn.at(-1) ?? ""}`, project: profile.name, title: `${profile.name} เจอเรื่องที่พลาดซ้ำ ${proposals.length} เรื่อง ร่างวิธีแก้ไว้แล้ว: ${proposals.slice(0, TITLES_SHOWN).map((p) => clip(p.title, 60)).join(" · ")}${proposals.length > TITLES_SHOWN ? " …" : ""} (state/reflect/) → พิมพ์ "improve"`, score: 34 }] : []),
-        ...failing.map((f) => ({ key: `reflect:failing:${f.rule.id}:${f.changed}`, project: profile.name, title: `rule ${f.rule.id} แก้หรือยืนยันล่าสุด ${f.changed} แล้วยังพลาด ${f.after} ครั้ง (ก่อนแก้ ${f.before}) → พิมพ์ "improve" เพื่อ${unenforced(f.rule) ? "ย้ายขึ้นบันไดหรือถอด" : "แก้ตัวบังคับหรือถอด"}`, score: 30 })),
+        ...(proposals.length ? [{ key: `reflect:proposals:${basedOn.at(-1) ?? ""}`, project: profile.name, title: tr(`${profile.name} เจอเรื่องที่พลาดซ้ำ ${proposals.length} เรื่อง ร่างวิธีแก้ไว้แล้ว: ${named} (state/reflect/) → พิมพ์ "improve"`, `${profile.name} found ${proposals.length} repeated ${proposals.length === 1 ? "mistake" : "mistakes"} and drafted ${proposals.length === 1 ? "a fix" : "fixes"}: ${named} (state/reflect/) → type "improve"`), score: 34 }] : []),
+        ...failing.map((f) => ({ key: `reflect:failing:${f.rule.id}:${f.changed}`, project: profile.name, title: tr(`rule ${f.rule.id} แก้หรือยืนยันล่าสุด ${f.changed} แล้วยังพลาด ${f.after} ครั้ง (ก่อนแก้ ${f.before}) → พิมพ์ "improve" เพื่อ${unenforced(f.rule) ? "ย้ายขึ้นบันไดหรือถอด" : "แก้ตัวบังคับหรือถอด"}`, `rule ${f.rule.id} was last changed or confirmed ${f.changed} and was still broken ${f.after} times (${f.before} before) → type "improve" to ${unenforced(f.rule) ? "move it up the ladder or drop it" : "fix what enforces it or drop it"}`), score: 30 })),
       ],
     };
   },

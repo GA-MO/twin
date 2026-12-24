@@ -5,10 +5,11 @@ import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { contract, currentMethod } from "../lib/contract.ts";
 import { close, listRuns, readRun, start } from "../lib/dispatch.ts";
+import { tr } from "../lib/lang.ts";
 import { HOME, ROOT, loadProfile } from "../lib/profile.ts";
 import { uiCheck } from "./ui-check.ts";
 
-const USAGE = "bun evals/arms.ts [--fixtures evals/fixtures-hard] [--tasks a,b] [--arms now,xhigh,review,pstack] [--reps 2] [--isolated] [--out <results.json>] [--slots 3] [--cap-minutes 45]  (--isolated: worker โหลดแค่ settings ของ twin นี้ ไม่เอา hook หรือ plugin อื่นของเครื่อง)";
+const USAGE = `bun evals/arms.ts [--fixtures evals/fixtures-hard] [--tasks a,b] [--arms now,xhigh,review,pstack] [--reps 2] [--isolated] [--out <results.json>] [--slots 3] [--cap-minutes 45]  (--isolated: ${tr("worker โหลดแค่ settings ของ twin นี้ ไม่เอา hook หรือ plugin อื่นของเครื่อง", "workers load only this twin's settings, no other hook or plugin of the computer")})`;
 const OUT = join(ROOT, "evals/results");
 const WORK = join(tmpdir(), `work-${process.pid}`);
 
@@ -18,12 +19,12 @@ const REVIEW = `
 
 function pstackFull(name: string): string {
   const method = currentMethod();
-  if (method.kind !== "poteto") throw new Error("arm pstack ต้องมี pstack ติดตั้งอยู่");
+  if (method.kind !== "poteto") throw new Error(tr("arm pstack ต้องมี pstack ติดตั้งอยู่", "the pstack arm needs pstack installed"));
   const lines = contract(name, method, "th").split("\n");
   const one = lines.findIndex((l) => l.startsWith("- Work as one agent"));
   const size = lines.findIndex((l) => l.startsWith("Size, from the brief"));
   const lean = lines.findIndex((l) => l.startsWith("Every worker task is code work"));
-  if (one < 0 || size < 0 || lean < 0) throw new Error("contract เปลี่ยน: arm pstack หาบรรทัดที่ต้องแทนไม่เจอ");
+  if (one < 0 || size < 0 || lean < 0) throw new Error(tr("contract เปลี่ยน: arm pstack หาบรรทัดที่ต้องแทนไม่เจอ", "the contract changed: the pstack arm cannot find the lines to replace"));
   const sizeEnd = lines.findIndex((l, i) => i > size && l === "");
   lines[one] = "- For this run Size does not apply: run poteto-mode exactly as written, with its delegation, arena, reviewer and review-gate steps. A review gate poteto would hold closed (BLOCKED: independent review) is outcome \"blocked\".";
   lines[lean] = "Every worker task is code work, so pstack poteto-mode follows, loaded in full below: do not invoke it with the Skill tool, open the playbooks, principles and skills it names from its base directory, and run it for this task as written.";
@@ -55,26 +56,26 @@ const pick = (flag: string) => {
   const i = args.indexOf(flag);
   if (i < 0) return null;
   const v = args[i + 1];
-  if (!v || v.startsWith("--")) throw new Error(`${flag} ต้องมีค่า\n${USAGE}`);
+  if (!v || v.startsWith("--")) throw new Error(tr(`${flag} ต้องมีค่า\n${USAGE}`, `${flag} needs a value\n${USAGE}`));
   return v.split(",");
 };
 const FIXTURES = resolve(ROOT, pick("--fixtures")?.[0] ?? "evals/fixtures");
-if (!existsSync(FIXTURES)) throw new Error(`ไม่พบ fixtures ${FIXTURES}\n${USAGE}`);
+if (!existsSync(FIXTURES)) throw new Error(tr(`ไม่พบ fixtures ${FIXTURES}\n${USAGE}`, `fixtures ${FIXTURES} are not found\n${USAGE}`));
 const available = readdirSync(FIXTURES).filter((t) => existsSync(join(FIXTURES, t, "brief.md")));
-if (!available.length) throw new Error(`${FIXTURES} ไม่มี fixture (โฟลเดอร์ที่มี brief.md)\n${USAGE}`);
+if (!available.length) throw new Error(tr(`${FIXTURES} ไม่มี fixture (โฟลเดอร์ที่มี brief.md)\n${USAGE}`, `${FIXTURES} has no fixture (a folder with a brief.md)\n${USAGE}`));
 const tasks = [...new Set(pick("--tasks") ?? available)];
 const unknownTask = tasks.find((t) => !available.includes(t));
-if (unknownTask) throw new Error(`ไม่มี fixture "${unknownTask}" ใน ${FIXTURES}: ${available.join(", ")}`);
+if (unknownTask) throw new Error(tr(`ไม่มี fixture "${unknownTask}" ใน ${FIXTURES}: ${available.join(", ")}`, `there is no fixture "${unknownTask}" in ${FIXTURES}: ${available.join(", ")}`));
 const armNames = [...new Set(pick("--arms") ?? Object.keys(ARMS))];
 const arms = armNames.filter(isArm);
-if (arms.length !== armNames.length) throw new Error(`arm ที่มี: ${Object.keys(ARMS).join(", ")}`);
+if (arms.length !== armNames.length) throw new Error(tr(`arm ที่มี: ${Object.keys(ARMS).join(", ")}`, `the arms are: ${Object.keys(ARMS).join(", ")}`));
 const reps = Number(pick("--reps")?.[0] ?? 2);
-if (!Number.isInteger(reps) || reps < 1 || reps > 20) throw new Error(`--reps ต้องเป็นจำนวนเต็ม 1-20\n${USAGE}`);
+if (!Number.isInteger(reps) || reps < 1 || reps > 20) throw new Error(tr(`--reps ต้องเป็นจำนวนเต็ม 1-20\n${USAGE}`, `--reps must be a whole number, 1-20\n${USAGE}`));
 const jobs: Job[] = tasks.flatMap((task) => arms.flatMap((arm) => Array.from({ length: reps }, (_, i) => ({ task, arm, rep: i + 1 }))));
 const isolated = args.includes("--isolated");
 const SLOTS = Number(pick("--slots")?.[0] ?? 3);
 const RUN_CAP_MS = Number(pick("--cap-minutes")?.[0] ?? 45) * 60_000;
-if (!Number.isInteger(SLOTS) || SLOTS < 1 || SLOTS > 20 || !(RUN_CAP_MS > 0)) throw new Error(`--slots ต้องเป็นจำนวนเต็ม 1-20 และ --cap-minutes มากกว่า 0\n${USAGE}`);
+if (!Number.isInteger(SLOTS) || SLOTS < 1 || SLOTS > 20 || !(RUN_CAP_MS > 0)) throw new Error(tr(`--slots ต้องเป็นจำนวนเต็ม 1-20 และ --cap-minutes มากกว่า 0\n${USAGE}`, `--slots must be a whole number, 1-20, and --cap-minutes more than 0\n${USAGE}`));
 const out = pick("--out")?.join(",");
 const profile = loadProfile();
 const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");

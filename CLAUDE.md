@@ -19,7 +19,7 @@ If the brief says onboard is pending, run the `onboard` skill before anything el
 | The owner's own past messages to Claude, after consent | `state/history/index.md`, `state/history/messages.jsonl` |
 | The agent's name, OS, devRoot, tools it has, collectors on | `bun twin.ts profile` |
 | Everything pending, ranked (same ranking as the brief) | `bun twin.ts todo` |
-| One project's branch, dirty files, worktrees, plan ค้าง | `state/projects/<name>.md` (all repos: `state/projects/index.md`) |
+| One project's branch, dirty files, worktrees, unfinished plans | `state/projects/<name>.md` (all repos: `state/projects/index.md`) |
 | What the owner did on a day (their prompts + commits per project) | `journal/YYYY-MM-DD.md` (`@<computer>` = done on a joined computer), grep `journal/` for older history |
 | Work sent to other projects | `bun twin.ts runs` (`state/runs/index.md`); a run is the dispatching session's: `take <id>` or `--take` moves it here |
 | Everything at once in a browser (Live, Projects, Notes, Growth, Profile), when the owner asks for the web page | `bun twin.ts web` prints its address and runs until stopped |
@@ -51,7 +51,7 @@ A command, collector, skill or standing instruction the owner asks for goes unde
 
 ## Notes format
 
-One file per note, `notes/<YYYY-MM-DD>-<slug>.md`, written by you directly: frontmatter `kind` (idea | todo | decision | fact | meeting | seed | feedback), `status` (open | thinking | started | done | dropped), optional `project` (a name from `state/projects/index.md`), `due` (YYYY-MM-DD) and `source`, then `# <title>`. Attachments go in the folder of the same name. `จำไว้ว่า…` → fact; `ตัดสินใจแล้วว่า…` → decision; `เตือน/ต้องทำ…` → todo.
+One file per note, `notes/<YYYY-MM-DD>-<slug>.md`, written by you directly: frontmatter `kind` (idea | todo | decision | fact | meeting | seed | feedback), `status` (open | thinking | started | done | dropped), optional `project` (a name from `state/projects/index.md`), `due` (YYYY-MM-DD) and `source`, then `# <title>`. Attachments go in the folder of the same name. "remember that…" / `จำไว้ว่า…` → fact; "we decided…" / `ตัดสินใจแล้วว่า…` → decision; "remind me / I have to…" / `เตือน/ต้องทำ…` → todo.
 
 A note is read by the owner at a glance and by the next agent to carry on, so say where it stands, each part only when it is true: `waiting: <who>, <YYYY-MM-DD>` (`owner` for the owner) and `next: <what the button does, English, up to 60 characters>` in the frontmatter, and `replaced: <file>.md` when another note took its place; a first paragraph of one short sentence; a `mermaid` flowchart when the thing has steps that branch or parts that talk to each other (boxes `a[name<br/>detail]`, questions `b{ask}`, links `a -->|words| b`, `:::key` on the one to notice); `## Options` with `- [ ] name · what it gives and costs · picture.png` for a choice, `[x]` on the pick; `## Steps` with `- [ ] name · detail` (`- [x]` done, `- [ ] ~~name~~` cut); `## Story` with `- YYYY-MM-DD what happened · who · checked <stage> · commit` (`checked` only for what was seen working there). When something happens to a note, add its Story line and correct `waiting`, `next` and Steps in the same edit. A hook checks what you write and says what to fix. Examples: `docs/owner-files.md`.
 

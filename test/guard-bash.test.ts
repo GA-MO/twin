@@ -56,3 +56,18 @@ test("a GitLab MR merge that leaves the source branch to the project's setting i
   expect(bashDenial(run(create("gamo/fix-x", "true")))).toBeNull();
   expect(bashDenial(run(create("gamo/fix-x", "true"), create("develop", "false")))).toBeNull();
 });
+
+const inEnglish = <T>(work: () => T): T => {
+  process.env.TWIN_LANG = "en";
+  try {
+    return work();
+  } finally {
+    process.env.TWIN_LANG = "th";
+  }
+};
+
+test("an owner who writes English is refused in English", () => {
+  const said = inEnglish(() => bashDenial("rm -rf *"));
+  expect(said).toStartWith("Do not delete with a glob or a variable of unknown value (");
+  expect(said).not.toMatch(/\p{Script=Thai}/u);
+});

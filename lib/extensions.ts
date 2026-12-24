@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
+import { tr } from "./lang.ts";
 import { PROFILE_DIR, ROOT } from "./profile.ts";
 
 export const OWNER = {
@@ -23,8 +24,8 @@ export function ownerFiles(kind: "commands" | "collectors", engine: Iterable<str
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.startsWith("_")).sort()) {
     const name = basename(f, ".ts");
     const file = join(dir, f);
-    if (!NAME.test(name)) problems.push(`${shown(file)} ชื่อไฟล์ต้องเป็น a-z 0-9 - (ไฟล์ช่วยให้ขึ้นต้นด้วย _)`);
-    else if (taken.has(name)) problems.push(`${shown(file)} ชื่อซ้ำกับของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`);
+    if (!NAME.test(name)) problems.push(tr(`${shown(file)} ชื่อไฟล์ต้องเป็น a-z 0-9 - (ไฟล์ช่วยให้ขึ้นต้นด้วย _)`, `${shown(file)}: the file name may use only a-z 0-9 - (start helper files with _)`));
+    else if (taken.has(name)) problems.push(tr(`${shown(file)} ชื่อซ้ำกับของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`, `${shown(file)} has the same name as one in the engine, so the engine's is used: rename the file`));
     else files.set(name, file);
   }
   return { files, problems };
@@ -51,6 +52,7 @@ export async function importOwner(file: string): Promise<{ ok: true; value: unkn
   } catch (e) {
     const line = (e as { position?: { line?: number } } | null)?.position?.line;
     const message = e instanceof Error ? e.message.split("\n")[0]! : String(e);
-    return { ok: false, why: `${shown(file)}${line ? `:${line}` : ""} โหลดไม่ได้: ${message}` };
+    const at = `${shown(file)}${line ? `:${line}` : ""}`;
+    return { ok: false, why: tr(`${at} โหลดไม่ได้: ${message}`, `${at} cannot be loaded: ${message}`) };
   }
 }

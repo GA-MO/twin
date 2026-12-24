@@ -40,6 +40,7 @@ test.if(process.platform === "darwin")("clean removes a stale Chrome copy from t
     for (const d of [stale, fresh]) mkdirSync(d, { recursive: true });
     utimesSync(stale, new Date("2020-01-01"), new Date("2020-01-01"));
     expect(s.twin(["clean", "--dry"]).out).toContain("สำเนา Chrome ที่ไม่ได้ใช้แล้ว 1 ชุด");
+    expect(s.twin(["clean", "--dry"], "", { TWIN_LANG: "en" }).out).toBe("would free 0.0G from 1 item\n- 1 unused copy of Chrome\n");
     expect(existsSync(stale)).toBe(true);
     s.twin(["clean"]);
     expect(existsSync(stale)).toBe(false);

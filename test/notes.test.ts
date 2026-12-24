@@ -105,3 +105,24 @@ test("a picture an option names is looked for by its exact name in the note's ow
   for (const picture of ["Blue.PNG", ".hid.png", "../2026-11-09-else/else.png", "gone.png"]) expect([picture, wrong(picture)]).toEqual([picture, true]);
   expect(wrong("gone.png", "- [x] B\n")).toBe(false);
 });
+
+test("an owner who writes English reads the notes section and what is wrong with a note in English", () => {
+  const en = sandbox("twin-notes-en-");
+  try {
+    en.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: false }, collectors: {}, radar: null, onboarded: null }));
+    en.write("notes/2026-11-01-qa.md", "---\nkind: idea\n---\n# A quiet hour\n");
+    en.write("notes/2026-11-02-loose/a.png", "png");
+    en.write("notes/2026-11-03-bad.md", "no frontmatter\n");
+    for (const n of [1, 2, 3, 4, 5]) en.write(`notes/2026-11-0${n}-feedback.md`, "---\nkind: feedback\n---\n# Too long\n");
+    expect(en.twin(["sync", "notes"], "", { TWIN_LANG: "en" }).out).toContain("notes: ok");
+    const fragment: { title: string; body: string; items: { title: string }[] } = JSON.parse(readFileSync(join(en.repo, "state/brief/notes.json"), "utf8"));
+    expect(JSON.stringify(fragment) + readFileSync(join(en.repo, "state/notes/index.md"), "utf8")).not.toMatch(/\p{Script=Thai}/u);
+    expect(fragment.body).toContain("- todo 0 · ideas 1 · meeting actions 0 · feedback 5 · ⚠ badly formed 1");
+    const titles = fragment.items.map((i) => i.title);
+    expect(titles).toContain('5 feedback notes for nok: type "improve"');
+    expect(titles).toContain("idea: A quiet hour (notes/2026-11-01-qa.md)");
+    expect(titles).toContain("attachments in notes/2026-11-02-loose/ have no note of that name: write notes/2026-11-02-loose.md or move them to the folder of the note that uses them");
+  } finally {
+    en.remove();
+  }
+});

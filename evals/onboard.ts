@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
+import { tr } from "../lib/lang.ts";
 
 const USAGE = "bun evals/onboard.ts --repo <clone after setup> --home <HOME used for setup> --persona evals/personas/boss.md --out <dir> [--export <conversations.json>] [--turns 4] [--max 25]";
 
@@ -8,13 +9,13 @@ const argv = process.argv.slice(2);
 const arg = (name: string, fallback?: string) => {
   const i = argv.indexOf(`--${name}`);
   const v = i >= 0 ? argv[i + 1] : fallback;
-  if (v === undefined) throw new Error(`ขาด --${name}\n${USAGE}`);
+  if (v === undefined) throw new Error(tr(`ขาด --${name}\n${USAGE}`, `--${name} is missing\n${USAGE}`));
   return v;
 };
 
 const repo = resolve(arg("repo"));
 const home = resolve(arg("home"));
-const persona = readFileSync(arg("persona"), "utf8").replaceAll("{{EXPORT}}", argv.includes("--export") ? resolve(arg("export")) : "(ไม่มี)");
+const persona = readFileSync(arg("persona"), "utf8").replaceAll("{{EXPORT}}", argv.includes("--export") ? resolve(arg("export")) : tr("(ไม่มี)", "(none)"));
 const out = resolve(arg("out"));
 const turnsPerRun = Number(arg("turns", "4"));
 const maxQuestions = Number(arg("max", "25"));
@@ -28,7 +29,7 @@ const TURNS = join(out, "turns.json");
 const load = (): Turn[] => (existsSync(TURNS) ? z.array(Turn).parse(JSON.parse(readFileSync(TURNS, "utf8"))) : []);
 const save = (turns: Turn[]) => {
   writeFileSync(TURNS, JSON.stringify(turns, null, 2));
-  writeFileSync(join(out, "transcript.md"), turns.map((t) => `### ${t.role === "agent" ? "agent" : "เจ้าของ (persona)"}\n\n${t.text}\n`).join("\n"));
+  writeFileSync(join(out, "transcript.md"), turns.map((t) => `### ${t.role === "agent" ? "agent" : tr("เจ้าของ (persona)", "owner (persona)")}\n\n${t.text}\n`).join("\n"));
 };
 const onboarded = () => z.object({ onboarded: z.string().nullable() }).parse(JSON.parse(readFileSync(join(repo, "profile/twin.json"), "utf8"))).onboarded !== null;
 
@@ -45,7 +46,7 @@ async function claude(args: string[], prompt: string, cwd: string): Promise<stri
   const [text, err] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()];
   await p.exited;
   const r = ClaudeOut.safeParse(JSON.parse(text || "{}"));
-  if (!r.success || r.data.is_error || !r.data.result) throw new Error(`claude -p ล้ม: ${(err || text).slice(0, 300)}`);
+  if (!r.success || r.data.is_error || !r.data.result) throw new Error(tr(`claude -p ล้ม: ${(err || text).slice(0, 300)}`, `claude -p failed: ${(err || text).slice(0, 300)}`));
   cost += r.data.total_cost_usd ?? 0;
   return r.data.result.trim();
 }
@@ -67,15 +68,18 @@ const agentTurn = (prompt: string) =>
 const ownerTurn = (turns: Turn[]) =>
   claude(
     ["--model", "sonnet", "--safe-mode", "--tools", ""],
-    `คุณกำลังสวมบทเป็นคนในเอกสารด้านล่าง ตอบ agent ที่กำลังสัมภาษณ์คุณ เหมือนคนจริงพิมพ์ตอบในแชท สั้น เป็นภาษาไทย ตอบจากนิสัยและเหตุผลในเอกสารเท่านั้น เรื่องที่เอกสารไม่ได้บอกให้ตอบแบบที่คนนี้น่าจะตอบ ห้ามอธิบายว่าเป็นการสวมบท ตอบเฉพาะข้อความที่จะพิมพ์
+    `${tr(
+      "คุณกำลังสวมบทเป็นคนในเอกสารด้านล่าง ตอบ agent ที่กำลังสัมภาษณ์คุณ เหมือนคนจริงพิมพ์ตอบในแชท สั้น เป็นภาษาไทย ตอบจากนิสัยและเหตุผลในเอกสารเท่านั้น เรื่องที่เอกสารไม่ได้บอกให้ตอบแบบที่คนนี้น่าจะตอบ ห้ามอธิบายว่าเป็นการสวมบท ตอบเฉพาะข้อความที่จะพิมพ์",
+      "You play the person in the document below, answering an agent that is interviewing you, the way a real person types in a chat: short, in English. Answer only from the habits and reasons in the document; where it says nothing, answer as this person probably would. Do not say that you are playing a part. Reply with only the message you would type.",
+    )}
 
 ${persona}
 
-## บทสนทนาจนถึงตอนนี้
+## ${tr("บทสนทนาจนถึงตอนนี้", "The conversation so far")}
 
-${turns.map((t) => `${t.role === "agent" ? "agent" : "คุณ"}: ${t.text}`).join("\n\n")}
+${turns.map((t) => `${t.role === "agent" ? "agent" : tr("คุณ", "you")}: ${t.text}`).join("\n\n")}
 
-ตอบข้อความล่าสุดของ agent:`,
+${tr("ตอบข้อความล่าสุดของ agent", "Answer the agent's last message")}:`,
     out,
   );
 
@@ -93,4 +97,6 @@ while (!onboarded() && agentTurns < turnsPerRun && turns.filter((t) => t.role ==
   save(turns);
   console.log(`${turns.at(-1)!.role}: ${turns.at(-1)!.text.replace(/\s+/g, " ").slice(0, 160)}`);
 }
-console.log(`\n${onboarded() ? "onboard เสร็จ" : "ยังไม่เสร็จ: รันคำสั่งเดิมซ้ำเพื่อต่อ"} · ${turns.filter((t) => t.role === "owner").length} คำตอบ · รอบนี้ $${cost.toFixed(2)} · ${join(out, "transcript.md")}`);
+const state = onboarded() ? tr("onboard เสร็จ", "onboard is done") : tr("ยังไม่เสร็จ: รันคำสั่งเดิมซ้ำเพื่อต่อ", "not done yet: run the same command again to carry on");
+const answers = turns.filter((t) => t.role === "owner").length;
+console.log(`\n${state} · ${tr(`${answers} คำตอบ · รอบนี้`, `${answers} answer${answers === 1 ? "" : "s"} · this time`)} $${cost.toFixed(2)} · ${join(out, "transcript.md")}`);

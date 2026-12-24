@@ -1,5 +1,6 @@
 import { closeSync, existsSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { tr } from "./lang.ts";
 
 const CHUNK_BYTES = 1024 * 1024;
 
@@ -35,13 +36,15 @@ const THAI_PASSWORD = /(?<![ก-๛])(รหัสผ่าน|รหัส\s*(?
 
 export const SKIP_PREFIX = /^<(command-|local-command|system-reminder|task-notification|bash-|user-prompt-submit-hook)/;
 
-export const redact = (s: string) =>
-  s
-    .replace(PRIVATE_KEY, "[ซ่อน private key]")
-    .replace(URL_CREDENTIALS, "$1[ซ่อน]@")
-    .replace(BEARER, "$1[ซ่อน]")
-    .replace(SECRET_ASSIGN, "$1$2$3[ซ่อน]")
-    .replace(THAI_PASSWORD, "$1$2[ซ่อน]")
-    .replace(SECRET_TOKENS, "[ซ่อน]");
+export function redact(s: string): string {
+  const hidden = tr("[ซ่อน]", "[hidden]");
+  return s
+    .replace(PRIVATE_KEY, tr("[ซ่อน private key]", "[hidden private key]"))
+    .replace(URL_CREDENTIALS, `$1${hidden}@`)
+    .replace(BEARER, `$1${hidden}`)
+    .replace(SECRET_ASSIGN, `$1$2$3${hidden}`)
+    .replace(THAI_PASSWORD, `$1$2${hidden}`)
+    .replace(SECRET_TOKENS, hidden);
+}
 
 export const exportFile = (path: string) => (existsSync(path) && statSync(path).isDirectory() ? join(path, "conversations.json") : path);

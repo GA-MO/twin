@@ -393,7 +393,7 @@ export async function judgeRules(profile: Profile | null): Promise<Result[]> {
   const issue = claudeIssue();
   if (issue) return [{ ...fail(issue.why, issue.fix), label }];
   const rules = rulesToJudge(readIdentity().rules);
-  if (!rules.length) return [{ ...warn(tr("ยังไม่มีกฎที่คุณยืนยันแล้ว", "no rule you confirmed yet"), tr('พิมพ์ "onboard ต่อ" ใน Claude ให้ถามเพิ่ม', 'type "onboard ต่อ" in Claude to answer a few more')), label }];
+  if (!rules.length) return [{ ...warn(tr("ยังไม่มีกฎที่คุณยืนยันแล้ว", "no rule you confirmed yet"), tr('พิมพ์ "onboard ต่อ" ใน Claude ให้ถามเพิ่ม', "type onboard in Claude to answer a few more")), label }];
   const made = await askClaude(["--model", "sonnet", "--tools", "", "--safe-mode", "--json-schema", schemaOf(Scenarios)], scenarioPrompt(rules));
   const scenarios = made.ok ? Scenarios.safeParse(made.data) : null;
   if (!scenarios?.success) return [{ ...fail(tr(`สร้างสถานการณ์ทดสอบไม่สำเร็จ: ${made.ok ? "อ่านผลไม่ได้" : made.why}`, `writing test situations failed: ${made.ok ? "unreadable result" : made.why}`), tr("รัน bun twin.ts doctor 3 อีกครั้ง", "run bun twin.ts doctor 3 again")), label }];

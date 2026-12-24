@@ -152,7 +152,7 @@ function handlingOf(id: string, turn: number, now = Date.now()): string | null {
 export function handle(id: string, note: string) {
   claim(id, false);
   const v = readRun(id);
-  if (v.status !== "finished" || v.report?.outcome === "done") throw new Error(`${id} ไม่ได้รอคำตอบอยู่ (${v.status}${v.report ? ` · ${v.report.outcome}` : ""})`);
+  if (v.status !== "finished" || v.report?.outcome === "done") throw new Error(tr(`${id} ไม่ได้รอคำตอบอยู่ (${v.status}${v.report ? ` · ${v.report.outcome}` : ""})`, `${id} is not waiting for an answer (${v.status}${v.report ? ` · ${v.report.outcome}` : ""})`));
   writeFileSync(handlingFile(id), JSON.stringify({ turn: v.turn, at: Date.now(), note }));
 }
 
@@ -162,7 +162,7 @@ export function claim(id: string, take: boolean) {
   const owner = readRun(id).owner;
   const session = thisSession();
   if (!session || owner === session) return;
-  if (owner && !take && !ownerIsGone(owner, liveSessions())) throw new Error(`งาน ${id} เป็นของ session อื่น (${owner}) · ทำต่อใน session นั้นด้วย claude --resume ${owner} หรือใส่ --take เพื่อรับมาเป็นของ session นี้`);
+  if (owner && !take && !ownerIsGone(owner, liveSessions())) throw new Error(tr(`งาน ${id} เป็นของ session อื่น (${owner}) · ทำต่อใน session นั้นด้วย claude --resume ${owner} หรือใส่ --take เพื่อรับมาเป็นของ session นี้`, `run ${id} belongs to another session (${owner}) · carry on there with claude --resume ${owner}, or add --take to move it to this session`));
   writeFileSync(ownerFile(id), session);
 }
 
@@ -170,16 +170,16 @@ const Queued = z.object({ message: z.string(), approve: z.array(z.enum(GATES)), 
 
 function resolveRepo(project: string, devRoot: string | null): string {
   if (isAbsolute(project)) {
-    if (!existsSync(join(project, ".git"))) throw new Error(`ไม่ใช่ git repo: ${project}`);
+    if (!existsSync(join(project, ".git"))) throw new Error(tr(`ไม่ใช่ git repo: ${project}`, `not a git repo: ${project}`));
     return project;
   }
-  if (!devRoot) throw new Error("ยังไม่ได้ตั้ง devRoot: ใช้ path เต็มของ repo หรือ bun twin.ts profile devRoot=<path>");
+  if (!devRoot) throw new Error(tr("ยังไม่ได้ตั้ง devRoot: ใช้ path เต็มของ repo หรือ bun twin.ts profile devRoot=<path>", "devRoot is not set: use the full path of the repo, or run bun twin.ts profile devRoot=<path>"));
   const names = readdirSync(devRoot).filter((d) => existsSync(join(devRoot, d, ".git")));
   const exact = names.find((n) => n === project);
   if (exact) return join(devRoot, exact);
   const matches = names.filter((n) => n.includes(project));
   if (matches.length === 1) return join(devRoot, matches[0]!);
-  throw new Error(matches.length ? `ชื่อกำกวม "${project}": ${matches.join(", ")}` : `ไม่พบ project "${project}"`);
+  throw new Error(matches.length ? tr(`ชื่อกำกวม "${project}": ${matches.join(", ")}`, `"${project}" matches more than one project: ${matches.join(", ")}`) : tr(`ไม่พบ project "${project}"`, `project "${project}" is not found`));
 }
 
 async function freePort(): Promise<number> {
@@ -191,7 +191,7 @@ async function freePort(): Promise<number> {
       return p;
     } catch {}
   }
-  throw new Error("ไม่มี port ว่าง");
+  throw new Error(tr("ไม่มี port ว่าง", "no free port"));
 }
 
 const prePush = (agent: string, branch: string, commonDir: string, urls: string[]) => `#!/bin/sh
@@ -329,7 +329,7 @@ export function readTurn(run: Pick<Run, "id">, n: number) {
 }
 
 export function readRun(id: string): RunView {
-  if (!existsSync(join(runDir(id), "run.json"))) throw new Error(`ไม่มีงาน ${id}: ดูรายการด้วย bun twin.ts runs`);
+  if (!existsSync(join(runDir(id), "run.json"))) throw new Error(tr(`ไม่มีงาน ${id}: ดูรายการด้วย bun twin.ts runs`, `there is no run ${id}: list them with bun twin.ts runs`));
   const run = readRunFile(id);
   const n = lastTurn(id);
   const dir = turnDir(id, n);
@@ -601,17 +601,17 @@ export async function start(project: string, slug: string, task: string, opts: {
   const profile = loadProfile();
   const method = currentMethod();
   const brief = parseBrief(task, profile.name, method);
-  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)) throw new Error(`slug ต้องเป็น a-z0-9- : ${slug}`);
-  for (const name of brief.secrets) if (!(await getSecret(name))) throw new Error(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`);
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)) throw new Error(tr(`slug ต้องเป็น a-z0-9- : ${slug}`, `the slug may use only a-z0-9- : ${slug}`));
+  for (const name of brief.secrets) if (!(await getSecret(name))) throw new Error(tr(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`, `there is no secret ${name}: set it with bun twin.ts secret ${name}`));
   const running = listRuns().filter((r) => r.status === "running").length;
-  if (running >= profile.maxRuns) throw new Error(`มีงานรันอยู่ ${running} งานแล้ว (สูงสุด ${profile.maxRuns}): รอให้งานหนึ่งจบ หรือเพิ่มด้วย bun twin.ts profile maxRuns=${Math.min(profile.maxRuns + 1, MAX_RUNS_CEILING)} (ได้ถึง ${MAX_RUNS_CEILING})`);
+  if (running >= profile.maxRuns) throw new Error(tr(`มีงานรันอยู่ ${running} งานแล้ว (สูงสุด ${profile.maxRuns}): รอให้งานหนึ่งจบ หรือเพิ่มด้วย bun twin.ts profile maxRuns=${Math.min(profile.maxRuns + 1, MAX_RUNS_CEILING)} (ได้ถึง ${MAX_RUNS_CEILING})`, `runs going now: ${running} (at most ${profile.maxRuns}): wait for one to finish, or allow more with bun twin.ts profile maxRuns=${Math.min(profile.maxRuns + 1, MAX_RUNS_CEILING)} (up to ${MAX_RUNS_CEILING})`));
   const repo = resolveRepo(project, profile.devRoot);
   await $`git -C ${repo} fetch -q origin`.quiet().nothrow();
   const has = async (ref: string) => (await $`git -C ${repo} rev-parse -q --verify ${ref}`.quiet().nothrow()).exitCode === 0;
   const base = (await has("origin/develop")) ? "origin/develop" : (await has("origin/HEAD")) ? "origin/HEAD" : "HEAD";
   const worktree = join(repo, ".claude/worktrees", `${profile.name}-${slug}`);
   const branch = `${profile.name}/${slug}`;
-  if (existsSync(worktree)) throw new Error(`มี worktree ${worktree} อยู่แล้ว`);
+  if (existsSync(worktree)) throw new Error(tr(`มี worktree ${worktree} อยู่แล้ว`, `the worktree ${worktree} already exists`));
   await $`git -C ${repo} worktree add -q -b ${branch} ${worktree} ${base}`.quiet();
   for (const entry of [".claude/worktrees/", ".twin-scratch/", `${KEPT}/`]) excludeIn(repo, entry);
   for (const f of readdirSync(repo)) if (f.startsWith(".env") && !existsSync(join(worktree, f))) copyFileSync(join(repo, f), join(worktree, f));
@@ -677,36 +677,36 @@ export type LockChoice = { lock: string; names: string[] | "skip" };
 
 export function parsePick(p: string): LockChoice {
   const m = p.match(/^(l\d+)=(.+)$/i);
-  if (!m) throw new Error(`--pick ต้องเป็น <lock>=<แบบ> เช่น l1=B, l1=A+C หรือ l1=${SKIP_PICK} (ได้ "${p}")`);
+  if (!m) throw new Error(tr(`--pick ต้องเป็น <lock>=<แบบ> เช่น l1=B, l1=A+C หรือ l1=${SKIP_PICK} (ได้ "${p}")`, `--pick must be <lock>=<option>, like l1=B, l1=A+C or l1=${SKIP_PICK} (got "${p}")`));
   if (m[2]!.trim().toLowerCase() === SKIP_PICK) return { lock: m[1]!, names: SKIP_PICK };
   const names = m[2]!.split("+").map((x) => x.trim()).filter(Boolean);
-  if (!names.length) throw new Error(`--pick ${p}: ต้องบอกแบบอย่างน้อยหนึ่งแบบ`);
+  if (!names.length) throw new Error(tr(`--pick ${p}: ต้องบอกแบบอย่างน้อยหนึ่งแบบ`, `--pick ${p}: name at least one option`));
   return { lock: m[1]!, names };
 }
 
 function pickLocks(id: string, picks: LockChoice[]): string[] {
   if (!picks.length) return [];
-  if (readRun(id).status === "running") throw new Error("turn นี้ยังรันอยู่: รอให้จบแล้วค่อยเลือกแบบ (bun twin.ts wait " + id + ")");
+  if (readRun(id).status === "running") throw new Error(tr(`turn นี้ยังรันอยู่: รอให้จบแล้วค่อยเลือกแบบ (bun twin.ts wait ${id})`, `this turn is still running: wait for it to finish, then pick (bun twin.ts wait ${id})`));
   const path = join(runDir(id), "run.json");
   const raw: Record<string, unknown> = JSON.parse(readFileSync(path, "utf8"));
   const run = RunFile.parse(raw);
   const chosen = picks.map((p) => {
     const lock = run.locks.find((l) => l.id === p.lock.toLowerCase());
-    if (!lock) throw new Error(`งานนี้ไม่มีล็อก ${p.lock} (มี: ${run.locks.map((l) => l.id).join(", ") || "ไม่มี"})`);
-    if (!isOpen(lock)) throw new Error(`${lock.id} ตัดสินไปแล้ว: ${lock.waived ? "เจ้าของให้ข้าม" : lock.approved.join(", ")}`);
+    if (!lock) throw new Error(tr(`งานนี้ไม่มีล็อก ${p.lock} (มี: ${run.locks.map((l) => l.id).join(", ") || "ไม่มี"})`, `this run has no lock ${p.lock} (it has: ${run.locks.map((l) => l.id).join(", ") || "none"})`));
+    if (!isOpen(lock)) throw new Error(tr(`${lock.id} ตัดสินไปแล้ว: ${lock.waived ? "เจ้าของให้ข้าม" : lock.approved.join(", ")}`, `${lock.id} is already decided: ${lock.waived ? "skipped by the owner" : lock.approved.join(", ")}`));
     if (p.names === SKIP_PICK) return { lock, files: [] };
     const options = lockOptions(id, lock.id);
     const files = [...new Set(p.names.map((x) => x.trim().toLowerCase()))].map((name) => {
       const i = options.findIndex((x) => x.name.trim().toLowerCase() === name);
       const o = options[i];
-      if (!o) throw new Error(`${lock.id} ไม่มีแบบ "${name}" ใน report (มี: ${options.map((x) => x.name).join(", ") || "ไม่มี"})`);
-      if (!o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)) throw new Error(`${lock.id} แบบ ${o.name} ชี้ไฟล์ที่ไม่มีอยู่: ${o.file}`);
+      if (!o) throw new Error(tr(`${lock.id} ไม่มีแบบ "${name}" ใน report (มี: ${options.map((x) => x.name).join(", ") || "ไม่มี"})`, `${lock.id} has no option "${name}" in the report (it has: ${options.map((x) => x.name).join(", ") || "none"})`));
+      if (!o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)) throw new Error(tr(`${lock.id} แบบ ${o.name} ชี้ไฟล์ที่ไม่มีอยู่: ${o.file}`, `${lock.id} option ${o.name} points to a file that does not exist: ${o.file}`));
       return { ...o, index: i + 1 };
     });
     return { lock, files };
   });
   const dup = chosen.map((c) => c.lock.id).find((l, i, all) => all.indexOf(l) !== i);
-  if (dup) throw new Error(`--pick ${dup} ซ้ำ: เลือกครั้งเดียวต่อล็อก ผสมด้วย + เช่น ${dup}=A+C`);
+  if (dup) throw new Error(tr(`--pick ${dup} ซ้ำ: เลือกครั้งเดียวต่อล็อก ผสมด้วย + เช่น ${dup}=A+C`, `--pick ${dup} is given twice: pick once per lock, and mix with +, like ${dup}=A+C`));
   const dir = join(runDir(id), "locks");
   mkdirSync(dir, { recursive: true });
   const approved = new Map(
@@ -735,18 +735,18 @@ function pickLocks(id: string, picks: LockChoice[]): string[] {
 export class MovedOn extends Error {}
 
 export async function followup(id: string, approve: Gate[], message: string, opts: { take?: boolean; secrets?: string[]; fix?: boolean; picks?: LockChoice[]; web?: { answers: number; said: string } } = {}): Promise<{ queued: boolean; view: RunView }> {
-  if (readRun(id).status === "closed") throw new Error("งานนี้ปิดแล้ว");
-  for (const name of opts.secrets ?? []) if (!(await getSecret(name))) throw new Error(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`);
+  if (readRun(id).status === "closed") throw new Error(tr("งานนี้ปิดแล้ว", "this run is closed"));
+  for (const name of opts.secrets ?? []) if (!(await getSecret(name))) throw new Error(tr(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`, `there is no secret ${name}: set it with bun twin.ts secret ${name}`));
   claim(id, opts.take === true);
   const pickedIds = new Set((opts.picks ?? []).map((p) => p.lock.toLowerCase()));
   const unpicked = readRunFile(id).locks.filter((l) => isOpen(l) && !pickedIds.has(l.id));
-  if (approve.includes("push") && unpicked.length) throw new Error(`ยังมีล็อกที่เจ้าของยังไม่เลือกแบบ (${unpicked.map((l) => l.id).join(", ")}): เลือกด้วย --pick ก่อน push`);
+  if (approve.includes("push") && unpicked.length) throw new Error(tr(`ยังมีล็อกที่เจ้าของยังไม่เลือกแบบ (${unpicked.map((l) => l.id).join(", ")}): เลือกด้วย --pick ก่อน push`, `the owner has not picked an option for every lock (${unpicked.map((l) => l.id).join(", ")}): pick with --pick before push`));
   const noClaude = claudeProblem();
   if (noClaude) throw new Error(noClaude);
   if (opts.web === undefined) return send(id, approve, message, opts, false);
   const { answers, said } = opts.web;
   const next = turnDir(id, answers + 1);
-  if (lastTurn(id) !== answers || readRun(id).status === "running" || !claimTurn(id, answers + 1)) throw new MovedOn(`งานนี้ไปต่อจาก turn ${answers} แล้ว`);
+  if (lastTurn(id) !== answers || readRun(id).status === "running" || !claimTurn(id, answers + 1)) throw new MovedOn(tr(`งานนี้ไปต่อจาก turn ${answers} แล้ว`, `this run has moved on from turn ${answers}`));
   try {
     writeFileSync(webFile(id, answers + 1), JSON.stringify({ said } satisfies z.infer<typeof WebAnswer>));
     return await send(id, approve, message, opts, true);
@@ -1026,9 +1026,9 @@ export async function waitFor(id: string): Promise<RunView> {
 
 export async function close(id: string, opts: { discard: boolean; stop: boolean; take: boolean; dropUnmergedRemote?: boolean }): Promise<string> {
   const view = readRun(id);
-  if (view.status === "closed") return "ปิดไปแล้ว";
-  if (view.status === "running" && !opts.stop) throw new Error("งานยังรันอยู่ (ใช้ --stop เพื่อหยุด)");
-  if (view.commits.length && !view.pushed && !opts.discard) throw new Error(`มี ${view.commits.length} commit ยังไม่ push (ใช้ --discard เพื่อทิ้ง ซึ่งลบ branch บน remote ด้วย)`);
+  if (view.status === "closed") return tr("ปิดไปแล้ว", "Already closed");
+  if (view.status === "running" && !opts.stop) throw new Error(tr("งานยังรันอยู่ (ใช้ --stop เพื่อหยุด)", "the run is still going (stop it with --stop)"));
+  if (view.commits.length && !view.pushed && !opts.discard) throw new Error(tr(`มี ${view.commits.length} commit ยังไม่ push (ใช้ --discard เพื่อทิ้ง ซึ่งลบ branch บน remote ด้วย)`, `${view.commits.length} commit${view.commits.length === 1 ? "" : "s"} not pushed yet (--discard drops the work and deletes the remote branch too)`));
   claim(id, opts.take);
   stopVerifier(id, view.turn);
   await stopTurn(view);
@@ -1045,20 +1045,24 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
   const swept = (await sweepWorktrees(view.repo, view.agent, view.base).catch(() => [])).length;
   const adopted = (() => {
     try {
-      return adoptAttachments(false).map((d) => `เขียนโน้ตให้ไฟล์แนบ notes/${d}/`);
+      return adoptAttachments(false).map((d) => tr(`เขียนโน้ตให้ไฟล์แนบ notes/${d}/`, `wrote a note for the attachments in notes/${d}/`));
     } catch (e) {
-      return [`เขียนโน้ตให้ไฟล์แนบไม่ได้: ${e instanceof Error ? e.message : String(e)}`];
+      return [tr(`เขียนโน้ตให้ไฟล์แนบไม่ได้: ${e instanceof Error ? e.message : String(e)}`, `could not write a note for the attachments: ${e instanceof Error ? e.message : String(e)}`)];
     }
   })();
   const note = noteOf(briefOf(id));
   return [
-    removed ? `ปิด ${id} · ลบ worktree + branch local` : kept.failed ? `ปิด ${id} · ลบ branch local` : `ปิด ${id} · ลบ branch local แล้ว แต่ลบโฟลเดอร์ worktree ${view.worktree} ไม่ได้: ยังกิน disk อยู่`,
+    removed
+      ? tr(`ปิด ${id} · ลบ worktree + branch local`, `Closed ${id} · removed the worktree and the local branch`)
+      : kept.failed
+        ? tr(`ปิด ${id} · ลบ branch local`, `Closed ${id} · removed the local branch`)
+        : tr(`ปิด ${id} · ลบ branch local แล้ว แต่ลบโฟลเดอร์ worktree ${view.worktree} ไม่ได้: ยังกิน disk อยู่`, `Closed ${id} · removed the local branch, but could not remove the worktree folder ${view.worktree}: it still takes disk space`),
     ...keptLines(kept, view.worktree),
     ...(remote ? [remote] : []),
-    ...(stopped ? [`หยุด process ที่ค้าง ${stopped} ตัว`] : []),
-    ...(swept ? [`ลบ worktree ที่ค้างอยู่ ${swept} อัน (งานอยู่ใน branch แล้ว)`] : []),
+    ...(stopped ? [tr(`หยุด process ที่ค้าง ${stopped} ตัว`, `stopped ${stopped} ${stopped === 1 ? "leftover process" : "leftover processes"}`)] : []),
+    ...(swept ? [tr(`ลบ worktree ที่ค้างอยู่ ${swept} อัน (งานอยู่ใน branch แล้ว)`, `removed ${swept} leftover worktree${swept === 1 ? "" : "s"} (the work is already in a branch)`)] : []),
     ...adopted,
-    ...(note && isNote(note) ? [`เพิ่มใน ## Story ของ notes/${note}: - ${new Date().toLocaleDateString("sv-SE")} <ได้อะไร> · ${id}`] : []),
+    ...(note && isNote(note) ? [tr(`เพิ่มใน ## Story ของ notes/${note}: - ${new Date().toLocaleDateString("sv-SE")} <ได้อะไร> · ${id}`, `add to ## Story in notes/${note}: - ${new Date().toLocaleDateString("sv-SE")} <what came of it> · ${id}`)] : []),
   ].join(" · ");
 }
 
@@ -1164,21 +1168,22 @@ export function adoptAttachments(dry: boolean): string[] {
     runs.sort((a, b) => a.run.startedAt.localeCompare(b.run.startedAt));
     const projects = [...new Set(runs.map((r) => r.run.project))];
     const slugs = runs.map((r) => r.run.slug);
-    const more = slugs.length > ADOPT_TITLE_SLUGS ? ` และอีก ${slugs.length - ADOPT_TITLE_SLUGS} งาน` : "";
+    const more = slugs.length > ADOPT_TITLE_SLUGS ? tr(` และอีก ${slugs.length - ADOPT_TITLE_SLUGS} งาน`, ` and ${slugs.length - ADOPT_TITLE_SLUGS} more`) : "";
     const mentioned = notes.filter((f) => readFileSync(join(NOTES_DIR, f), "utf8").includes(`notes/${dir}/`));
+    const files = filesIn(join(NOTES_DIR, dir));
     const body = [
       "---",
       "kind: fact",
       "status: done",
       ...(projects.length === 1 ? [`project: ${projects[0]}`] : []),
       "---",
-      `# ไฟล์แนบจากงาน ${projects.join(", ")}: ${slugs.slice(0, ADOPT_TITLE_SLUGS).join(", ")}${more}`,
+      tr(`# ไฟล์แนบจากงาน ${projects.join(", ")}: ${slugs.slice(0, ADOPT_TITLE_SLUGS).join(", ")}${more}`, `# Attachments from ${projects.join(", ")}: ${slugs.slice(0, ADOPT_TITLE_SLUGS).join(", ")}${more}`),
       "",
-      `${filesIn(join(NOTES_DIR, dir))} ไฟล์ใน notes/${dir}/ ที่งานเหล่านี้ใช้ โน้ตนี้เขียนตอนปิดงาน เพราะโฟลเดอร์ยังไม่มีโน้ตชื่อเดียวกัน`,
+      tr(`${files} ไฟล์ใน notes/${dir}/ ที่งานเหล่านี้ใช้ โน้ตนี้เขียนตอนปิดงาน เพราะโฟลเดอร์ยังไม่มีโน้ตชื่อเดียวกัน`, `${files} file${files === 1 ? "" : "s"} in notes/${dir}/ used by these runs. This note was written when a run closed, because the folder had no note of the same name.`),
       "",
-      "งานที่อ้างถึง:",
-      ...runs.map((r) => `- ${r.run.id}${r.run.kind ? ` · ${r.run.kind}` : ""} · ${r.closed ? "ปิดแล้ว" : "ยังเปิด"}`),
-      ...(mentioned.length ? ["", "โน้ตที่อ้างถึง:", ...mentioned.map((f) => `- notes/${f}`)] : []),
+      tr("งานที่อ้างถึง:", "Runs that use it:"),
+      ...runs.map((r) => `- ${r.run.id}${r.run.kind ? ` · ${r.run.kind}` : ""} · ${r.closed ? tr("ปิดแล้ว", "closed") : tr("ยังเปิด", "open")}`),
+      ...(mentioned.length ? ["", tr("โน้ตที่อ้างถึง:", "Notes that mention it:"), ...mentioned.map((f) => `- notes/${f}`)] : []),
       "",
     ].join("\n");
     try {
@@ -1288,9 +1293,9 @@ export async function removeWorktree(repo: string, worktree: string): Promise<bo
 
 function keptLines(k: Kept, worktree: string): string[] {
   return [
-    ...(k.home ? [`เก็บไฟล์ที่ git ไม่ track ${k.home} ไฟล์ไว้ใน checkout หลัก`] : []),
-    ...(k.aside ? [`อีก ${k.aside} ไฟล์ชื่อชนกันหรือ checkout หลักไม่ ignore จึงเก็บไว้ที่ ${k.asideDir}`] : []),
-    ...(k.failed ? [`ย้ายไม่ได้ ${k.failed} ไฟล์ จึงยังไม่ลบ worktree ${worktree}`] : []),
+    ...(k.home ? [tr(`เก็บไฟล์ที่ git ไม่ track ${k.home} ไฟล์ไว้ใน checkout หลัก`, `kept ${k.home} untracked file${k.home === 1 ? "" : "s"} in the main checkout`)] : []),
+    ...(k.aside ? [tr(`อีก ${k.aside} ไฟล์ชื่อชนกันหรือ checkout หลักไม่ ignore จึงเก็บไว้ที่ ${k.asideDir}`, `put ${k.aside} file${k.aside === 1 ? "" : "s"} in ${k.asideDir}, because the name is taken or the main checkout does not ignore it`)] : []),
+    ...(k.failed ? [tr(`ย้ายไม่ได้ ${k.failed} ไฟล์ จึงยังไม่ลบ worktree ${worktree}`, `could not move ${k.failed} file${k.failed === 1 ? "" : "s"}, so the worktree ${worktree} stays`)] : []),
   ];
 }
 
@@ -1318,19 +1323,19 @@ export async function deleteRemoteBranch(repo: string, branch: string): Promise<
   const r = await $`git -C ${repo} push -q ${`--force-with-lease=refs/heads/${branch}:${sha}`} origin ${`:refs/heads/${branch}`}`.quiet().nothrow();
   if (r.exitCode === 0) return null;
   const lines = r.stderr.toString().split("\n").map((l) => l.trim()).filter(Boolean);
-  return lines.find((l) => /^remote: \S/.test(l) && !/^remote: *$/.test(l))?.replace(/^remote: */, "") ?? lines.pop() ?? "push ไม่ผ่าน";
+  return lines.find((l) => /^remote: \S/.test(l) && !/^remote: *$/.test(l))?.replace(/^remote: */, "") ?? lines.pop() ?? tr("push ไม่ผ่าน", "the push failed");
 }
 
 async function dropRemoteBranch(repo: string, branch: string, dropUnmerged: boolean): Promise<string | null> {
   const fetched = await fetchOrigin(repo);
   const ref = `refs/remotes/origin/${branch}`;
   if ((await $`git -C ${repo} rev-parse -q --verify ${ref}`.quiet().nothrow()).exitCode !== 0) return null;
-  if (!fetched) return "branch บน remote ยังอยู่ (fetch ไม่ได้ จึงยังไม่ลบ)";
+  if (!fetched) return tr("branch บน remote ยังอยู่ (fetch ไม่ได้ จึงยังไม่ลบ)", "the remote branch stays (could not fetch, so it was not deleted)");
   const into = await landedOnTrunk(repo, ref);
-  if (!into && !dropUnmerged) return "branch บน remote ยังอยู่ (ยังไม่ merge เข้า develop/main)";
+  if (!into && !dropUnmerged) return tr("branch บน remote ยังอยู่ (ยังไม่ merge เข้า develop/main)", "the remote branch stays (not merged into develop/main yet)");
   const failed = await deleteRemoteBranch(repo, branch);
-  if (failed) return `ลบ branch บน remote ไม่ได้: ${failed}`;
-  return `ลบ branch บน remote แล้ว${into ? ` (merge เข้า ${into} แล้ว)` : ""}`;
+  if (failed) return tr(`ลบ branch บน remote ไม่ได้: ${failed}`, `could not delete the remote branch: ${failed}`);
+  return tr(`ลบ branch บน remote แล้ว${into ? ` (merge เข้า ${into} แล้ว)` : ""}`, `deleted the remote branch${into ? ` (merged into ${into})` : ""}`);
 }
 
 const isClaude = (command: string) => /(^|\/)claude$/.test(command.split(/\s+/)[0] ?? "") || command.includes("/Claude.app/");

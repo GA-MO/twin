@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import { z } from "zod";
+import { tr } from "../lib/lang.ts";
 
 const CHECK_TIMEOUT_MS = 20_000;
 const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -9,7 +10,7 @@ const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome
 function chrome(): string {
   if (process.platform === "darwin" && existsSync(MAC_CHROME)) return MAC_CHROME;
   const found = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"].map((c) => Bun.which(c)).find(Boolean);
-  if (!found) throw new Error("ไม่พบ Chrome หรือ Chromium: ติดตั้งก่อนรัน fixture UI");
+  if (!found) throw new Error(tr("ไม่พบ Chrome หรือ Chromium: ติดตั้งก่อนรัน fixture UI", "Chrome or Chromium is not found: install it before running a UI fixture"));
   return found;
 }
 const Check = z.object({ name: z.string(), url: z.string(), run: z.string(), width: z.number().optional() });
@@ -90,6 +91,6 @@ export async function uiCheck(root: string, checksFile: string): Promise<{ pass:
 
 if (import.meta.main) {
   const [root, checks] = process.argv.slice(2);
-  if (!root || !checks) throw new Error("ใช้: bun evals/ui-check.ts <site dir> <checks.js>");
+  if (!root || !checks) throw new Error(tr("ใช้: bun evals/ui-check.ts <site dir> <checks.js>", "usage: bun evals/ui-check.ts <site dir> <checks.js>"));
   console.log(await uiCheck(root, checks));
 }

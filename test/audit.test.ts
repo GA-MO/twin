@@ -343,3 +343,18 @@ test("each brief kind shows its own share, read from the run or, for runs older 
   expect(sb.twin(["sync", "audit"]).err).toBe("");
   expect(readFileSync(join(sb.repo, "state/audit/index.md"), "utf8")).toContain("- ui-redo: 2/3 (67%) · แก้ของผิด 1 · เพิ่มโจทย์หรือตอบคำถาม 0 · ทิ้งงาน 0");
 });
+
+test("an owner who writes English reads the audit, its decision log and what it asks for in English, with only quotes left as typed", () => {
+  sb.write("profile/mode/SKILL.md", "---\nname: nok-mode\n---\n## Talk\nKeep it short.\n");
+  sb.write("profile/rules.json", JSON.stringify({ rules: [{ id: "old", layer: "collab", rule: "short", why: "phone", source: "answer 1", status: "stated", confirmed: "2026-01-01" }] }));
+  expect(sb.twin(["sync", "audit"], "", { TWIN_LANG: "en" }).err).toBe("");
+  const index = readFileSync(join(sb.repo, "state/audit/index.md"), "utf8");
+  const items: { title: string }[] = JSON.parse(readFileSync(join(sb.repo, "state/brief/audit.json"), "utf8")).items;
+  const written = [index, readFileSync(join(sb.repo, "state/audit/decisions.md"), "utf8"), ...items.map((i) => i.title)].join("\n").replace(/"[^"\n]*"/g, "");
+  expect(written.split("\n").filter((line) => /\p{Script=Thai}/u.test(line))).toEqual([]);
+  expect(index).toContain("- ui-redo: 2/3 (67%) · sent back as wrong 1 · more asked or a question answered 0 · thrown away 0");
+  expect(index).toMatch(/^Main number: jobs the owner never had to touch again \d+\/\d+ \(\d+%\)/m);
+  expect(index).toContain("## Rules and mode size\n- nok-mode, loaded by every session: ");
+  expect(index).toContain("- 1 rule · no new evidence for 60 days 1 (old) · no date confirmed 0");
+  expect(items.map((i) => i.title)).toContain('1 rule with no new evidence for 60 days (state/audit/) → type "improve" to confirm or delete');
+});

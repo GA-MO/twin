@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { defineCollector } from "../lib/collector.ts";
 import { backupOnlyBytes } from "../lib/backup.ts";
+import { tr } from "../lib/lang.ts";
 import { HOME } from "../lib/profile.ts";
 
 const WARN_FREE_GB = 30;
@@ -42,19 +43,21 @@ export default defineCollector({
     const caches = devRoot ? readdirSync(devRoot).flatMap((d) => REGENERABLE.map((c) => join(devRoot, d, c))) : [];
     const consumers = [
       ...(await Promise.all(KNOWN.map(async (k) => ({ label: k.label, gb: await sizeGB([k.path]) })))),
-      { label: `node_modules/build ใน ${devRoot ?? "devRoot"}`, gb: await sizeGB(caches) },
+      { label: tr(`node_modules/build ใน ${devRoot ?? "devRoot"}`, `node_modules/build in ${devRoot ?? "devRoot"}`), gb: await sizeGB(caches) },
     ].sort((a, b) => b.gb - a.gb);
     const top = consumers.filter((c) => c.gb >= 0.5).map((c) => `${c.label} ${gb(c.gb)}`);
     const backupMB = (await backupOnlyBytes()) / 1_048_576;
-    const backupLine = backupMB > 0 ? [``, `- backup ของ ${profile.name} (refs/twin/backup): ${backupMB.toFixed(backupMB < 10 ? 1 : 0)}M ในประวัติ git ซึ่งไม่ลดลงเอง`] : [];
-    const md = [`# Disk`, ``, `ว่าง ${gb(freeGB)} (ใช้ ${usedPct})`, ``, ...consumers.map((c) => `- ${c.label}: ${gb(c.gb)}`), ...backupLine].join("\n");
+    const backupSize = `${backupMB.toFixed(backupMB < 10 ? 1 : 0)}M`;
+    const space = tr(`ว่าง ${gb(freeGB)} (ใช้ ${usedPct})`, `free ${gb(freeGB)} (${usedPct} used)`);
+    const backupLine = backupMB > 0 ? [``, tr(`- backup ของ ${profile.name} (refs/twin/backup): ${backupSize} ในประวัติ git ซึ่งไม่ลดลงเอง`, `- ${profile.name}'s backup (refs/twin/backup): ${backupSize} in git history, which never shrinks by itself`)] : [];
+    const md = [`# Disk`, ``, space, ``, ...consumers.map((c) => `- ${c.label}: ${gb(c.gb)}`), ...backupLine].join("\n");
     return {
       kind: "ok",
       files: { "index.md": `${md}\n` },
-      brief: `- ว่าง ${gb(freeGB)} (ใช้ ${usedPct}) · ใหญ่สุด: ${top.slice(0, 4).join(" · ")}`,
+      brief: `- ${space} · ${tr("ใหญ่สุด", "largest")}: ${top.slice(0, 4).join(" · ")}`,
       items:
         freeGB < WARN_FREE_GB
-          ? [{ key: "disk:low", title: [`disk ว่างเหลือ ${gb(freeGB)}`, ...top.slice(0, 3)].join(" · "), score: 60 }]
+          ? [{ key: "disk:low", title: [tr(`disk ว่างเหลือ ${gb(freeGB)}`, `${gb(freeGB)} of disk left`), ...top.slice(0, 3)].join(" · "), score: 60 }]
           : [],
     };
   },

@@ -49,11 +49,11 @@ function flag(args: string[], name: string): string | null {
 function stepsCmd(rest: string[], now = new Date()): string {
   const args = [...rest];
   const since = flag(args, "--since");
-  if (args.length) throw new Error(`audit steps ไม่รู้จัก ${args.join(" ")} · ใช้ audit steps [--since YYYY-MM-DD]`);
+  if (args.length) throw new Error(tr(`audit steps ไม่รู้จัก ${args.join(" ")} · ใช้ audit steps [--since YYYY-MM-DD]`, `audit steps does not know ${args.join(" ")} · use audit steps [--since YYYY-MM-DD]`));
   if (since === null) return stepsReport(now).join("\n");
   const from = /^\d{4}-\d{2}-\d{2}$/.test(since) ? new Date(`${since}T00:00:00`) : null;
-  if (!from || Number.isNaN(from.getTime()) || from.toLocaleDateString("sv-SE") !== since) throw new Error(`--since ต้องเป็นวันที่จริงแบบ YYYY-MM-DD (ได้ "${since}")`);
-  if (from > now) throw new Error(`--since ${since} ยังไม่ถึง · ใส่วันที่ไม่เกินวันนี้`);
+  if (!from || Number.isNaN(from.getTime()) || from.toLocaleDateString("sv-SE") !== since) throw new Error(tr(`--since ต้องเป็นวันที่จริงแบบ YYYY-MM-DD (ได้ "${since}")`, `--since must be a real date as YYYY-MM-DD (got "${since}")`));
+  if (from > now) throw new Error(tr(`--since ${since} ยังไม่ถึง · ใส่วันที่ไม่เกินวันนี้`, `--since ${since} is in the future · use today or earlier`));
   return stepsReport(now, { date: from, label: since }).join("\n");
 }
 
@@ -61,17 +61,17 @@ function parseGates(csv: string | null): Gate[] {
   if (!csv) return [];
   const gates = csv.split(",").map((g) => g.trim());
   const bad = gates.filter((g) => !(GATES as readonly string[]).includes(g));
-  if (bad.length) throw new Error(`gate ไม่รู้จัก: ${bad.join(",")} (มี: ${GATES.join(",")})`);
+  if (bad.length) throw new Error(tr(`gate ไม่รู้จัก: ${bad.join(",")} (มี: ${GATES.join(",")})`, `unknown gate: ${bad.join(",")} (known: ${GATES.join(",")})`));
   return gates as Gate[];
 }
 
 async function dispatch(args: string[]) {
   const [project, slug] = args;
-  if (!project || !slug) throw new Error("ใช้: dispatch <project> <slug> < brief");
+  if (!project || !slug) throw new Error(tr("ใช้: dispatch <project> <slug> < brief", "usage: dispatch <project> <slug> < brief"));
   const task = (await Bun.stdin.text()).trim();
-  if (!task) throw new Error("ต้องส่ง brief ทาง stdin");
+  if (!task) throw new Error(tr("ต้องส่ง brief ทาง stdin", "the brief must come on stdin"));
   const v = await start(project, slug, task);
-  console.log(`ส่งแล้ว ${v.id} · ${v.worktree} · ${v.branch} จาก ${v.base} · port ${v.port}\nรอผล: bun twin.ts wait ${v.id}`);
+  console.log(tr(`ส่งแล้ว ${v.id} · ${v.worktree} · ${v.branch} จาก ${v.base} · port ${v.port}\nรอผล: bun twin.ts wait ${v.id}`, `Sent ${v.id} · ${v.worktree} · ${v.branch} from ${v.base} · port ${v.port}\nfor the result: bun twin.ts wait ${v.id}`));
 }
 
 async function runs(args: string[]) {
@@ -86,8 +86,8 @@ async function runs(args: string[]) {
   const live = open.some((v) => v.owner) ? liveSessions() : null;
   const others = open.filter((v) => v.owner && v.owner !== session && !ownerIsGone(v.owner, live));
   const mine = open.filter((v) => !others.includes(v));
-  if (!open.length) return console.log("ไม่มีงานที่เปิดอยู่");
-  console.log([...mine.map(describe), ...(others.length ? [`จาก session อื่น (ดูได้ ทำต่อด้วย --take):\n${others.map((v) => `- ${v.id} · ${v.status}`).join("\n")}`] : [])].join("\n\n"));
+  if (!open.length) return console.log(tr("ไม่มีงานที่เปิดอยู่", "No open jobs"));
+  console.log([...mine.map(describe), ...(others.length ? [tr(`จาก session อื่น (ดูได้ ทำต่อด้วย --take):\n${others.map((v) => `- ${v.id} · ${v.status}`).join("\n")}`, `From other sessions (read only; carry on with --take):\n${others.map((v) => `- ${v.id} · ${v.status}`).join("\n")}`)] : [])].join("\n\n"));
 }
 
 const HookInput = z.object({ session_id: z.string(), source: z.string().optional(), prompt: z.string().optional(), cwd: z.string().optional() });
@@ -114,7 +114,7 @@ function viewer(session: string | null, fragments: Fragment[]): Viewer {
 async function followupCmd(args: string[]) {
   const approve = parseGates(flag(args, "--approve"));
   const secretFlag = flag(args, "--secret");
-  if (secretFlag !== null && !secretFlag.trim()) throw new Error("--secret ต้องตามด้วยชื่อ secret เช่น --secret replicate-key");
+  if (secretFlag !== null && !secretFlag.trim()) throw new Error(tr("--secret ต้องตามด้วยชื่อ secret เช่น --secret replicate-key", "--secret needs a secret name, such as --secret replicate-key"));
   const secrets = secretNames(secretFlag ?? "");
   const take = args.includes("--take");
   const picks: string[] = [];
@@ -122,7 +122,7 @@ async function followupCmd(args: string[]) {
     if (a === "--take") return false;
     if (a === "--pick") {
       const v = args[i + 1];
-      if (!v || v.startsWith("--")) throw new Error("--pick ต้องตามด้วย <lock>=<แบบ> เช่น --pick l1=B");
+      if (!v || v.startsWith("--")) throw new Error(tr("--pick ต้องตามด้วย <lock>=<แบบ> เช่น --pick l1=B", "--pick needs <lock>=<option>, such as --pick l1=B"));
       picks.push(v);
       return false;
     }
@@ -136,11 +136,11 @@ async function followupCmd(args: string[]) {
   const fix = lead("--fix");
   lead(ORDER_FLAG);
   const [id, ...message] = rest;
-  if (!id) throw new Error("ใช้: followup <id> [--owner] [--fix] [--approve push,shared-write,delete] [--secret <name>[,<name>]] [--pick l1=B] [--take] <ข้อความ | < stdin>");
+  if (!id) throw new Error(tr("ใช้: followup <id> [--owner] [--fix] [--approve push,shared-write,delete] [--secret <name>[,<name>]] [--pick l1=B] [--take] <ข้อความ | < stdin>", "usage: followup <id> [--owner] [--fix] [--approve push,shared-write,delete] [--secret <name>[,<name>]] [--pick l1=B] [--take] <message | < stdin>"));
   const text = message.join(" ").trim() || (process.stdin.isTTY || picks.length ? "" : (await Bun.stdin.text()).trim());
-  if (!text && !picks.length) throw new Error("ต้องมีข้อความ ทาง argument หรือ stdin");
+  if (!text && !picks.length) throw new Error(tr("ต้องมีข้อความ ทาง argument หรือ stdin", "a message is needed, as an argument or on stdin"));
   const { queued, view } = await followup(id, approve, text, { take, secrets, fix, picks: picks.map(parsePick) });
-  console.log(queued ? `เข้าคิวแล้ว จะส่งต่อทันทีที่ turn ${view.turn} จบ · รอผล: bun twin.ts wait ${id}` : `ส่ง turn ${view.turn} แล้ว · รอผล: bun twin.ts wait ${id}`);
+  console.log(queued ? tr(`เข้าคิวแล้ว จะส่งต่อทันทีที่ turn ${view.turn} จบ · รอผล: bun twin.ts wait ${id}`, `Queued, goes out as soon as turn ${view.turn} ends · for the result: bun twin.ts wait ${id}`) : tr(`ส่ง turn ${view.turn} แล้ว · รอผล: bun twin.ts wait ${id}`, `Sent turn ${view.turn} · for the result: bun twin.ts wait ${id}`));
 }
 
 async function closeCmd(args: string[]) {
@@ -148,7 +148,7 @@ async function closeCmd(args: string[]) {
   const stop = args.includes("--stop");
   const take = args.includes("--take");
   const id = args.find((a) => !a.startsWith("--"));
-  if (!id) throw new Error("ใช้: close <id> [--discard] [--stop] [--take]");
+  if (!id) throw new Error(tr("ใช้: close <id> [--discard] [--stop] [--take]", "usage: close <id> [--discard] [--stop] [--take]"));
   console.log(await close(id, { discard, stop, take, dropUnmergedRemote: discard }));
 }
 
@@ -165,7 +165,7 @@ function consentLine({ sources }: Profile): string {
   const reading = all.filter(([, on]) => on).map(([what]) => what);
   if (!waiting.length) return tr(`อ่านได้ตามที่คุณยินยอมแล้ว: ${reading.join(", ")} · ดูหรือถอนได้ด้วย bun twin.ts consent`, `reading what you agreed to: ${reading.join(", ")} · see or withdraw with bun twin.ts consent`);
   return tr(
-    `ยังไม่อ่าน ${waiting.join(", ")} จนกว่าคุณจะตอบว่าให้อ่านตอน onboard${reading.length ? ` · อ่านอยู่แล้ว: ${reading.join(", ")}` : ""} · ดูหรือเปลี่ยนได้ด้วย bun twin.ts consent`,
+    tr(`ยังไม่อ่าน ${waiting.join(", ")} จนกว่าคุณจะตอบว่าให้อ่านตอน onboard${reading.length ? ` · อ่านอยู่แล้ว: ${reading.join(", ")}` : ""} · ดูหรือเปลี่ยนได้ด้วย bun twin.ts consent`, `Not reading ${waiting.join(", ")} until you say yes during onboard${reading.length ? ` · already reading: ${reading.join(", ")}` : ""} · see or change it with bun twin.ts consent`),
     `not reading ${waiting.join(", ")} until you say yes during onboard${reading.length ? ` · already reading: ${reading.join(", ")}` : ""} · see or change with bun twin.ts consent`,
   );
 }
@@ -194,7 +194,7 @@ async function sync(names: string[]) {
   for (const name of collectorNames()) if (!enabled.includes(name)) await clearCollector(name);
   for (const name of enabled) if (isDue(await loadCollector(name), name, now)) due.push(name);
   if (due.length) await syncIsolated(due);
-  else console.log("ไม่มี collector ที่ถึงรอบ");
+  else console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
   if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) console.log(`backup: ${(await backup()).line}`);
 }
 
@@ -213,20 +213,20 @@ async function daily() {
   console.log((await backup()).line);
   trimLogs();
   const plans = isMainMachine() ? await draftDuePlans(new Date()) : { started: [], failed: [] };
-  for (const id of plans.started) console.log(`ร่าง plan: ${id}`);
-  for (const f of plans.failed) console.log(`ร่าง plan ไม่ได้: ${f}`);
+  for (const id of plans.started) console.log(tr(`ร่าง plan: ${id}`, `Drafting a plan: ${id}`));
+  for (const f of plans.failed) console.log(tr(`ร่าง plan ไม่ได้: ${f}`, `Could not draft a plan: ${f}`));
   const fragments = readFragments(enabled);
   const items = fragments.flatMap((f) => f.items);
   const waiting = items.filter((i) => i.key.startsWith("runs:") && i.score >= 70).length;
-  const disk = fragments.find((f) => f.name === "disk")?.body.match(/ว่าง (\S+)/)?.[1];
-  const headline = `ต้องดู ${items.length} · รออนุมัติ ${waiting}${plans.started.length ? ` · ร่าง plan ${plans.started.length}` : ""}${disk ? ` · disk ว่าง ${disk}` : ""}`;
-  await notify(`${profile.name} เช้านี้`, headline);
+  const disk = fragments.find((f) => f.name === "disk")?.body.match(/(?:ว่าง|free) (\S+)/i)?.[1];
+  const headline = tr(`ต้องดู ${items.length} · รออนุมัติ ${waiting}${plans.started.length ? ` · ร่าง plan ${plans.started.length}` : ""}${disk ? ` · disk ว่าง ${disk}` : ""}`, `${items.length} to look at · ${waiting} to approve${plans.started.length ? ` · ${plans.started.length} plans drafted` : ""}${disk ? ` · ${disk} disk free` : ""}`);
+  await notify(tr(`${profile.name} เช้านี้`, `${profile.name} this morning`), headline);
   console.log(headline);
 }
 
 function conflictAlert(): string | null {
   const files = conflictFiles();
-  return files.length ? `แก้ไฟล์เดียวกันจาก 2 เครื่อง ${files.length} ไฟล์ ฉบับที่ไม่ได้ใช้อยู่ใน profile/conflicts/: ${files.slice(0, 3).join(", ")} · ถามเจ้าของว่าเอาฉบับไหน รวมลงไฟล์จริง แล้วลบสำเนานั้น` : null;
+  return files.length ? tr(`แก้ไฟล์เดียวกันจาก 2 เครื่อง ${files.length} ไฟล์ ฉบับที่ไม่ได้ใช้อยู่ใน profile/conflicts/: ${files.slice(0, 3).join(", ")} · ถามเจ้าของว่าเอาฉบับไหน รวมลงไฟล์จริง แล้วลบสำเนานั้น`, `${files.length} files were changed on 2 computers; the versions not in use are in profile/conflicts/: ${files.slice(0, 3).join(", ")} · ask the owner which to keep, merge it into the real file, then delete that copy`) : null;
 }
 
 async function joinMachine(url: string, isMain: boolean) {
@@ -234,16 +234,16 @@ async function joinMachine(url: string, isMain: boolean) {
   const { snapshot: result, mainProfile } = await joinBackup(url, isMain);
   logBackup(result);
   console.log(`- ${result.line}`);
-  if (result.offsite !== "pushed") throw new Error("ยังเชื่อมไม่สำเร็จ รันคำสั่งเดิมซ้ำได้");
+  if (result.offsite !== "pushed") throw new Error(tr("ยังเชื่อมไม่สำเร็จ รันคำสั่งเดิมซ้ำได้", "not joined yet; the same command can be run again"));
   const main = Profile.safeParse(mainProfile);
-  if (!main.success) throw new Error("อ่าน profile ของเครื่องหลักไม่ได้: อัปเดต twin ทั้ง 2 เครื่องให้เป็นรุ่นเดียวกันแล้วรันซ้ำ");
+  if (!main.success) throw new Error(tr("อ่าน profile ของเครื่องหลักไม่ได้: อัปเดต twin ทั้ง 2 เครื่องให้เป็นรุ่นเดียวกันแล้วรันซ้ำ", "cannot read the main computer's profile: update twin to the same version on both computers, then run this again"));
   const { name, radar, onboarded, look, collectors } = main.data;
   const here = prev ?? { ...main.data, devRoot: null, sources: defaultSources(), autoClean: false, secretService: name, schedule: true, scope: "global" as const };
   if (prev && prev.name !== name) dropModeLinks(prev.name);
   writeProfile({ ...here, name, radar, onboarded, look, collectors: { ...collectors, ...prev?.collectors }, secretService: prev?.secretService ?? prev?.name ?? name });
   const { log } = await setup({ name, devRoot: null, schedule: here.schedule ?? true, scope: null });
   for (const l of log) console.log(`- ${l}`);
-  console.log(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`);
+  console.log(tr(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`, `\nJoined: ${name} on this computer uses the same identity and notes as the main one · secrets must be set again here · ${consentLine(loadProfile())}`));
 }
 
 async function identityVersions(sub: string, args: string[]) {
@@ -252,10 +252,10 @@ async function identityVersions(sub: string, args: string[]) {
   if (sub === "diff" && version && rest.length <= 1) return console.log(await versionDiff(version, rest[0]));
   const isAll = rest.includes("--all");
   const isValid = isAll ? rest.every((a) => a === "--all" || a === "--yes") : rest.length > 0 && !rest.some((a) => a.startsWith("--"));
-  if (sub !== "restore" || !version || !isValid) throw new Error("ใช้: identity log · identity diff <รุ่น> [<รุ่น>] · identity restore <รุ่น> <id ของข้อ หรือชื่อหัวข้อ> · identity restore <รุ่น> --all [--yes]");
+  if (sub !== "restore" || !version || !isValid) throw new Error(tr("ใช้: identity log · identity diff <รุ่น> [<รุ่น>] · identity restore <รุ่น> <id ของข้อ หรือชื่อหัวข้อ> · identity restore <รุ่น> --all [--yes]", "usage: identity log · identity diff <version> [<version>] · identity restore <version> <id of the item, or a heading> · identity restore <version> --all [--yes]"));
   const result = await restoreVersion(version, isAll ? { all: true, isSure: rest.includes("--yes") } : { part: rest.join(" ") });
-  if (result.state === "same") return console.log("เหมือนที่ใช้อยู่แล้ว ไม่ได้เปลี่ยนอะไร");
-  if (result.state === "unsure") throw new Error(["ยังไม่ได้ย้อน: ข้อที่เพิ่มหลังรุ่นนั้นจะหายไป", ...result.lines, "ถ้าเจ้าของตกลง ให้รันคำสั่งเดิมแล้วเติม --yes"].join("\n"));
+  if (result.state === "same") return console.log(tr("เหมือนที่ใช้อยู่แล้ว ไม่ได้เปลี่ยนอะไร", "Same as the one in use; nothing changed"));
+  if (result.state === "unsure") throw new Error([tr("ยังไม่ได้ย้อน: ข้อที่เพิ่มหลังรุ่นนั้นจะหายไป", "Not restored: what was added after that version would be lost"), ...result.lines, tr("ถ้าเจ้าของตกลง ให้รันคำสั่งเดิมแล้วเติม --yes", "If the owner agrees, run the same command with --yes")].join("\n"));
   for (const line of result.lines) console.log(line);
   const { text } = writeMode();
   const tooLong = text ? oversize(text) : null;
@@ -263,7 +263,7 @@ async function identityVersions(sub: string, args: string[]) {
 }
 
 async function machines(args: string[]) {
-  const usage = "ใช้: machines · machines join <url ของ repo สำรอง> [--main]";
+  const usage = tr("ใช้: machines · machines join <url ของ repo สำรอง> [--main]", "usage: machines · machines join <url of the backup repo> [--main]");
   const isMain = args.includes("--main");
   const [sub, url, ...rest] = args.filter((a) => a !== "--main");
   if (sub === "join" && url && !url.startsWith("-") && !rest.length) return joinMachine(url, isMain);
@@ -271,11 +271,11 @@ async function machines(args: string[]) {
   const result = await backup();
   const m = readMachine();
   const others = await otherMachines();
-  console.log(`เครื่องนี้: ${m?.id ?? "-"} · ${isMainMachine() ? "เครื่องหลัก" : "เครื่องเสริม"}`);
-  console.log(isMainMachine() ? `เครื่องเสริม: ${others.join(", ") || "ยังไม่มี"}` : `เครื่องเสริมอื่น: ${others.join(", ") || "ไม่มี"}`);
+  console.log(tr(`เครื่องนี้: ${m?.id ?? "-"} · ${isMainMachine() ? "เครื่องหลัก" : "เครื่องเสริม"}`, `This computer: ${m?.id ?? "-"} · ${isMainMachine() ? "main" : "joined"}`));
+  console.log(isMainMachine() ? tr(`เครื่องเสริม: ${others.join(", ") || "ยังไม่มี"}`, `Joined computers: ${others.join(", ") || "none yet"}`) : tr(`เครื่องเสริมอื่น: ${others.join(", ") || "ไม่มี"}`, `Other joined computers: ${others.join(", ") || "none"}`));
   console.log(result.line);
   const unwritable = Object.keys(m?.unwritable ?? {});
-  if (unwritable.length) console.log(`⚠ เครื่องนี้เก็บไม่ได้ ${unwritable.length} ไฟล์ (ชื่อหรือชนิดไฟล์ใช้กับเครื่องนี้ไม่ได้ ยังอยู่ครบในเครื่องอื่น): ${unwritable.slice(0, 3).join(", ")}`);
+  if (unwritable.length) console.log(tr(`⚠ เครื่องนี้เก็บไม่ได้ ${unwritable.length} ไฟล์ (ชื่อหรือชนิดไฟล์ใช้กับเครื่องนี้ไม่ได้ ยังอยู่ครบในเครื่องอื่น): ${unwritable.slice(0, 3).join(", ")}`, `⚠ ${unwritable.length} files cannot be kept on this computer (their name or type does not work here; the other computers have them all): ${unwritable.slice(0, 3).join(", ")}`));
   const alert = conflictAlert();
   if (alert) console.log(`⚠ ${alert}`);
   if (result.offsite === "failed") process.exit(1);
@@ -308,11 +308,11 @@ async function guard() {
   const devRoot = configured ? canonical(configured) : null;
   const reason =
     relative(PROFILE_FILE, path) === ""
-      ? "profile/twin.json แก้ผ่าน CLI เท่านั้น: bun twin.ts profile <key>=<value>"
+      ? tr("profile/twin.json แก้ผ่าน CLI เท่านั้น: bun twin.ts profile <key>=<value>", "profile/twin.json changes only through the CLI: bun twin.ts profile <key>=<value>")
       : GUARDED_DIRS.some((d) => inside(d, path))
-        ? `${firstSegment(ROOT, path)}/ เขียนได้เฉพาะ bun twin.ts: ใช้ \`bun twin.ts sync <name>\` แทนการแก้ไฟล์ตรง`
+        ? tr(`${firstSegment(ROOT, path)}/ เขียนได้เฉพาะ bun twin.ts: ใช้ \`bun twin.ts sync <name>\` แทนการแก้ไฟล์ตรง`, `${firstSegment(ROOT, path)}/ is written only by bun twin.ts: use \`bun twin.ts sync <name>\` instead of editing the file`)
         : devRoot && inside(devRoot, path) && !inside(ROOT, path)
-          ? "แก้ไฟล์ใน project อื่นจากที่นี่ไม่ได้: ส่งงานผ่าน dispatch skill ให้ worker ทำใน worktree ของ project นั้น"
+          ? tr("แก้ไฟล์ใน project อื่นจากที่นี่ไม่ได้: ส่งงานผ่าน dispatch skill ให้ worker ทำใน worktree ของ project นั้น", "files of another project cannot be changed from here: send the work with the dispatch skill, so a worker does it in that project's worktree")
           : null;
   if (reason) deny(reason);
 }
@@ -370,7 +370,7 @@ async function bandHook() {
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context } }));
 }
 
-const PROFILE_KEYS = `devRoot=<path|none> · radar=<ใครและสนใจอะไร|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · language=th|en|auto · look=${LOOKS.join("|")} · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`;
+const PROFILE_KEYS = tr(`devRoot=<path|none> · radar=<ใครและสนใจอะไร|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · language=th|en|auto · look=${LOOKS.join("|")} · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`, `devRoot=<path|none> · radar=<who they are and what they follow|none> · onboarded=<today|YYYY-MM-DD|none> · autoClean=on|off · language=th|en|auto · look=${LOOKS.join("|")} · maxRuns=<1-${MAX_RUNS_CEILING}> · collector.<name>=on|off · source.claudeCode=on|off · source.git=on|off · source.claudeAi=<conversations.json|none>`);
 
 type HistoryRefresh = "cleared" | "rebuilt" | "skipped" | "failed";
 
@@ -387,15 +387,15 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
     const none = value === "none" || value === "";
     if (key === "devRoot") {
       next.devRoot = none ? null : resolve(value);
-      if (next.devRoot && !existsSync(next.devRoot)) throw new Error(`ไม่พบ ${next.devRoot}`);
+      if (next.devRoot && !existsSync(next.devRoot)) throw new Error(tr(`ไม่พบ ${next.devRoot}`, `${next.devRoot} not found`));
     } else if (key === "radar") next.radar = none ? null : value;
     else if (key === "onboarded") next.onboarded = none ? null : value === "today" ? new Date().toLocaleDateString("sv-SE") : value;
     else if (key === "source.claudeCode" || key === "source.git") {
-      if (value !== "on" && value !== "off") throw new Error(`${key} ต้องเป็น on หรือ off`);
+      if (value !== "on" && value !== "off") throw new Error(tr(`${key} ต้องเป็น on หรือ off`, `${key} must be on or off`));
       next.sources = { ...next.sources, [key.slice("source.".length)]: value === "on" };
     } else if (key === "source.claudeAi") {
       const file = none ? null : exportFile(resolve(value));
-      if (file && !existsSync(file)) throw new Error(`ไม่พบไฟล์ ${file}`);
+      if (file && !existsSync(file)) throw new Error(tr(`ไม่พบไฟล์ ${file}`, `file not found: ${file}`));
       const isExport = (() => {
         try {
           return file === null || Array.isArray(JSON.parse(readFileSync(file, "utf8")));
@@ -403,14 +403,14 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
           return false;
         }
       })();
-      if (!isExport) throw new Error(`${file} ไม่ใช่ conversations.json ที่ export จาก claude.ai (ถ้าเป็น .zip ให้แตกไฟล์ก่อน)`);
+      if (!isExport) throw new Error(tr(`${file} ไม่ใช่ conversations.json ที่ export จาก claude.ai (ถ้าเป็น .zip ให้แตกไฟล์ก่อน)`, `${file} is not a conversations.json exported from claude.ai (unzip it first if it is a .zip)`));
       next.sources = { ...next.sources, claudeAi: file };
     } else if (key === "maxRuns") {
       const n = Number(value);
-      if (!Number.isInteger(n) || n < 1 || n > MAX_RUNS_CEILING) throw new Error(`maxRuns ต้องเป็นจำนวนเต็ม 1-${MAX_RUNS_CEILING} (ได้ "${value}")`);
+      if (!Number.isInteger(n) || n < 1 || n > MAX_RUNS_CEILING) throw new Error(tr(`maxRuns ต้องเป็นจำนวนเต็ม 1-${MAX_RUNS_CEILING} (ได้ "${value}")`, `maxRuns must be a whole number from 1 to ${MAX_RUNS_CEILING} (got "${value}")`));
       next.maxRuns = n;
     } else if (key === "autoClean") {
-      if (value !== "on" && value !== "off") throw new Error("autoClean ต้องเป็น on หรือ off");
+      if (value !== "on" && value !== "off") throw new Error(tr("autoClean ต้องเป็น on หรือ off", "autoClean must be on or off"));
       next.autoClean = value === "on";
     } else if (key === "language") {
       const language = LANGS.find((l) => l === value);
@@ -418,19 +418,19 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
       next.language = language;
     } else if (key === "look") {
       const look = LOOKS.find((l) => l === value);
-      if (!look) throw new Error(`look ต้องเป็น ${LOOKS.join(" หรือ ")} (ได้ "${value}")`);
+      if (!look) throw new Error(tr(`look ต้องเป็น ${LOOKS.join(" หรือ ")} (ได้ "${value}")`, `look must be ${LOOKS.join(" or ")} (got "${value}")`));
       next.look = look;
     } else if (key.startsWith("collector.")) {
       const name = key.slice("collector.".length);
-      if (!collectorNames().includes(name)) throw new Error(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`);
-      if (value !== "on" && value !== "off") throw new Error(`${key} ต้องเป็น on หรือ off`);
+      if (!collectorNames().includes(name)) throw new Error(tr(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`, `no collector ${name} (there are: ${collectorNames().join(", ")})`));
+      if (value !== "on" && value !== "off") throw new Error(tr(`${key} ต้องเป็น on หรือ off`, `${key} must be on or off`));
       next.collectors[name] = value === "on";
-    } else throw new Error(`ไม่รู้จัก ${key} · ใช้ได้: ${PROFILE_KEYS}`);
+    } else throw new Error(tr(`ไม่รู้จัก ${key} · ใช้ได้: ${PROFILE_KEYS}`, `unknown key ${key} · keys: ${PROFILE_KEYS}`));
   }
   const saved = Profile.parse(next);
   writeProfile(saved);
   const history = args.some((a) => a.startsWith("source.")) ? await refreshHistory(saved) : null;
-  console.log(`บันทึกแล้ว: ${args.join(" ")}`);
+  console.log(tr(`บันทึกแล้ว: ${args.join(" ")}`, `Saved: ${args.join(" ")}`));
   return history;
 }
 
@@ -470,16 +470,16 @@ function sessionCount(dir: string): number {
 }
 
 function consentDetail(p: Profile, source: ConsentSource): string {
-  if (source === "claudeCode") return `${sessionCount(p.sources.claudeCodeDir)} session ใน ${p.sources.claudeCodeDir}`;
-  if (source === "claudeAi") return p.sources.claudeAi ?? "export จาก claude.ai → Settings → Privacy → Export data แล้วรัน bun twin.ts consent claudeAi <conversations.json>";
-  return p.devRoot ? `commit ของคุณใน ${ROOT} และ ${p.devRoot}` : `commit ของคุณใน ${ROOT} (ตั้ง devRoot เพื่อรวม repo อื่นและให้ history ใช้ด้วย)`;
+  if (source === "claudeCode") return tr(`${sessionCount(p.sources.claudeCodeDir)} session ใน ${p.sources.claudeCodeDir}`, `${sessionCount(p.sources.claudeCodeDir)} sessions in ${p.sources.claudeCodeDir}`);
+  if (source === "claudeAi") return p.sources.claudeAi ?? tr("export จาก claude.ai → Settings → Privacy → Export data แล้วรัน bun twin.ts consent claudeAi <conversations.json>", "export it at claude.ai → Settings → Privacy → Export data, then run bun twin.ts consent claudeAi <conversations.json>");
+  return p.devRoot ? tr(`commit ของคุณใน ${ROOT} และ ${p.devRoot}`, `your commits in ${ROOT} and ${p.devRoot}`) : tr(`commit ของคุณใน ${ROOT} (ตั้ง devRoot เพื่อรวม repo อื่นและให้ history ใช้ด้วย)`, `your commits in ${ROOT} (set devRoot to add other repos and let history use them)`);
 }
 
 const HISTORY_NOTICE = {
-  cleared: "ลบ state/history แล้ว เพราะไม่เหลือแหล่งที่ให้อ่าน",
-  rebuilt: "state/history สร้างใหม่จากแหล่งที่ยังให้อ่านแล้ว",
-  skipped: "collector history ปิดอยู่ sync รอบถัดไปจะล้าง state/history ให้",
-  failed: "สร้าง state/history ใหม่ไม่สำเร็จ ข้อมูลเดิมอาจยังอยู่ รัน bun twin.ts sync history ซ้ำ",
+  cleared: tr("ลบ state/history แล้ว เพราะไม่เหลือแหล่งที่ให้อ่าน", "state/history is deleted, because no source is left to read"),
+  rebuilt: tr("state/history สร้างใหม่จากแหล่งที่ยังให้อ่านแล้ว", "state/history was built again from the sources still allowed"),
+  skipped: tr("collector history ปิดอยู่ sync รอบถัดไปจะล้าง state/history ให้", "the history collector is off; the next sync clears state/history"),
+  failed: tr("สร้าง state/history ใหม่ไม่สำเร็จ ข้อมูลเดิมอาจยังอยู่ รัน bun twin.ts sync history ซ้ำ", "state/history could not be built again and may still hold the old data; run bun twin.ts sync history again"),
 } as const;
 
 async function consentCmd([source, value, ...rest]: string[]) {
@@ -487,24 +487,24 @@ async function consentCmd([source, value, ...rest]: string[]) {
   if (source === undefined) {
     for (const key of Object.keys(CONSENT) as ConsentSource[]) {
       const on = consentOn(p, key);
-      console.log(`${on ? "✓" : "·"} ${CONSENT[key].label} · ${on ? "ให้อ่าน" : "ยังไม่ให้"} · ใช้ใน ${CONSENT[key].feeds(p)} · ${consentDetail(p, key)}`);
+      console.log(tr(`${on ? "✓" : "·"} ${CONSENT[key].label} · ${on ? "ให้อ่าน" : "ยังไม่ให้"} · ใช้ใน ${CONSENT[key].feeds(p)} · ${consentDetail(p, key)}`, `${on ? "✓" : "·"} ${CONSENT[key].label} · ${on ? "may be read" : "not allowed yet"} · used by ${CONSENT[key].feeds(p)} · ${consentDetail(p, key)}`));
     }
-    console.log("\nเปลี่ยน: bun twin.ts consent <claudeCode|git> on|off · bun twin.ts consent claudeAi <conversations.json>|off");
+    console.log(tr("\nเปลี่ยน: bun twin.ts consent <claudeCode|git> on|off · bun twin.ts consent claudeAi <conversations.json>|off", "\nto change: bun twin.ts consent <claudeCode|git> on|off · bun twin.ts consent claudeAi <conversations.json>|off"));
     return;
   }
-  const usage = "ใช้: consent [<claudeCode|git> on|off | claudeAi <conversations.json>|off]";
+  const usage = tr("ใช้: consent [<claudeCode|git> on|off | claudeAi <conversations.json>|off]", "usage: consent [<claudeCode|git> on|off | claudeAi <conversations.json>|off]");
   if (!isConsentSource(source) || !value || rest.length) throw new Error(usage);
-  if (source !== "claudeAi" && value !== "on" && value !== "off") throw new Error(`consent ${source} ต้องเป็น on หรือ off`);
-  if (source === "claudeAi" && (value === "on" || value === "none")) throw new Error("consent claudeAi ต้องบอกที่อยู่ conversations.json ที่ export จาก claude.ai หรือ off เพื่อถอน");
+  if (source !== "claudeAi" && value !== "on" && value !== "off") throw new Error(tr(`consent ${source} ต้องเป็น on หรือ off`, `consent ${source} must be on or off`));
+  if (source === "claudeAi" && (value === "on" || value === "none")) throw new Error(tr("consent claudeAi ต้องบอกที่อยู่ conversations.json ที่ export จาก claude.ai หรือ off เพื่อถอน", "consent claudeAi needs the path of the conversations.json exported from claude.ai, or off to withdraw"));
   const before = consentOn(p, source);
   const exportFile = p.sources.claudeAi;
   const history = await profileCmd([`source.${source}=${source === "claudeAi" && value === "off" ? "none" : value}`]);
   if (!before || consentOn(loadProfile(), source) || !history) return;
   const kept =
     source === "claudeAi"
-      ? `ไฟล์ export ที่ ${exportFile} ไม่ได้ถูกแตะ ลบเองถ้าไม่ใช้แล้ว`
-      : `วันก่อนๆ ใน journal/ ยังมี ${source === "claudeCode" ? "prompt" : "commit"} ที่บันทึกไปแล้ว และใน backup ถ้าเคยสำรองไว้ ลบเองถ้าไม่ต้องการ`;
-  console.log(`หยุดอ่าน ${CONSENT[source].label} แล้ว · ${HISTORY_NOTICE[history]} · ${kept}`);
+      ? tr(`ไฟล์ export ที่ ${exportFile} ไม่ได้ถูกแตะ ลบเองถ้าไม่ใช้แล้ว`, `the export file at ${exportFile} was not touched; delete it yourself if you no longer need it`)
+      : tr(`วันก่อนๆ ใน journal/ ยังมี ${source === "claudeCode" ? "prompt" : "commit"} ที่บันทึกไปแล้ว และใน backup ถ้าเคยสำรองไว้ ลบเองถ้าไม่ต้องการ`, `earlier days in journal/ still hold ${source === "claudeCode" ? "prompts" : "commits"} already written down, and so does the backup if there is one; delete them yourself if you do not want them`);
+  console.log(tr(`หยุดอ่าน ${CONSENT[source].label} แล้ว · ${HISTORY_NOTICE[history]} · ${kept}`, `Stopped reading ${CONSENT[source].label} · ${HISTORY_NOTICE[history]} · ${kept}`));
 }
 
 async function readHidden(label: string): Promise<string> {
@@ -531,16 +531,16 @@ async function web(args: string[]) {
     return console.log(url ? tr(`ปิดแล้ว: ${url}`, `Stopped: ${url}`) : tr("ไม่มีหน้าเว็บเปิดอยู่", "No web page is running"));
   }
   if (only === "--open") {
-    if (READ_ROOT !== null) throw new Error("--open ใช้กับ TWIN_READ_ROOT ไม่ได้ · ใช้ bun twin.ts web");
+    if (READ_ROOT !== null) throw new Error(tr("--open ใช้กับ TWIN_READ_ROOT ไม่ได้ · ใช้ bun twin.ts web", "--open does not work with TWIN_READ_ROOT · use bun twin.ts web"));
     const { openWeb } = await import("./lib/web/open.ts");
     const url = await openWeb();
     return console.log(tr(`เปิดแล้ว: ${url}`, `Opened: ${url}`));
   }
   const given = flag(args, "--port");
   const idle = flag(args, "--idle");
-  if (args.length) throw new Error(`web ไม่รู้จัก ${args.join(" ")} · ใช้ web [--open | --stop | --port <n>]`);
-  if (idle !== null && !/^[1-9]\d{0,8}$/.test(idle)) throw new Error(`--idle ต้องเป็นจำนวน ms (ได้ "${idle}")`);
-  if (given !== null && !(/^\d+$/.test(given) && Number(given) >= 1024 && Number(given) <= 65535)) throw new Error(`--port ต้องเป็นเลข 1024-65535 (ได้ "${given}")`);
+  if (args.length) throw new Error(tr(`web ไม่รู้จัก ${args.join(" ")} · ใช้ web [--open | --stop | --port <n>]`, `web does not know ${args.join(" ")} · use web [--open | --stop | --port <n>]`));
+  if (idle !== null && !/^[1-9]\d{0,8}$/.test(idle)) throw new Error(tr(`--idle ต้องเป็นจำนวน ms (ได้ "${idle}")`, `--idle must be a number of ms (got "${idle}")`));
+  if (given !== null && !(/^\d+$/.test(given) && Number(given) >= 1024 && Number(given) <= 65535)) throw new Error(tr(`--port ต้องเป็นเลข 1024-65535 (ได้ "${given}")`, `--port must be a number from 1024 to 65535 (got "${given}")`));
   delete process.env["CLAUDE_CODE_SESSION_ID"];
   const { serveWeb, WEB_PORT } = await import("./lib/web/serve.ts");
   const started = await serveWeb(given === null ? WEB_PORT : Number(given), given !== null, idle === null ? null : Number(idle));
@@ -567,7 +567,7 @@ async function web(args: string[]) {
 
 const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void> }> = {
   setup: {
-    help: "setup [<ชื่อ agent>] [--dev <path>] [--scope global|project] [--no-schedule | --schedule] [--no-sync] [--no-doctor]  ตั้งชื่อ agent, ตรวจเครื่อง, เขียน profile/, ติดตั้ง <ชื่อ>-mode + SessionStart hook (global: ~/.claude ทุก session · project: เฉพาะ repo นี้) + ตารางเวลา sync แล้วรัน doctor ชั้น 1 และ 2 (รันซ้ำได้)",
+    help: tr("setup [<ชื่อ agent>] [--dev <path>] [--scope global|project] [--no-schedule | --schedule] [--no-sync] [--no-doctor]  ตั้งชื่อ agent, ตรวจเครื่อง, เขียน profile/, ติดตั้ง <ชื่อ>-mode + SessionStart hook (global: ~/.claude ทุก session · project: เฉพาะ repo นี้) + ตารางเวลา sync แล้วรัน doctor ชั้น 1 และ 2 (รันซ้ำได้)", "setup [<agent name>] [--dev <path>] [--scope global|project] [--no-schedule | --schedule] [--no-sync] [--no-doctor]  name the agent, look at this computer, write profile/, install <name>-mode + the SessionStart hook (global: every session, through ~/.claude · project: this repo only) + the sync schedule, then run doctor 1 and 2 (safe to run again)"),
     run: async (args) => {
       const devRoot = flag(args, "--dev");
       const scopeArg = flag(args, "--scope");
@@ -590,21 +590,21 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       console.log("");
       console.log(
         tr(
-          `พร้อมแล้ว: ถ้าเปิด Claude Desktop ค้างไว้ ให้ปิดแอปแล้วเปิดใหม่ก่อน (session ที่เปิดอยู่จะยังไม่เห็น twin) แล้วเปิดแท็บ Code เลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้ใน terminal ใหม่) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`,
+          tr(`พร้อมแล้ว: ถ้าเปิด Claude Desktop ค้างไว้ ให้ปิดแอปแล้วเปิดใหม่ก่อน (session ที่เปิดอยู่จะยังไม่เห็น twin) แล้วเปิดแท็บ Code เลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้ใน terminal ใหม่) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`, `Ready: if Claude Desktop is open, quit it and open it again first (open sessions do not see twin yet), then open the Code tab on the folder ${ROOT} (or type claude in that folder in a new terminal) and type onboard so ${profile.name} gets to know you`),
           `Ready: if Claude Desktop is open, quit it and open it again first (sessions already open do not see twin), then open the Code tab, pick the folder ${ROOT} (or type claude in this folder in a new terminal), then type onboard so ${profile.name} gets to know you`,
         ),
       );
     },
   },
   update: {
-    help: "update  ดึง engine รุ่นใหม่จาก upstream ของ branch นี้ (fast-forward เท่านั้น) ลง dependency แล้ว setup ซ้ำให้เอง · หยุดถ้าไฟล์ engine ถูกแก้อยู่",
+    help: tr("update  ดึง engine รุ่นใหม่จาก upstream ของ branch นี้ (fast-forward เท่านั้น) ลง dependency แล้ว setup ซ้ำให้เอง · หยุดถ้าไฟล์ engine ถูกแก้อยู่", "update  get the newest engine from this branch's upstream (fast-forward only), install dependencies and run setup again · stops when engine files have local changes"),
     run: async () => {
       for (const l of await update()) console.log(l.startsWith("  ") ? l : `- ${l}`);
       Bun.spawnSync([process.execPath, join(ROOT, "twin.ts"), "sync", "update"], { stdout: "ignore", stderr: "ignore", timeout: 60_000 });
     },
   },
   doctor: {
-    help: "doctor [1|2|3|all]  ตรวจว่า twin พร้อมใช้ไหม พร้อมวิธีแก้ทุกข้อที่ไม่ผ่าน · 1 เครื่องพร้อม (ไม่กี่วินาที, ค่าเริ่มต้น) · 2 ส่งงานจิ๋วให้ worker ใน repo ชั่วคราวแล้วลบทิ้ง · 3 ลองกฎที่เจ้าของยืนยันแล้ว 3 ข้อกับสถานการณ์ใหม่ · all ทุกชั้น",
+    help: tr("doctor [1|2|3|all]  ตรวจว่า twin พร้อมใช้ไหม พร้อมวิธีแก้ทุกข้อที่ไม่ผ่าน · 1 เครื่องพร้อม (ไม่กี่วินาที, ค่าเริ่มต้น) · 2 ส่งงานจิ๋วให้ worker ใน repo ชั่วคราวแล้วลบทิ้ง · 3 ลองกฎที่เจ้าของยืนยันแล้ว 3 ข้อกับสถานการณ์ใหม่ · all ทุกชั้น", "doctor [1|2|3|all]  check that twin is ready, with the fix for each thing that is not · 1 this computer (a few seconds, the default) · 2 send a tiny job to a worker in a temporary repo, then delete it · 3 try 3 rules the owner confirmed on new situations · all of them"),
     run: async (args) => {
       if (args.some((a) => a === "--help" || a === "-h")) return console.log(doctorUsage());
       const { failed } = await doctor(parseTiers(args), (line) => console.log(line));
@@ -612,7 +612,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   uninstall: {
-    help: "uninstall  เอาสิ่งที่ setup ติดตั้งออกทั้งหมด (hook, skill, แถบสถานะ, ตารางเวลา) แต่เก็บ profile/ notes/ journal/ ไว้",
+    help: tr("uninstall  เอาสิ่งที่ setup ติดตั้งออกทั้งหมด (hook, skill, แถบสถานะ, ตารางเวลา) แต่เก็บ profile/ notes/ journal/ ไว้", "uninstall  take out all that setup installed (hooks, skills, status line, schedule) and keep profile/ notes/ journal/"),
     run: async () => {
       const saved = await backup();
       const remote = await backupRemote();
@@ -631,7 +631,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   mode: {
-    help: "mode  (hook) เขียน <ชื่อ>-mode พร้อมกฎ เส้นห้าม และระดับการทำแทนลง state/mode.md ที่ CLAUDE.md import ให้ทุก session และบอก session ที่โหลดของเก่าไปแล้ว (hook ทุก prompt และ Explore/Plan อยู่ที่ lib/mode-hook.ts)",
+    help: tr("mode  (hook) เขียน <ชื่อ>-mode พร้อมกฎ เส้นห้าม และระดับการทำแทนลง state/mode.md ที่ CLAUDE.md import ให้ทุก session และบอก session ที่โหลดของเก่าไปแล้ว (hook ทุก prompt และ Explore/Plan อยู่ที่ lib/mode-hook.ts)", "mode  (hook) write <name>-mode with the rules, red lines and autonomy to state/mode.md, which CLAUDE.md imports for every session, and tell sessions that loaded an older one (the hooks on every prompt and on Explore/Plan are in lib/mode-hook.ts)"),
     run: async () => {
       const input = await hookInput();
       try {
@@ -644,25 +644,25 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   identity: {
-    help: "identity · identity log · identity diff <รุ่น> [<รุ่น>] · identity restore <รุ่น> <id ของข้อ หรือชื่อหัวข้อ | --all [--yes]>  ตรวจไฟล์ตัวตน (rules.json, red-lines.json, autonomy.json, coverage.md) แล้วพิมพ์สิ่งที่ session จะเห็น · log รุ่นที่เก็บไว้พร้อมเหตุผล · diff เทียบเป็นรายข้อ กับที่ใช้อยู่ถ้าให้รุ่นเดียว · restore เอาข้อเดียวกลับมา หรือทั้งฉบับด้วย --all โดยเก็บของปัจจุบันไว้ก่อน",
+    help: tr("identity · identity log · identity diff <รุ่น> [<รุ่น>] · identity restore <รุ่น> <id ของข้อ หรือชื่อหัวข้อ | --all [--yes]>  ตรวจไฟล์ตัวตน (rules.json, red-lines.json, autonomy.json, coverage.md) แล้วพิมพ์สิ่งที่ session จะเห็น · log รุ่นที่เก็บไว้พร้อมเหตุผล · diff เทียบเป็นรายข้อ กับที่ใช้อยู่ถ้าให้รุ่นเดียว · restore เอาข้อเดียวกลับมา หรือทั้งฉบับด้วย --all โดยเก็บของปัจจุบันไว้ก่อน", "identity · identity log · identity diff <version> [<version>] · identity restore <version> <id of the item, or a heading | --all [--yes]>  check the identity files (rules.json, red-lines.json, autonomy.json, coverage.md) and print what sessions will see · log: the versions kept, with the reasons · diff: item by item, against the one in use when only one version is given · restore: bring one item back, or all with --all, keeping the current one first"),
     run: async ([sub, ...rest]) => {
       if (sub) return identityVersions(sub, rest);
       const id = readIdentity();
-      console.log(renderIdentity(id) || "ยังไม่มีกฎ เส้นห้าม หรือระดับการทำแทน");
-      console.log(`\ncoverage: ${id.coverage.length} หัวข้อ · มั่นใจเฉลี่ย ${(id.coverage.reduce((s, r) => s + r.confidence, 0) / Math.max(id.coverage.length, 1)).toFixed(1)}/3`);
+      console.log(renderIdentity(id) || tr("ยังไม่มีกฎ เส้นห้าม หรือระดับการทำแทน", "No rules, red lines or autonomy yet"));
+      console.log(tr(`\ncoverage: ${id.coverage.length} หัวข้อ · มั่นใจเฉลี่ย ${(id.coverage.reduce((s, r) => s + r.confidence, 0) / Math.max(id.coverage.length, 1)).toFixed(1)}/3`, `\ncoverage: ${id.coverage.length} topics · average confidence ${(id.coverage.reduce((s, r) => s + r.confidence, 0) / Math.max(id.coverage.length, 1)).toFixed(1)}/3`));
       const { text } = writeMode();
       const tooLong = text ? oversize(text) : null;
-      if (text) console.log(`ทุก session โหลด ${text.length.toLocaleString()} / ${MODE_MAX_CHARS.toLocaleString()} ตัวอักษร${crowded(text) ? ` · เกิน ${100 * MODE_CROWDED_SHARE}% ของงบ: เพิ่มกฎได้เมื่อรวมหรือลบกฎเก่า` : ""}`);
+      if (text) console.log(tr(`ทุก session โหลด ${text.length.toLocaleString()} / ${MODE_MAX_CHARS.toLocaleString()} ตัวอักษร${crowded(text) ? ` · เกิน ${100 * MODE_CROWDED_SHARE}% ของงบ: เพิ่มกฎได้เมื่อรวมหรือลบกฎเก่า` : ""}`, `Every session loads ${text.length.toLocaleString()} / ${MODE_MAX_CHARS.toLocaleString()} characters${crowded(text) ? ` · over ${100 * MODE_CROWDED_SHARE}% of the budget: add a rule only by merging or dropping an old one` : ""}`));
       if (text) {
         const generated = renderIdentity(id).length;
-        console.log(`prose ${(text.length - generated).toLocaleString()} · กฎ เส้นห้าม และระดับการทำแทน ${generated.toLocaleString()}${longestSections(text, 5) ? ` · หัวข้อยาวสุด: ${longestSections(text, 5)}` : ""}`);
+        console.log(tr(`prose ${(text.length - generated).toLocaleString()} · กฎ เส้นห้าม และระดับการทำแทน ${generated.toLocaleString()}${longestSections(text, 5) ? ` · หัวข้อยาวสุด: ${longestSections(text, 5)}` : ""}`, `prose ${(text.length - generated).toLocaleString()} · rules, red lines and autonomy ${generated.toLocaleString()}${longestSections(text, 5) ? ` · longest sections: ${longestSections(text, 5)}` : ""}`));
       }
       if (tooLong) console.error(tooLong);
       if (id.problems.length || tooLong) process.exit(1);
     },
   },
   skills: {
-    help: "skills  ตรวจ skill ทุกตัว (engine, profile, mode) ตามแนวทางเขียน skill ของ Anthropic: name, description, ความยาว, ไฟล์อ้างอิง และ description ที่ทับกัน",
+    help: tr("skills  ตรวจ skill ทุกตัว (engine, profile, mode) ตามแนวทางเขียน skill ของ Anthropic: name, description, ความยาว, ไฟล์อ้างอิง และ description ที่ทับกัน", "skills  check every skill (engine, profile, mode) against Anthropic's skill guidance: name, description, length, reference files, and descriptions that overlap"),
     run: async () => {
       const { skills, findings } = checkSkills(ROOT, readProfile()?.name ?? null);
       console.log(renderFindings(skills, findings));
@@ -670,52 +670,52 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   patterns: {
-    help: "patterns [no <n|key>]  งานที่เจ้าของสั่งซ้ำซึ่งควรเป็น skill หรือคำสั่ง และ skill ที่ทับกันหรือไม่มีใครเรียก · no <n|key> เจ้าของไม่เอาข้อนั้น จะไม่เสนออีกและเอาออกจาก brief ทันที",
+    help: tr("patterns [no <n|key>]  งานที่เจ้าของสั่งซ้ำซึ่งควรเป็น skill หรือคำสั่ง และ skill ที่ทับกันหรือไม่มีใครเรียก · no <n|key> เจ้าของไม่เอาข้อนั้น จะไม่เสนออีกและเอาออกจาก brief ทันที", "patterns [no <n|key>]  work the owner asks for again and again that should be a skill or a command, and skills that overlap or are never used · no <n|key>: the owner does not want that one; it is not offered again and leaves the brief at once"),
     run: async ([sub, n]) => {
       if (sub === "no") return console.log(decline(n));
-      if (sub) throw new Error("ใช้: patterns หรือ patterns no <เลขข้อ>");
+      if (sub) throw new Error(tr("ใช้: patterns หรือ patterns no <เลขข้อ>", "usage: patterns or patterns no <number>"));
       const index = join(ROOT, "state/patterns/index.md");
-      console.log(existsSync(index) ? readFileSync(index, "utf8") : "ยังไม่มีผล: bun twin.ts sync patterns");
+      console.log(existsSync(index) ? readFileSync(index, "utf8") : tr("ยังไม่มีผล: bun twin.ts sync patterns", "No result yet: bun twin.ts sync patterns"));
     },
   },
-  consent: { help: "consent [<claudeCode|git> on|off | claudeAi <conversations.json>|off]  ดูว่าให้อ่านประวัติแหล่งไหนไว้ อ่านไปเท่าไหร่ ใครใช้ แล้วให้หรือถอนทีละแหล่ง", run: consentCmd },
-  profile: { help: `profile [key=value ...]  ดูหรือแก้ profile/twin.json · ${PROFILE_KEYS}`, run: async (args) => void (await profileCmd(args)) },
+  consent: { help: tr("consent [<claudeCode|git> on|off | claudeAi <conversations.json>|off]  ดูว่าให้อ่านประวัติแหล่งไหนไว้ อ่านไปเท่าไหร่ ใครใช้ แล้วให้หรือถอนทีละแหล่ง", "consent [<claudeCode|git> on|off | claudeAi <conversations.json>|off]  see which sources of history may be read, how much was read and who uses it, and allow or withdraw each one"), run: consentCmd },
+  profile: { help: tr(`profile [key=value ...]  ดูหรือแก้ profile/twin.json · ${PROFILE_KEYS}`, `profile [key=value ...]  show or change profile/twin.json · ${PROFILE_KEYS}`), run: async (args) => void (await profileCmd(args)) },
   secret: {
-    help: "secret <name>  เก็บ secret (API key, token) ใน secret store ของเครื่อง: Keychain / Credential Manager / libsecret",
+    help: tr("secret <name>  เก็บ secret (API key, token) ใน secret store ของเครื่อง: Keychain / Credential Manager / libsecret", "secret <name>  keep a secret (API key, token) in this computer's secret store: Keychain / Credential Manager / libsecret"),
     run: async ([name]) => {
-      if (!name || !SECRET_NAME.test(name)) throw new Error("ใช้: secret <name> (a-z0-9-) แล้ววางค่า หรือส่งทาง stdin");
-      const value = await readHidden(`วางค่า ${name} แล้วกด Enter (ไม่แสดงบนจอ):`);
-      if (!value) throw new Error("ไม่ได้ใส่ค่า");
+      if (!name || !SECRET_NAME.test(name)) throw new Error(tr("ใช้: secret <name> (a-z0-9-) แล้ววางค่า หรือส่งทาง stdin", "usage: secret <name> (a-z0-9-), then paste the value or send it on stdin"));
+      const value = await readHidden(tr(`วางค่า ${name} แล้วกด Enter (ไม่แสดงบนจอ):`, `Paste the value of ${name} and press Enter (it is not shown):`));
+      if (!value) throw new Error(tr("ไม่ได้ใส่ค่า", "no value given"));
       await setSecret(name, value);
-      console.log(`เก็บ ${name} แล้ว`);
+      console.log(tr(`เก็บ ${name} แล้ว`, `Saved ${name}`));
     },
   },
   new: {
-    help: "new <template> <name> [--idea notes/<file>] [--github]  สร้าง project ใหม่จาก template ใน devRoot (+ GitHub private)",
+    help: tr("new <template> <name> [--idea notes/<file>] [--github]  สร้าง project ใหม่จาก template ใน devRoot (+ GitHub private)", "new <template> <name> [--idea notes/<file>] [--github]  start a project from a template in devRoot (+ a private GitHub repo)"),
     run: async (args) => {
       const idea = flag(args, "--idea");
       const github = args.includes("--github");
       const unknown = args.filter((a) => a.startsWith("--") && a !== "--github");
-      if (unknown.length) throw new Error(`ไม่รู้จัก ${unknown.join(", ")} · ใช้: new <template> <name> [--idea notes/<file>] [--github]`);
+      if (unknown.length) throw new Error(tr(`ไม่รู้จัก ${unknown.join(", ")} · ใช้: new <template> <name> [--idea notes/<file>] [--github]`, `unknown ${unknown.join(", ")} · usage: new <template> <name> [--idea notes/<file>] [--github]`));
       const [template, name] = args.filter((a) => !a.startsWith("--"));
       const devRoot = loadProfile().devRoot;
-      if (!devRoot) throw new Error("ยังไม่ได้ตั้ง devRoot: bun twin.ts profile devRoot=<path>");
-      if (!template || !name) throw new Error(`ใช้: new <template> <name> [--idea notes/<file>] [--github] · template: ${templates(devRoot).join(", ")}`);
+      if (!devRoot) throw new Error(tr("ยังไม่ได้ตั้ง devRoot: bun twin.ts profile devRoot=<path>", "devRoot is not set: bun twin.ts profile devRoot=<path>"));
+      if (!template || !name) throw new Error(tr(`ใช้: new <template> <name> [--idea notes/<file>] [--github] · template: ${templates(devRoot).join(", ")}`, `usage: new <template> <name> [--idea notes/<file>] [--github] · templates: ${templates(devRoot).join(", ")}`));
       console.log(await scaffold(devRoot, template, name, { idea, github }));
     },
   },
-  daily: { help: "daily  sync ทุกตัว + ปิด run ที่ merge แล้ว (+ clean cache เมื่อ autoClean=on) + backup journal, notes, profile + ร่าง plan ให้ todo ที่ถึง due + แจ้งเตือนสรุปเช้า", run: daily },
+  daily: { help: tr("daily  sync ทุกตัว + ปิด run ที่ merge แล้ว (+ clean cache เมื่อ autoClean=on) + backup journal, notes, profile + ร่าง plan ให้ todo ที่ถึง due + แจ้งเตือนสรุปเช้า", "daily  sync everything + close merged runs (+ clean caches when autoClean=on) + back up journal, notes and profile + draft plans for todos that are due + the morning notification"), run: daily },
   clean: {
-    help: "clean [--dry]  ลบของที่สร้างใหม่ได้ (node_modules ฯลฯ ใน repo ที่ไม่แตะ 14 วัน, cache, run เก่า)",
+    help: tr("clean [--dry]  ลบของที่สร้างใหม่ได้ (node_modules ฯลฯ ใน repo ที่ไม่แตะ 14 วัน, cache, run เก่า)", "clean [--dry]  delete what can be built again (node_modules and the like in repos untouched for 14 days, caches, old runs)"),
     run: async (args) => console.log(await clean(args.includes("--dry"), loadProfile().devRoot, "all")),
   },
-  machines: { help: "machines [join <url> [--main]]  sync ตัวตน โน้ต และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม)", run: machines },
-  sync: { help: "sync [collector...]  รัน collector ที่เปิดและถึงรอบ (หรือที่ระบุชื่อ)", run: sync },
+  machines: { help: tr("machines [join <url> [--main]]  sync ตัวตน โน้ต และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม)", "machines [join <url> [--main]]  sync identity, notes and journal with the other computers through the backup repo now, and list them · join: connect this computer to data that exists (--main when it replaces the old main computer)"), run: machines },
+  sync: { help: tr("sync [collector...]  รัน collector ที่เปิดและถึงรอบ (หรือที่ระบุชื่อ)", "sync [collector...]  run the collectors that are on and due (or the ones named)"), run: sync },
   brief: {
-    help: "brief  สรุปสถานะสั้นสำหรับเริ่ม session",
+    help: tr("brief  สรุปสถานะสั้นสำหรับเริ่ม session", "brief  a short status to start a session with"),
     run: async () => {
       const profile = readProfile();
-      if (!profile) return console.log("# twin · ยังไม่ได้ setup\nรัน `bun twin.ts setup` ในเทอร์มินัลก่อน แล้วเปิด claude ใหม่");
+      if (!profile) return console.log(tr("# twin · ยังไม่ได้ setup\nรัน `bun twin.ts setup` ในเทอร์มินัลก่อน แล้วเปิด claude ใหม่", `# twin · not set up yet\nRun \`bun twin.ts setup\` in a terminal first, then open claude again`));
       const enabled = await enabledCollectors(profile);
       for (const name of enabled) if ((await loadCollector(name)).refreshOnBrief) await runCollector(name, profile);
       const fragments = readFragments(enabled);
@@ -725,7 +725,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   audit: {
-    help: "audit [steps [--since YYYY-MM-DD]]  นับสัญญาณ 7 วันว่าเข้มไปหรืออ่อนไปตรงไหน · steps: worker ลงขั้นของ playbook ครบไหม ข้ามขั้นไหนบ่อย ตั้งแต่วันที่ให้ (ไม่ใส่ = 7 วัน)",
+    help: tr("audit [steps [--since YYYY-MM-DD]]  นับสัญญาณ 7 วันว่าเข้มไปหรืออ่อนไปตรงไหน · steps: worker ลงขั้นของ playbook ครบไหม ข้ามขั้นไหนบ่อย ตั้งแต่วันที่ให้ (ไม่ใส่ = 7 วัน)", "audit [steps [--since YYYY-MM-DD]]  count 7 days of signs of being too strict or too loose · steps: whether workers list every playbook step and which they skip most, since the date given (7 days without one)"),
     run: async (args) => {
       if (args[0] === "steps") {
         console.log(stepsCmd(args.slice(1)));
@@ -735,63 +735,63 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       console.log(readFileSync(join(ROOT, "state/audit/index.md"), "utf8"));
     },
   },
-  dispatch: { help: "dispatch <project> <slug> < brief  ส่งงานให้ worker ทำใน worktree ของ project นั้น", run: dispatch },
-  runs: { help: "runs [id]  งานที่ส่งไปและสถานะ", run: runs },
+  dispatch: { help: tr("dispatch <project> <slug> < brief  ส่งงานให้ worker ทำใน worktree ของ project นั้น", "dispatch <project> <slug> < brief  send a job to a worker in a worktree of that project"), run: dispatch },
+  runs: { help: tr("runs [id]  งานที่ส่งไปและสถานะ", "runs [id]  jobs that were sent and where they stand"), run: runs },
   wait: {
-    help: "wait <id>  รอจนงานจบ turn แล้วพิมพ์ report (รันแบบ background)",
+    help: tr("wait <id>  รอจนงานจบ turn แล้วพิมพ์ report (รันแบบ background)", "wait <id>  wait for the job's turn to end, then print its report (run it in the background)"),
     run: async ([id]) => {
-      if (!id) throw new Error("ใช้: wait <id>");
+      if (!id) throw new Error(tr("ใช้: wait <id>", "usage: wait <id>"));
       console.log(describe(await waitFor(id)));
     },
   },
-  followup: { help: "followup <id> [--owner] [--fix] [--approve gates] [--secret names] [--pick l1=B] [--take] <ข้อความ>  ส่ง turn ถัดไป (--owner เมื่อส่งต่อคำที่เจ้าของสั่งหรือเลือกแล้ว ไม่ใช่ตัดสินแทน; --fix เมื่อเจ้าของส่งงานกลับไปแก้เพราะผลผิด; อนุมัติ gate เฉพาะ turn นั้น; --secret เพิ่ม secret ให้งานตั้งแต่ turn นี้; --pick แบบที่เจ้าของเลือกให้ส่วนที่ ล็อก ไว้ ซ้ำได้ ผสมได้ด้วย + เช่น l1=A+C; --take รับงานของ session อื่น)", run: followupCmd },
+  followup: { help: tr("followup <id> [--owner] [--fix] [--approve gates] [--secret names] [--pick l1=B] [--take] <ข้อความ>  ส่ง turn ถัดไป (--owner เมื่อส่งต่อคำที่เจ้าของสั่งหรือเลือกแล้ว ไม่ใช่ตัดสินแทน; --fix เมื่อเจ้าของส่งงานกลับไปแก้เพราะผลผิด; อนุมัติ gate เฉพาะ turn นั้น; --secret เพิ่ม secret ให้งานตั้งแต่ turn นี้; --pick แบบที่เจ้าของเลือกให้ส่วนที่ ล็อก ไว้ ซ้ำได้ ผสมได้ด้วย + เช่น l1=A+C; --take รับงานของ session อื่น)", "followup <id> [--owner] [--fix] [--approve gates] [--secret names] [--pick l1=B] [--take] <message>  send the next turn (--owner when passing on what the owner ordered or picked, not a decision made for them; --fix when the owner sends the job back because the result is wrong; a gate is approved for that turn only; --secret gives the job a secret from this turn on; --pick the option the owner chose for a locked part, repeatable, mixed with + such as l1=A+C; --take takes over another session's job)"), run: followupCmd },
   told: {
-    help: "told <id> <turn>  จดว่าแชทที่ส่งงานรู้แล้วว่าเจ้าของตอบ turn นี้จากหน้าเว็บ (แถบใช้เอง)",
+    help: tr("told <id> <turn>  จดว่าแชทที่ส่งงานรู้แล้วว่าเจ้าของตอบ turn นี้จากหน้าเว็บ (แถบใช้เอง)", "told <id> <turn>  note that the chat which sent the job knows the owner answered this turn on the web page (used by the band)"),
     run: async ([id, turn]) => {
-      if (!id || !/^[1-9]\d{0,5}$/.test(turn ?? "")) throw new Error("ใช้: told <id> <turn>");
+      if (!id || !/^[1-9]\d{0,5}$/.test(turn ?? "")) throw new Error(tr("ใช้: told <id> <turn>", "usage: told <id> <turn>"));
       markTold(id, Number(turn));
     },
   },
-  close: { help: "close <id> [--owner] [--discard] [--stop] [--take]  ลบ worktree + branch local ของงาน (--owner เมื่อเจ้าของสั่งปิด)", run: closeCmd },
+  close: { help: tr("close <id> [--owner] [--discard] [--stop] [--take]  ลบ worktree + branch local ของงาน (--owner เมื่อเจ้าของสั่งปิด)", "close <id> [--owner] [--discard] [--stop] [--take]  delete the job's worktree and local branch (--owner when the owner said to close it)"), run: closeCmd },
   take: {
-    help: "take <id>  ย้ายงานของ session อื่นมาเป็นของ session นี้",
+    help: tr("take <id>  ย้ายงานของ session อื่นมาเป็นของ session นี้", "take <id>  move another session's job to this session"),
     run: async ([id]) => {
-      if (!id) throw new Error("ใช้: take <id>");
-      if (!thisSession()) throw new Error("ใช้ take ได้จากใน session ของ Claude Code เท่านั้น (ไม่พบ CLAUDE_CODE_SESSION_ID)");
+      if (!id) throw new Error(tr("ใช้: take <id>", "usage: take <id>"));
+      if (!thisSession()) throw new Error(tr("ใช้ take ได้จากใน session ของ Claude Code เท่านั้น (ไม่พบ CLAUDE_CODE_SESSION_ID)", "take works only inside a Claude Code session (no CLAUDE_CODE_SESSION_ID)"));
       claim(id, true);
-      console.log(`${id} เป็นของ session นี้แล้ว`);
+      console.log(tr(`${id} เป็นของ session นี้แล้ว`, `${id} belongs to this session now`));
     },
   },
   handle: {
-    help: "handle <id> <ทำอะไรอยู่>  บอก band ว่า session นี้รับงานที่รอคำตอบไปจัดการเอง (หายเองเมื่อมี turn ใหม่หรือเกิน 2 ชม.)",
+    help: tr("handle <id> <ทำอะไรอยู่>  บอก band ว่า session นี้รับงานที่รอคำตอบไปจัดการเอง (หายเองเมื่อมี turn ใหม่หรือเกิน 2 ชม.)", "handle <id> <what you are doing>  tell the band this session is dealing with a job that waits for an answer (ends by itself on a new turn or after 2 hours)"),
     run: async ([id, ...note]) => {
-      if (!id || !note.length) throw new Error("ใช้: handle <id> <ทำอะไรอยู่>");
+      if (!id || !note.length) throw new Error(tr("ใช้: handle <id> <ทำอะไรอยู่>", "usage: handle <id> <what you are doing>"));
       handle(id, note.join(" "));
-      console.log(`${id} · band ย้ายไปช่องกำลังทำ จนกว่าจะมี turn ใหม่หรือครบ 2 ชม.`);
+      console.log(tr(`${id} · band ย้ายไปช่องกำลังทำ จนกว่าจะมี turn ใหม่หรือครบ 2 ชม.`, `${id} · the band shows it as in progress until a new turn, or for 2 hours`));
     },
   },
   _whatsnew: {
-    help: "_whatsnew <before> <after> <upstream>  (ภายใน) update เรียกหลังดึงโค้ดใหม่ ให้โค้ดรุ่นใหม่เป็นคนบอกว่าขยับจากรุ่นไหนไปรุ่นไหนและเปลี่ยนอะไร",
+    help: tr("_whatsnew <before> <after> <upstream>  (ภายใน) update เรียกหลังดึงโค้ดใหม่ ให้โค้ดรุ่นใหม่เป็นคนบอกว่าขยับจากรุ่นไหนไปรุ่นไหนและเปลี่ยนอะไร", "_whatsnew <before> <after> <upstream>  (internal) called by update after new code arrives, so the new code says which version it moved from and to, and what changed"),
     run: async ([before, after, upstream]) => {
-      if (!before || !after || !upstream) throw new Error("ใช้: _whatsnew <before> <after> <upstream>");
+      if (!before || !after || !upstream) throw new Error(tr("ใช้: _whatsnew <before> <after> <upstream>", "usage: _whatsnew <before> <after> <upstream>"));
       for (const l of await whatsNew(before, after, upstream)) console.log(l);
     },
   },
   _drain: {
-    help: "_drain <id> [turn ที่เพิ่งจบ]  (ภายใน) ส่ง followup ที่เข้าคิวไว้เป็น turn ถัดไป ถ้ายังไม่มี turn ใหม่กว่านั้นเริ่มไปแล้ว",
+    help: tr("_drain <id> [turn ที่เพิ่งจบ]  (ภายใน) ส่ง followup ที่เข้าคิวไว้เป็น turn ถัดไป ถ้ายังไม่มี turn ใหม่กว่านั้นเริ่มไปแล้ว", "_drain <id> [the turn that ended]  (internal) send queued followups as the next turn, unless a newer turn has started"),
     run: async ([id, ended]) => {
-      if (ended !== undefined && !/^\d+$/.test(ended)) throw new Error("ใช้: _drain <id> [turn ที่เพิ่งจบ เป็นตัวเลข]");
+      if (ended !== undefined && !/^\d+$/.test(ended)) throw new Error(tr("ใช้: _drain <id> [turn ที่เพิ่งจบ เป็นตัวเลข]", "usage: _drain <id> [the turn that ended, a number]"));
       if (id) await drain(id, ended === undefined ? undefined : Number(ended));
     },
   },
   _clickcheck: {
-    help: "_clickcheck <id>  (ภายใน) แก้ UI แต่ไม่ได้กด หรือแก้ code แต่ไม่ได้ลอง input → เข้าคิว turn ให้ตรวจ",
+    help: tr("_clickcheck <id>  (ภายใน) แก้ UI แต่ไม่ได้กด หรือแก้ code แต่ไม่ได้ลอง input → เข้าคิว turn ให้ตรวจ", "_clickcheck <id>  (internal) UI changed with no click, or code changed with no input tried → queue a turn to check"),
     run: async ([id]) => {
       if (id) queueChecks(id);
     },
   },
   _verify: {
-    help: "_verify <id> <turn>  (ภายใน) ผู้ตรวจอิสระ context ใหม่ตัดสินทีละข้อของ run หลัง turn ที่ ledger ครบ เขียน verify.json (โหมด observe ไม่บล็อก)",
+    help: tr("_verify <id> <turn>  (ภายใน) ผู้ตรวจอิสระ context ใหม่ตัดสินทีละข้อของ run หลัง turn ที่ ledger ครบ เขียน verify.json (โหมด observe ไม่บล็อก)", "_verify <id> <turn>  (internal) an independent verifier with a fresh context judges each ask of the run after a turn with a full ledger and writes verify.json (observes, does not block)"),
     run: async ([id, turn, flag]) => {
       if (!id || !turn) return;
       if (flag === "--mark") markVerify(id, Number(turn));
@@ -799,27 +799,27 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   _done: {
-    help: "_done <id>  (ภายใน) แจ้งเตือนเมื่อ worker จบ turn",
+    help: tr("_done <id>  (ภายใน) แจ้งเตือนเมื่อ worker จบ turn", "_done <id>  (internal) notify when a worker ends its turn"),
     run: async ([id]) => {
       if (id) await notifyDone(id);
       await runCollector("runs", loadProfile());
     },
   },
   todo: {
-    help: "todo  ทุกอย่างที่ค้าง เรียงตามความสำคัญ (ลำดับเดียวกับ brief)",
+    help: tr("todo  ทุกอย่างที่ค้าง เรียงตามความสำคัญ (ลำดับเดียวกับ brief)", "todo  everything pending, most important first (same order as the brief)"),
     run: async () => {
       const fragments = readFragments(await enabledCollectors(loadProfile()));
       console.log(renderTodo(fragments, new Date(), viewer(thisSession(), fragments)));
     },
   },
   eval: {
-    help: "eval [--again] · eval before · eval full · eval triggers [--reps n] [--again]  ราวกั้นชั้นเร็ว (~1 นาที) ก่อน commit improve: · before เก็บผล fixture ก่อนแก้ · full ชุดเต็มหลายรอบ เทียบกับครั้งก่อน (นานหลายสิบนาที รันเมื่ออยากรู้) · triggers ส่งประโยคใน profile/evals/triggers.json ให้ claude -p แล้วดูว่าเรียก skill ถูกตัวไหม (ใช้ผลเก่าจนกว่า description จะเปลี่ยน)",
+    help: tr("eval [--again] · eval before · eval full · eval triggers [--reps n] [--again]  ราวกั้นชั้นเร็ว (~1 นาที) ก่อน commit improve: · before เก็บผล fixture ก่อนแก้ · full ชุดเต็มหลายรอบ เทียบกับครั้งก่อน (นานหลายสิบนาที รันเมื่ออยากรู้) · triggers ส่งประโยคใน profile/evals/triggers.json ให้ claude -p แล้วดูว่าเรียก skill ถูกตัวไหม (ใช้ผลเก่าจนกว่า description จะเปลี่ยน)", "eval [--again] · eval before · eval full · eval triggers [--reps n] [--again]  the fast guardrail (about 1 minute) before an improve commit · before: keep fixture results from before the change · full: the whole set several times, against the last one (tens of minutes; run it when you want to know) · triggers: send the sentences in profile/evals/triggers.json to claude -p and see whether the right skill is used (reuses old results until a description changes)"),
     run: async ([sub, ...rest]) => {
       if (sub === "before") return console.log(await evalBefore());
       if (sub === "full") return console.log(await evalFull());
       if (sub === "triggers") return console.log(await evalTriggers(rest));
       if (sub === "gate") {
-        if (!rest[0]) throw new Error("ใช้: eval gate <ไฟล์ข้อความ commit> (commit-msg hook)");
+        if (!rest[0]) throw new Error(tr("ใช้: eval gate <ไฟล์ข้อความ commit> (commit-msg hook)", "usage: eval gate <commit message file> (commit-msg hook)"));
         const trailer = await evalGate(rest[0]);
         if (trailer) console.log(trailer);
         return;
@@ -828,12 +828,12 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   web: {
-    help: "web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Growth, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C",
+    help: tr("web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Growth, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C", "web [--open | --stop | --port <n>]  twin's web page on this computer (Live, Projects, Notes, Growth, Profile): --open opens it in a browser and stops the server once no page has been open for 30 minutes, --stop stops it now, nothing = print the address and run until Ctrl+C"),
     run: web,
   },
-  guard: { help: "guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", run: guard },
-  "note-check": { help: "note-check  PostToolUse hook: ตรวจรูปแบบโน้ตที่เพิ่งเขียน แล้วบอก agent ว่าต้องแก้ตรงไหน", run: noteCheck },
-  "band-hook": { help: "band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", run: bandHook },
+  guard: { help: tr("guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", "guard  PreToolUse hook: stops writes to state/ runs/ journal/ profile/twin.json and other projects"), run: guard },
+  "note-check": { help: tr("note-check  PostToolUse hook: ตรวจรูปแบบโน้ตที่เพิ่งเขียน แล้วบอก agent ว่าต้องแก้ตรงไหน", "note-check  PostToolUse hook: checks the shape of a note just written and tells the agent what to fix"), run: noteCheck },
+  "band-hook": { help: tr("band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", "band-hook  UserPromptSubmit hook: the band's buttons (Answer, Approve, Take) go to the run by themselves, without waiting for the agent"), run: bandHook },
 };
 
 const mine = () => ownerFiles("commands", Object.keys(COMMANDS));
@@ -846,29 +846,29 @@ async function help(): Promise<string> {
     ...loaded.map((l) => (l.ok ? `bun twin.ts ${l.name}${l.command.usage ? ` ${l.command.usage}` : ""}  ${l.command.help}` : `⚠ bun twin.ts ${l.name}  ${l.why}`)),
     ...owner.problems.map((p) => `⚠ ${p}`),
   ];
-  return [...engine, ...(lines.length ? ["", "คำสั่งของคุณเอง (profile/commands/):", ...lines] : [])].join("\n");
+  return [...engine, ...(lines.length ? ["", tr("คำสั่งของคุณเอง (profile/commands/):", "Your own commands (profile/commands/):"), ...lines] : [])].join("\n");
 }
 
 async function main(cmd: string | undefined, args: string[]) {
   if (cmd === "--version" || cmd === "-v") return console.log(VERSION);
-  if (READ_ROOT !== null && cmd !== "web") throw new Error(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`);
+  if (READ_ROOT !== null && cmd !== "web") throw new Error(tr(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`, "TWIN_READ_ROOT is read only and works only with bun twin.ts web"));
   const engine = cmd ? COMMANDS[cmd] : undefined;
   if (engine) {
-    if (mine().problems.some((p) => p.startsWith(`profile/commands/${cmd}.ts `))) console.error(`⚠ profile/commands/${cmd}.ts ชื่อซ้ำกับคำสั่งของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`);
+    if (mine().problems.some((p) => p.startsWith(`profile/commands/${cmd}.ts `))) console.error(tr(`⚠ profile/commands/${cmd}.ts ชื่อซ้ำกับคำสั่งของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`, `⚠ profile/commands/${cmd}.ts has the name of an engine command, so the engine's is used: rename the file`));
     return engine.run(args);
   }
   const file = cmd ? mine().files.get(cmd) : undefined;
   if (!cmd) return console.log(await help());
   if (!file) {
-    console.log(`ไม่รู้จักคำสั่ง ${cmd}\n\n${await help()}`);
+    console.log(tr(`ไม่รู้จักคำสั่ง ${cmd}\n\n${await help()}`, `Unknown command ${cmd}\n\n${await help()}`));
     process.exit(1);
   }
   const loaded = await loadOwnerCommand(cmd, file);
-  if (!loaded.ok) throw new Error(`คำสั่ง ${cmd} ใช้ไม่ได้: ${loaded.why}`);
+  if (!loaded.ok) throw new Error(tr(`คำสั่ง ${cmd} ใช้ไม่ได้: ${loaded.why}`, `the command ${cmd} does not work: ${loaded.why}`));
   try {
     await runOwnerCommand(loaded.command, args);
   } catch (e) {
-    throw new Error(`คำสั่ง ${cmd} (${relative(ROOT, file)}) ล้ม: ${e instanceof Error ? e.message : String(e)}`);
+    throw new Error(tr(`คำสั่ง ${cmd} (${relative(ROOT, file)}) ล้ม: ${e instanceof Error ? e.message : String(e)}`, `the command ${cmd} (${relative(ROOT, file)}) failed: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 

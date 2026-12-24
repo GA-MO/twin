@@ -21,15 +21,17 @@ project: <project name if it maps to one in state/projects/index.md>
 ---
 # <meeting title> · <date>
 
-## ตัดสินใจ
+## Decided
 - ...
-## action ของเจ้าของ
-- ... (due YYYY-MM-DD ถ้ามี)
-## action ของคนอื่น
+## The owner's actions
+- ... (due YYYY-MM-DD if there is one)
+## Others' actions
 - <role, not personal names> ...
-## ยังไม่ชัด
+## Unclear
 - ...
 ```
+
+Write the note in the owner's language, headings included; in Thai they are `ตัดสินใจ`, `action ของเจ้าของ`, `action ของคนอื่น`, `ยังไม่ชัด`.
 
 Set `status: done` once every action of the owner's has its own todo or run.
 

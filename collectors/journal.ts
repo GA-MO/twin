@@ -3,6 +3,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
+import { tr } from "../lib/lang.ts";
 import { joinedDate, journalName, readMachine } from "../lib/machine.ts";
 import { firstSegment, inside } from "../lib/paths.ts";
 import { SKIP_PREFIX, redact } from "../lib/transcript.ts";
@@ -97,13 +98,13 @@ async function collectCommits(days: Map<string, Day>, since: Date, devRoot: stri
 function renderDay(date: string, day: Day): string {
   const projects = [...day.entries()].sort((a, b) => b[1].prompts.length + b[1].commits.length - (a[1].prompts.length + a[1].commits.length));
   const out = [`# ${date}`, ""];
-  if (!day.size) out.push("(ไม่มีกิจกรรม)", "");
+  if (!day.size) out.push(tr("(ไม่มีกิจกรรม)", "(no activity)"), "");
   for (const [project, { prompts, commits }] of projects) {
     out.push(`## ${project} · ${prompts.length} prompts · ${commits.length} commits`);
     for (const c of commits.sort((a, b) => +a.at - +b.at)) out.push(`- ${hhmm(c.at)} commit: ${redact(c.subject)}`);
     const sorted = prompts.sort((a, b) => +a.at - +b.at);
     for (const p of sorted.slice(0, MAX_PROMPTS_PER_PROJECT)) out.push(`- ${hhmm(p.at)} ${redact(p.text.replace(/\s+/g, " ")).slice(0, PROMPT_CHARS)}`);
-    if (sorted.length > MAX_PROMPTS_PER_PROJECT) out.push(`- … อีก ${sorted.length - MAX_PROMPTS_PER_PROJECT} prompts`);
+    if (sorted.length > MAX_PROMPTS_PER_PROJECT) out.push(`- … ${tr(`อีก ${sorted.length - MAX_PROMPTS_PER_PROJECT} prompts`, `${sorted.length - MAX_PROMPTS_PER_PROJECT} more prompts`)}`);
     out.push("");
   }
   return out.join("\n");
@@ -127,7 +128,7 @@ export default defineCollector({
   defaultOn: true,
   async run({ now, profile }) {
     const { claudeCode, claudeCodeDir, git } = profile.sources;
-    if (!claudeCode && !git) return { kind: "off", why: "เจ้าของยังไม่ได้ยินยอมให้อ่าน prompt หรือ commit: ให้ตอน onboard หรือ bun twin.ts consent claudeCode on / bun twin.ts consent git on" };
+    if (!claudeCode && !git) return { kind: "off", why: tr("เจ้าของยังไม่ได้ยินยอมให้อ่าน prompt หรือ commit: ให้ตอน onboard หรือ bun twin.ts consent claudeCode on / bun twin.ts consent git on", "the owner has not agreed to prompts or commits being read: agree during onboard, or with bun twin.ts consent claudeCode on / bun twin.ts consent git on") };
     const dates = Array.from({ length: BACKFILL_DAYS + 1 }, (_, i) => {
       const d = new Date(now);
       d.setDate(d.getDate() - i);
@@ -142,6 +143,6 @@ export default defineCollector({
     if (claudeCode) await collectPrompts(days, since, profile.devRoot, claudeCodeDir);
     if (git) await collectCommits(days, since, profile.devRoot);
     const files = Object.fromEntries(wanted.map((d) => [journalName(d, machine), renderDay(d, days.get(d) ?? new Map())]));
-    return { kind: "ok", files, brief: [dayLine("วันนี้", days.get(today)), dayLine("เมื่อวาน", days.get(yesterday))].join("\n"), items: [] };
+    return { kind: "ok", files, brief: [dayLine(tr("วันนี้", "today"), days.get(today)), dayLine(tr("เมื่อวาน", "yesterday"), days.get(yesterday))].join("\n"), items: [] };
   },
 });

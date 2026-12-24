@@ -33,7 +33,7 @@ function detectDevRoot(): string | null {
   return DEV_CANDIDATES.map((d) => join(HOME, d)).find((p) => existsSync(p)) ?? null;
 }
 
-export const skeleton = (name: string) => `---
+const thaiSkeleton = (name: string) => `---
 name: ${name}-mode
 description: "ตัวตนของเจ้าของ ${name}: ${name} ตัดสินใจ คุย และทำงานแทนเขาอย่างไร โหลดเต็มเข้าทุก session ผ่าน CLAUDE.md (state/mode.md) จึงไม่ต้องเรียกเป็น skill"
 disable-model-invocation: true
@@ -47,6 +47,23 @@ ${name} ยังไม่รู้จักเจ้าของ: ยังไ�
 - จนกว่าจะ onboard ทุกเรื่องอยู่ขั้น 1: แนะนำได้อย่างเดียว ห้ามทำสิ่งที่คนอื่นเห็นหรือย้อนกลับไม่ได้ในนามเจ้าของ
 - ตอบภาษาเดียวกับที่เจ้าของพิมพ์ สั้น และให้คำแนะนำเดียวเมื่อมีทางเลือก
 `;
+
+const englishSkeleton = (name: string) => `---
+name: ${name}-mode
+description: "Who the owner of ${name} is: how ${name} decides, talks and works for them. Loaded in full into every session through CLAUDE.md (state/mode.md), so it is never called as a skill"
+disable-model-invocation: true
+---
+
+# ${name}-mode
+
+${name} does not know its owner yet: not onboarded
+
+- In every session while this file is still like this, invite the owner to type \`onboard\` in the repo of ${name} before anything else (about 20-30 minutes, one question at a time)
+- Until then everything is at step 1: suggest only. Never do anything other people see, or that cannot be undone, in the owner's name
+- Reply in the language the owner types, short, with one recommendation when there is a choice
+`;
+
+export const skeleton = (name: string) => tr(thaiSkeleton(name), englishSkeleton(name));
 
 const SCOPES = ["global", "project"] as const;
 export type Scope = (typeof SCOPES)[number];
@@ -136,7 +153,7 @@ function installOwnerSkills(agent: string, scope: Scope): string[] {
 
 export const skillNotices = (agent: string, scope: Scope) =>
   ownerSkillStates(agent, scope).flatMap((s) =>
-    s.state === "unlinked" ? [`skill ${s.skill} ยังไม่ได้ลิงก์ให้ Claude Code เห็น: รัน bun twin.ts setup`] : s.state === "taken" ? [`skill ${s.skill} ชื่อซ้ำกับ skill ที่มีอยู่แล้ว: เปลี่ยนชื่อโฟลเดอร์ใน profile/skills/`] : [],
+    s.state === "unlinked" ? [tr(`skill ${s.skill} ยังไม่ได้ลิงก์ให้ Claude Code เห็น: รัน bun twin.ts setup`, `the skill ${s.skill} is not linked, so Claude Code cannot see it: run bun twin.ts setup`)] : s.state === "taken" ? [tr(`skill ${s.skill} ชื่อซ้ำกับ skill ที่มีอยู่แล้ว: เปลี่ยนชื่อโฟลเดอร์ใน profile/skills/`, `the skill ${s.skill} has the name of one that exists: rename its folder in profile/skills/`)] : [],
   );
 
 const HookCommand = z.looseObject({ type: z.string(), command: z.string().optional() });

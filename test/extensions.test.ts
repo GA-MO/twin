@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { sandbox, type Sandbox } from "./harness.ts";
+import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
 
 let s: Sandbox;
 
@@ -47,6 +47,11 @@ test("a broken command file fails alone with its file and line, and every other 
   expect(list.out).toContain("⚠ bun twin.ts shape  profile/commands/shape.ts ต้อง export default defineCommand");
   expect(list.out).toContain("profile/commands/Bad Name.ts ชื่อไฟล์ต้องเป็น a-z 0-9 -");
   expect(list.out).not.toContain("_util");
+  const english = s.twin([], "", { TWIN_LANG: "en" }).out;
+  expect(english).toContain("profile/commands/bad.ts:3 cannot be loaded");
+  expect(english).toContain("profile/commands/shape.ts must export default defineCommand");
+  expect(english).toContain("run must be a function");
+  expect(english).toContain("profile/commands/Bad Name.ts: the file name may use only a-z 0-9 -");
   const bad = s.twin(["bad"]);
   expect(bad.code).toBe(1);
   expect(bad.err).toContain("profile/commands/bad.ts:3");
@@ -201,4 +206,30 @@ test("backup keeps the owner's commands, collectors and skills, and the checked-
   const tree = s.git(s.repo, "ls-tree", "-r", "--name-only", "refs/twin/backup");
   for (const f of ["profile/commands/hello.ts", "profile/collectors/x.ts", "profile/skills/foo/SKILL.md"]) expect(tree).toContain(f);
   expect(s.git(s.repo, "status", "--porcelain")).toBe("");
+}, 120_000);
+
+test("a new project's plan is written in the owner's language, and its next step is found whichever language it is in", () => {
+  const dev = join(s.work, "dev");
+  const template = join(dev, "tiny-template");
+  mkdirSync(template, { recursive: true });
+  writeFileSync(join(template, "readme.md"), "x\n");
+  s.git(template, "init", "-q", "-b", "main");
+  s.git(template, "add", "-A");
+  s.git(template, "commit", "-q", "-m", "start");
+  expect(s.twin(["profile", `devRoot=${dev}`]).code).toBe(0);
+  const made = s.twin(["new", "tiny-template", "shop"], "", { ...GIT_ID, TWIN_LANG: "en" });
+  expect(made.err).toBe("");
+  expect(made.out).toContain("from tiny-template · branches main + develop · plan docs/plans/shop.md");
+  expect(s.twin(["new", "tiny-template", "kafe"], "", GIT_ID).code).toBe(0);
+  const plan = readFileSync(join(dev, "shop/docs/plans/shop.md"), "utf8");
+  expect(plan).toContain("Started from tiny-template\n\n## Goal\n\n(not written yet)\n\n## Status (updated ");
+  expect(plan + made.out).not.toMatch(/\p{Script=Thai}/u);
+  const next = (written: string, read: string): unknown => {
+    expect(s.twin(["sync", "projects"], "", { TWIN_LANG: written }).code).toBe(0);
+    const r = Bun.spawnSync([process.execPath, "-e", 'console.log(JSON.stringify(Object.fromEntries((await import("./lib/repos.ts")).readPlanNext())))'], { cwd: s.repo, env: { ...process.env, HOME: s.home, TWIN_LANG: read } });
+    return JSON.parse(r.stdout.toString());
+  };
+  const steps = { shop: "a walking skeleton with the first flow in the Flow list, then one flow at a time in order", kafe: "walking skeleton ด้วย flow แรกของ Flow list แล้วทีละ flow ตามลำดับ" };
+  expect(next("en", "th")).toMatchObject(steps);
+  expect(next("th", "en")).toMatchObject(steps);
 }, 120_000);

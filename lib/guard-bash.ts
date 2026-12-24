@@ -1,3 +1,5 @@
+import { tr } from "./lang.ts";
+
 type Word = { text: string; glob: boolean; vars: string[] };
 
 const DELETERS = new Set(["rm", "rmdir", "trash", "unlink"]);
@@ -18,8 +20,10 @@ const REMOVES_SOURCE = /(?<!should_)remove_source_branch["']?\s*[:=]\s*true/;
 
 export const BROWSER_TOOLS = /^mcp__(Claude_Browser|claude-in-chrome|plugin_playwright_playwright)__/;
 
-export const BROWSER_REASON =
-  "profile ใช้ Baton เป็น browser: เปิดและตรวจหน้าเว็บด้วย Baton (skill baton) ซึ่งเป็น Chrome ที่ login อยู่ ไม่ใช้ browser ของ Claude";
+export const BROWSER_REASON = tr(
+  "profile ใช้ Baton เป็น browser: เปิดและตรวจหน้าเว็บด้วย Baton (skill baton) ซึ่งเป็น Chrome ที่ login อยู่ ไม่ใช้ browser ของ Claude",
+  "The profile uses Baton as the browser: open and check pages with Baton (skill baton), the Chrome that is signed in, not Claude's own browser",
+);
 
 function withoutHeredocs(command: string): string {
   const out: string[] = [];
@@ -167,11 +171,11 @@ const count = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].len
 export function bashDenial(command: string): string | null {
   const target = denialOf(command);
   if (target)
-    return `ลบด้วย glob หรือตัวแปรที่ไม่รู้ค่าไม่ได้ (${target}): ลบตาม path ที่จดไว้ตอนสร้าง เขียนเต็มทีละ path และ ls ดูก่อนลบ เพราะ glob เคยลบ transcript ของ run อื่นที่กู้ไม่ได้`;
+    return tr(`ลบด้วย glob หรือตัวแปรที่ไม่รู้ค่าไม่ได้ (${target}): ลบตาม path ที่จดไว้ตอนสร้าง เขียนเต็มทีละ path และ ls ดูก่อนลบ เพราะ glob เคยลบ transcript ของ run อื่นที่กู้ไม่ได้`, `Do not delete with a glob or a variable of unknown value (${target}): delete by the paths you noted when you created them, each written in full, and ls them first. A glob once deleted another run's transcript for good`);
   if (!SENDS.test(command)) return null;
   if ([...command.matchAll(MR_BODY)].some((m) => LONG_LIVED_SOURCE.test(m[0]) && REMOVES_SOURCE.test(m[0])))
-    return "MR ที่ source เป็น develop, uat, sit หรือ main ต้องส่ง remove_source_branch: false ไม่ใช่ true เพราะ GitLab จะลบ branch นั้นหลัง merge";
+    return tr("MR ที่ source เป็น develop, uat, sit หรือ main ต้องส่ง remove_source_branch: false ไม่ใช่ true เพราะ GitLab จะลบ branch นั้นหลัง merge", "An MR whose source is develop, uat, sit or main must send remove_source_branch: false, not true, because GitLab deletes that branch after the merge");
   if (count(command, MR_MERGE) > count(command, KEEPS_SOURCE))
-    return "merge MR ทุกครั้งต้องส่ง should_remove_source_branch (นับต่อการเรียก merge แต่ละครั้ง): false เมื่อ source เป็น develop, uat, sit หรือ main เพราะ project ที่ตั้งลบ source หลัง merge เคยลบ develop ทิ้ง";
+    return tr("merge MR ทุกครั้งต้องส่ง should_remove_source_branch (นับต่อการเรียก merge แต่ละครั้ง): false เมื่อ source เป็น develop, uat, sit หรือ main เพราะ project ที่ตั้งลบ source หลัง merge เคยลบ develop ทิ้ง", "Every MR merge must send should_remove_source_branch (counted per merge call): false when the source is develop, uat, sit or main, because a project set to delete the source after a merge once deleted develop");
   return null;
 }

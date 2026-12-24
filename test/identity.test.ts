@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseCoverage, renderIdentity, starterCoverage, todaysQuestions, type CoverageRow } from "../lib/identity.ts";
 import { cueOf, importLine, quotes, tailLine } from "../lib/mode.ts";
+import { sandbox } from "./harness.ts";
 
 test("the starter coverage lists every layer and reads back as unknown", () => {
   const { rows, problems } = parseCoverage(starterCoverage());
@@ -58,3 +61,29 @@ test("every session loads each red line, level and rule, and only the files keep
   expect(text).not.toMatch(/WHY-|SRC-/);
   expect(renderIdentity({ redLines: [], autonomy: [], rules: [], coverage: [], problems: [] })).toBe("");
 });
+
+test("an owner who writes English is asked to go on with onboard, asked one more thing a day, and has their history summed up in English", () => {
+  const sb = sandbox("twin-identity-en-");
+  try {
+    const env = { TWIN_LANG: "en" };
+    const profile = (onboarded: string | null) => sb.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: false }, collectors: {}, radar: null, onboarded }));
+    const file = (path: string) => readFileSync(join(sb.repo, path), "utf8");
+    profile(null);
+    sb.write("profile/interview.md", "# onboard 2026-12-01\nAnswer: one\nตอบ: two\nAnswer:\n");
+    sb.twin(["sync", "onboard"], "", env);
+    expect(file("state/onboard/index.md")).toBe("onboard is not finished (2 answered): answer the last question, or type onboard\n");
+    profile("2026-12-01");
+    sb.write("profile/coverage.md", "| Layer | Topic | Confidence | Evidence | Last asked |\n|---|---|---|---|---|\n| Tools | chat | 0 | 0 | - |\n");
+    sb.twin(["sync", "onboard"], "", env);
+    expect(file("state/onboard/index.md")).toContain('nok would like to know 1 more thing about you: Tools/chat · type "ask me more"');
+    sb.write("../home/.claude/projects/p/a.jsonl", JSON.stringify({ type: "user", timestamp: new Date().toISOString(), cwd: "/work/shop", message: { content: "fix the save button" } }));
+    expect(sb.twin(["consent", "claudeCode", "on"], "", env).code).toBe(0);
+    expect(sb.twin(["sync", "history"], "", env).out).toContain("history: ok");
+    const history = file("state/history/index.md");
+    expect(history).not.toMatch(/\p{Script=Thai}/u);
+    expect(history).toContain("Level: a little: interview first, with the history as supporting evidence");
+    expect(history).toContain("- claude-code: shop: 1");
+  } finally {
+    sb.remove();
+  }
+}, 60_000);

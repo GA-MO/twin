@@ -79,6 +79,27 @@ test("closing a job whose brief names a note says which line to add to it", () =
   expect(s.twin(["close", id]).out).toMatch(new RegExp(`## Story ของ notes/2026-11-01-save.md: - \\d{4}-\\d\\d-\\d\\d <ได้อะไร> · ${id}`));
 }, 120_000);
 
+test("an owner who writes English reads a close, its refusals and the note it writes in English", () => {
+  const en = (...args: string[]) => s.twin(args, "", { TWIN_LANG: "en" });
+  const thai = /\p{Script=Thai}/u;
+  s.write("notes/2026-11-02-shots/before.txt", "x");
+  s.write("notes/2026-11-02-save.md", "---\nkind: todo\n---\n# Save\n");
+  const id = idFrom(s.twin(["dispatch", project, "in-english"], BRIEF.replace("src/save.ts", "notes/2026-11-02-save.md, notes/2026-11-02-shots/before.txt, src/save.ts")).out);
+  expect(s.twin(["wait", id]).out).toContain("ทำแล้ว");
+  const closed = en("close", id);
+  expect(closed.out).toStartWith(`Closed ${id} · removed the worktree and the local branch`);
+  expect(closed.out).toContain("wrote a note for the attachments in notes/2026-11-02-shots/");
+  expect(closed.out).toMatch(new RegExp(`add to ## Story in notes/2026-11-02-save.md: - \\d{4}-\\d\\d-\\d\\d <what came of it> · ${id}`));
+  expect(closed.out).not.toMatch(thai);
+  const note = readFileSync(join(s.repo, "notes/2026-11-02-shots.md"), "utf8");
+  expect(note).toContain("# Attachments from proj: in-english\n\n1 file in notes/2026-11-02-shots/ used by these runs.");
+  expect(note).toContain(`Runs that use it:\n- ${id}`);
+  expect(note).not.toMatch(thai);
+  expect(en("close", id).out).toContain("Already closed");
+  expect(en("followup", id, "more").err).toContain("this run is closed");
+  expect(en("wait", "nothing-here").err).toContain("there is no run nothing-here: list them with bun twin.ts runs");
+}, 120_000);
+
 test("a worker commits as the project's git identity, whatever identity it copies from the log", () => {
   s.git(project, "config", "user.name", "Owner");
   s.git(project, "config", "user.email", "owner@example.com");

@@ -159,3 +159,32 @@ test("the prompt keeps the newest messages that fit the budget, in order", () =>
   expect(recent(ms, 10)).toEqual([]);
   expect(recent([], 100)).toEqual([]);
 });
+
+test("an owner who writes English is asked, answered and refused in English", () => {
+  dir = mkdtempSync(join(tmpdir(), "twin-patterns-"));
+  process.env.TWIN_LANG = "en";
+  try {
+    const base = { title: "Record a test video", count: 4, days: 3, project: null, quotes: [], members: [], example: "", steps: "", why: "", fired: null };
+    const ps: Proposal[] = [
+      { kind: "new", key: "new:a", as: "skill", ...base },
+      { kind: "new", key: "new:b", as: "command", ...base, project: "geno" },
+      { kind: "merge", key: "merge:a+b", a: "computer", b: "mac", score: 0.56 },
+      { kind: "unused", key: "unused:x", skill: "meeting", file: "x" },
+    ];
+    const entries = ps.map((p, i) => ({ n: i + 1, key: p.key, title: describe(p), members: [] }));
+    expect(entries.map((e) => e.title)).toEqual([
+      '"Record a test video" was asked for 4 times on 3 days and no skill takes it: make it a skill?',
+      '"Record a test video" was asked for 4 times on 3 days (geno) and no skill takes it: make it a command?',
+      "the descriptions of skills computer and mac overlap 56%: merge them into one?",
+      "skill meeting was not used once in 30 days: delete it or merge it with another?",
+    ]);
+    expect(briefOf(entries, []).brief).toEndWith("- 1 more in state/patterns/");
+    expect(() => decline("1", NOW, dir)).toThrow("no proposals yet");
+    writeFileSync(join(dir, "proposals.json"), JSON.stringify(entries));
+    expect(() => decline("9", NOW, dir)).toThrow("usage: patterns no <number 1-4 or key>");
+    expect(decline("4", NOW, dir, join(dir, "none.json"))).toBe(`Will not propose again: ${entries[3]?.title}`);
+    expect(decline("4", NOW, dir, join(dir, "none.json"))).toBe(`4 was already declined: ${entries[3]?.title}`);
+  } finally {
+    process.env.TWIN_LANG = "th";
+  }
+});

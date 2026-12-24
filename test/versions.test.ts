@@ -272,3 +272,29 @@ test("two computers list each other's versions, newest first, and a merge never 
   expect(identity(b, "restore", attempt!.hash, "--all", "--yes").code).toBe(0);
   expect(all(b)).toEqual(tried);
 }, 120_000);
+
+test("an owner who writes English reads the log, a diff and a restore in English, and may name an entry by its label in either language", () => {
+  const en = (...args: string[]) => s.twin(["identity", ...args], "", { TWIN_LANG: "en" });
+  const thai = /\p{Script=Thai}/u;
+  const plain = (...sections: string[]) => `---\nname: nok-mode\n---\n\n# nok-mode\n\n${sections.join("\n\n")}\n`;
+  writeRules(s, rule("video", "Record every job", "except small ones"));
+  s.write(MODE, plain("## Talk\n\n- short"));
+  save(s);
+  const old = log(s)[0]!.hash;
+  writeRules(s, rule("video", "Record only issues", "except small ones"), rule("new", "New", "because"));
+  s.write("profile/red-lines.json", '{ "redLines": [] }\n');
+  save(s);
+  expect(en("log").out.split("\n")[0]).toMatch(/· Rules ~video, \+new · Never -no-prod · \d+ characters$/);
+  const diff = en("diff", old).out;
+  expect(diff).not.toMatch(thai);
+  expect(diff).toContain("→ the one in use now");
+  expect(diff).toContain("    rule before: Record every job\n    rule after: Record only issues");
+  const restored = en("restore", old, "Rules: video");
+  expect(restored.out).toMatch(/^restored video from \d{4}-\d\d-\d\d \([0-9a-f]{7}\) · kept as version [0-9a-f]{7}\nwhy of video: except small ones\nsessions do not load why/);
+  expect(restored.out).not.toMatch(thai);
+  expect(rules(s)[0]?.rule).toBe("Record every job");
+  expect(en("restore", old, "เส้นห้าม: no-prod").code).toBe(0);
+  expect(read(s, "profile/red-lines.json")).toContain("no-prod");
+  expect(identity(s, "restore", old, "Never: no-prod").out).toContain("ไม่ได้เปลี่ยนอะไร");
+  expect(en("restore", old, "nothing").err).toContain(`there is no nothing in version ${old} · it has: video, no-prod, push`);
+}, 120_000);

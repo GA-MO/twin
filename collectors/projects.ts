@@ -2,6 +2,7 @@ import { $ } from "bun";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
+import { type Lang, tr } from "../lib/lang.ts";
 import { readNotes, type Note } from "../lib/notes.ts";
 import { nextLine, renderRepos } from "../lib/repos.ts";
 import { hasLiveSession, liveSessionCwds } from "../lib/sessions.ts";
@@ -11,6 +12,12 @@ const ACTIVE_DAYS = 14;
 const BRIEF_DAYS = 7;
 const BRIEF_LINES = 8;
 const CONCURRENCY = 8;
+
+const PLAN_WORDS = {
+  th: { pending: /^\s*ค้าง:\s*/, next: /^\s*ถัดไป:\s*/ },
+  en: { pending: /^\s*Pending:\s*/, next: /^\s*Next:\s*/ },
+} satisfies Record<Lang, { pending: RegExp; next: RegExp }>;
+const pendingLine = (what: string) => `${tr("ค้าง", "pending")}: ${what}`;
 
 type Repo = {
   name: string;
@@ -39,8 +46,9 @@ function readPlans(repo: string): Repo["plans"] {
     .filter((f) => f.endsWith(".md"))
     .map((file) => {
       const lines = readFileSync(join(dir, file), "utf8").split("\n");
-      const pending = lines.filter((l) => /^\s*ค้าง:/.test(l)).map((l) => l.replace(/^\s*ค้าง:\s*/, "").trim()).filter((l) => l && l !== "-");
-      const next = lines.find((l) => /^\s*ถัดไป:/.test(l))?.replace(/^\s*ถัดไป:\s*/, "").trim() ?? null;
+      const words = lines.some((l) => PLAN_WORDS.en.pending.test(l)) ? PLAN_WORDS.en : PLAN_WORDS.th;
+      const pending = lines.filter((l) => words.pending.test(l)).map((l) => l.replace(words.pending, "").trim()).filter((l) => l && l !== "-");
+      const next = lines.find((l) => words.next.test(l))?.replace(words.next, "").trim() ?? null;
       return { file, pending, next };
     });
 }
@@ -103,15 +111,15 @@ const isActive = (r: Repo, now: Date) => r.liveSession || r.dirty > 0 || r.workt
 const SUMMARY_PENDING_CHARS = 100;
 
 function summary(r: Repo, now: Date): string {
-  const parts = [r.name, r.branch || "(ยังไม่มี commit)"];
+  const parts = [r.name, r.branch || tr("(ยังไม่มี commit)", "(no commits yet)")];
   if (r.ahead) parts.push(`↑${r.ahead}`);
   if (r.dirty) parts.push(`${r.dirty} dirty`);
-  if (r.liveSession) parts.push("● session เปิดอยู่");
+  if (r.liveSession) parts.push(tr("● session เปิดอยู่", "● session open"));
   if (r.lastCommitAt) parts.push(`commit ${daysSince(r.lastCommitAt, now)}d`);
   const plan = r.plans.find((p) => p.pending.length);
   const pending = plan?.pending[0];
   if (plan && pending)
-    parts.push(`ค้าง: ${pending.length > SUMMARY_PENDING_CHARS ? `${pending.slice(0, SUMMARY_PENDING_CHARS - 1)}…` : pending} (${plan.file})`);
+    parts.push(`${pendingLine(pending.length > SUMMARY_PENDING_CHARS ? `${pending.slice(0, SUMMARY_PENDING_CHARS - 1)}…` : pending)} (${plan.file})`);
   return parts.join(" · ");
 }
 
@@ -125,16 +133,16 @@ function detail(r: Repo, notes: Note[]): string {
   const lines = [
     `# ${r.name}`,
     `path: ${r.path}`,
-    `branch: ${r.branch} · ahead ${r.ahead} · behind ${r.behind} (ณ fetch ล่าสุด) · dirty ${r.dirty} · remote ${r.remoteHost}`,
+    `branch: ${r.branch} · ahead ${r.ahead} · behind ${r.behind} (${tr("ณ fetch ล่าสุด", "as of the last fetch")}) · dirty ${r.dirty} · remote ${r.remoteHost}`,
     `last commit: ${r.lastCommitAt ?? "-"} ${r.lastSubject}`,
-    `session เปิดอยู่: ${r.liveSession ? "ใช่" : "ไม่"}`,
+    tr(`session เปิดอยู่: ${r.liveSession ? "ใช่" : "ไม่"}`, `session open: ${r.liveSession ? "yes" : "no"}`),
   ];
   if (r.worktrees.length) lines.push("", "## worktrees", ...r.worktrees.map((w) => `- ${w.branch} · ${w.ageDays}d · ${w.path}`));
   for (const p of r.plans) {
-    lines.push("", `## plan ${p.file}`, ...p.pending.map((x) => `- ค้าง: ${x}`));
+    lines.push("", `## plan ${p.file}`, ...p.pending.map((x) => `- ${pendingLine(x)}`));
     if (p.next) lines.push(nextLine(p.next));
   }
-  if (notes.length) lines.push("", "## โน้ตที่ยังเปิด (อ่านก่อนเขียน brief)", ...notes.map((n) => `- ${n.kind} · ${n.title} (notes/${n.file})`));
+  if (notes.length) lines.push("", tr("## โน้ตที่ยังเปิด (อ่านก่อนเขียน brief)", "## Open notes (read before writing a brief)"), ...notes.map((n) => `- ${n.kind} · ${n.title} (notes/${n.file})`));
   return lines.join("\n") + "\n";
 }
 
@@ -142,19 +150,19 @@ function attention(r: Repo, now: Date): AttentionItem[] {
   const items: AttentionItem[] = [];
   const idle = daysSince(r.lastCommitAt, now);
   if (r.dirty && idle > 3 && !r.liveSession)
-    items.push({ key: `projects:dirty:${r.name}`, project: r.name, title: `แก้ค้าง ${r.dirty} ไฟล์ ไม่ได้ commit มา ${idle} วัน`, score: 30 });
+    items.push({ key: `projects:dirty:${r.name}`, project: r.name, title: tr(`แก้ค้าง ${r.dirty} ไฟล์ ไม่ได้ commit มา ${idle} วัน`, `${r.dirty} changed ${r.dirty === 1 ? "file" : "files"}, no commit for ${idle} days`), score: 30 });
   if (r.ahead && !r.liveSession)
-    items.push({ key: `projects:ahead:${r.name}`, project: r.name, title: `${r.ahead} commit ยังไม่ push (${r.branch})`, score: 35 });
+    items.push({ key: `projects:ahead:${r.name}`, project: r.name, title: tr(`${r.ahead} commit ยังไม่ push (${r.branch})`, `${r.ahead} ${r.ahead === 1 ? "commit" : "commits"} not pushed (${r.branch})`), score: 35 });
   for (const w of r.worktrees.filter((w) => w.ageDays > 3))
-    items.push({ key: `projects:worktree:${w.path}`, project: r.name, title: `worktree ค้าง ${w.ageDays} วัน: ${w.branch}`, score: 25 });
+    items.push({ key: `projects:worktree:${w.path}`, project: r.name, title: tr(`worktree ค้าง ${w.ageDays} วัน: ${w.branch}`, `worktree left for ${w.ageDays} days: ${w.branch}`), score: 25 });
   if (idle <= ACTIVE_DAYS)
     for (const p of r.plans)
-      for (const x of p.pending) items.push({ key: `projects:plan:${r.name}:${p.file}:${x}`, project: r.name, title: `ค้าง: ${x} (${p.file})`, score: 40 });
+      for (const x of p.pending) items.push({ key: `projects:plan:${r.name}:${p.file}:${x}`, project: r.name, title: `${pendingLine(x)} (${p.file})`, score: 40 });
   return items;
 }
 
 export default defineCollector({
-  title: "โปรเจกต์",
+  title: tr("โปรเจกต์", "Projects"),
   order: 30,
   everyMinutes: 10,
   inBrief: false,
@@ -177,7 +185,7 @@ export default defineCollector({
         .map((r) => ({ name: r.name, branch: r.branch, dirty: r.dirty, ahead: r.ahead, lastCommitDays: r.lastCommitAt ? daysSince(r.lastCommitAt, now) : null, hasSession: r.liveSession, remote: r.remoteHost })),
     );
     const recent = active.filter((r) => r.liveSession || r.dirty > 0 || daysSince(r.lastCommitAt, now) <= BRIEF_DAYS);
-    const files: Record<string, string> = { "index.md": `# โปรเจกต์ทั้งหมด (${repos.length})\n\n${index}\n` };
+    const files: Record<string, string> = { "index.md": `# ${tr("โปรเจกต์ทั้งหมด", "All projects")} (${repos.length})\n\n${index}\n` };
     const { notes } = readNotes();
     for (const r of repos) {
       const own = projectNotes(notes, r.name);

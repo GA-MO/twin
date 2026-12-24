@@ -26,17 +26,17 @@ The idea now survives a dead session, and an inbox item marked with `source: not
 
 ## 2. Think it through
 
-Judge it the way `<name>-mode` says the owner decides. When only a link is given, read it: with a browser (`capabilities.browser` in `profile/twin.json`: the `baton` skill, or Claude in Chrome) for pages behind a login, WebFetch for public ones. Then edit the same note in place (status `thinking`) with these sections, short:
+Judge it the way `<name>-mode` says the owner decides. When only a link is given, read it: with a browser (`capabilities.browser` in `profile/twin.json`: the `baton` skill, or Claude in Chrome) for pages behind a login, WebFetch for public ones. Then edit the same note in place (status `thinking`) with these sections, short, headings in the owner's language (Thai in brackets):
 
-- **ปัญหาจริง**: whose pain, and what they do today. Push back if the idea is a weak copy of something that exists.
-- **ของที่มีแล้ว**: grep `state/projects/index.md`, `notes/` and `journal/` for work that already solves part of it. Name each related note with one line on how it relates.
-- **เสี่ยง**: the one assumption that kills it if wrong, and the cheapest test.
+- **The real problem** (ปัญหาจริง): whose pain, and what they do today. Push back if the idea is a weak copy of something that exists.
+- **What exists already** (ของที่มีแล้ว): grep `state/projects/index.md`, `notes/` and `journal/` for work that already solves part of it. Name each related note with one line on how it relates.
+- **The risk** (เสี่ยง): the one assumption that kills it if wrong, and the cheapest test.
 
 Every reply ends with one recommendation.
 
-Most shared posts are not a new project but "what do you think, can we use it in X". Then skip everything below, and write **สรุป** instead: the verdict in one or two lines, what is worth borrowing and what is not, with `project: <X>` in the frontmatter. Set status `done` once the borrowing is decided, or `dropped`. The next time the same idea comes around, this note is the answer and nothing is read again.
+Most shared posts are not a new project but "what do you think, can we use it in X". Then skip everything below, and write **Verdict** (สรุป) instead: the verdict in one or two lines, what is worth borrowing and what is not, with `project: <X>` in the frontmatter. Set status `done` once the borrowing is decided, or `dropped`. The next time the same idea comes around, this note is the answer and nothing is read again.
 
-An idea for a project that exists, or a tool only the owner will use, is not a product: write **v1** (the smallest version worth using) and **ไม่ทำ**, then offer it through `dispatch`, or step 3 for a new repo. No Shape.
+An idea for a project that exists, or a tool only the owner will use, is not a product: write **v1** (the smallest version worth using) and **Not doing** (ไม่ทำ), then offer it through `dispatch`, or step 3 for a new repo. No Shape.
 
 A new product follows `docs/playbooks.md`. Decide its kind; ask only when it is unclear: **A** own product · **C** own AI product (the model does the core job) · **D** an AI skill or AI tool others install (an npm package counts).
 
@@ -52,9 +52,9 @@ Never offer to build or dispatch before these, recorded in the note:
 2. **Spike** on real data: the killing assumption, tested cheaply. C builds its eval set here. D: after the owner locks the cases, never while they read them: a draft SKILL.md with every case run once, the baseline recorded.
 3. **Flow list**: every flow with acceptance criteria an agent can check; the owner locks it. D: the locked cases are the list.
 
-## 3. Start the project (on "เอา" / "สร้างเลย")
+## 3. Start the project (on "go" / "build it" / "เอา" / "สร้างเลย")
 
-Needs `devRoot` and a template repo in it (a folder whose name contains `template`; `bun twin.ts new` with no args lists them). D starts from `skill-template`. Ask once, in one line: `สร้าง repo บน GitHub private ด้วยไหม` (a write to the owner's account; CI and staging need a remote, so recommend yes), plus hosting if Shape left it open. Then:
+Needs `devRoot` and a template repo in it (a folder whose name contains `template`; `bun twin.ts new` with no args lists them). D starts from `skill-template`. Ask once, in one line: `สร้าง repo บน GitHub private ด้วยไหม` / `Create a private GitHub repo too?` (a write to the owner's account; CI and staging need a remote, so recommend yes), plus hosting if Shape left it open. Then:
 
 ```bash
 bun twin.ts new <template> <name> --idea notes/<file> [--github]

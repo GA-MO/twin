@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
-import { langWritten, WRITES_FILE } from "../lib/lang.ts";
+import { langWritten, tr, WRITES_FILE } from "../lib/lang.ts";
 import type { Profile } from "../lib/profile.ts";
 import { SKIP_PREFIX, exportFile, redact } from "../lib/transcript.ts";
 
@@ -13,8 +13,10 @@ const CHARS = 400;
 const RICH_MESSAGES = 150;
 const RICH_DAYS = 14;
 const DAY = 86_400_000;
-const WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+const WEEKDAYS = [tr("อา", "Sun"), tr("จ", "Mon"), tr("อ", "Tue"), tr("พ", "Wed"), tr("พฤ", "Thu"), tr("ศ", "Fri"), tr("ส", "Sat")];
 const HOURS: [string, number, number][] = [["00-06", 0, 6], ["06-09", 6, 9], ["09-12", 9, 12], ["12-18", 12, 18], ["18-22", 18, 22], ["22-24", 22, 24]];
+
+const TITLE = tr("ประวัติของเจ้าของ", "The owner's history");
 
 type Source = "claude-code" | "claude-ai" | "git";
 type Message = { at: string; source: Source; where: string; text: string };
@@ -83,7 +85,7 @@ function fromClaudeCode(dir: string, since: number): Message[] {
 
 function fromClaudeAi(path: string, since: number): Message[] {
   const json: unknown = JSON.parse(readFileSync(exportFile(path), "utf8"));
-  if (!Array.isArray(json)) throw new Error("ไม่ใช่ไฟล์ conversations.json ของ claude.ai");
+  if (!Array.isArray(json)) throw new Error(tr("ไม่ใช่ไฟล์ conversations.json ของ claude.ai", "this is not a conversations.json file from claude.ai"));
   return json.flatMap((raw) => {
     const conv = Conversation.safeParse(raw);
     if (!conv.success) return [];
@@ -93,7 +95,7 @@ function fromClaudeAi(path: string, since: number): Message[] {
       const m = parsed.data;
       if (m.sender !== "human" || !valid(m.created_at) || Date.parse(m.created_at) < since) return [];
       const text = (m.text || (m.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join(" ")).trim();
-      return text ? [{ at: m.created_at, source: "claude-ai" as const, where: conv.data.name || "(ไม่มีชื่อ)", text: clean(text) }] : [];
+      return text ? [{ at: m.created_at, source: "claude-ai" as const, where: conv.data.name || tr("(ไม่มีชื่อ)", "(no name)"), text: clean(text) }] : [];
     });
   });
 }
@@ -129,30 +131,30 @@ function summary(messages: Message[], kept: number, failed: string[], p: Profile
   const hour = count((m) => HOURS.find(([, from, to]) => new Date(m.at).getHours() >= from && new Date(m.at).getHours() < to)?.[0] ?? "?");
   const weekend = messages.filter((m) => [0, 6].includes(new Date(m.at).getDay())).length;
   return [
-    `# ประวัติของเจ้าของ · ${now.toLocaleDateString("sv-SE")}`,
+    `# ${TITLE} · ${now.toLocaleDateString("sv-SE")}`,
     "",
-    `แหล่งที่ยินยอม: ${[p.sources.claudeCode && "Claude Code", p.sources.claudeAi && "claude.ai export", p.sources.git && p.devRoot && "git"].filter(Boolean).join(", ") || "-"}`,
-    `ข้อความของเจ้าของ ${messages.length} ชิ้น · ${first} ถึง ${last} (${spanDays} วัน, มีกิจกรรม ${days.size} วัน)`,
-    ...failed.map((f) => `⚠ อ่านไม่ได้: ${f}`),
-    `ระดับ: ${rich ? `มาก (≥${RICH_MESSAGES} ชิ้นใน ≥${RICH_DAYS} วัน): ขุดกฎจากประวัติก่อน แล้วให้เจ้าของยืนยัน` : "น้อย: สัมภาษณ์เป็นหลัก ใช้ประวัติเป็นหลักฐานประกอบ"}`,
+    `${tr("แหล่งที่ยินยอม", "Sources agreed to")}: ${[p.sources.claudeCode && "Claude Code", p.sources.claudeAi && "claude.ai export", p.sources.git && p.devRoot && "git"].filter(Boolean).join(", ") || "-"}`,
+    tr(`ข้อความของเจ้าของ ${messages.length} ชิ้น · ${first} ถึง ${last} (${spanDays} วัน, มีกิจกรรม ${days.size} วัน)`, `${messages.length} messages from the owner · ${first} to ${last} (${spanDays} days, active on ${days.size})`),
+    ...failed.map((f) => `⚠ ${tr("อ่านไม่ได้", "cannot be read")}: ${f}`),
+    `${tr("ระดับ", "Level")}: ${rich ? tr(`มาก (≥${RICH_MESSAGES} ชิ้นใน ≥${RICH_DAYS} วัน): ขุดกฎจากประวัติก่อน แล้วให้เจ้าของยืนยัน`, `a lot (≥${RICH_MESSAGES} messages over ≥${RICH_DAYS} days): draw the rules from the history first, then have the owner confirm them`) : tr("น้อย: สัมภาษณ์เป็นหลัก ใช้ประวัติเป็นหลักฐานประกอบ", "a little: interview first, with the history as supporting evidence")}`,
     "",
-    "## แหล่ง",
+    tr("## แหล่ง", "## Sources"),
     ...count((m) => m.source).map(([k, n]) => `- ${k}: ${n}`),
     "",
-    "## ที่ที่คุยบ่อย (project หรือชื่อบทสนทนา)",
+    tr("## ที่ที่คุยบ่อย (project หรือชื่อบทสนทนา)", "## Where they talk most (project or conversation name)"),
     ...count((m) => `${m.source}: ${m.where}`).slice(0, 20).map(([k, n]) => `- ${k}: ${n}`),
     "",
-    "## เวลาที่คุย",
-    `- วัน: ${weekday.map(([k, n]) => `${k} ${n}`).join(" · ")} · เสาร์-อาทิตย์ ${messages.length ? Math.round((weekend / messages.length) * 100) : 0}%`,
-    `- ช่วงเวลา: ${hour.map(([k, n]) => `${k} ${n}`).join(" · ")}`,
+    tr("## เวลาที่คุย", "## When they talk"),
+    `- ${tr("วัน", "days")}: ${weekday.map(([k, n]) => `${k} ${n}`).join(" · ")} · ${tr("เสาร์-อาทิตย์", "weekends")} ${messages.length ? Math.round((weekend / messages.length) * 100) : 0}%`,
+    `- ${tr("ช่วงเวลา", "hours")}: ${hour.map(([k, n]) => `${k} ${n}`).join(" · ")}`,
     "",
-    `ข้อความเต็ม ${kept} ชิ้นล่าสุด (ไม่เกิน ${KEEP_PER_SOURCE} ต่อแหล่ง ตัดที่ ${CHARS} ตัวอักษร ซ่อน secret แล้ว): state/history/messages.jsonl หนึ่งบรรทัดต่อข้อความ {at, source, where, text}`,
+    tr(`ข้อความเต็ม ${kept} ชิ้นล่าสุด (ไม่เกิน ${KEEP_PER_SOURCE} ต่อแหล่ง ตัดที่ ${CHARS} ตัวอักษร ซ่อน secret แล้ว): state/history/messages.jsonl หนึ่งบรรทัดต่อข้อความ {at, source, where, text}`, `The latest ${kept} messages in full (up to ${KEEP_PER_SOURCE} per source, cut at ${CHARS} characters, secrets hidden): state/history/messages.jsonl, one line per message {at, source, where, text}`),
     "",
   ].join("\n");
 }
 
 export default defineCollector({
-  title: "ประวัติของเจ้าของ",
+  title: TITLE,
   order: 85,
   everyMinutes: 24 * 60,
   timeoutSeconds: 180,

@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
+import { tr } from "../lang.ts";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
 import { Answer, answer, changeFix, changeLesson, changeLook, changeNotes, changeStep, CollectorAct, FixAct, LessonAct, LookAct, NotesAct, push, PushAct, runCollectorAct, StepAct, stopCollectors, UpdateAct } from "./act.ts";
 import { decidedData } from "./decided.ts";
@@ -261,7 +262,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if ((await whoIs(p))?.canAct === me.canAct) return { already: `http://127.0.0.1:${p}` };
     }
   }
-  throw new Error(isFixed ? `port ${port} ถูกใช้อยู่ · ใส่ --port อื่น` : `ไม่มี port ว่างใน ${port}-${port + PORT_TRIES - 1} · ใส่ --port`);
+  throw new Error(isFixed ? tr(`port ${port} ถูกใช้อยู่ · ใส่ --port อื่น`, `port ${port} is in use · give another --port`) : tr(`ไม่มี port ว่างใน ${port}-${port + PORT_TRIES - 1} · ใส่ --port`, `no free port in ${port}-${port + PORT_TRIES - 1} · give a --port`));
 }
 
 const Who = z.object({ folder: z.string(), canAct: z.boolean() });

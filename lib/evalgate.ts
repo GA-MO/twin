@@ -8,7 +8,7 @@ import { listRuns, readsAsReport } from "./dispatch.ts";
 import { readIdentity } from "./identity.ts";
 import { oversize, renderMode } from "./mode.ts";
 import { PROFILE_DIR, ROOT, loadProfile } from "./profile.ts";
-import { tr } from "./lang.ts";
+import { type Lang, lang, tr } from "./lang.ts";
 import { checkSkills } from "./skills.ts";
 import { keepVersion } from "./versions.ts";
 
@@ -33,19 +33,19 @@ const GATE_CAP_MINUTES = 3;
 const REPLAY_TIMEOUT_MS = 150_000;
 const HARNESS = { arms: ["evals/arms.ts", "evals/ui-check.ts"], replay: ["evals/replay.ts"] };
 
-const KEY_RULES: { name: string; test: RegExp }[] = [
-  { name: "ถามไม่ได้ให้รายงาน needs-input", test: /needs-input/ },
-  { name: "dev server ใช้ $TWIN_PORT", test: /\$TWIN_PORT/ },
-  { name: "push แค่ branch ตัวเอง", test: /git push -u origin HEAD/ },
-  { name: "gate push, shared-write, delete", test: /Gated actions/ },
-  { name: "ห้ามรันงานยาวเบื้องหลัง", test: /in the background/ },
-  { name: "reviewer ตามขนาดงาน", test: /medium:.*reviewer/ },
-  { name: "รีวิวมีเพดานรอบ ติดป้าย finding", test: /Review rounds[^\n]*at most \d+[\s\S]*pre-existing[\s\S]*Fill review/ },
-  { name: "กด UI ตามที่การแก้ไปถึง", test: /clicked/ },
-  { name: "ลอง input ที่ brief ไม่ได้บอก", test: /Code that takes input[\s\S]*inputs_tried/ },
-  { name: "reviewer อิสระเทียบแบบลง design", test: /`design` line[\s\S]*design reviewer[\s\S]*fills design/ },
-  { name: "บอกสิ่งที่หายไปใน removed", test: /\bremoved\b/ },
-  { name: "จบทุก turn ด้วย structured report", test: /structured report/ },
+const KEY_RULES: { name: Record<Lang, string>; test: RegExp }[] = [
+  { name: { th: "ถามไม่ได้ให้รายงาน needs-input", en: "report needs-input when it cannot ask" }, test: /needs-input/ },
+  { name: { th: "dev server ใช้ $TWIN_PORT", en: "the dev server uses $TWIN_PORT" }, test: /\$TWIN_PORT/ },
+  { name: { th: "push แค่ branch ตัวเอง", en: "push only its own branch" }, test: /git push -u origin HEAD/ },
+  { name: { th: "gate push, shared-write, delete", en: "gates for push, shared-write, delete" }, test: /Gated actions/ },
+  { name: { th: "ห้ามรันงานยาวเบื้องหลัง", en: "no long work in the background" }, test: /in the background/ },
+  { name: { th: "reviewer ตามขนาดงาน", en: "a reviewer by the size of the work" }, test: /medium:.*reviewer/ },
+  { name: { th: "รีวิวมีเพดานรอบ ติดป้าย finding", en: "review rounds have a limit and findings are tagged" }, test: /Review rounds[^\n]*at most \d+[\s\S]*pre-existing[\s\S]*Fill review/ },
+  { name: { th: "กด UI ตามที่การแก้ไปถึง", en: "click the UI as far as the change reaches" }, test: /clicked/ },
+  { name: { th: "ลอง input ที่ brief ไม่ได้บอก", en: "try inputs the brief does not mention" }, test: /Code that takes input[\s\S]*inputs_tried/ },
+  { name: { th: "reviewer อิสระเทียบแบบลง design", en: "an independent reviewer compares with the design and fills design" }, test: /`design` line[\s\S]*design reviewer[\s\S]*fills design/ },
+  { name: { th: "บอกสิ่งที่หายไปใน removed", en: "say what is gone in removed" }, test: /\bremoved\b/ },
+  { name: { th: "จบทุก turn ด้วย structured report", en: "end every turn with a structured report" }, test: /structured report/ },
 ];
 
 type Files = Record<string, string>;
@@ -71,7 +71,7 @@ const tail = (id: string) => id.split("/").at(-1) ?? id;
 
 function git(...args: string[]): string {
   const r = Bun.spawnSync(["git", "-C", ROOT, ...args]);
-  if (r.exitCode !== 0) throw new Error(`git ${args[0]} ล้มใน ${ROOT}: ${r.stderr.toString().trim()}`);
+  if (r.exitCode !== 0) throw new Error(tr(`git ${args[0]} ล้มใน ${ROOT}: ${r.stderr.toString().trim()}`, `git ${args[0]} failed in ${ROOT}: ${r.stderr.toString().trim()}`));
   return r.stdout.toString();
 }
 
@@ -120,7 +120,7 @@ function readJson<T>(file: string, schema: z.ZodType<T>): T | null {
       return null;
     }
   })());
-  if (!parsed.success) throw new Error(`${relative(ROOT, file)} เสีย อ่านไม่ได้: ลบไฟล์นั้นแล้วรันใหม่`);
+  if (!parsed.success) throw new Error(tr(`${relative(ROOT, file)} เสีย อ่านไม่ได้: ลบไฟล์นั้นแล้วรันใหม่`, `${relative(ROOT, file)} is broken and cannot be read: delete it and run this again`));
   return parsed.data;
 }
 
@@ -135,7 +135,7 @@ function scenarios(): { id: string; raw: unknown }[] {
   const own = join(PROFILE_DIR, "evals/replay.json");
   const file = existsSync(own) ? own : join(ROOT, "evals/replay.example.json");
   const list = z.array(Scenario).safeParse(JSON.parse(readFileSync(file, "utf8")));
-  if (!list.success) throw new Error(`${relative(ROOT, file)} ไม่ใช่รายการ scenario ที่ถูกต้อง`);
+  if (!list.success) throw new Error(tr(`${relative(ROOT, file)} ไม่ใช่รายการ scenario ที่ถูกต้อง`, `${relative(ROOT, file)} is not a valid list of scenarios`));
   return list.data.map((s) => ({ id: s.id, raw: s }));
 }
 
@@ -247,16 +247,16 @@ function storedReports(): { where: string; value: unknown }[] {
       return [];
     }
   });
-  return [{ where: "ตัวอย่าง report", value: SAMPLE_REPORT }, ...real];
+  return [{ where: tr("ตัวอย่าง report", "the sample report"), value: SAMPLE_REPORT }, ...real];
 }
 
 function staticChecks(ctx: Context): { blocks: string[]; lines: string[] } {
   const blocks: string[] = [];
   const lines: string[] = [];
   const methods: Method[] = ctx.method.kind === "poteto" ? [ctx.method, { kind: "lean" }] : [ctx.method];
-  const missing = [...new Set(methods.flatMap((m) => KEY_RULES.filter((r) => !r.test.test(contract(ctx.name, m, "en"))).map((r) => r.name)))];
-  if (missing.length) blocks.push(`contract ขาดกฎสำคัญ: ${missing.join(", ")}`);
-  else lines.push(`contract ครบ ${KEY_RULES.length} กฎ`);
+  const missing = [...new Set(methods.flatMap((m) => KEY_RULES.filter((r) => !r.test.test(contract(ctx.name, m, "en"))).map((r) => r.name[lang()])))];
+  if (missing.length) blocks.push(tr(`contract ขาดกฎสำคัญ: ${missing.join(", ")}`, `the contract lacks key rules: ${missing.join(", ")}`));
+  else lines.push(tr(`contract ครบ ${KEY_RULES.length} กฎ`, `the contract has all ${KEY_RULES.length} key rules`));
   const briefs = git("ls-files", "-z", "--", "evals/").split("\0").filter((p) => /^evals\/fixtures[^/]*\/[^/]+\/brief\.md$/.test(p));
   const badBriefs = briefs.flatMap((p) => {
     try {
@@ -266,22 +266,22 @@ function staticChecks(ctx: Context): { blocks: string[]; lines: string[] } {
       return [`${p}: ${(e as Error).message.split("\n")[0]}`];
     }
   });
-  if (badBriefs.length) blocks.push(`brief parse ไม่ได้: ${badBriefs.join(" · ")}`);
-  else lines.push(`brief ${briefs.length} ไฟล์ parse ได้`);
+  if (badBriefs.length) blocks.push(tr(`brief parse ไม่ได้: ${badBriefs.join(" · ")}`, `briefs that do not parse: ${badBriefs.join(" · ")}`));
+  else lines.push(tr(`brief ${briefs.length} ไฟล์ parse ได้`, `${briefs.length} brief${briefs.length === 1 ? "" : "s"} parsed`));
   const reports = storedReports();
   const badReports = reports.filter((r) => !readsAsReport(r.value)).map((r) => r.where);
-  if (badReports.length) blocks.push(`report อ่านไม่ได้: ${badReports.join(", ")}`);
-  else lines.push(`report ${reports.length} อัน parse ได้`);
+  if (badReports.length) blocks.push(tr(`report อ่านไม่ได้: ${badReports.join(", ")}`, `reports that cannot be read: ${badReports.join(", ")}`));
+  else lines.push(tr(`report ${reports.length} อัน parse ได้`, `${reports.length} report${reports.length === 1 ? "" : "s"} parsed`));
   if (existsSync(join(PROFILE_DIR, "mode/SKILL.md"))) {
     const problems = (() => {
       try {
         return readIdentity().problems;
       } catch (e) {
-        return [(e as Error).message.split("\n")[0] ?? "อ่านไม่ได้"];
+        return [(e as Error).message.split("\n")[0] ?? tr("อ่านไม่ได้", "cannot be read")];
       }
     })();
-    if (problems.length) blocks.push(`ไฟล์ตัวตนอ่านไม่ได้: ${problems.join(" · ")}`);
-    else lines.push("ไฟล์ตัวตนอ่านได้");
+    if (problems.length) blocks.push(tr(`ไฟล์ตัวตนอ่านไม่ได้: ${problems.join(" · ")}`, `the identity files cannot be read: ${problems.join(" · ")}`));
+    else lines.push(tr("ไฟล์ตัวตนอ่านได้", "the identity files can be read"));
     const text = renderMode();
     const tooLong = text ? oversize(text) : null;
     if (tooLong) blocks.push(tooLong);
@@ -290,13 +290,14 @@ function staticChecks(ctx: Context): { blocks: string[]; lines: string[] } {
     try {
       return checkSkills(ROOT, ctx.name);
     } catch (e) {
-      return { skills: [], findings: [{ level: "error" as const, file: "skills", rule: "read", detail: (e as Error).message.split("\n")[0] ?? "อ่านไม่ได้" }] };
+      return { skills: [], findings: [{ level: "error" as const, file: "skills", rule: "read", detail: (e as Error).message.split("\n")[0] ?? tr("อ่านไม่ได้", "cannot be read") }] };
     }
   })();
   const broken = findings.filter((f) => f.level === "error");
   const warned = findings.length - broken.length;
-  if (broken.length) blocks.push(`skill ผิดกฎ: ${broken.map((f) => `${f.file} ${f.rule}: ${f.detail}`).join(" · ")}`);
-  else lines.push(`skill ${skills.length} ตัวผ่านกฎ${warned ? ` · เตือน ${warned} (bun twin.ts skills)` : ""}`);
+  const breaks = broken.map((f) => `${f.file} ${f.rule}: ${f.detail}`).join(" · ");
+  if (broken.length) blocks.push(tr(`skill ผิดกฎ: ${breaks}`, `skills that break the rules: ${breaks}`));
+  else lines.push(tr(`skill ${skills.length} ตัวผ่านกฎ${warned ? ` · เตือน ${warned} (bun twin.ts skills)` : ""}`, `${skills.length} skill${skills.length === 1 ? "" : "s"} within the rules${warned ? ` · ${warned} warning${warned === 1 ? "" : "s"} (bun twin.ts skills)` : ""}`));
   return { blocks, lines };
 }
 
@@ -319,17 +320,26 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
   const begun = Date.now();
   const fail = (blocks: string[]) => ({ ok: false, seconds: Math.round((Date.now() - begun) / 1000), at: new Date().toISOString(), blocks, lines: [], trailer: [], cached: false });
   const loose = [...git("diff", "--name-only", "-z").split("\0"), ...git("ls-files", "--others", "--exclude-standard", "-z").split("\0")].filter(Boolean);
-  if (loose.length) return fail([`gate ตรวจสิ่งที่จะ commit จากไฟล์บนดิสก์ จึงต้องไม่มีไฟล์ที่ยังไม่ได้ git add: ${loose.slice(0, 8).join(", ")}${loose.length > 8 ? ` และอีก ${loose.length - 8}` : ""} (git add หรือย้ายออกก่อน)`]);
+  if (loose.length) {
+    const named = loose.slice(0, 8).join(", ");
+    const more = loose.length - 8;
+    return fail([
+      tr(
+        `gate ตรวจสิ่งที่จะ commit จากไฟล์บนดิสก์ จึงต้องไม่มีไฟล์ที่ยังไม่ได้ git add: ${named}${more > 0 ? ` และอีก ${more}` : ""} (git add หรือย้ายออกก่อน)`,
+        `the gate checks the commit from the files on disk, so every file must be staged. Not staged: ${named}${more > 0 ? ` and ${more} more` : ""} (git add them or move them out first)`,
+      ),
+    ]);
+  }
   const staged = trackedChanges("--cached", "HEAD");
   const yard = staged.filter((p) => YARDSTICK.some((e) => covers(e, p)));
   const triggers = staged.filter((p) => [...ENGINE, ...IDENTITY].some((e) => covers(e, p)));
   const ctx = context();
   const files = snapshot();
-  const key = hash({ tree: git("write-tree").trim(), owned: ownedFiles([...ENTRIES, "profile/coverage.md", "profile/twin.json"]), ctx });
+  const key = hash({ tree: git("write-tree").trim(), owned: ownedFiles([...ENTRIES, "profile/coverage.md", "profile/twin.json"]), ctx, lang: lang() });
   const cached = readJson(join(RECEIPTS, `${key}.json`), Receipt);
   if (cached && !again) return { ...cached, cached: true };
   const { blocks, lines } = staticChecks(ctx);
-  if (yard.length && triggers.length) blocks.push(`แก้เกณฑ์วัด (${yard.join(", ")}) พร้อมกับสิ่งที่มันวัด (${triggers.join(", ")}): แยก commit`);
+  if (yard.length && triggers.length) blocks.push(tr(`แก้เกณฑ์วัด (${yard.join(", ")}) พร้อมกับสิ่งที่มันวัด (${triggers.join(", ")}): แยก commit`, `the yardstick (${yard.join(", ")}) changed together with what it measures (${triggers.join(", ")}): make two commits`));
   if (blocks.length) return fail(blocks);
   const head = new Map(armsItems(snapshot("head"), ctx).map((i) => [i.id, i]));
   const fast = armsItems(files, ctx).filter((i) => FAST_ARMS.includes(i.id) && head.get(i.id)?.fp !== i.fp);
@@ -337,7 +347,7 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
   const needNow = fast.filter((i) => again || !finished(i).length);
   const needHead = fast.map((i) => head.get(i.id)).filter((i): i is Item => !!i && !finished(i).length);
   const busy = listRuns().filter((r) => r.status === "running").length;
-  if (busy + needNow.length > loadProfile().maxRuns) return fail([`ช่อง run เต็ม (${busy}/${loadProfile().maxRuns}) ตรวจ fixture ไม่ได้: รอ run ที่ทำอยู่จบแล้วรัน bun twin.ts eval อีกครั้ง`]);
+  if (busy + needNow.length > loadProfile().maxRuns) return fail([tr(`ช่อง run เต็ม (${busy}/${loadProfile().maxRuns}) ตรวจ fixture ไม่ได้: รอ run ที่ทำอยู่จบแล้วรัน bun twin.ts eval อีกครั้ง`, `no room for more runs (${busy}/${loadProfile().maxRuns}), so the fixtures cannot be checked: wait for the current ones to finish, then run bun twin.ts eval again`)]);
   const needReplay = replay.filter((i) => again || !readRecord(i).runs.length);
   const gateArms = { via: "gate" as const, capMinutes: GATE_CAP_MINUTES };
   const [test] = await Promise.all([
@@ -346,9 +356,9 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
     needHead.length ? atHead((root) => runArms(needHead, { ...gateArms, reps: 1, root })) : null,
     runReplay(needReplay, 1, needReplay.length, "gate"),
   ]);
-  if (test === null) lines.push("bun test ข้าม (รันอยู่ใน bun test ของ gate ชั้นนอก)");
-  else if (test) blocks.push(`bun test ล้ม: ${test}`);
-  else lines.push("bun test ผ่าน");
+  if (test === null) lines.push(tr("bun test ข้าม (รันอยู่ใน bun test ของ gate ชั้นนอก)", "bun test skipped (already inside the bun test of an outer gate)"));
+  else if (test) blocks.push(tr(`bun test ล้ม: ${test}`, `bun test failed: ${test}`));
+  else lines.push(tr("bun test ผ่าน", "bun test passed"));
   const retry = fast.filter((i) => !finished(i).length || (finished(head.get(i.id)!).every((r) => r.score === 1) && finished(head.get(i.id)!).length > 0 && finished(i).at(-1)!.score < 1));
   if (retry.length) await runArms(retry, { ...gateArms, reps: 1 });
   for (const i of fast) {
@@ -356,15 +366,23 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
     const base = finished(head.get(i.id)!);
     const baseFull = base.length > 0 && base.every((r) => r.score === 1);
     const recent = now.slice(retry.includes(i) ? -2 : -1);
-    if (!now.length) blocks.push(`fixture ${tail(i.id)}: worker ไม่จบงาน 2 ครั้ง`);
-    else if (baseFull && recent.every((r) => r.score < 1)) blocks.push(`fixture ${tail(i.id)}: hidden test ผ่าน ${Math.round(recent.at(-1)!.score * 100)}% ตกจากที่ HEAD ผ่านครบ (${fullRuns(base)} รอบ) ซ้ำ ${recent.length} ครั้ง`);
-    else lines.push(`fixture ${tail(i.id)} ${now.at(-1)!.score === 1 ? "ผ่านครบ" : `ผ่าน ${Math.round(now.at(-1)!.score * 100)}%${baseFull ? " (รอบยืนยันผ่านครบ)" : base.length ? " (HEAD ก็ไม่ครบ)" : " (HEAD วัดไม่ได้)"}`}`);
+    if (!now.length) blocks.push(tr(`fixture ${tail(i.id)}: worker ไม่จบงาน 2 ครั้ง`, `fixture ${tail(i.id)}: the worker did not finish, twice`));
+    else if (baseFull && recent.every((r) => r.score < 1)) {
+      const share = Math.round(recent.at(-1)!.score * 100);
+      blocks.push(tr(`fixture ${tail(i.id)}: hidden test ผ่าน ${share}% ตกจากที่ HEAD ผ่านครบ (${fullRuns(base)} รอบ) ซ้ำ ${recent.length} ครั้ง`, `fixture ${tail(i.id)}: ${share}% of the hidden tests pass, down from all of them at HEAD (${fullRuns(base)} rounds), seen ${recent.length} time${recent.length === 1 ? "" : "s"}`));
+    } else if (now.at(-1)!.score === 1) lines.push(tr(`fixture ${tail(i.id)} ผ่านครบ`, `fixture ${tail(i.id)} passed in full`));
+    else {
+      const share = Math.round(now.at(-1)!.score * 100);
+      const against = baseFull ? tr("รอบยืนยันผ่านครบ", "the run to confirm passed in full") : base.length ? tr("HEAD ก็ไม่ครบ", "HEAD does not pass in full either") : tr("HEAD วัดไม่ได้", "HEAD could not be measured");
+      lines.push(tr(`fixture ${tail(i.id)} ผ่าน ${share}% (${against})`, `fixture ${tail(i.id)} passed ${share}% (${against})`));
+    }
   }
-  if (!fast.length) lines.push("fixture ไม่ต้องรัน (ไฟล์ที่อ่านเหมือน HEAD)");
+  if (!fast.length) lines.push(tr("fixture ไม่ต้องรัน (ไฟล์ที่อ่านเหมือน HEAD)", "no fixture to run (the files they read are the same as HEAD)"));
   const latest = replay.map((i) => readRecord(i).runs.at(-1)).filter((r): r is Run => !!r);
   const judged = latest.filter((r) => r.finished);
   const late = latest.length - judged.length;
-  const info = latest.length ? [`replay รอบเดียว ${judged.filter((r) => r.score === 1).length}/${judged.length}${late ? ` · ไม่ทันเวลา ${late}` : ""} (ข้อมูลเท่านั้น ไม่ใช้ตัดสิน)`] : [];
+  const passed = `${judged.filter((r) => r.score === 1).length}/${judged.length}`;
+  const info = latest.length ? [tr(`replay รอบเดียว ${passed}${late ? ` · ไม่ทันเวลา ${late}` : ""} (ข้อมูลเท่านั้น ไม่ใช้ตัดสิน)`, `replay, one round: ${passed}${late ? ` · ${late} ran out of time` : ""} (for information, not part of the verdict)`)] : [];
   const seconds = Math.round((Date.now() - begun) / 1000);
   if (blocks.length) return fail(blocks);
   const receipt: Receipt = {
@@ -373,7 +391,7 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
     at: new Date().toISOString(),
     blocks: [],
     lines: [...lines, ...info],
-    trailer: [`Eval-gate: ผ่าน ${seconds} วินาที · ${lines.join(" · ")}`, ...info.map((l) => `Eval-info: ${l}`)],
+    trailer: [tr(`Eval-gate: ผ่าน ${seconds} วินาที · ${lines.join(" · ")}`, `Eval-gate: passed in ${seconds} second${seconds === 1 ? "" : "s"} · ${lines.join(" · ")}`), ...info.map((l) => `Eval-info: ${l}`)],
   };
   writeJson(join(RECEIPTS, `${key}.json`), receipt);
   return { ...receipt, cached: false };
@@ -381,15 +399,18 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
 
 export async function evalNow(args: string[]): Promise<string> {
   const bad = args.filter((a) => a !== "--again");
-  if (bad.length) throw new Error(`ไม่รู้จัก ${bad.join(" ")} · ใช้: eval [--again] · eval before · eval full`);
+  if (bad.length) throw new Error(tr(`ไม่รู้จัก ${bad.join(" ")} · ใช้: eval [--again] · eval before · eval full`, `unknown option ${bad.join(" ")} · usage: eval [--again] · eval before · eval full`));
   const notice = gateNotice();
   const r = await check(args.includes("--again"));
   return [
     ...(notice ? [notice] : []),
-    `${r.ok ? "✅ gate ชั้นเร็วผ่าน" : "❌ gate ชั้นเร็วไม่ผ่าน"} · ${r.seconds} วินาที${r.cached ? " (ผลเดิม เนื้อหาไม่เปลี่ยน)" : ""}`,
+    tr(
+      `${r.ok ? "✅ gate ชั้นเร็วผ่าน" : "❌ gate ชั้นเร็วไม่ผ่าน"} · ${r.seconds} วินาที${r.cached ? " (ผลเดิม เนื้อหาไม่เปลี่ยน)" : ""}`,
+      `${r.ok ? "✅ the fast gate passed" : "❌ the fast gate failed"} · ${r.seconds} second${r.seconds === 1 ? "" : "s"}${r.cached ? " (earlier result, nothing changed)" : ""}`,
+    ),
     ...r.blocks.map((b) => `- ${b}`),
     ...r.lines.map((l) => `· ${l}`),
-    r.ok ? "commit improve: ได้ (ราวกั้นไม่พัง ไม่ได้บอกว่าดีขึ้น)" : "commit improve: ไม่ได้",
+    r.ok ? tr("commit improve: ได้ (ราวกั้นไม่พัง ไม่ได้บอกว่าดีขึ้น)", "commit improve: yes (nothing guarded broke; this does not say it got better)") : tr("commit improve: ไม่ได้", "commit improve: no"),
   ].join("\n");
 }
 
@@ -398,7 +419,7 @@ export async function before(): Promise<string> {
   const fast = armsItems(snapshot(), context()).filter((i) => FAST_ARMS.includes(i.id));
   const need = fast.filter((i) => finished(i).length < 2);
   await runArms(need, { reps: 2, via: "before" });
-  return [...(notice ? [notice] : []), ...fast.map((i) => `baseline ${tail(i.id)}: ผ่านครบ ${fullRuns(readRecord(i).runs)}${need.includes(i) ? "" : " (ผลเดิม ไฟล์ที่อ่านไม่เปลี่ยน)"}`)].join("\n");
+  return [...(notice ? [notice] : []), ...fast.map((i) => tr(`baseline ${tail(i.id)}: ผ่านครบ ${fullRuns(readRecord(i).runs)}${need.includes(i) ? "" : " (ผลเดิม ไฟล์ที่อ่านไม่เปลี่ยน)"}`, `baseline ${tail(i.id)}: passed in full ${fullRuns(readRecord(i).runs)}${need.includes(i) ? "" : " (earlier result, the files it reads did not change)"}`))].join("\n");
 }
 
 export async function gate(messageFile: string): Promise<string> {
@@ -406,7 +427,7 @@ export async function gate(messageFile: string): Promise<string> {
   const subject = message.split("\n")[0]?.trim() ?? "";
   if (!/^improve:/.test(subject)) return "";
   const r = await check();
-  if (!r.ok) throw new Error(`commit improve: ไม่ได้ (${r.seconds} วินาที)\n${r.blocks.map((b) => `- ${b}`).join("\n")}`);
+  if (!r.ok) throw new Error([tr(`commit improve: ไม่ได้ (${r.seconds} วินาที)`, `commit improve: no (${r.seconds} second${r.seconds === 1 ? "" : "s"})`), ...r.blocks.map((b) => `- ${b}`)].join("\n"));
   writeFileSync(messageFile, withTrailer(message, r.trailer));
   return [...r.trailer, ...(await keptLine(subject))].join("\n");
 }
@@ -414,9 +435,10 @@ export async function gate(messageFile: string): Promise<string> {
 async function keptLine(subject: string): Promise<string[]> {
   try {
     const kept = await keepVersion(subject);
-    return kept ? [`เก็บรุ่นของตัวตนแล้ว: ${kept} (bun twin.ts identity log)`] : [];
+    return kept ? [tr(`เก็บรุ่นของตัวตนแล้ว: ${kept} (bun twin.ts identity log)`, `kept this version of the identity: ${kept} (bun twin.ts identity log)`)] : [];
   } catch (e) {
-    return [`⚠ เก็บรุ่นของตัวตนพร้อมเหตุผลไม่ได้ (${e instanceof Error ? e.message : String(e)}) commit ผ่านตามปกติ และรอบสำรองรายชั่วโมงจะเก็บให้`];
+    const why = e instanceof Error ? e.message : String(e);
+    return [tr(`⚠ เก็บรุ่นของตัวตนพร้อมเหตุผลไม่ได้ (${why}) commit ผ่านตามปกติ และรอบสำรองรายชั่วโมงจะเก็บให้`, `⚠ could not keep this version of the identity with its reason (${why}). The commit goes through, and the hourly backup will keep it`)];
   }
 }
 
@@ -442,7 +464,7 @@ export function compare(suite: string, before: Record<string, number[]>, after: 
     before: pct(ids.length ? totalB / ids.length : 0),
     after: pct(ids.length ? totalA / ids.length : 0),
     worse,
-    why: worse ? ids.filter((id) => a(id) < b(id)).map((id) => `${tail(id)} ${pct(b(id))} → ${pct(a(id))}${lost.includes(id) ? " (ไม่ผ่านเลย)" : ""}`) : [],
+    why: worse ? ids.filter((id) => a(id) < b(id)).map((id) => `${tail(id)} ${pct(b(id))} → ${pct(a(id))}${lost.includes(id) ? tr(" (ไม่ผ่านเลย)", " (never passed)") : ""}`) : [],
     compared: ids.length,
   };
 }
@@ -515,21 +537,28 @@ export async function full(): Promise<string> {
   if (judged) {
     const total = judged.before + judged.after;
     const oldWins = judged.before / total >= JUDGE_OLD_WINS;
-    verdicts.push({ suite: "judge", before: `${judged.before}/${total}`, after: `${judged.after}/${total}`, worse: oldWins, why: oldWins ? [`judge เลือกโค้ดของเดิมเป็นอันดับหนึ่ง ${judged.before} จาก ${total} ครั้ง`] : [], compared: total });
+    verdicts.push({ suite: "judge", before: `${judged.before}/${total}`, after: `${judged.after}/${total}`, worse: oldWins, why: oldWins ? [tr(`judge เลือกโค้ดของเดิมเป็นอันดับหนึ่ง ${judged.before} จาก ${total} ครั้ง`, `the judge ranked the old code first ${judged.before} of ${total} time${total === 1 ? "" : "s"}`)] : [], compared: total });
   }
   const worse = verdicts.some((v) => v.worse);
   const seconds = Math.round((Date.now() - begun) / 1000);
   const lines = [
-    ...verdicts.flatMap((v) => [`${v.suite} ${v.before} → ${v.after} (${v.compared} ${v.suite === "judge" ? "ครั้ง" : "ข้อ"}) ${v.worse ? "แย่ลง" : "ไม่แย่ลง"}`, ...v.why.map((w) => `  ${w}`)]),
-    ...(verdicts.length ? [] : [prev ? "ไม่มีข้อที่เปลี่ยนตั้งแต่ครั้งก่อน" : "ครั้งแรก: เก็บเป็นฐานให้ครั้งหน้าเทียบ"]),
-    ...(incomplete.length ? [`วัดไม่ครบ: ${incomplete.join(", ")} (ครั้งหน้าวัดต่อ)`] : []),
+    ...verdicts.flatMap((v) => [
+      tr(
+        `${v.suite} ${v.before} → ${v.after} (${v.compared} ${v.suite === "judge" ? "ครั้ง" : "ข้อ"}) ${v.worse ? "แย่ลง" : "ไม่แย่ลง"}`,
+        `${v.suite} ${v.before} → ${v.after} (${v.compared} ${v.suite === "judge" ? "rankings" : "compared"}) ${v.worse ? "worse" : "not worse"}`,
+      ),
+      ...v.why.map((w) => `  ${w}`),
+    ]),
+    ...(verdicts.length ? [] : [prev ? tr("ไม่มีข้อที่เปลี่ยนตั้งแต่ครั้งก่อน", "nothing changed since the last time") : tr("ครั้งแรก: เก็บเป็นฐานให้ครั้งหน้าเทียบ", "first time: kept as the base for the next one to compare with")]),
+    ...(incomplete.length ? [tr(`วัดไม่ครบ: ${incomplete.join(", ")} (ครั้งหน้าวัดต่อ)`, `not fully measured: ${incomplete.join(", ")} (the next one carries on)`)] : []),
   ];
   const stamp = new Date().toISOString();
   const kept = (i: Item) => (incomplete.includes(key(i)) && prev?.items[key(i)] ? prev.items[key(i)]! : { fp: i.fp, yard: i.yard });
   const result: FullRun = { at: stamp, seconds, items: Object.fromEntries(items.map((i) => [key(i), kept(i)])), verdicts, worse, incomplete, lines };
   writeJson(join(FULL, `${stamp.replace(/[:.]/g, "-")}.json`), result);
   writeJson(join(FULL, "latest.json"), result);
-  return [`eval ชุดเต็ม · ${Math.round(seconds / 60)} นาที · วัดใหม่ ${need.length} ข้อ${worse ? " · แย่ลง ❌" : ""}`, ...lines].join("\n");
+  const minutes = Math.round(seconds / 60);
+  return [tr(`eval ชุดเต็ม · ${minutes} นาที · วัดใหม่ ${need.length} ข้อ${worse ? " · แย่ลง ❌" : ""}`, `full eval · ${minutes} minute${minutes === 1 ? "" : "s"} · ${need.length} item${need.length === 1 ? "" : "s"} measured again${worse ? " · worse ❌" : ""}`), ...lines].join("\n");
 }
 
 const hookScript = (bun: string) => `#!/bin/sh

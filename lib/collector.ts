@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path";
 import { ROOT, type Profile } from "./profile.ts";
 import { z } from "zod";
 import { importOwner, ownerFiles, shown, type OwnerFiles } from "./extensions.ts";
+import { tr } from "./lang.ts";
 import { inside } from "./paths.ts";
 import { getSecret } from "./secrets.ts";
 
@@ -39,11 +40,11 @@ export type Context = {
 export type Requirement = "macos" | "posix" | "devRoot" | "consent" | "claude";
 
 const REQUIREMENTS: Record<Requirement, { met(p: Profile): boolean; why: string }> = {
-  macos: { met: () => process.platform === "darwin", why: "ใช้ได้เฉพาะ macOS" },
-  posix: { met: () => process.platform !== "win32", why: "ใช้บน Windows ไม่ได้" },
-  devRoot: { met: (p) => p.devRoot !== null, why: "ยังไม่ได้ตั้ง devRoot: bun twin.ts profile devRoot=<path>" },
-  claude: { met: (p) => p.capabilities.claude, why: "ไม่พบคำสั่ง claude: ติดตั้ง Claude Code แล้วรัน bun twin.ts setup อีกครั้ง" },
-  consent: { met: (p) => p.sources.claudeCode || p.sources.claudeAi !== null || (p.sources.git && p.devRoot !== null), why: "เจ้าของยังไม่ได้ยินยอมให้อ่านประวัติ: ให้ตอน onboard หรือ bun twin.ts consent" },
+  macos: { met: () => process.platform === "darwin", why: tr("ใช้ได้เฉพาะ macOS", "works only on macOS") },
+  posix: { met: () => process.platform !== "win32", why: tr("ใช้บน Windows ไม่ได้", "does not work on Windows") },
+  devRoot: { met: (p) => p.devRoot !== null, why: tr("ยังไม่ได้ตั้ง devRoot: bun twin.ts profile devRoot=<path>", "devRoot is not set: bun twin.ts profile devRoot=<path>") },
+  claude: { met: (p) => p.capabilities.claude, why: tr("ไม่พบคำสั่ง claude: ติดตั้ง Claude Code แล้วรัน bun twin.ts setup อีกครั้ง", "the claude command is not found: install Claude Code, then run bun twin.ts setup again") },
+  consent: { met: (p) => p.sources.claudeCode || p.sources.claudeAi !== null || (p.sources.git && p.devRoot !== null), why: tr("เจ้าของยังไม่ได้ยินยอมให้อ่านประวัติ: ให้ตอน onboard หรือ bun twin.ts consent", "the owner has not agreed to have history read: agree during onboard or with bun twin.ts consent") },
 };
 
 export type Collector = {
@@ -107,7 +108,7 @@ const OwnerCollector = z.object({
   preserve: z.array(z.string()).optional(),
   defaultOn: z.boolean(),
   requires: z.array(z.enum(Object.keys(REQUIREMENTS) as [Requirement, ...Requirement[]])).optional(),
-  run: z.custom<Collector["run"]>((v) => typeof v === "function", "run ต้องเป็น function"),
+  run: z.custom<Collector["run"]>((v) => typeof v === "function", tr("run ต้องเป็น function", "run must be a function")),
 });
 
 const broken = (name: string, why: string): Collector => ({
@@ -125,11 +126,11 @@ export async function loadCollector(name: string): Promise<Collector> {
   const engine = engineCollectors().get(name);
   if (engine) return ((await import(engine)) as { default: Collector }).default;
   const file = ownerCollectors().files.get(name);
-  if (!file) throw new Error(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`);
+  if (!file) throw new Error(tr(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`, `no collector ${name} (there are: ${collectorNames().join(", ")})`));
   const loaded = await importOwner(file);
   if (!loaded.ok) return broken(name, loaded.why);
   const parsed = OwnerCollector.safeParse(loaded.value);
-  if (!parsed.success) return broken(name, `${shown(file)} ต้อง export default defineCollector({...}): ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
+  if (!parsed.success) return broken(name, `${shown(file)} ${tr("ต้อง", "must")} export default defineCollector({...}): ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`);
   return parsed.data as Collector;
 }
 
@@ -207,7 +208,7 @@ export async function runCollector(name: string, profile: Profile): Promise<Frag
         fragment = { ...base, status: "off", why: r.why, body: "", items: [] };
       } else {
         const outside = Object.keys(r.files).find((rel) => !inside(dir, join(dir, rel)));
-        if (outside) throw new Error(`ไฟล์ ${outside} อยู่นอก ${dir.slice(ROOT.length + 1)}/`);
+        if (outside) throw new Error(tr(`ไฟล์ ${outside} อยู่นอก ${dir.slice(ROOT.length + 1)}/`, `the file ${outside} is outside ${dir.slice(ROOT.length + 1)}/`));
         for (const [rel, content] of Object.entries(r.files)) writeAtomic(join(dir, rel), content);
         if (c.keep === "snapshot") mirror(dir, new Set([...Object.keys(r.files), ...(c.preserve ?? [])]));
         fragment = { ...base, status: "ok", okAt: now.toISOString(), body: r.brief, owned: r.owned ?? [], items: r.items };

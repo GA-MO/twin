@@ -2,12 +2,13 @@ import { $ } from "bun";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { z } from "zod";
+import { tr } from "../lib/lang.ts";
 import { ROOT } from "../lib/profile.ts";
 
 const [resultsFile, fixturesArg] = process.argv.slice(2);
-if (!resultsFile) throw new Error("ใช้: bun evals/judge.ts <arms-*.json> [fixtures dir]");
+if (!resultsFile) throw new Error(tr("ใช้: bun evals/judge.ts <arms-*.json> [fixtures dir]", "usage: bun evals/judge.ts <arms-*.json> [fixtures dir]"));
 const diffsDir = resultsFile.replace(/arms-(.+)\.json$/, "diffs-$1");
-if (diffsDir === resultsFile || !existsSync(diffsDir)) throw new Error(`ไม่พบ diff ของ ${resultsFile}: ต้องเป็นไฟล์ arms-*.json ที่มีโฟลเดอร์ diffs-* อยู่ข้างกัน`);
+if (diffsDir === resultsFile || !existsSync(diffsDir)) throw new Error(tr(`ไม่พบ diff ของ ${resultsFile}: ต้องเป็นไฟล์ arms-*.json ที่มีโฟลเดอร์ diffs-* อยู่ข้างกัน`, `the diffs of ${resultsFile} are not found: it must be an arms-*.json file with its diffs-* folder beside it`));
 const JUDGES = ["opus", "sonnet"];
 const LABELS = ["X", "Y", "Z", "W"];
 
@@ -32,7 +33,7 @@ for (const [key, arms] of groups) {
   const [task, rep] = key.split("#") as [string, string];
   const present = arms.filter((a) => existsSync(join(diffsDir, `${task}-${a}${rep}.diff`)));
   if (present.length < 2) continue;
-  if (present.length > LABELS.length) throw new Error(`judge เทียบได้ทีละไม่เกิน ${LABELS.length} arm`);
+  if (present.length > LABELS.length) throw new Error(tr(`judge เทียบได้ทีละไม่เกิน ${LABELS.length} arm`, `the judge compares at most ${LABELS.length} arms at a time`));
   const order = shuffle(present);
   const label = new Map(order.map((a, i) => [LABELS[i]!, a]));
   const brief = readFileSync(join(FIXTURES, task, "brief.md"), "utf8");

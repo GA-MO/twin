@@ -179,3 +179,26 @@ test("each mistake gets a plain name once, with the owner's words kept for as lo
     box.remove();
   }
 }, 60_000);
+
+test("an owner who writes English gets the reflect page in English, and the model is told to write in the owner's language", () => {
+  rmSync(join(sb.repo, "state/reflect"), { recursive: true, force: true });
+  sb.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: true }, collectors: {}, radar: null, onboarded: null }));
+  sb.write("profile/rules.json", JSON.stringify({ rules: [{ id: "check-ui", layer: "decisions", rule: "Open the page before handing over", why: "w", source: "s", status: "stated", confirmed: date(15) }] }));
+  sb.write("state/reflect/tags.jsonl", `${JSON.stringify({ key: "old/turn-2", at: ago(40), project: "shop", rule: null, cause: "old", agentFault: false, said: "old" })}\n`);
+  sb.write("state/audit/misses.json", JSON.stringify([miss("a/turn-2", 5, "the button is still off"), miss("b/turn-2", 3, "you did not open it")]));
+  fakeClaude({
+    tags: [{ key: "a/turn-2", rule: "check-ui", cause: "ui-not-checked", agentFault: true }, { key: "b/turn-2", rule: "check-ui", cause: "ui-not-checked", agentFault: true }],
+    proposals: [{ title: "UI sent without opening it", keys: ["a/turn-2", "b/turn-2"], rule: null, route: "project", level: "prose", check: "-", change: "Ask for a picture", plain: "You see the page first" }],
+  });
+  expect(sb.twin(["sync", "reflect"], "", { TWIN_LANG: "en" }).err).toBe("");
+  const index = readFileSync(join(sb.repo, "state/reflect/index.md"), "utf8");
+  const todo = sb.twin(["todo"], "", { TWIN_LANG: "en" }).out.split("\n").filter((l) => l.includes("state/reflect/") || l.includes("rule check-ui"));
+  const asked = readFileSync(join(sb.work, "prompt.txt"), "utf8");
+  expect([index, asked, ...todo].join("\n")).not.toMatch(/\p{Script=Thai}/u);
+  expect(index).toContain("14 days: 2 misses (sent back 2 · corrected in chat 0) · nok's own fault 2 · grouped by claude -p sonnet");
+  expect(index).toContain("### UI sent without opening it\n- 2 times · fix in the project's CLAUDE.md · new rule\n- level: prose (nothing enforces it)\n- proposal: Ask for a picture");
+  expect(index).toContain(`- check-ui (last changed or confirmed ${date(15)}): 14 days before 0 · 14 days after 2 · move it up the ladder or drop it`);
+  expect(todo.join("\n")).toContain('nok found 1 repeated mistake and drafted a fix: UI sent without opening it (state/reflect/) → type "improve"');
+  expect(asked).toContain("- title: one line in the owner's language, naming the mistake pattern.");
+  expect(asked).not.toContain("Thai");
+});

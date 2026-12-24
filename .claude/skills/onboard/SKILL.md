@@ -1,6 +1,6 @@
 ---
 name: onboard
-description: Get to know the owner as a whole person (who they are, their tools, work, life outside work, how to work with them, how they decide), from their consented history first and short interviews second, and write their identity files. Use for "onboard", "สัมภาษณ์ฉัน", "เริ่มรู้จักฉัน", "ถามฉันหน่อย", "onboard ต่อ", or when the brief says onboard is pending and the owner's message answers the last question.
+description: Get to know the owner as a whole person (who they are, their tools, work, life outside work, how to work with them, how they decide), from their consented history first and short interviews second, and write their identity files. Use for "onboard", "ask me more", "สัมภาษณ์ฉัน", "เริ่มรู้จักฉัน", "ถามฉันหน่อย", "onboard ต่อ", or when the brief says onboard is pending and the owner's message answers the last question.
 ---
 
 # onboard
@@ -9,14 +9,16 @@ The agent's name is `name` in `profile/twin.json` (`bun twin.ts profile`). Onboa
 
 | layer (`layer` id) | what it covers |
 |---|---|
-| ตัวตน (`identity`) | role, team, organisation, a normal day, language |
-| เครื่องมือ (`tools`) | machines and OS, mail, calendar, chat, documents, AI they use |
-| งาน (`work`) | kinds of work, projects, customers, routines, people they work with |
-| นอกงาน (`life`) | what they are learning, hobbies, what they read or follow |
-| ทำงานกับเขา (`collab`) | guide step by step or just do it, how detailed, tone, when to ask |
-| การตัดสินใจ (`decisions`) | red lines, criteria they decide by, how far the agent may act per category |
+| Who they are · ตัวตน (`identity`) | role, team, organisation, a normal day, language |
+| Tools · เครื่องมือ (`tools`) | machines and OS, mail, calendar, chat, documents, AI they use |
+| Work · งาน (`work`) | kinds of work, projects, customers, routines, people they work with |
+| Outside work · นอกงาน (`life`) | what they are learning, hobbies, what they read or follow |
+| Working with them · ทำงานกับเขา (`collab`) | guide step by step or just do it, how detailed, tone, when to ask |
+| Decisions · การตัดสินใจ (`decisions`) | red lines, criteria they decide by, how far the agent may act per category |
 
 ## Talk like this
+
+Every Thai phrase in this skill is an example of what a Thai owner reads: say the same thing, option labels included, in the language the owner writes. When that is not the language `bun twin.ts profile` prints in, set it once with `bun twin.ts profile language=<th|en>` (en for any language but Thai), so the brief, the notifications and the identity headings match.
 
 The owner may not be a developer and is likely in the Claude Desktop Code tab. Speak plainly in their language on every turn, the short "จดไว้แล้ว" acknowledgements included; never switch to English mid-interview. Never show file names, commands, JSON, or words like commit, repo, hook, collector; say "จดไว้แล้ว" or "ตั้งไว้แล้ว". One question per turn, then stop and wait.
 
@@ -35,7 +37,7 @@ Every question is a short real situation with one choice only (never "pick all t
 
 ## 1. Resume or start
 
-Read `profile/interview.md` and `profile/coverage.md`. If the interview has a question with no `ตอบ:` line, the owner's message is that answer: record it and continue. If the owner said "ถามฉันหน่อย" or "onboard ต่อ" after onboarding, go to step 6. Otherwise start a new log with one line, `# onboard <YYYY-MM-DD>`, and open with:
+Read `profile/interview.md` and `profile/coverage.md`. If the interview has a question with no `Answer:` (`ตอบ:`) line, the owner's message is that answer: record it and continue. If the owner said "ask me more" ("ถามฉันหน่อย") or "carry on onboarding" ("onboard ต่อ") after onboarding, go to step 6. Otherwise start a new log with one line, `# onboard <YYYY-MM-DD>`, and open with:
 
 > จะทำความรู้จักคุณทีละข้อ หยุดได้ทุกเมื่อ แล้วค่อยต่อวันหลัง เลือกคำตอบหรือพิมพ์เองก็ได้ ข้อไหนไม่อยากตอบเลือก "ข้าม"
 
@@ -51,7 +53,7 @@ Apply each yes at once with `bun twin.ts consent claudeCode on`, `bun twin.ts co
 
 ## 3a. A lot of history: dig first, then confirm
 
-When `index.md` says ระดับ มาก, read `state/history/messages.jsonl` (grep it by layer: tools named, projects, how they phrase requests to Claude, corrections like "ไม่ใช่", "บอกแล้ว", "สั้นๆ", what they ask about outside work, the days and hours in `index.md`). Draft rules for every layer, each with the quote and date it came from.
+When the level in `index.md` is "a lot" (`มาก`), read `state/history/messages.jsonl` (grep it by layer: tools named, projects, how they phrase requests to Claude, corrections like "ไม่ใช่", "บอกแล้ว", "สั้นๆ", what they ask about outside work, the days and hours in `index.md`). Draft rules for every layer, each with the quote and date it came from.
 
 Then confirm instead of asking: one rule per turn, as the rule, why you think so, and the quote. Options: `ถูก` `ผิด` `ข้าม`, plus `แล้วแต่ ___` when there are no cards; `ถูก` is first and recommended only when the quotes are strong. A confirmed rule is `observed`; a wrong one is dropped, and if the owner says what is true instead, that is `stated`. Still ask red lines directly, and still use paired situations for the criteria in the decisions layer: history rarely shows a line nobody crossed.
 
@@ -67,18 +69,20 @@ Append each question to `profile/interview.md` before asking, and fill its answe
 
 ```
 ## <n>. <layer>: <topic>
-ถาม: <the situation>
-ตัวเลือก: 1) … 2) … 3) แล้วแต่ ___ 4) ข้าม
-ตอบ: <the owner's words, verbatim>
-ทำไม: <their reason, verbatim, or "-">
-หลักฐาน: <quote and date from history that supports or contradicts it, or "-">
+Ask: <the situation>
+Options: 1) … 2) … 3) it depends on ___ 4) skip
+Answer: <the owner's words, verbatim>
+Why: <their reason, verbatim, or "-">
+Evidence: <quote and date from history that supports or contradicts it, or "-">
 ```
 
-Update `profile/coverage.md` as you go: per topic, `มั่นใจ` 0 not known · 1 guessed · 2 heard from the owner · 3 heard and seen in history alike; `หลักฐาน` is the number of answers and quotes behind it; `ถามล่าสุด` today's date when you asked about it. Add a topic row when a new one comes up. Keep the table's five columns and the layer names exactly as they are.
+For a Thai owner the five labels are `ถาม:` `ตัวเลือก:` `ตอบ:` `ทำไม:` `หลักฐาน:`; keep the ones a log already uses. No other language has its own.
+
+Update `profile/coverage.md` as you go: per topic, `Confidence` (`มั่นใจ`) 0 not known · 1 guessed · 2 heard from the owner · 3 heard and seen in history alike; `Evidence` (`หลักฐาน`) is the number of answers and quotes behind it; `Last asked` (`ถามล่าสุด`) today's date when you asked about it. Add a topic row when a new one comes up. Keep the table's five columns and the layer names exactly as they are.
 
 ## 5. Write the identity
 
-Write four files. Every rule, line and level cites its source: `ข้อ <n>` for an interview answer, `<source> <date>` with a quote for history. Nothing goes in that the owner did not say or that their history does not show, and no taste borrowed from anyone else.
+Write four files. Every rule, line and level cites its source: `answer <n>` (`ข้อ <n>` for a Thai owner) for an interview answer, `<source> <date>` with a quote for history. Nothing goes in that the owner did not say or that their history does not show, and no taste borrowed from anyone else.
 
 Sessions load only `rule`, `never`, and each category's `name`, `level`, `criteria` and `ceiling`. An exception, a definition or what to do instead goes in those fields; `why` and `source` hold the story and are opened only on doubt.
 
@@ -93,7 +97,7 @@ Sessions load only `rule`, `never`, and each category's `name`, `level`, `criter
 
 `layer` is one of `identity`, `tools`, `work`, `life`, `collab`, `decisions`. `status` is `stated` (heard) or `observed` (seen in history and confirmed). `confirmed` is the day the owner said the rule (`stated`) or confirmed it (`observed`), never the date of the old conversation it was seen in. The audit lists a rule with no new evidence for 60 days.
 
-`profile/red-lines.json`: `{ "redLines": [ { "id", "never", "why", "source" } ] }`, where `never` reads after the word ห้าม ("ส่งข้อความหาลูกค้าโดยเจ้าของยังไม่เห็น").
+`profile/red-lines.json`: `{ "redLines": [ { "id", "never", "why", "source" } ] }`, where `never` reads after the word ห้าม in Thai ("ส่งข้อความหาลูกค้าโดยเจ้าของยังไม่เห็น") and after "Never:" in any other language ("message a customer before the owner has seen it").
 
 `profile/autonomy.json`: one category per kind of decision they make, every one starting at `"ask"` unless their history shows they already let others do it (then the level that history shows, with the quote as source):
 
@@ -105,13 +109,13 @@ Sessions load only `rule`, `never`, and each category's `name`, `level`, `criter
 
 Levels: `observe` (watch only), `ask` (ask every time), `draft` (prepare, the owner sends), `tell` (act, then tell), `silent`. `criteria` holds the flip points the paired situations found. `ceiling` is the highest level the owner will ever allow for that category, when they said one.
 
-`profile/mode/SKILL.md`: who the owner is, in prose, short, in the owner's language. Keep its frontmatter `name` as is. Sections: one paragraph on who they are; one short section per layer with what you know (tools they actually use, their work and people by role, what they learn and enjoy, how they want help); `## ยังไม่รู้` with the open questions. Rules, red lines and the autonomy table are printed from the JSON files after this text, so do not repeat them here.
+`profile/mode/SKILL.md`: who the owner is, in prose, short, in the owner's language. Keep its frontmatter `name` as is. Sections: one paragraph on who they are; one short section per layer with what you know (tools they actually use, their work and people by role, what they learn and enjoy, how they want help); a last one, `## Not known yet` (`## ยังไม่รู้`), with the open questions. Rules, red lines and the autonomy table are printed from the JSON files after this text, so do not repeat them here.
 
 Then run `bun twin.ts identity`. It prints what every session will see and exits 1 with the problem when a file does not parse; fix it before going on.
 
 ## 6. Later: a few questions a day
 
-After onboarding, the brief lists one to three topics from the shallowest layers ("อยากรู้จักคุณเพิ่ม … พิมพ์ \"ถามฉันหน่อย\""). When the owner asks, take those topics, ask about each the same way (recent case, options, why), log them as in step 4, update `coverage.md` (date asked, confidence, evidence) and the identity files, and run `bun twin.ts identity`. When an answer contradicts history, ask with the evidence. Never more than three questions a day unless the owner asks for more.
+After onboarding, the brief lists one to three topics from the shallowest layers (it ends with: type "ask me more", or "ถามฉันหน่อย" for a Thai owner). When the owner asks, take those topics, ask about each the same way (recent case, options, why), log them as in step 4, update `coverage.md` (date asked, confidence, evidence) and the identity files, and run `bun twin.ts identity`. When an answer contradicts history, ask with the evidence. Never more than three questions a day unless the owner asks for more.
 
 ## 7. Turn on what they use, then close
 
@@ -121,7 +125,7 @@ One command with only the keys the answers support:
 bun twin.ts profile devRoot=<folder|none> collector.calendar=on collector.radar=on radar="<who they are, and what they learn and follow outside work>" onboarded=today
 ```
 
-`radar` comes from the life layer first and the work layer second. `calendar` and `inbox` work only on a Mac. `projects` and `deps` need `devRoot`. A tool with no collector yet (Outlook, Jira, Trello, LINE) goes under ยังไม่รู้ in the mode as a source to add. A key or token is set by the owner in a terminal with `bun twin.ts secret <name>`; never ask for one in chat.
+`radar` comes from the life layer first and the work layer second. `calendar` and `inbox` work only on a Mac. `projects` and `deps` need `devRoot`. A tool with no collector yet (Outlook, Jira, Trello, LINE) goes under that last section of the mode as a source to add. A key or token is set by the owner in a terminal with `bun twin.ts secret <name>`; never ask for one in chat.
 
 Then run `bun twin.ts doctor 3` with a 10-minute timeout on the command (it took about two minutes when measured, longer than the default). It tries three of the rules they just confirmed on new situations and judges whether your answers follow them.
 

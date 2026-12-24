@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
+import { tr } from "../lib/lang.ts";
 import { ROOT } from "../lib/profile.ts";
 import { checkSkills, overlaps, type Skill } from "../lib/skills.ts";
 import { fire, pool } from "../lib/triggers.ts";
@@ -103,9 +104,15 @@ export function unused(skills: Skill[], uses: Map<string, number>, since: number
 }
 
 export function describe(p: Proposal): string {
-  if (p.kind === "new") return `งาน "${p.title}" สั่งซ้ำ ${p.count} ครั้งใน ${p.days} วัน${p.project ? ` (${p.project})` : ""} ยังไม่มี skill รับ: ทำเป็น${p.as === "skill" ? " skill " : "คำสั่ง"}ไหม`;
-  if (p.kind === "merge") return `skill ${p.a} กับ ${p.b} description ทับกัน ${Math.round(p.score * 100)}%: รวมเป็นตัวเดียวไหม`;
-  return `skill ${p.skill} ไม่ถูกเรียกเลยใน ${DAYS} วัน: ลบหรือรวมกับตัวอื่นไหม`;
+  if (p.kind === "new") {
+    const where = p.project ? ` (${p.project})` : "";
+    return tr(
+      `งาน "${p.title}" สั่งซ้ำ ${p.count} ครั้งใน ${p.days} วัน${where} ยังไม่มี skill รับ: ทำเป็น${p.as === "skill" ? " skill " : "คำสั่ง"}ไหม`,
+      `"${p.title}" was asked for ${p.count} times on ${p.days} days${where} and no skill takes it: make it a ${p.as}?`,
+    );
+  }
+  if (p.kind === "merge") return tr(`skill ${p.a} กับ ${p.b} description ทับกัน ${Math.round(p.score * 100)}%: รวมเป็นตัวเดียวไหม`, `the descriptions of skills ${p.a} and ${p.b} overlap ${Math.round(p.score * 100)}%: merge them into one?`);
+  return tr(`skill ${p.skill} ไม่ถูกเรียกเลยใน ${DAYS} วัน: ลบหรือรวมกับตัวอื่นไหม`, `skill ${p.skill} was not used once in ${DAYS} days: delete it or merge it with another?`);
 }
 
 export function recent<T extends { text: string }>(messages: T[], budget = MAX_PROMPT_CHARS): T[] {
@@ -119,8 +126,11 @@ export function recent<T extends { text: string }>(messages: T[], budget = MAX_P
   return kept.reverse();
 }
 
+const MOSTLY_THAI = tr(" (mostly Thai)", "");
+const OWNER_LANGUAGE = tr("Thai", "in the language the owner writes in");
+
 function prompt(messages: (Message & { id: string })[], skills: Skill[], declined: Declined, agent: string, projects: Set<string>): string {
-  return `Below are the owner's own messages to their AI agent, ${agent}, over the last ${DAYS} days (mostly Thai). The owner usually types in ${agent}'s own repo and ${agent} sends the work on to a project, so the [project] tag is often ${agent}. Find work the owner asks for again and again that would go the same way each time, so it could become a skill (a written procedure the agent follows, when the work needs judgment) or a command (a fixed script, when it does not).
+  return `Below are the owner's own messages to their AI agent, ${agent}, over the last ${DAYS} days${MOSTLY_THAI}. The owner usually types in ${agent}'s own repo and ${agent} sends the work on to a project, so the [project] tag is often ${agent}. Find work the owner asks for again and again that would go the same way each time, so it could become a skill (a written procedure the agent follows, when the work needs judgment) or a command (a fixed script, when it does not).
 
 Group only:
 - the same kind of multi-step task, asked in at least ${MIN_MESSAGES} messages on at least ${MIN_DAYS} different days
@@ -132,7 +142,7 @@ ${skills.filter((s) => s.invocable).map((s) => `- ${s.name}: ${s.description}`).
 The owner already said no to these, so do not return them again:
 ${declined.map((d) => `- ${d.title}`).join("\n") || "(none)"}
 
-For each group: title (Thai, one line naming the task), kind, project (when the task is about one project, its name exactly as in this list, else null: ${[...projects].sort().join(", ") || "(none)"}), ids (every message id in the group), example (the id of the message that states the task most fully), steps (Thai: what the agent does each time, in order), why (Thai: why a skill or command saves the owner work). Return no group rather than a weak one.
+For each group: title (${OWNER_LANGUAGE}, one line naming the task), kind, project (when the task is about one project, its name exactly as in this list, else null: ${[...projects].sort().join(", ") || "(none)"}), ids (every message id in the group), example (the id of the message that states the task most fully), steps (${OWNER_LANGUAGE}: what the agent does each time, in order), why (${OWNER_LANGUAGE}: why a skill or command saves the owner work). Return no group rather than a weak one.
 
 Messages:
 ${recent(messages).map((m) => `${m.id} ${m.at.slice(0, 10)} [${m.where}] ${m.text}`).join("\n")}`;
@@ -146,7 +156,7 @@ async function cluster(text: string): Promise<Group[]> {
   const r = await $`${claude} -p --safe-mode --no-session-persistence --tools "" --model ${CLUSTER_MODEL} --output-format json --json-schema ${JSON.stringify(json)} < ${new Response(text)}`.cwd(cwd).quiet().nothrow();
   if (r.exitCode !== 0) throw new Error(`claude -p exit ${r.exitCode}: ${(r.stderr.toString() || r.stdout.toString()).trim().split("\n")[0]}`);
   const out = ClaudeOut.parse(JSON.parse(r.stdout.toString()));
-  if (out.is_error) throw new Error("claude -p ตอบ error");
+  if (out.is_error) throw new Error(tr("claude -p ตอบ error", "claude -p answered with an error"));
   return Answer.parse(out.structured_output).groups;
 }
 
@@ -154,21 +164,21 @@ function render(shown: Proposal[], covered: { repeat: Repeat; fired: string }[],
   const block = (p: Proposal, i: number) => {
     const head = `## ${i + 1}. ${describe(p)}`;
     if (p.kind !== "new") return head;
-    return [head, `- ทำซ้ำทุกครั้ง: ${p.steps}`, `- ทำไมคุ้ม: ${p.why}`, `- ตอนนี้ประโยคนี้เรียก: ${p.fired ?? "ไม่เรียก skill"}`, ...p.quotes.map((q) => `  - "${q}"`)].join("\n");
+    return [head, `- ${tr("ทำซ้ำทุกครั้ง", "The same steps each time")}: ${p.steps}`, `- ${tr("ทำไมคุ้ม", "Why it is worth it")}: ${p.why}`, `- ${tr("ตอนนี้ประโยคนี้เรียก", "What this message calls now")}: ${p.fired ?? tr("ไม่เรียก skill", "no skill")}`, ...p.quotes.map((q) => `  - "${q}"`)].join("\n");
   };
   return [
-    `# งานที่สั่งซ้ำ · ${now.toLocaleDateString("sv-SE")}`,
+    `# ${tr("งานที่สั่งซ้ำ", "Repeated work")} · ${now.toLocaleDateString("sv-SE")}`,
     "",
-    `จากข้อความที่เจ้าของพิมพ์เอง ${DAYS} วัน งานที่ซ้ำอย่างน้อย ${MIN_MESSAGES} ครั้งใน ${MIN_DAYS} วันขึ้นไป และ skill ที่ทับกันหรือไม่มีใครเรียก ตอบ "ไม่เอาข้อ n" แล้ว ${agent} จะรัน bun twin.ts patterns no <n>`,
+    tr(`จากข้อความที่เจ้าของพิมพ์เอง ${DAYS} วัน งานที่ซ้ำอย่างน้อย ${MIN_MESSAGES} ครั้งใน ${MIN_DAYS} วันขึ้นไป และ skill ที่ทับกันหรือไม่มีใครเรียก ตอบ "ไม่เอาข้อ n" แล้ว ${agent} จะรัน bun twin.ts patterns no <n>`, `From what the owner typed over ${DAYS} days: work asked for at least ${MIN_MESSAGES} times on ${MIN_DAYS} or more days, and skills that overlap or that nobody uses. Reply "no to n" and ${agent} runs bun twin.ts patterns no <n>`),
     "",
-    ...(shown.length ? shown.map(block) : ["ไม่มีข้อเสนอรอบนี้"]),
-    ...(covered.length ? ["", "## ซ้ำแต่มี skill รับอยู่แล้ว หรือตรวจไม่ได้ (ไม่เสนอ)", ...covered.map((c) => `- ${c.repeat.title} (${c.repeat.count} ครั้ง): เรียก ${c.fired}`)] : []),
+    ...(shown.length ? shown.map(block) : [tr("ไม่มีข้อเสนอรอบนี้", "Nothing to propose this time")]),
+    ...(covered.length ? ["", tr("## ซ้ำแต่มี skill รับอยู่แล้ว หรือตรวจไม่ได้ (ไม่เสนอ)", "## Repeated, but a skill already takes it or it could not be checked (not proposed)"), ...covered.map((c) => tr(`- ${c.repeat.title} (${c.repeat.count} ครั้ง): เรียก ${c.fired}`, `- ${c.repeat.title} (${c.repeat.count} times): ${c.fired}`))] : []),
     "",
   ].join("\n");
 }
 
 export default defineCollector({
-  title: "งานที่สั่งซ้ำ",
+  title: tr("งานที่สั่งซ้ำ", "Repeated work"),
   order: 93,
   everyMinutes: 7 * 24 * 60,
   timeoutSeconds: 1200,
@@ -177,7 +187,7 @@ export default defineCollector({
   defaultOn: true,
   requires: ["claude", "consent"],
   async run({ now, profile }) {
-    if (!existsSync(HISTORY)) return { kind: "off", why: "ยังไม่มีประวัติข้อความ: bun twin.ts sync history" };
+    if (!existsSync(HISTORY)) return { kind: "off", why: tr("ยังไม่มีประวัติข้อความ: bun twin.ts sync history", "no message history yet: bun twin.ts sync history") };
     const messages = ownerMessages(readFileSync(HISTORY, "utf8").split("\n"), now);
     const { skills } = checkSkills(ROOT, profile.name);
     const declined = readDeclined();
@@ -189,7 +199,7 @@ export default defineCollector({
     const fresh: (Proposal & { kind: "new" })[] = [];
     found.forEach((r, i) => {
       const f = fired[i]!;
-      if ("error" in f) covered.push({ repeat: r, fired: `ตรวจไม่ได้ (${f.error}) รอบหน้าลองใหม่` });
+      if ("error" in f) covered.push({ repeat: r, fired: tr(`ตรวจไม่ได้ (${f.error}) รอบหน้าลองใหม่`, `could not check (${f.error}), will try again next time`) });
       else if (covers(f.skill)) covered.push({ repeat: r, fired: f.skill! });
       else fresh.push({ kind: "new", key: keyOf("new", r.title), fired: f.skill, ...r });
     });

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { tr } from "../lib/lang.ts";
 import { PROFILE_DIR, ROOT, readProfile } from "../lib/profile.ts";
 import { checkSkills } from "../lib/skills.ts";
 import { fire, pool } from "../lib/triggers.ts";
@@ -19,7 +20,7 @@ export type Case = z.infer<typeof Case>;
 const Cases = z
   .array(Case)
   .min(1)
-  .refine((cs) => new Set(cs.map((c) => c.prompt)).size === cs.length, { message: "มี prompt ซ้ำกัน: แต่ละประโยคใส่ครั้งเดียว" });
+  .refine((cs) => new Set(cs.map((c) => c.prompt)).size === cs.length, { error: () => tr("มี prompt ซ้ำกัน: แต่ละประโยคใส่ครั้งเดียว", "a prompt is repeated: put each sentence in once") });
 const Stored = z.object({ prompt: z.string(), model: z.string(), fired: z.array(z.string().nullable()), errors: z.array(z.string()).default([]) });
 type Stored = z.infer<typeof Stored>;
 const Last = z.record(z.string(), z.object({ pass: z.number(), total: z.number() }));
@@ -33,10 +34,13 @@ export function readCases(file: string): Case[] {
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
-    throw new Error(`${file} อ่านเป็น JSON ไม่ได้: ${(e as Error).message}`);
+    throw new Error(tr(`${file} อ่านเป็น JSON ไม่ได้: ${(e as Error).message}`, `${file} cannot be read as JSON: ${(e as Error).message}`));
   }
   const r = Cases.safeParse(raw);
-  if (!r.success) throw new Error(`${file} ผิดรูป: ${r.error.issues.slice(0, 3).map((i) => `[${i.path.join(".")}] ${i.message}`).join(" · ")} (แต่ละข้อ: {"prompt", "expect": ชื่อ skill หรือ null, "from": "history" | "example"})`);
+  if (!r.success) {
+    const issues = r.error.issues.slice(0, 3).map((i) => `[${i.path.join(".")}] ${i.message}`).join(" · ");
+    throw new Error(tr(`${file} ผิดรูป: ${issues} (แต่ละข้อ: {"prompt", "expect": ชื่อ skill หรือ null, "from": "history" | "example"})`, `${file} has the wrong shape: ${issues} (each item: {"prompt", "expect": a skill name or null, "from": "history" | "example"})`));
+  }
   return r.data;
 }
 
@@ -58,14 +62,14 @@ export function parseOptions(args: string[]): Options {
     if (a === "--again") o.again = true;
     else if (a === "--reps" || a === "--model") {
       const v = args[++i];
-      if (!v) throw new Error(`${a} ต้องมีค่าตามหลัง`);
+      if (!v) throw new Error(tr(`${a} ต้องมีค่าตามหลัง`, `${a} needs a value after it`));
       if (a === "--model") o.model = v;
       else {
         const n = Number(v);
-        if (!Number.isInteger(n) || n < 1 || n > 10) throw new Error(`--reps ต้องเป็นจำนวนเต็ม 1-10 (ได้ "${v}")`);
+        if (!Number.isInteger(n) || n < 1 || n > 10) throw new Error(tr(`--reps ต้องเป็นจำนวนเต็ม 1-10 (ได้ "${v}")`, `--reps must be a whole number, 1-10 (got "${v}")`));
         o.reps = n;
       }
-    } else throw new Error(`ไม่รู้จัก "${a}": ใช้ eval triggers [--reps 1-10] [--model <ชื่อ>] [--again]`);
+    } else throw new Error(tr(`ไม่รู้จัก "${a}": ใช้ eval triggers [--reps 1-10] [--model <ชื่อ>] [--again]`, `unknown option "${a}": use eval triggers [--reps 1-10] [--model <name>] [--again]`));
   }
   return o;
 }
@@ -82,14 +86,14 @@ function routing(): string {
 
 export async function evalTriggers(args: string[]): Promise<string> {
   const o = parseOptions(args);
-  if (!Bun.which("claude")) throw new Error("ไม่เจอคำสั่ง claude ใน PATH: eval triggers ต้องใช้ Claude Code CLI");
+  if (!Bun.which("claude")) throw new Error(tr("ไม่เจอคำสั่ง claude ใน PATH: eval triggers ต้องใช้ Claude Code CLI", "the claude command is not in PATH: eval triggers needs the Claude Code CLI"));
   const file = existsSync(OWN) ? OWN : EXAMPLE;
   const cases = readCases(file);
   const { skills } = checkSkills(ROOT, readProfile()?.name ?? null);
   const live = skills.filter((s) => s.invocable);
   const ours = new Set(live.map((s) => s.name));
   const unknown = [...new Set(cases.flatMap((c) => (c.expect && !ours.has(c.expect) ? [c.expect] : [])))];
-  if (unknown.length) throw new Error(`${file} คาดว่าจะเรียก skill ที่ไม่มีหรือ model เรียกเองไม่ได้: ${unknown.join(", ")}`);
+  if (unknown.length) throw new Error(tr(`${file} คาดว่าจะเรียก skill ที่ไม่มีหรือ model เรียกเองไม่ได้: ${unknown.join(", ")}`, `${file} expects skills that do not exist or that the model cannot call itself: ${unknown.join(", ")}`));
   const catalog = `${live.map((s) => `${s.name}\n${s.description}`).sort().join("\n\n")}\n\0${routing()}`;
   mkdirSync(DIR, { recursive: true });
   const keyOf = (c: Case) => createHash("sha256").update(JSON.stringify({ prompt: c.prompt, model: o.model, catalog })).digest("hex").slice(0, 16);
@@ -125,10 +129,10 @@ function report(cases: Case[], recs: Stored[], ours: Set<string>, o: Options, so
     const key = c.expect ?? NONE;
     const row = bySkill.get(key) ?? { pass: 0, total: 0, lines: [] };
     const ok = fired.filter((f) => grade(c, f, ours)).length;
-    const misses = fired.filter((f) => !grade(c, f, ours)).map((f) => f ?? "ไม่เรียก");
+    const misses = fired.filter((f) => !grade(c, f, ours)).map((f) => f ?? tr("ไม่เรียก", "none called"));
     row.pass += ok;
     row.total += fired.length;
-    row.lines.push(`  ${ok === fired.length && fired.length ? "✓" : "✗"} ${ok}/${fired.length}${misses.length ? ` (${[...new Set(misses)].join(", ")})` : ""}${c.from === "example" ? " [ตัวอย่าง]" : ""} ${c.prompt.replace(/\s+/g, " ").slice(0, 70)}`);
+    row.lines.push(`  ${ok === fired.length && fired.length ? "✓" : "✗"} ${ok}/${fired.length}${misses.length ? ` (${[...new Set(misses)].join(", ")})` : ""}${c.from === "example" ? tr(" [ตัวอย่าง]", " [example]") : ""} ${c.prompt.replace(/\s+/g, " ").slice(0, 70)}`);
     bySkill.set(key, row);
     pass += ok;
     total += fired.length;
@@ -140,12 +144,12 @@ function report(cases: Case[], recs: Stored[], ours: Set<string>, o: Options, so
   writeFileSync(lastFile, JSON.stringify(summary, null, 2));
   const delta = (k: string, v: { pass: number; total: number }) => {
     const before = last[k];
-    return before && (before.pass !== v.pass || before.total !== v.total) ? ` (ครั้งก่อน ${before.pass}/${before.total})` : "";
+    return before && (before.pass !== v.pass || before.total !== v.total) ? tr(` (ครั้งก่อน ${before.pass}/${before.total})`, ` (last time ${before.pass}/${before.total})`) : "";
   };
   return [
-    `trigger eval · ${o.model} · ${cases.length} ประโยค × ${o.reps} รอบ · ${source}${reused ? ` · ใช้ผลเก่า ${reused} รอบ` : ""}`,
-    `ถูก ${pass}/${total} · เรียกผิดตัว ${wrong} · ไม่เรียก ${silent}${errors.length ? ` · error ${errors.length}` : ""}`,
+    tr(`trigger eval · ${o.model} · ${cases.length} ประโยค × ${o.reps} รอบ · ${source}${reused ? ` · ใช้ผลเก่า ${reused} รอบ` : ""}`, `trigger eval · ${o.model} · ${cases.length} prompt${cases.length === 1 ? "" : "s"} × ${o.reps} round${o.reps === 1 ? "" : "s"} · ${source}${reused ? ` · ${reused} earlier result${reused === 1 ? "" : "s"} used again` : ""}`),
+    tr(`ถูก ${pass}/${total} · เรียกผิดตัว ${wrong} · ไม่เรียก ${silent}${errors.length ? ` · error ${errors.length}` : ""}`, `right ${pass}/${total} · wrong skill ${wrong} · none called ${silent}${errors.length ? ` · ${errors.length} error${errors.length === 1 ? "" : "s"}` : ""}`),
     ...[...bySkill].flatMap(([k, v]) => [`${k} ${v.pass}/${v.total}${delta(k, v)}`, ...v.lines]),
-    ...(errors.length ? ["error (รันซ้ำจะลองใหม่เฉพาะรอบที่ขาด):", ...errors.map((e) => `  ${e}`)] : []),
+    ...(errors.length ? [tr("error (รันซ้ำจะลองใหม่เฉพาะรอบที่ขาด):", "errors (run it again to retry only the missing rounds):"), ...errors.map((e) => `  ${e}`)] : []),
   ].join("\n");
 }

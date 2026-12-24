@@ -193,3 +193,21 @@ test("audit counts, per skill, the runs it was due in and the ones with a trace"
   const text = stepLines(summarize(runs, root), W).join("\n");
   expect(text).toContain("(เรียกจริง/งานที่เข้าเงื่อนไข รวมที่ข้ามพร้อมเหตุผล): how 1/2 · architect 0/1 · blast-radius 0/1 · deslop 1/2 · no-comments 0/2 · typescript-best-practices 0/1");
 });
+
+const inEnglish = <T>(work: () => T): T => {
+  process.env.TWIN_LANG = "en";
+  try {
+    return work();
+  } finally {
+    process.env.TWIN_LANG = "th";
+  }
+};
+
+test("an owner who writes English reads the step summary in English", () => {
+  session("full-en", [...steps3, ...finishers]);
+  const text = inEnglish(() => stepLines(summarize([run("full-en", { steps: 3 })], root), { ...W, since: new Date("2026-10-01"), before: 1 }).join("\n"));
+  expect(text).not.toMatch(/\p{Script=Thai}/u);
+  expect(text).toContain("- workers that put the playbook steps in the task list: 1/1 (100%)");
+  expect(text).toContain("1 run with no transcript to check");
+  expect(text).toContain("- not counted: 1 run sent before the task list rule");
+});

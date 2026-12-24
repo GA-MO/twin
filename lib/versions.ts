@@ -2,16 +2,17 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { BACKUP_REF, git, must, UNNAMED, withSave, writeFile } from "./backup.ts";
-import { problemsIn } from "./identity.ts";
+import { HEADINGS, problemsIn } from "./identity.ts";
+import { lang, tr } from "./lang.ts";
 import { ROOT } from "./profile.ts";
 
 const Entry = z.looseObject({ id: z.string().min(1) });
 type Entry = z.infer<typeof Entry>;
 
 const LISTS = {
-  rule: { file: "rules.json", key: "rules", label: "กฎ", loaded: ["rule", "status"] },
-  redline: { file: "red-lines.json", key: "redLines", label: "เส้นห้าม", loaded: ["never"] },
-  autonomy: { file: "autonomy.json", key: "categories", label: "ระดับการทำแทน", loaded: ["name", "level", "criteria", "ceiling"] },
+  rule: { file: "rules.json", key: "rules", label: { th: HEADINGS.th.rules, en: HEADINGS.en.rules }, loaded: ["rule", "status"] },
+  redline: { file: "red-lines.json", key: "redLines", label: { th: "เส้นห้าม", en: HEADINGS.en.redLines }, loaded: ["never"] },
+  autonomy: { file: "autonomy.json", key: "categories", label: { th: HEADINGS.th.autonomy, en: HEADINGS.en.autonomy }, loaded: ["name", "level", "criteria", "ceiling"] },
 } as const;
 type ListKind = keyof typeof LISTS;
 const LIST_KINDS = ["rule", "redline", "autonomy"] as const satisfies ListKind[];
@@ -139,11 +140,11 @@ function changesBetween(before: Part[], after: Part[]): Change[] {
   ];
 }
 
-const labelOf = (kind: Part["kind"]) => (kind === "prose" ? "prose" : LISTS[kind].label);
+const labelOf = (kind: Part["kind"]) => (kind === "prose" ? "prose" : LISTS[kind].label[lang()]);
 const NAMED_MOST = 4;
 
 function describe(before: Files, after: Files): string {
-  if (FILES.every((f) => !before[f])) return "รุ่นแรก";
+  if (FILES.every((f) => !before[f])) return tr("รุ่นแรก", "first version");
   const [a, b] = [partsOf(before), partsOf(after)];
   const changes = changesBetween(a.parts, b.parts);
   const groups = KINDS.flatMap((kind) => {
@@ -153,7 +154,7 @@ function describe(before: Files, after: Files): string {
     const names = own.length <= NAMED_MOST ? own.map((c) => `${c.sign}${partOf(c).id}`).join(", ") : (["+", "~", "-"] as const).flatMap((s) => (count(s) ? [`${s}${count(s)}`] : [])).join(" ");
     return [`${labelOf(kind)} ${names}`];
   });
-  return [...b.unreadable.map((f) => `${f} อ่านไม่ได้`), ...groups].join(" · ") || "เปลี่ยนแค่รูปแบบไฟล์";
+  return [...b.unreadable.map((f) => tr(`${f} อ่านไม่ได้`, `${f} cannot be read`)), ...groups].join(" · ") || tr("เปลี่ยนแค่รูปแบบไฟล์", "only the file format changed");
 }
 
 const isRepeated = (parts: Part[], part: Part) => {
@@ -163,20 +164,19 @@ const isRepeated = (parts: Part[], part: Part) => {
 
 const short = (hash: string) => hash.slice(0, 7);
 const when = (at: string) => new Date(at).toLocaleString("sv-SE").slice(0, 16);
-const LOG = "ดูรุ่นที่มีด้วย bun twin.ts identity log";
 
 export async function log(): Promise<string> {
   const { versions, at } = await history();
-  if (!versions.length) return "ยังไม่มีรุ่นที่เก็บไว้: รอบสำรองรายชั่วโมงจะเก็บรุ่นแรกให้";
+  if (!versions.length) return tr("ยังไม่มีรุ่นที่เก็บไว้: รอบสำรองรายชั่วโมงจะเก็บรุ่นแรกให้", "no version kept yet: the hourly backup will keep the first one");
   const empty = filesOf(() => null);
   return versions
     .map((v, i) => {
       const before = at.get(v.parents[0] ?? "") ?? empty;
       const twin = isSame(before, v.files) ? versions.slice(i + 1).find((older) => isSame(older.files, v.files)) : undefined;
-      const change = twin ? `ตัวตนเดียวกับ ${short(twin.hash)}` : `${v.parents.length > 1 ? "รวมจาก 2 เครื่อง · " : ""}${describe(before, v.files)}`;
+      const change = twin ? tr(`ตัวตนเดียวกับ ${short(twin.hash)}`, `the same identity as ${short(twin.hash)}`) : `${v.parents.length > 1 ? tr("รวมจาก 2 เครื่อง · ", "merged from 2 computers · ") : ""}${describe(before, v.files)}`;
       const reason = [...(v.name ? [v.name] : []), change].join(" · ");
       const prose = v.files[PROSE];
-      return `${when(v.at)} · ${short(v.hash)} · ${reason}${prose ? ` · ${textOf(prose).length.toLocaleString()} ตัวอักษร` : ""}`;
+      return `${when(v.at)} · ${short(v.hash)} · ${reason}${prose ? ` · ${textOf(prose).length.toLocaleString()} ${tr("ตัวอักษร", "characters")}` : ""}`;
     })
     .join("\n");
 }
@@ -185,10 +185,10 @@ function find(versions: Version[], ref: string): Version {
   const wanted = ref.toLowerCase();
   const found = /^[0-9a-f]{4,40}$/.test(wanted) ? versions.filter((v) => v.hash.startsWith(wanted)) : [];
   if (found.length === 1) return found[0]!;
-  throw new Error(found.length ? `${ref} ตรงกับหลายรุ่น: ${found.map((v) => v.hash.slice(0, 12)).join(", ")}` : `ไม่มีรุ่น ${ref}: ${LOG}`);
+  throw new Error(found.length ? tr(`${ref} ตรงกับหลายรุ่น: ${found.map((v) => v.hash.slice(0, 12)).join(", ")}`, `${ref} matches more than one version: ${found.map((v) => v.hash.slice(0, 12)).join(", ")}`) : tr(`ไม่มีรุ่น ${ref}: ดูรุ่นที่มีด้วย bun twin.ts identity log`, `there is no version ${ref}: see them with bun twin.ts identity log`));
 }
 
-const shown = (value: unknown) => (value === undefined ? "(ไม่มี)" : typeof value === "string" ? value : JSON.stringify(value));
+const shown = (value: unknown) => (value === undefined ? tr("(ไม่มี)", "(none)") : typeof value === "string" ? value : JSON.stringify(value));
 
 function detail(c: Change): string[] {
   const part = partOf(c);
@@ -197,7 +197,7 @@ function detail(c: Change): string[] {
     const [was, now] = [c.sign === "+" ? [] : lines(c.before), c.sign === "-" ? [] : lines(c.after)];
     const gone = was.filter((l) => !now.includes(l)).map((l) => `    - ${l}`);
     const come = now.filter((l) => !was.includes(l)).map((l) => `    + ${l}`);
-    return gone.length + come.length ? [...gone, ...come] : ["    สลับลำดับบรรทัด"];
+    return gone.length + come.length ? [...gone, ...come] : [tr("    สลับลำดับบรรทัด", "    the lines are in another order")];
   }
   const { loaded } = LISTS[part.kind];
   const isLoaded = (key: string) => loaded.some((l) => l === key);
@@ -206,7 +206,7 @@ function detail(c: Change): string[] {
   const [was, now] = [c.before.entry, c.after.entry];
   const keys = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((key) => JSON.stringify(was[key]) !== JSON.stringify(now[key]));
   const quiet = keys.filter((key) => !isLoaded(key));
-  return [...keys.filter(isLoaded).flatMap((key) => [`    ${key} เดิม: ${shown(was[key])}`, `    ${key} ใหม่: ${shown(now[key])}`]), ...(quiet.length ? [`    ส่วนที่ session ไม่ได้โหลดเปลี่ยนด้วย: ${quiet.join(", ")}`] : [])];
+  return [...keys.filter(isLoaded).flatMap((key) => [tr(`    ${key} เดิม: ${shown(was[key])}`, `    ${key} before: ${shown(was[key])}`), tr(`    ${key} ใหม่: ${shown(now[key])}`, `    ${key} after: ${shown(now[key])}`)]), ...(quiet.length ? [tr(`    ส่วนที่ session ไม่ได้โหลดเปลี่ยนด้วย: ${quiet.join(", ")}`, `    also changed, but sessions do not load it: ${quiet.join(", ")}`)] : [])];
 }
 
 export async function diff(from: string, to?: string): Promise<string> {
@@ -218,20 +218,21 @@ export async function diff(from: string, to?: string): Promise<string> {
   const changes = changesBetween(before.parts, after.parts);
   const title = (v: Version) => `${short(v.hash)} (${when(v.at)})`;
   return [
-    `${title(a)} → ${b ? title(b) : "ที่ใช้อยู่ตอนนี้"}`,
-    ...before.unreadable.map((f) => `⚠ ${f} ของ ${short(a.hash)} อ่านไม่ได้ จึงไม่ได้เทียบ`),
-    ...after.unreadable.map((f) => `⚠ ${f} ของ${b ? ` ${short(b.hash)}` : "ที่ใช้อยู่"} อ่านไม่ได้ จึงไม่ได้เทียบ`),
+    `${title(a)} → ${b ? title(b) : tr("ที่ใช้อยู่ตอนนี้", "the one in use now")}`,
+    ...before.unreadable.map((f) => tr(`⚠ ${f} ของ ${short(a.hash)} อ่านไม่ได้ จึงไม่ได้เทียบ`, `⚠ ${f} of ${short(a.hash)} cannot be read, so it was not compared`)),
+    ...after.unreadable.map((f) => tr(`⚠ ${f} ของ${b ? ` ${short(b.hash)}` : "ที่ใช้อยู่"} อ่านไม่ได้ จึงไม่ได้เทียบ`, `⚠ ${f} ${b ? `of ${short(b.hash)}` : "in use"} cannot be read, so it was not compared`)),
     ...KINDS.flatMap((kind) => {
       const own = changes.filter((c) => partOf(c).kind === kind);
       return own.length ? ["", labelOf(kind), ...own.flatMap((c) => [`  ${c.sign} ${partOf(c).id}`, ...detail(c)])] : [];
     }),
-    ...(changes.length ? [] : [isSame(a.files, target) ? "เหมือนกันทุกข้อ" : "ข้อความเหมือนกันทุกข้อ ต่างแค่ลำดับหรือรูปแบบไฟล์"]),
+    ...(changes.length ? [] : [isSame(a.files, target) ? tr("เหมือนกันทุกข้อ", "everything is the same") : tr("ข้อความเหมือนกันทุกข้อ ต่างแค่ลำดับหรือรูปแบบไฟล์", "the text is the same; only the order or the file format differs")]),
   ].join("\n");
 }
 
 const matches = (parts: Part[], name: string) => {
   const wanted = name.trim().toLowerCase();
-  return parts.filter((p) => [p.id, p.title ?? p.id, keyOf(p)].some((n) => n.toLowerCase() === wanted));
+  const labelled = (p: Part) => (p.kind === "prose" ? [] : Object.values(LISTS[p.kind].label).flatMap((label) => [`${label}:${p.id}`, `${label}: ${p.id}`]));
+  return parts.filter((p) => [p.id, p.title ?? p.id, keyOf(p), ...labelled(p)].some((n) => n.toLowerCase() === wanted));
 };
 
 function insertAt<T extends { id: string }>(current: T[], old: { id: string }[], id: string): number {
@@ -262,28 +263,28 @@ function put(part: Part, old: Part[], now: Part[], files: Files): Write {
 }
 
 function refuseBroken(files: Write[]) {
-  const problems = files.flatMap(({ file, bytes }) => (file === PROSE ? (textOf(bytes).trim() ? [] : [`${PROSE} ว่าง`]) : problemsIn(file, textOf(bytes))));
-  if (problems.length) throw new Error(`ย้อนแล้วไฟล์จะอ่านไม่ได้ จึงไม่ได้เขียนอะไร: ${problems.join(" · ")}`);
+  const problems = files.flatMap(({ file, bytes }) => (file === PROSE ? (textOf(bytes).trim() ? [] : [tr(`${PROSE} ว่าง`, `${PROSE} is empty`)]) : problemsIn(file, textOf(bytes))));
+  if (problems.length) throw new Error(tr(`ย้อนแล้วไฟล์จะอ่านไม่ได้ จึงไม่ได้เขียนอะไร: ${problems.join(" · ")}`, `the restored files could not be read, so nothing was written: ${problems.join(" · ")}`));
 }
 
-const LEFT_OUT = "session ไม่โหลด why: ถ้ามีข้อยกเว้นอยู่ในนี้ ให้ย้ายขึ้นไปในตัวข้อ";
+const leftOut = () => tr("session ไม่โหลด why: ถ้ามีข้อยกเว้นอยู่ในนี้ ให้ย้ายขึ้นไปในตัวข้อ", "sessions do not load why: if it holds an exception, move that up into the item itself");
 
 function restorePart(version: Version, name: string, current: Files): { files: Write[]; what: string; notes: string[] } | null {
   const [old, now] = [partsOf(version.files), partsOf(current)];
   const found = matches(old.parts, name);
-  if (found.length > 1) throw new Error(`${name} มีหลายที่ เลือกหนึ่ง: ${found.map(keyOf).join(", ")}`);
+  if (found.length > 1) throw new Error(tr(`${name} มีหลายที่ เลือกหนึ่ง: ${found.map(keyOf).join(", ")}`, `${name} is in more than one place, pick one: ${found.map(keyOf).join(", ")}`));
   const part = found[0];
   if (!part) {
-    if (old.unreadable.length) throw new Error(`ไม่เจอ ${name} ในรุ่น ${short(version.hash)} และ ${old.unreadable.join(", ")} ของรุ่นนั้นอ่านไม่ได้: เลือกรุ่นอื่น`);
+    if (old.unreadable.length) throw new Error(tr(`ไม่เจอ ${name} ในรุ่น ${short(version.hash)} และ ${old.unreadable.join(", ")} ของรุ่นนั้นอ่านไม่ได้: เลือกรุ่นอื่น`, `${name} is not found in version ${short(version.hash)}, and ${old.unreadable.join(", ")} of that version cannot be read: pick another version`));
     const isNewer = matches(now.parts, name).length > 0;
     const known = old.parts.map((p) => (p.kind === "prose" ? `"${p.id}"` : p.id)).join(", ");
-    throw new Error(isNewer ? `${name} เพิ่มเข้ามาหลังรุ่น ${short(version.hash)} จึงไม่มีอะไรให้ย้อน · ถ้าไม่ต้องการแล้วให้ลบผ่าน improve` : `ไม่มี ${name} ในรุ่น ${short(version.hash)} · มี: ${known}`);
+    throw new Error(isNewer ? tr(`${name} เพิ่มเข้ามาหลังรุ่น ${short(version.hash)} จึงไม่มีอะไรให้ย้อน · ถ้าไม่ต้องการแล้วให้ลบผ่าน improve`, `${name} was added after version ${short(version.hash)}, so there is nothing to restore · to drop it, use improve`) : tr(`ไม่มี ${name} ในรุ่น ${short(version.hash)} · มี: ${known}`, `there is no ${name} in version ${short(version.hash)} · it has: ${known}`));
   }
-  if (part.kind !== "prose" && now.unreadable.includes(LISTS[part.kind].file)) throw new Error(`${LISTS[part.kind].file} ที่ใช้อยู่อ่านไม่ได้ จึงย้อนทีละข้อไม่ได้: แก้ไฟล์นั้นก่อน หรือย้อนทั้งฉบับด้วย --all`);
-  if (part.kind === "prose" && !current[PROSE]) throw new Error(`ไม่มี ${PROSE} ที่ใช้อยู่ให้ใส่หัวข้อกลับเข้าไป: ย้อนทั้งฉบับด้วย --all`);
-  if (isRepeated([...old.parts, ...now.parts], part)) throw new Error(`มี ${labelOf(part.kind)} ชื่อ ${name} มากกว่าหนึ่งที่ จึงบอกไม่ได้ว่าจะทับอันไหน: แก้ชื่อให้ไม่ซ้ำก่อน หรือย้อนทั้งฉบับด้วย --all`);
+  if (part.kind !== "prose" && now.unreadable.includes(LISTS[part.kind].file)) throw new Error(tr(`${LISTS[part.kind].file} ที่ใช้อยู่อ่านไม่ได้ จึงย้อนทีละข้อไม่ได้: แก้ไฟล์นั้นก่อน หรือย้อนทั้งฉบับด้วย --all`, `the ${LISTS[part.kind].file} in use cannot be read, so one item cannot be restored: fix that file first, or restore everything with --all`));
+  if (part.kind === "prose" && !current[PROSE]) throw new Error(tr(`ไม่มี ${PROSE} ที่ใช้อยู่ให้ใส่หัวข้อกลับเข้าไป: ย้อนทั้งฉบับด้วย --all`, `there is no ${PROSE} in use to put the section back into: restore everything with --all`));
+  if (isRepeated([...old.parts, ...now.parts], part)) throw new Error(tr(`มี ${labelOf(part.kind)} ชื่อ ${name} มากกว่าหนึ่งที่ จึงบอกไม่ได้ว่าจะทับอันไหน: แก้ชื่อให้ไม่ซ้ำก่อน หรือย้อนทั้งฉบับด้วย --all`, `${name} is in "${labelOf(part.kind)}" more than once, so it is unclear which one to replace: give them different names first, or restore everything with --all`));
   if (now.parts.some((p) => keyOf(p) === keyOf(part) && p.text.trimEnd() === part.text.trimEnd())) return null;
-  const notes = part.kind !== "prose" && part.entry["why"] !== undefined ? [`why ของ ${part.id}: ${shown(part.entry["why"])}`, LEFT_OUT] : [];
+  const notes = part.kind !== "prose" && part.entry["why"] !== undefined ? [tr(`why ของ ${part.id}: ${shown(part.entry["why"])}`, `why of ${part.id}: ${shown(part.entry["why"])}`), leftOut()] : [];
   return { files: [put(part, old.parts, now.parts, current)], what: part.id, notes };
 }
 
@@ -297,27 +298,29 @@ export const restore = (ref: string, target: { part: string } | { all: true; isS
     const plan = (() => {
       if ("part" in target) return restorePart(version, target.part, now);
       const missing = FILES.filter((f) => !version.files[f]);
-      if (missing.length) throw new Error(`รุ่น ${short(version.hash)} ไม่มี ${missing.join(", ")} จึงย้อนทั้งฉบับไม่ได้: ย้อนทีละข้อแทน`);
+      if (missing.length) throw new Error(tr(`รุ่น ${short(version.hash)} ไม่มี ${missing.join(", ")} จึงย้อนทั้งฉบับไม่ได้: ย้อนทีละข้อแทน`, `version ${short(version.hash)} has no ${missing.join(", ")}, so it cannot be restored whole: restore one item at a time instead`));
       if (isSame(version.files, now)) return null;
       const files = FILES.flatMap((file) => (version.files[file] ? [{ file, bytes: version.files[file] }] : []));
-      return { files, what: "ทั้งฉบับ", notes: [LEFT_OUT] };
+      return { files, what: tr("ทั้งฉบับ", "everything"), notes: [leftOut()] };
     })();
     if (!plan || plan.files.every(({ file, bytes }) => sameBytes(now[file], bytes))) return { state: "same" };
     refuseBroken(plan.files);
     if ("all" in target && !target.isSure) {
       const current = partsOf(now);
       const added = changesBetween(partsOf(version.files).parts, current.parts).filter((c) => c.sign === "+");
-      const lost = [...added.map((c) => `- ${labelOf(partOf(c).kind)}: ${partOf(c).id}`), ...current.unreadable.map((f) => `- ${f}: อ่านไม่ได้ จึงบอกไม่ได้ว่ามีข้อไหนเพิ่มมา`)];
+      const lost = [...added.map((c) => `- ${labelOf(partOf(c).kind)}: ${partOf(c).id}`), ...current.unreadable.map((f) => tr(`- ${f}: อ่านไม่ได้ จึงบอกไม่ได้ว่ามีข้อไหนเพิ่มมา`, `- ${f}: cannot be read, so it is unknown what was added`))];
       if (lost.length) return { state: "unsure", lines: lost };
     }
     await saveHere();
-    if (!isSame(now, live())) throw new Error("มีคนแก้ไฟล์ตัวตนระหว่างย้อน จึงไม่ได้เขียนทับ: รันคำสั่งเดิมอีกครั้ง");
+    if (!isSame(now, live())) throw new Error(tr("มีคนแก้ไฟล์ตัวตนระหว่างย้อน จึงไม่ได้เขียนทับ: รันคำสั่งเดิมอีกครั้ง", "the identity files changed during the restore, so nothing was overwritten: run the same command again"));
     for (const { file, bytes } of plan.files) writeFile(inBackup(file), "100644", bytes);
-    const reason = `ย้อน ${plan.what} จาก ${from}`;
+    const reason = tr(`ย้อน ${plan.what} จาก ${from}`, `restored ${plan.what} from ${from}`);
     try {
-      return { state: "restored", lines: [`${reason} แล้ว · เก็บเป็นรุ่น ${short(await saveHere(reason))}`, ...plan.notes] };
+      const saved = short(await saveHere(reason));
+      return { state: "restored", lines: [tr(`${reason} แล้ว · เก็บเป็นรุ่น ${saved}`, `${reason} · kept as version ${saved}`), ...plan.notes] };
     } catch (e) {
-      return { state: "restored", lines: [`${reason} แล้ว แต่ยังเก็บเป็นรุ่นไม่ได้ (${e instanceof Error ? e.message : String(e)}): รอบสำรองรายชั่วโมงจะเก็บให้`, ...plan.notes] };
+      const why = e instanceof Error ? e.message : String(e);
+      return { state: "restored", lines: [tr(`${reason} แล้ว แต่ยังเก็บเป็นรุ่นไม่ได้ (${why}): รอบสำรองรายชั่วโมงจะเก็บให้`, `${reason}, but it could not be kept as a version yet (${why}): the hourly backup will keep it`), ...plan.notes] };
     }
   });
 

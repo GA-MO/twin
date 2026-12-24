@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { z } from "zod";
 import type { AttentionItem } from "./collector.ts";
+import { tr } from "./lang.ts";
 import { ROOT } from "./profile.ts";
 
 const DIR = join(ROOT, "state/patterns");
@@ -41,7 +42,7 @@ export function briefOf(entries: Entry[], declined: Declined): { brief: string; 
   const open = entries.filter((e) => !isDeclined(e, declined));
   const shown = open.slice(0, SHOWN);
   return {
-    brief: [...shown.map((e) => `- ${e.n}. ${e.title}`), ...(open.length > SHOWN ? [`- อีก ${open.length - SHOWN} ข้อใน state/patterns/`] : [])].join("\n"),
+    brief: [...shown.map((e) => `- ${e.n}. ${e.title}`), ...(open.length > SHOWN ? [`- ${tr(`อีก ${open.length - SHOWN} ข้อใน`, `${open.length - SHOWN} more in`)} state/patterns/`] : [])].join("\n"),
     items: shown.map((e) => ({ key: `patterns:${e.key}`, title: `${e.title} (state/patterns/)`, score: SCORE })),
   };
 }
@@ -54,11 +55,11 @@ function writeAtomic(file: string, text: string) {
 
 export function decline(arg: string | undefined, now = new Date(), dir = DIR, fragment = FRAGMENT): string {
   const entries = readEntries(dir);
-  if (!entries.length) throw new Error("ยังไม่มีข้อเสนอ: bun twin.ts sync patterns");
+  if (!entries.length) throw new Error(tr("ยังไม่มีข้อเสนอ: bun twin.ts sync patterns", "no proposals yet: bun twin.ts sync patterns"));
   const e = arg && /^\d+$/.test(arg) ? entries.find((x) => x.n === Number(arg)) : entries.find((x) => x.key === arg);
-  if (!e) throw new Error(`ใช้: patterns no <เลขข้อ ${entries[0]!.n}-${entries.at(-1)!.n} หรือ key> (ดูใน state/patterns/index.md)`);
+  if (!e) throw new Error(tr(`ใช้: patterns no <เลขข้อ ${entries[0]!.n}-${entries.at(-1)!.n} หรือ key> (ดูใน state/patterns/index.md)`, `usage: patterns no <number ${entries[0]!.n}-${entries.at(-1)!.n} or key> (listed in state/patterns/index.md)`));
   const declined = readDeclined(dir);
-  if (declined.some((d) => d.key === e.key)) return `ข้อ ${e.n} ไม่เอาไว้แล้ว: ${e.title}`;
+  if (declined.some((d) => d.key === e.key)) return tr(`ข้อ ${e.n} ไม่เอาไว้แล้ว: ${e.title}`, `${e.n} was already declined: ${e.title}`);
   const next = [...declined, { key: e.key, title: e.title, at: now.toISOString(), members: e.members }];
   mkdirSync(dir, { recursive: true });
   writeAtomic(join(dir, DECLINED_FILE), JSON.stringify(next, null, 2));
@@ -67,5 +68,5 @@ export function decline(arg: string | undefined, now = new Date(), dir = DIR, fr
     const { brief, items } = briefOf(entries, next);
     if (f.success) writeAtomic(fragment, JSON.stringify({ ...f.data, body: brief, items }, null, 2));
   }
-  return `จะไม่เสนออีก: ${e.title}`;
+  return tr(`จะไม่เสนออีก: ${e.title}`, `Will not propose again: ${e.title}`);
 }

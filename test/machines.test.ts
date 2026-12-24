@@ -443,3 +443,19 @@ test("a file named like an empty folder, or like a folder of pictures, does not 
     expect(read(y, "notes/pictures/shot.png")).toBe("png");
     expect(read(x, "notes/pictures")).toBe("another file\n");
   }), 120_000);
+
+test("a backup kept on this computer is said in the owner's language, and still known as one after the language changes", () => {
+  const s = boot("twin-words-", "nok");
+  try {
+    const isKeptHere = (language: string) =>
+      Bun.spawnSync([process.execPath, "-e", 'console.log((await import("./lib/backup.ts")).lastBackup()?.isKeptHere)'], { cwd: s.repo, env: { ...process.env, HOME: s.home, TWIN_LANG: language } }).stdout.toString().trim();
+    const english = s.twin(["machines"], "", { TWIN_LANG: "en" }).out;
+    expect(english).toContain('there is no remote "backup" (git remote add backup <private repo>), so it is kept on this computer only');
+    expect(english).not.toMatch(/\p{Script=Thai}/u);
+    expect(isKeptHere("th")).toBe("true");
+    s.twin(["machines"]);
+    expect(isKeptHere("en")).toBe("true");
+  } finally {
+    s.remove();
+  }
+}, 120_000);

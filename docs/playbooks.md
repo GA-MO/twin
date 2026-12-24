@@ -10,7 +10,7 @@ The order of work from idea to delivery, by kind of job. `idea` starts A, C and 
 | D | an AI skill or AI tool others install | `idea` |
 | E | a bug ticket | `dispatch`, no playbook |
 
-A small change to something that exists (copy, a style, one screen) is a normal `dispatch` run: no playbook, no Shape, no flow list. A post shared with "use this in X?" is the `idea` สรุป, not a Shape.
+A small change to something that exists (copy, a style, one screen) is a normal `dispatch` run: no playbook, no Shape, no flow list. A post shared with "use this in X?" is the `idea` Verdict, not a Shape.
 
 ## Shared core (A, B, C)
 

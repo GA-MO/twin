@@ -19,7 +19,7 @@ status: open
 <the owner's words, verbatim; the session or run id if known>
 ```
 
-Reply one line: `จดแล้ว (feedback <n> ข้อ)`. Don't fix it on the spot unless the owner asks; the brief reminds them at 5 notes or after 14 days.
+Reply one line, in the owner's language: `จดแล้ว (feedback <n> ข้อ)` / `Noted (<n> feedback notes)`. Don't fix it on the spot unless the owner asks; the brief reminds them at 5 notes or after 14 days.
 
 ## Improving (on "improve")
 
@@ -57,17 +57,17 @@ Read `docs/design.md` first: its decisions hold unless the evidence below breaks
 
    Before adding a rule, read the rules and prose that cover the same ground. When the new one contradicts or narrows an old one, rewrite the old one in the same change (its `why` and `source` name the new evidence) instead of keeping both: a profile that argues with itself keeps the stale rule firing.
 
-   Rules pile up unless each improve also takes some out. `state/audit/index.md`, under "กฎและขนาด mode", has what to check:
+   Rules pile up unless each improve also takes some out. `state/audit/index.md`, under "Rules and mode size" ("กฎและขนาด mode"), has what to check:
 
    - **Size.** Past 80% of the budget every session loads (`bun twin.ts identity` prints both numbers), nothing goes in unless the same change takes as much out of the same part: a rule pays with a rule (merge two into one, or delete one), prose pays with prose from `profile/mode/SKILL.md`, starting with the longest section the index names. The plan names what comes out.
    - **Reach.** A rule that holds in one project only is that project's, not the owner's: put it in the project's `CLAUDE.md` through `dispatch` and keep it out of `rules.json`.
    - **Age.** A rule with no new evidence for 60 days, or with no date at all: ask the owner, one question per rule. Still true: `confirmations` + 1 and `confirmed` today. Not any more: delete it.
    - **Model habits.** A rule that exists because the model kept doing something, not because of who the owner is, gets `"about": "model"`. When the index says the main model changed and names rules to try again, list them in the plan and take each out for a week: delete it from `rules.json` and write `notes/<today>-retest-<rule id>.md`, `kind: todo`, `due` a week out, with the rule's JSON in the body. When the note comes due, put the rule back with `confirmed` today if the correction it answered shows up in `journal/` or the audit since, and close the note either way.
-4. **Show the plan** before editing: one line per cause, the evidence count, the file it changes. One "ทำ", then do all of it.
+4. **Show the plan** before editing: one line per cause, the evidence count, the file it changes. One "go" ("ทำ"), then do all of it.
 5. **Baseline is automatic.** The gate compares engine changes with HEAD's own result and measures HEAD itself when it has none, so there is nothing to run before editing. `bun twin.ts eval before` is optional: it runs the two fast fixtures twice on the current files, which makes HEAD's result firmer before a contract or dispatch change.
 6. **Verify** each change on the real thing (`bun twin.ts identity` for the identity files, `bunx tsc --noEmit -p .`, `bun test`, `bun twin.ts sync <x>`, `bun twin.ts brief`), then `git add` everything the improve changed (the gate refuses while any file is unstaged or untracked, because it checks the files on disk) and run `bun twin.ts eval`: the fast layer, the same check the commit hook runs, about a minute. Set the handled notes to `status: done` and commit with a subject starting `improve:` (`git commit --allow-empty` when only `profile/` changed); the hook reuses the result, so the commit is instant.
 7. **The gate is a guardrail, not a score.** The commit hook blocks only what it can check for certain: a key rule missing from the contract, `bun test` failing, a fixture brief, a stored report or an identity file that no longer parses, a fast-fixture worker that does not finish twice, or hidden tests that fall below full twice where HEAD passed them fully. It never says better or worse, and neither do you: the single replay run it shows is too noisy to decide anything. When it refuses, tell the owner the one line it names, fix that, and run `bun twin.ts eval` again. Never bypass the hook.
-   Whether an improve helped is answered by the audit's verdict for that round, under "หลังการเปลี่ยนแปลง": the share of handed-off runs the owner never had to touch again in the 7 days before and the 7 days after, ready once those 7 days have passed. Quote that line, not an eval score. "แยกไม่ออกจากความแกว่งปกติ" means the improve changed nothing that can be measured: say so, and do not call it better. On "แย่ลง", start from `bun twin.ts identity log` and `identity diff <version before the round>`, show the owner what each entry said before and after, with the round's engine commits, and take back only what they pick: `identity restore <version> <part>` for an entry or section, a revert for engine code.
+   Whether an improve helped is answered by the audit's verdict for that round, under "After the changes" ("หลังการเปลี่ยนแปลง"): the share of handed-off runs the owner never had to touch again in the 7 days before and the 7 days after, ready once those 7 days have passed. Quote that line, not an eval score. "cannot be told from the normal swing" ("แยกไม่ออกจากความแกว่งปกติ") means the improve changed nothing that can be measured: say so, and do not call it better. On "worse" ("แย่ลง"), start from `bun twin.ts identity log` and `identity diff <version before the round>`, show the owner what each entry said before and after, with the round's engine commits, and take back only what they pick: `identity restore <version> <part>` for an entry or section, a revert for engine code.
 8. If a change contradicts a decision in `docs/design.md`, record it there under "Changes since" with the evidence.
 
 ## Fixing one draft
@@ -78,4 +78,4 @@ Read `docs/design.md` first: its decisions hold unless the evidence below breaks
 
 ## Measuring on demand
 
-"eval", "วัดผล", "พังไหม": run `bun twin.ts eval` and relay its lines as they are. "ดีขึ้นไหม", "แย่ลงไหม": answer from the audit's main number (`bun twin.ts sync audit`, then `state/audit/index.md`). "รัน eval ชุดเต็ม", "วัดเต็ม": `bun twin.ts eval full`, which takes tens of minutes of the machine; run it only when the owner asks, and relay its few lines.
+"eval", "is it broken", "วัดผล", "พังไหม": run `bun twin.ts eval` and relay its lines as they are. "is it better", "is it worse", "ดีขึ้นไหม", "แย่ลงไหม": answer from the audit's main number (`bun twin.ts sync audit`, then `state/audit/index.md`). "run the full eval", "รัน eval ชุดเต็ม", "วัดเต็ม": `bun twin.ts eval full`, which takes tens of minutes of the machine; run it only when the owner asks, and relay its few lines.

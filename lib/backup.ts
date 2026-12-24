@@ -1,5 +1,6 @@
 import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { type Lang, tr } from "./lang.ts";
 import { type Entry, MACHINE_REL, type Machine, newMachine, readMachine, writeMachine } from "./machine.ts";
 import { readProfile, ROOT } from "./profile.ts";
 import { z } from "zod";
@@ -19,7 +20,7 @@ const LOCK_STALE_MS = 30 * 60_000;
 const LOCK_WAIT_MS = 2 * 60_000;
 const CONFLICTS = "profile/conflicts";
 const PUSHED = `push ${BACKUP_REMOTE} twin-backup ok`;
-const KEPT_HERE = "จึงเก็บไว้ในเครื่อง";
+const KEPT_HERE = { th: "จึงเก็บไว้ในเครื่อง", en: "so it is kept on this computer only" } satisfies Record<Lang, string>;
 export const BACKUP_LOG = join(ROOT, "state", "backup.log");
 const NO_PARENT = "0".repeat(40);
 const NETWORK_MS = 5 * 60_000;
@@ -44,7 +45,7 @@ export async function git(args: string[], { env, stdin, timeout }: GitOptions = 
 
 export async function must(what: string, args: string[], options?: GitOptions): Promise<GitResult> {
   const r = await git(args, options);
-  if (!r.ok) throw new Error(`${what} ล้ม: ${r.why}`);
+  if (!r.ok) throw new Error(tr(`${what} ล้ม: ${r.why}`, `${what} failed: ${r.why}`));
   return r;
 }
 
@@ -88,7 +89,7 @@ async function readTree(commit: string | null): Promise<Tree> {
 const writeTree = (tree: Tree) =>
   withIndex(async (env) => {
     const added = await must("update-index", ["update-index", "-z", "--index-info"], { env, stdin: [...tree].map(([path, e]) => `${e.mode} ${e.blob}\t${path}\0`).join("") });
-    if (added.err) throw new Error(`git เก็บบางไฟล์ไม่ได้ จึงยังไม่ sync: ${added.why}`);
+    if (added.err) throw new Error(tr(`git เก็บบางไฟล์ไม่ได้ จึงยังไม่ sync: ${added.why}`, `git could not store some files, so nothing was synced: ${added.why}`));
     return (await must("write-tree", ["write-tree"], { env })).text.trim();
   });
 
@@ -120,7 +121,7 @@ const hasMachines = (tree: Tree) => [...tree.keys()].some((path) => path.startsW
 async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tree> {
   const had = [...parent.keys()];
   const gone = isWatched && SHARED.find((dir) => !existsSync(join(ROOT, dir)) && had.some((path) => isShared(path) && path.startsWith(`${dir}/`)));
-  if (gone) throw new Error(`ไม่พบโฟลเดอร์ ${gone}/ ทั้งที่เคยมีไฟล์ จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ถ้าตั้งใจลบทั้งหมด ให้สร้างโฟลเดอร์เปล่าไว้`);
+  if (gone) throw new Error(tr(`ไม่พบโฟลเดอร์ ${gone}/ ทั้งที่เคยมีไฟล์ จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ถ้าตั้งใจลบทั้งหมด ให้สร้างโฟลเดอร์เปล่าไว้`, `the folder ${gone}/ is gone but it had files, so nothing was synced and the other computers keep theirs · if you meant to delete all of it, create an empty folder there`));
   const paths = PATHS.filter((p) => existsSync(join(ROOT, p)));
   const tree: Tree = new Map([...parent].filter(([path]) => isOthers(path, m)));
   if (m.isMain && m.joinedAt) tree.set(MAIN_MARK, { mode: "100644", blob: (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin: m.id })).text.trim() });
@@ -130,7 +131,7 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
     const listed = await withIndex(async (env) => {
       const added = await must("add", ["add", "-f", "--", ...paths, ...SKIPPED], { env });
       const problem = isWatched && added.err.split("\n").find((l) => UNREADABLE.test(l));
-      if (problem) throw new Error(`อ่านบางไฟล์ไม่ได้ จึงยังไม่ sync: ${problem}`);
+      if (problem) throw new Error(tr(`อ่านบางไฟล์ไม่ได้ จึงยังไม่ sync: ${problem}`, `some files cannot be read, so nothing was synced: ${problem}`));
       return (await must("ls-files", ["ls-files", "-s", "-z"], { env })).text;
     });
     for (const line of listed.split("\0").filter(Boolean)) {
@@ -138,7 +139,7 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
       const [mode = "", blob = ""] = line.slice(0, at).split(" ");
       const file = line.slice(at + 1);
       if (links.some((link) => file.startsWith(`${link}/`))) continue;
-      if (isWatched && mode === "160000" && had.some((path) => path.startsWith(`${file}/`))) throw new Error(`${file} กลายเป็น git repo ซ้อนอยู่ข้างใน จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ลบโฟลเดอร์ .git ในนั้นออก`);
+      if (isWatched && mode === "160000" && had.some((path) => path.startsWith(`${file}/`))) throw new Error(tr(`${file} กลายเป็น git repo ซ้อนอยู่ข้างใน จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ลบโฟลเดอร์ .git ในนั้นออก`, `${file} has become a git repo of its own, so nothing was synced and the other computers keep theirs · delete the .git folder inside it`));
       const spelled = parent.has(file) ? file : spell(file);
       const path = OWN.includes(file) ? ownPath(file, m) : spelled !== file && isPresent(spelled) ? spelled : file;
       tree.set(path, { mode: process.platform === "win32" ? (parent.get(path)?.mode ?? mode) : mode, blob });
@@ -300,8 +301,6 @@ export function writeFile(path: string, mode: string, bytes: Uint8Array) {
   }
 }
 
-const EDITED = "มีไฟล์ถูกแก้ระหว่าง sync จะลองใหม่รอบหน้า";
-
 async function apply(before: Tree, after: Tree, m: Machine): Promise<number> {
   const unwritable = { ...m.unwritable };
   const remember = () => writeMachine({ ...m, unwritable });
@@ -316,7 +315,7 @@ async function apply(before: Tree, after: Tree, m: Machine): Promise<number> {
   const held = new Map(before);
   const onDiskNow = (path: string) => (unwritable[path] && same(unwritable[path], held.get(path)) ? unwritable[path].over : (held.get(path)?.blob ?? null));
   const check = async (path: string) => {
-    if (!(await isUntouched(path, onDiskNow(path)))) throw new Error(`${EDITED} (${path})`);
+    if (!(await isUntouched(path, onDiskNow(path)))) throw new Error(tr(`มีไฟล์ถูกแก้ระหว่าง sync จะลองใหม่รอบหน้า (${path})`, `a file was edited during the sync, so the next sync tries again (${path})`));
   };
   const place = async ({ path, e, bytes }: (typeof incoming)[number]) => {
     const over = onDiskNow(path);
@@ -361,7 +360,7 @@ async function commit(tree: Tree, parents: string[], message = `daily ${new Date
   return (await must("commit", ["commit-tree", await writeTree(tree), ...parents.flatMap((p) => ["-p", p]), "-m", message], { env: await identity() })).text.trim();
 }
 
-const moveRef = (to: string, from: string | null) => must("update-ref (backup อื่นกำลังรันอยู่?)", ["update-ref", BACKUP_REF, to, from ?? NO_PARENT]);
+const moveRef = (to: string, from: string | null) => must(tr("update-ref (backup อื่นกำลังรันอยู่?)", "update-ref (is another backup running?)"), ["update-ref", BACKUP_REF, to, from ?? NO_PARENT]);
 
 function separateJournals(theirs: Tree, disk: Tree, m: Machine) {
   for (const [path, e] of disk) {
@@ -376,7 +375,7 @@ const hasSharedPast = async (a: string | null, b: string) => a !== null && (awai
 async function knownMachine(): Promise<Machine> {
   const m = readMachine();
   if (m) return m;
-  if (hasMachines(await readTree(await revision(BACKUP_REF)))) throw new Error("ไม่รู้ว่าเครื่องนี้เป็นเครื่องไหน (profile/machine.json หาย): รัน bun twin.ts machines join <url ของ repo สำรอง> อีกครั้ง โดยเติม --main ถ้าเครื่องนี้เป็นเครื่องหลัก");
+  if (hasMachines(await readTree(await revision(BACKUP_REF)))) throw new Error(tr("ไม่รู้ว่าเครื่องนี้เป็นเครื่องไหน (profile/machine.json หาย): รัน bun twin.ts machines join <url ของ repo สำรอง> อีกครั้ง โดยเติม --main ถ้าเครื่องนี้เป็นเครื่องหลัก", "cannot tell which computer this is (profile/machine.json is missing): run bun twin.ts machines join <url of the backup repo> again, with --main if this is the main computer"));
   return newMachine(true, null);
 }
 
@@ -403,7 +402,11 @@ export type SaveHere = (reason?: string) => Promise<string>;
 export const withSave = <T>(work: (saveHere: SaveHere) => Promise<T>, waitMs?: number): Promise<T> =>
   locked(() => work(async (reason) => (await save(await knownMachine(), (await backupRemote()) !== null, reason)).head), waitMs);
 
-const NOT_JOINED = "ข้อมูลใน repo สำรองมาจากเครื่องอื่นที่ยังไม่ได้เชื่อมกับเครื่องนี้ จึงเก็บไว้ในเครื่องอย่างเดียว · เชื่อมด้วย bun twin.ts machines join <url> (เติม --main ถ้าเครื่องนี้มาแทนเครื่องเดิม)";
+const notJoined = () =>
+  tr(
+    "ข้อมูลใน repo สำรองมาจากเครื่องอื่นที่ยังไม่ได้เชื่อมกับเครื่องนี้ จึงเก็บไว้ในเครื่องอย่างเดียว · เชื่อมด้วย bun twin.ts machines join <url> (เติม --main ถ้าเครื่องนี้มาแทนเครื่องเดิม)",
+    "the backup repo holds the data of another computer that this one is not joined to, so this computer's data stays here · join with bun twin.ts machines join <url> (add --main if this computer replaces the old one)",
+  );
 
 async function receive(remote: string): Promise<Round | "stranger"> {
   let m = await knownMachine();
@@ -450,7 +453,7 @@ async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS): Promise
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
     }
-    if (Date.now() > until) throw new Error("sync อีกรอบกำลังทำงานอยู่ ลองใหม่อีกครั้ง");
+    if (Date.now() > until) throw new Error(tr("sync อีกรอบกำลังทำงานอยู่ ลองใหม่อีกครั้ง", "another sync is running, try again"));
     try {
       if (!isHeld()) rmSync(LOCK, { force: true });
     } catch {}
@@ -468,16 +471,16 @@ async function syncNow(): Promise<Snapshot> {
   const total: Round = { isChanged: false, received: 0, conflicts: [] };
   const status = () =>
     [
-      total.isChanged ? "บันทึก snapshot ใหม่" : "ไม่มีอะไรเปลี่ยน",
-      ...(total.received ? [`รับจากเครื่องอื่น ${total.received} ไฟล์`] : []),
-      ...(total.conflicts.length ? [`แก้ชนกัน ${total.conflicts.length} ไฟล์ (${CONFLICTS}/)`] : []),
+      total.isChanged ? tr("บันทึก snapshot ใหม่", "saved a new snapshot") : tr("ไม่มีอะไรเปลี่ยน", "nothing changed"),
+      ...(total.received ? [tr(`รับจากเครื่องอื่น ${total.received} ไฟล์`, `${total.received} file${total.received === 1 ? "" : "s"} from other computers`)] : []),
+      ...(total.conflicts.length ? [tr(`แก้ชนกัน ${total.conflicts.length} ไฟล์ (${CONFLICTS}/)`, `${total.conflicts.length} file${total.conflicts.length === 1 ? "" : "s"} changed on both sides (${CONFLICTS}/)`)] : []),
     ].join(" · ");
   const failed = (why: string): Snapshot => ({ line: why, offsite: "failed" });
   try {
-    if (!PATHS.some((p) => existsSync(join(ROOT, p)))) return { line: "ยังไม่มีอะไรให้ backup", offsite: "none" };
+    if (!PATHS.some((p) => existsSync(join(ROOT, p)))) return { line: tr("ยังไม่มีอะไรให้ backup", "nothing to back up yet"), offsite: "none" };
     if (!(await backupRemote())) {
       total.isChanged = (await save(await knownMachine(), false)).isChanged;
-      return { line: `${status()} · ไม่มี remote "${BACKUP_REMOTE}" (git remote add ${BACKUP_REMOTE} <private repo>) ${KEPT_HERE}`, offsite: "none" };
+      return { line: tr(`${status()} · ไม่มี remote "${BACKUP_REMOTE}" (git remote add ${BACKUP_REMOTE} <private repo>) ${KEPT_HERE.th}`, `${status()} · there is no remote "${BACKUP_REMOTE}" (git remote add ${BACKUP_REMOTE} <private repo>), ${KEPT_HERE.en}`), offsite: "none" };
     }
     for (let round = 1; ; round++) {
       const fetched = await fetchBackup();
@@ -487,13 +490,13 @@ async function syncNow(): Promise<Snapshot> {
       total.isChanged ||= done.isChanged;
       total.received += done.received;
       total.conflicts.push(...done.conflicts);
-      if (fetched.state === "failed") return failed(`${status()} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${fetched.why}`);
-      if (got === "stranger") return failed(`${status()} · ${NOT_JOINED}`);
+      if (fetched.state === "failed") return failed(tr(`${status()} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${fetched.why}`, `${status()} · push ${BACKUP_REMOTE} twin-backup failed: ${fetched.why}`));
+      if (got === "stranger") return failed(`${status()} · ${notJoined()}`);
       const push = await git(["push", "--porcelain", BACKUP_REMOTE, `${BACKUP_REF}:${REMOTE_BRANCH}`], { timeout: NETWORK_MS });
       const joined = push.ok ? readMachine() : null;
       if (joined?.isJoining) writeMachine({ ...joined, isJoining: false });
       if (push.ok) return { line: `${status()} · ${PUSHED}`, offsite: "pushed" };
-      if (round === ROUNDS || !REJECTED.test(push.text + push.why)) return failed(`${status()} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${push.why}`);
+      if (round === ROUNDS || !REJECTED.test(push.text + push.why)) return failed(tr(`${status()} · push ${BACKUP_REMOTE} twin-backup ล้ม: ${push.why}`, `${status()} · push ${BACKUP_REMOTE} twin-backup failed: ${push.why}`));
     }
   } catch (e) {
     return failed(e instanceof Error ? e.message : String(e));
@@ -536,13 +539,13 @@ async function adoptLedger(e: Entry) {
 export const joinBackup = (url: string, isMain: boolean) =>
   locked(async (): Promise<{ snapshot: Snapshot; mainProfile: unknown }> => {
     const current = await backupRemote();
-    if (current && current !== url) throw new Error(`เครื่องนี้สำรองไปที่ ${current} อยู่แล้ว ถ้าจะเปลี่ยน: git remote set-url backup ${url}`);
+    if (current && current !== url) throw new Error(tr(`เครื่องนี้สำรองไปที่ ${current} อยู่แล้ว ถ้าจะเปลี่ยน: git remote set-url backup ${url}`, `this computer already backs up to ${current}. To change it: git remote set-url backup ${url}`));
     if (!current) await must("remote add", ["remote", "add", "--", BACKUP_REMOTE, url]);
     const fetched = await fetchBackup();
     const remote = fetched.state === "ok" ? await revision(TRACKING_REF) : null;
     if (!remote) {
       if (!current) await git(["remote", "remove", BACKUP_REMOTE]);
-      throw new Error(fetched.state === "failed" ? `ดึงจาก ${url} ไม่ได้: ${fetched.why}` : `${url} ยังไม่มีข้อมูลของ twin: ให้เครื่องแรกสำรองขึ้นไปก่อน (bun twin.ts machines)`);
+      throw new Error(fetched.state === "failed" ? tr(`ดึงจาก ${url} ไม่ได้: ${fetched.why}`, `could not fetch from ${url}: ${fetched.why}`) : tr(`${url} ยังไม่มีข้อมูลของ twin: ให้เครื่องแรกสำรองขึ้นไปก่อน (bun twin.ts machines)`, `${url} has no twin data yet: back up the first computer to it first (bun twin.ts machines)`));
     }
     const theirs = await readTree(remote);
     const main = theirs.get("profile/twin.json");
@@ -578,7 +581,7 @@ export function lastBackup(): { pushedAt: number | null; isPushed: boolean; isKe
       return line ? [{ at: Date.parse(at.replace(" ", "T")), line }] : [];
     });
   const last = entries.at(-1);
-  return last ? { pushedAt: entries.findLast((e) => e.line.endsWith(PUSHED))?.at ?? null, isPushed: last.line.endsWith(PUSHED), isKeptHere: last.line.endsWith(KEPT_HERE), line: last.line } : null;
+  return last ? { pushedAt: entries.findLast((e) => e.line.endsWith(PUSHED))?.at ?? null, isPushed: last.line.endsWith(PUSHED), isKeptHere: Object.values(KEPT_HERE).some((words) => last.line.endsWith(words)), line: last.line } : null;
 }
 
 export async function backupOnlyBytes(): Promise<number> {

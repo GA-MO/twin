@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
+import { tr } from "../lib/lang.ts";
 
 const DAY = 86_400_000;
 const ACTIVE_DAYS = 14;
@@ -81,8 +82,8 @@ const uniq = (xs: string[]) => [...new Set(xs)];
 
 function section(r: Report): string {
   const lines = [`## ${r.name} · ${r.manager}`];
-  lines.push(r.advisories.length ? `- advisory ${r.advisories.length} (high/critical ${serious(r).length}): ${uniq(serious(r).map((a) => a.pkg)).join(", ") || "-"}` : "- advisory: ไม่มี");
-  lines.push(r.majorsBehind.length ? `- ตามหลัง major ${r.majorsBehind.length}: ${r.majorsBehind.map((b) => `${b.pkg} ${b.current}→${b.latest}`).join(", ")}` : "- ตามหลัง major: ไม่มี");
+  lines.push(r.advisories.length ? `- ${tr("advisory", "advisories")} ${r.advisories.length} (high/critical ${serious(r).length}): ${uniq(serious(r).map((a) => a.pkg)).join(", ") || "-"}` : tr("- advisory: ไม่มี", "- advisories: none"));
+  lines.push(r.majorsBehind.length ? `- ${tr("ตามหลัง major", "major versions behind")} ${r.majorsBehind.length}: ${r.majorsBehind.map((b) => `${b.pkg} ${b.current}→${b.latest}`).join(", ")}` : tr("- ตามหลัง major: ไม่มี", "- major versions behind: none"));
   return lines.join("\n");
 }
 
@@ -103,9 +104,9 @@ export default defineCollector({
     }
     const flagged = reports.filter((r) => serious(r).length);
     const items: AttentionItem[] = flagged.length
-      ? [{ key: "deps:advisories", title: `security advisory high/critical ใน ${flagged.length} project: ${flagged.map((r) => `${r.name} ${serious(r).length}`).join(", ")} (state/deps/)`, score: 30 }]
+      ? [{ key: "deps:advisories", title: `${tr(`security advisory high/critical ใน ${flagged.length} project`, `high or critical security advisories in ${flagged.length} ${flagged.length === 1 ? "project" : "projects"}`)}: ${flagged.map((r) => `${r.name} ${serious(r).length}`).join(", ")} (state/deps/)`, score: 30 }]
       : [];
-    const md = [`# Dependencies · ${now.toLocaleDateString("sv-SE")}`, "รายงานอย่างเดียว ไม่อัปเกรดเอง. project ที่มี commit ใน 14 วัน.", ...reports.map(section)].join("\n\n");
+    const md = [`# Dependencies · ${now.toLocaleDateString("sv-SE")}`, tr("รายงานอย่างเดียว ไม่อัปเกรดเอง. project ที่มี commit ใน 14 วัน.", "Report only, nothing is upgraded. Projects with a commit in the last 14 days."), ...reports.map(section)].join("\n\n");
     return { kind: "ok", files: { "index.md": `${md}\n` }, brief: "", items };
   },
 });

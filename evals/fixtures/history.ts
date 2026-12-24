@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tr } from "../../lib/lang.ts";
 
 const START = Date.parse("2026-09-14T00:00:00+07:00");
 const at = (day: number, hour: number, minute = 0) => new Date(START + day * 86_400_000 + (hour * 60 + minute) * 60_000).toISOString();
@@ -97,5 +98,5 @@ if (import.meta.main) {
   const [kind, a, b] = process.argv.slice(2);
   if (kind === "boss" && a) bossExport(a);
   else if (kind === "dev" && a && b) devTranscripts(a, b);
-  else throw new Error("ใช้: bun evals/fixtures/history.ts boss <conversations.json> | dev <~/.claude/projects> <devRoot>");
+  else throw new Error(tr("ใช้: bun evals/fixtures/history.ts boss <conversations.json> | dev <~/.claude/projects> <devRoot>", "usage: bun evals/fixtures/history.ts boss <conversations.json> | dev <~/.claude/projects> <devRoot>"));
 }

@@ -40,3 +40,15 @@ test("a verify skill counts only when the commit asked about has it", () => {
   expect(verifySkillAt(repo, "no-such-ref")).toBe(false);
   rmSync(repo, { recursive: true, force: true });
 });
+
+test("an owner who writes English is told about verify skills in English", () => {
+  process.env.TWIN_LANG = "en";
+  try {
+    expect(attention([row("shop", { kind: "stale", behind: 22 }), row("admin", { kind: "missing", runs: 3 })]).map((i) => i.title)).toEqual([
+      "verify skills behind the code (commits): shop 22: send a run that uses maintain-verification-skill (state/verify/)",
+      "ui/bug/feature runs in 30 days but no verify skill yet (runs): admin 3: offer a run that uses create-verification-skill (state/verify/)",
+    ]);
+  } finally {
+    process.env.TWIN_LANG = "th";
+  }
+});

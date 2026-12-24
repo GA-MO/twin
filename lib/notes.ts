@@ -140,7 +140,7 @@ export function readNotes(): { notes: Note[]; problems: NoteProblem[]; orphans: 
     const text = readFileSync(join(NOTES_DIR, file), "utf8");
     const fm = frontmatter(text);
     if (!fm) {
-      problems.push({ file, problem: "ไม่มี frontmatter" });
+      problems.push({ file, problem: tr("ไม่มี frontmatter", "no frontmatter") });
       continue;
     }
     const { waiting, next, replaced, ...must } = fm;

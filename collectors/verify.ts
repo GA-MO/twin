@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
 import { listRuns } from "../lib/dispatch.ts";
+import { tr } from "../lib/lang.ts";
 import { ROOT } from "../lib/profile.ts";
 import { DRIVEN_KIND, VERIFY_SKILL, verifySkillAt } from "../lib/steps.ts";
 
@@ -54,21 +55,21 @@ export function attention(rows: Row[]): AttentionItem[] {
   const stale = rows.flatMap((r) => (r.skill.kind === "stale" && r.runs > 0 ? [`${r.name} ${r.skill.behind}`] : []));
   const missing = rows.flatMap((r) => (r.skill.kind === "missing" && r.skill.runs >= RUNS_BEFORE_OFFER ? [`${r.name} ${r.skill.runs}`] : []));
   return [
-    ...(stale.length ? [{ key: "verify:stale", title: `verify skill ตามหลังโค้ด (commit): ${stale.join(", ")}: ส่ง run ที่ใช้ maintain-verification-skill (state/verify/)`, score: 25 }] : []),
-    ...(missing.length ? [{ key: "verify:missing", title: `ได้งาน ui/bug/feature ใน ${WINDOW_DAYS} วันแต่ยังไม่มี verify skill (run): ${missing.join(", ")}: เสนอ run ที่ใช้ create-verification-skill (state/verify/)`, score: 25 }] : []),
+    ...(stale.length ? [{ key: "verify:stale", title: tr(`verify skill ตามหลังโค้ด (commit): ${stale.join(", ")}: ส่ง run ที่ใช้ maintain-verification-skill (state/verify/)`, `verify skills behind the code (commits): ${stale.join(", ")}: send a run that uses maintain-verification-skill (state/verify/)`), score: 25 }] : []),
+    ...(missing.length ? [{ key: "verify:missing", title: tr(`ได้งาน ui/bug/feature ใน ${WINDOW_DAYS} วันแต่ยังไม่มี verify skill (run): ${missing.join(", ")}: เสนอ run ที่ใช้ create-verification-skill (state/verify/)`, `ui/bug/feature runs in ${WINDOW_DAYS} days but no verify skill yet (runs): ${missing.join(", ")}: offer a run that uses create-verification-skill (state/verify/)`), score: 25 }] : []),
   ];
 }
 
 function describe(s: Skill): string {
   switch (s.kind) {
     case "in-flight":
-      return "กำลังมี run ที่ทำ verify skill อยู่";
+      return tr("กำลังมี run ที่ทำ verify skill อยู่", "a run is working on its verify skill now");
     case "missing":
-      return `ยังไม่มี · งาน ui/bug/feature ${s.runs} run ใน ${WINDOW_DAYS} วัน`;
+      return tr(`ยังไม่มี · งาน ui/bug/feature ${s.runs} run ใน ${WINDOW_DAYS} วัน`, `none yet · ${s.runs} ui/bug/feature ${s.runs === 1 ? "run" : "runs"} in ${WINDOW_DAYS} days`);
     case "fresh":
-      return `มีแล้ว · โค้ดใหม่กว่า skill ${s.behind} commit`;
+      return tr(`มีแล้ว · โค้ดใหม่กว่า skill ${s.behind} commit`, `has one · the code is ${s.behind} ${s.behind === 1 ? "commit" : "commits"} ahead of it`);
     case "stale":
-      return `มีแล้ว · โค้ดใหม่กว่า skill ${s.behind} commit (ควร maintain)`;
+      return tr(`มีแล้ว · โค้ดใหม่กว่า skill ${s.behind} commit (ควร maintain)`, `has one · the code is ${s.behind} ${s.behind === 1 ? "commit" : "commits"} ahead of it (update the skill)`);
   }
 }
 
@@ -85,7 +86,7 @@ export default defineCollector({
     rows.sort((a, b) => a.name.localeCompare(b.name));
     const md = [
       `# Verify skills · ${now.toLocaleDateString("sv-SE")}`,
-      `โปรเจกต์ที่เคยส่งงานไป อ่านจาก origin/develop (ไม่มีก็ branch หลักของ origin, ไม่มี origin ก็ HEAD ในเครื่อง). skill อยู่ที่ ${VERIFY_SKILL} (สร้างด้วย create-verification-skill).`,
+      tr(`โปรเจกต์ที่เคยส่งงานไป อ่านจาก origin/develop (ไม่มีก็ branch หลักของ origin, ไม่มี origin ก็ HEAD ในเครื่อง). skill อยู่ที่ ${VERIFY_SKILL} (สร้างด้วย create-verification-skill).`, `Projects that were sent work, read from origin/develop (else the main branch of origin, else the local HEAD). The skill lives at ${VERIFY_SKILL} (made with create-verification-skill).`),
       rows.map((r) => `- ${r.name}: ${describe(r.skill)}`).join("\n"),
     ].join("\n\n");
     return { kind: "ok", files: { "index.md": `${md}\n` }, brief: "", items: attention(rows) };

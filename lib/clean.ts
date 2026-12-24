@@ -1,6 +1,7 @@
 import { $ } from "bun";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tr } from "./lang.ts";
 import { ROOT, loadProfile } from "./profile.ts";
 import { MERGE_TARGETS, REGENERABLE, adoptAttachments, close, deleteRemoteBranch, fetchOrigin, landedOnTrunk, listRuns, mergedInto, runsReadable, sweepWorktrees, type RunView } from "./dispatch.ts";
 import { hasLiveSession, liveSessionCwds } from "./sessions.ts";
@@ -45,7 +46,7 @@ async function closeMergedRuns(dry: boolean): Promise<Freed[]> {
     if (!into) continue;
     const kb = existsSync(v.worktree) ? await sizeKb(v.worktree) : 0;
     if (!dry) await close(v.id, { discard: true, stop: false, take: true });
-    out.push({ what: `ปิด run ${v.id} (merge เข้า ${into} แล้ว)`, kb: Math.max(kb, 1) });
+    out.push({ what: tr(`ปิด run ${v.id} (merge เข้า ${into} แล้ว)`, `close run ${v.id} (merged into ${into})`), kb: Math.max(kb, 1) });
   }
   return out;
 }
@@ -79,7 +80,8 @@ async function cleanRepos(dry: boolean, devRoot: string | null): Promise<Freed[]
       const p = join(repo, c);
       if (!existsSync(p)) continue;
       const ignored = (await $`git -C ${repo} check-ignore -q ${c}`.quiet().nothrow()).exitCode === 0;
-      if (ignored) out.push({ what: `${name}/${c} (ไม่แตะ ${Math.floor(idleDays)} วัน)`, kb: await remove(p, dry) });
+      const days = Math.floor(idleDays);
+      if (ignored) out.push({ what: tr(`${name}/${c} (ไม่แตะ ${days} วัน)`, `${name}/${c} (not touched for ${days} days)`), kb: await remove(p, dry) });
     }
   }
   return out;
@@ -108,7 +110,7 @@ async function cleanChromeClones(dry: boolean): Promise<Freed[]> {
   const ps = await $`ps -axo lstart=,command=`.env({ ...process.env, LC_ALL: "C" }).quiet().nothrow();
   const stale = ps.exitCode === 0 ? staleChromeClones(clones, ps.text(), Date.now()) : [];
   if (!dry) for (const path of stale) rmSync(path, { recursive: true, force: true });
-  return stale.length ? [{ what: `สำเนา Chrome ที่ไม่ได้ใช้แล้ว ${stale.length} ชุด`, kb: 0, isLeftover: true }] : [];
+  return stale.length ? [{ what: tr(`สำเนา Chrome ที่ไม่ได้ใช้แล้ว ${stale.length} ชุด`, `${stale.length} ${stale.length === 1 ? "unused copy" : "unused copies"} of Chrome`), kb: 0, isLeftover: true }] : [];
 }
 
 async function cleanToolCaches(dry: boolean): Promise<Freed[]> {
@@ -167,7 +169,7 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
   for (const name of readdirSync(devRoot)) {
     const repo = real(join(devRoot, name));
     if (!existsSync(join(repo, ".git"))) continue;
-    for (const wt of await sweepWorktrees(repo, agent, null, dry, runs, live)) out.push({ what: `${name}: worktree ${wt} (งานอยู่ใน branch แล้ว)`, kb: 0, isLeftover: true });
+    for (const wt of await sweepWorktrees(repo, agent, null, dry, runs, live)) out.push({ what: tr(`${name}: worktree ${wt} (งานอยู่ใน branch แล้ว)`, `${name}: worktree ${wt} (the work is already in a branch)`), kb: 0, isLeftover: true });
     const refs = async (prefix: string) =>
       (await $`git -C ${repo} for-each-ref ${`--format=%(refname:lstrip=${prefix.split("/").length - 2})`} ${prefix}`.quiet().nothrow()).text().split("\n").filter((b) => b && known.has(b));
     if (!(await refs(`refs/remotes/origin/${agent}/`)).length && !(await refs(`refs/heads/${agent}/`)).length) continue;
@@ -178,7 +180,7 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
         if (open.has(`${url}\t${branch}`)) continue;
         const into = await landedOnTrunk(repo, `refs/remotes/origin/${branch}`);
         if (!into || (!dry && (await deleteRemoteBranch(repo, branch)))) continue;
-        out.push({ what: `${name}: branch ${branch} บน remote (merge เข้า ${into} แล้ว)`, kb: 0, isLeftover: true });
+        out.push({ what: tr(`${name}: branch ${branch} บน remote (merge เข้า ${into} แล้ว)`, `${name}: remote branch ${branch} (merged into ${into})`), kb: 0, isLeftover: true });
       }
     }
     const checkedOut = (await $`git -C ${repo} worktree list --porcelain`.quiet().nothrow()).text();
@@ -187,7 +189,7 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
       const into = await mergedInto(repo, `refs/heads/${branch}`);
       if (!into) continue;
       if (!dry) await $`git -C ${repo} branch -D ${branch}`.quiet().nothrow();
-      out.push({ what: `${name}: branch ${branch} ในเครื่อง (merge เข้า ${into} แล้ว)`, kb: 0, isLeftover: true });
+      out.push({ what: tr(`${name}: branch ${branch} ในเครื่อง (merge เข้า ${into} แล้ว)`, `${name}: local branch ${branch} (merged into ${into})`), kb: 0, isLeftover: true });
     }
   }
   const gone = new RegExp(`(/[^\\s'";:&|()]*?/\\.claude/worktrees/${agent}-[^/\\s'";:&|()]+)`, "g");
@@ -201,7 +203,7 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
         process.kill(Number(m[1]));
       } catch {}
     }
-    out.push({ what: `process ${m[1]} จาก worktree ที่ลบไปแล้ว ${dirs[0]!.slice(devRoot.length + 1)}`, kb: 0, isLeftover: true });
+    out.push({ what: tr(`process ${m[1]} จาก worktree ที่ลบไปแล้ว ${dirs[0]!.slice(devRoot.length + 1)}`, `process ${m[1]} from the removed worktree ${dirs[0]!.slice(devRoot.length + 1)}`), kb: 0, isLeftover: true });
   }
   return out;
 }
@@ -211,15 +213,15 @@ export async function clean(dry: boolean, devRoot: string | null, owned: "runs" 
   const closed = await closeMergedRuns(dry);
   const adopted = ((): Freed[] => {
     try {
-      return adoptAttachments(dry).map((dir) => ({ what: `เขียนโน้ตให้ไฟล์แนบ notes/${dir}/`, kb: 0, isLeftover: true }));
+      return adoptAttachments(dry).map((dir) => ({ what: tr(`เขียนโน้ตให้ไฟล์แนบ notes/${dir}/`, `a note for the attachments in notes/${dir}/`), kb: 0, isLeftover: true }));
     } catch (e) {
-      return [{ what: `เขียนโน้ตให้ไฟล์แนบไม่ได้: ${e instanceof Error ? e.message : String(e)}`, kb: 0, isLeftover: true }];
+      return [{ what: tr(`เขียนโน้ตให้ไฟล์แนบไม่ได้: ${e instanceof Error ? e.message : String(e)}`, `could not write a note for the attachments: ${e instanceof Error ? e.message : String(e)}`), kb: 0, isLeftover: true }];
     }
   })();
   const freed = [...closed, ...adopted, ...(await cleanRuns(dry)), ...(await sweepLeftovers(dry, devRoot)), ...theirs].filter((f) => f.kb > 0 || f.isLeftover);
   const totalGb = freed.reduce((s, f) => s + f.kb, 0) / 1_048_576;
   const lines = freed.map((f) => (f.isLeftover ? `- ${f.what}` : `- ${f.what}: ${(f.kb / 1_048_576).toFixed(2)}G`));
-  const summary = `${dry ? "จะลบ" : "ลบแล้ว"} ${totalGb.toFixed(1)}G จาก ${freed.length} รายการ`;
+  const summary = tr(`${dry ? "จะลบ" : "ลบแล้ว"} ${totalGb.toFixed(1)}G จาก ${freed.length} รายการ`, `${dry ? "would free" : "freed"} ${totalGb.toFixed(1)}G from ${freed.length} item${freed.length === 1 ? "" : "s"}`);
   if (!dry && freed.length) {
     mkdirSync(join(ROOT, "state/clean"), { recursive: true });
     appendFileSync(LOG, `## ${new Date().toLocaleString("sv-SE")} · ${summary}\n${lines.join("\n")}\n\n`);
