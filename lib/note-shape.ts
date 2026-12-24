@@ -3,16 +3,17 @@ export type NoteStep = { name: string; detail: string; state: StepState; line: s
 export type StageMark = { kind: "on" | "checked"; stage: string };
 export type StoryLine = { date: string; what: string; by: string; mark: StageMark | null; commits: string[] };
 export type NoteOption = { name: string; detail: string; picture: string | null; state: StepState };
-export type NoteShape = { lead: string; options: NoteOption[]; steps: NoteStep[]; story: StoryLine[]; rest: string };
+export type NoteShape = { lead: string; diagram: string; options: NoteOption[]; steps: NoteStep[]; story: StoryLine[]; rest: string };
 
 const PARTS = ["options", "steps", "story"] as const;
 type Part = (typeof PARTS)[number];
-type Line = { at: number; text: string; part: Part | null };
+type Line = { at: number; text: string; part: Part | null; fence: "open" | "in" | "close" | null };
 
 const LEAD_MAX = 240;
 const HEADING = /^#{1,2}\s/;
 const PART = /^##\s+(options|steps|story)\s*$/i;
 const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
+const FENCE_END = /^ {0,3}(`{3,}|~{3,})\s*$/;
 const STEP = /^[-*]\s+\[([ xX])\]\s+(.+)$/;
 const EVENT = /^[-*]\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/;
 const NOT_PROSE = /^(\s|[-*+>|#`~]|\d+[.)]\s|!\[|<|=+\s*$)/;
@@ -35,17 +36,26 @@ export function linesOf(body: string): Line[] {
   let part: Part | null = null;
   let fence: string | null = null;
   return body.split("\n").map((text, at) => {
-    const mark = text.match(FENCE)?.[1];
     if (fence) {
-      if (mark?.startsWith(fence)) fence = null;
-      return { at, text, part: null };
+      const isClose = text.match(FENCE_END)?.[1]?.startsWith(fence) ?? false;
+      if (isClose) fence = null;
+      return { at, text, part: null, fence: isClose ? "close" : "in" };
     }
+    const mark = text.match(FENCE)?.[1];
     if (mark) {
       fence = mark;
-      return { at, text, part: null };
+      return { at, text, part: null, fence: "open" };
     }
     if (HEADING.test(text)) part = partOf(text);
-    return { at, text, part };
+    return { at, text, part, fence: null };
+  });
+}
+
+export function diagramsIn(lines: Line[]): Line[][] {
+  return lines.flatMap((l, i) => {
+    if (l.fence !== "open" || !/^ {0,3}(?:`{3,}|~{3,})\s*mermaid(?:\s|$)/.test(l.text)) return [];
+    const end = lines.findIndex((n, k) => k > i && n.fence === "close");
+    return end < 0 ? [] : [lines.slice(i, end + 1)];
   });
 }
 
@@ -122,6 +132,9 @@ export function readShape(body: string): NoteShape {
     if (lines.slice(i + 1, end < 0 ? undefined : end).every((n) => taken.has(n.at) || !n.text.trim())) taken.add(l.at);
   }
 
+  const heading = lines.findIndex((l) => l.part !== null || (l.fence === null && /^#{1,6}\s/.test(l.text)));
+  const block = diagramsIn(lines).find(([start]) => heading < 0 || start!.at < heading) ?? [];
+
   const first = lines.findIndex((l) => l.text.trim());
   let last = first;
   while (last >= 0 && lines[last + 1]?.text.trim()) last++;
@@ -130,5 +143,7 @@ export function readShape(body: string): NoteShape {
   const isLead = opening.length > 0 && lead.length <= LEAD_MAX && opening.every((l) => !NOT_PROSE.test(l.text));
   if (isLead) for (const l of opening) taken.add(l.at);
 
-  return { lead: isLead ? lead : "", options, steps, story, rest: lines.filter((l) => !taken.has(l.at)).map((l) => l.text).join("\n").trim() };
+  for (const l of block) taken.add(l.at);
+
+  return { lead: isLead ? lead : "", diagram: block.map((l) => l.text).join("\n"), options, steps, story, rest: lines.filter((l) => !taken.has(l.at)).map((l) => l.text).join("\n").trim() };
 }

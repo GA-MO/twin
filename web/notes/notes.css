@@ -89,6 +89,19 @@ input.tick:active{scale:.88}
 .trail div>b{font-size:15px;line-height:23px;font-weight:600}
 .trail div>em{font-style:normal;font-size:13px;line-height:20px;color:var(--mut)}
 .trail .open div>b{color:var(--mut)}
+.prose [hidden]{display:none}
+.flow{margin:0 0 16px;padding:24px 20px;border-radius:16px;background:#0f1116;overflow-x:auto;scrollbar-width:thin;scrollbar-color:rgb(255 255 255 / .18) transparent}
+.flow-frame{margin:0 auto}
+.flow-board{position:relative;transform-origin:0 0}
+.flow-board svg{position:absolute;inset:0;overflow:visible}
+.flow-board path{fill:none;stroke:#5b6376;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.flow-node{position:absolute;width:max-content;min-width:104px;max-width:260px;padding:11px 18px;border-radius:12px;background:#222733;text-align:center;overflow-wrap:anywhere}
+.flow-node b{display:block;font-size:15px;line-height:23px;font-weight:600;color:var(--fore);text-wrap:balance}
+.flow-node span{display:block;font-size:13px;line-height:20px;color:var(--mut);text-wrap:balance}
+.flow-node.question{border-radius:23px;background:#0f1116;box-shadow:inset 0 0 0 1.5px #4d5567}
+.flow-node.noted{background:#18303f;box-shadow:inset 0 0 0 1.5px var(--live)}
+.flow-node.noted span{color:var(--body)}
+.flow-words{position:absolute;width:max-content;max-width:180px;padding:0 7px;border-radius:6px;background:#0f1116;font-style:normal;font-size:12.5px;line-height:20px;text-align:center;color:var(--mut)}
 .options{display:grid;gap:16px;margin-top:26px}
 .of-2{grid-template-columns:repeat(2,minmax(0,1fr))}.of-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .options li{display:flex;flex-direction:column;overflow-wrap:anywhere}
@@ -280,6 +293,10 @@ input.tick:active{scale:.88}
   .trail .tick{margin:3px 0 0}
   .trail li:not(:last-child)::after{inset:27px auto -15px 8px;width:2px;height:auto}
   .nr .reached{max-width:104px}
+  .flow{padding:18px 12px}
+  .flow-node{min-width:84px;max-width:176px;padding:9px 13px}
+  .flow-node b{font-size:14px;line-height:21px}
+  .flow-node span{font-size:12px;line-height:18px}
   .options{grid-template-columns:minmax(0,1fr)}
   .route .trail{gap:0;margin:16px -12px 0}
   .route .trail li{display:block}

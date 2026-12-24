@@ -98,7 +98,7 @@ export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string;
 
 export type NoteOptionRow = NoteOption & { label: string; title: string };
 
-export type NoteParts = { lead: string; next: string | null; options: NoteOptionRow[]; steps: NoteStep[]; story: StoryLine[] };
+export type NoteParts = { lead: string; diagram: string; next: string | null; options: NoteOptionRow[]; steps: NoteStep[]; story: StoryLine[] };
 
 export type NoteDetail = { note: NoteRow; source: string | null; parts: NoteParts | null; html: string; media: Media[]; more: number; docs: Doc[]; mentions: string[] };
 

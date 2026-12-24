@@ -39,12 +39,12 @@ Two words about the bank.
 
 test("nothing is taken out of a note that has none of the parts, and code is never read as one", () => {
   const plain = "- a list first\n\n## Plan\n\n1. one";
-  expect(readShape(plain)).toEqual({ lead: "", options: [], steps: [], story: [], rest: plain });
+  expect(readShape(plain)).toEqual({ lead: "", diagram: "", options: [], steps: [], story: [], rest: plain });
   const fenced = "```md\n## Steps\n- [x] an example\n```\n\n## Story of the harbor\n- 2026-01-01 not ours";
-  expect(readShape(fenced)).toEqual({ lead: "", options: [], steps: [], story: [], rest: fenced });
-  expect(readShape("")).toEqual({ lead: "", options: [], steps: [], story: [], rest: "" });
+  expect(readShape(fenced)).toEqual({ lead: "", diagram: "", options: [], steps: [], story: [], rest: fenced });
+  expect(readShape("")).toEqual({ lead: "", diagram: "", options: [], steps: [], story: [], rest: "" });
   const long = "word ".repeat(80).trim();
-  expect(readShape(long)).toEqual({ lead: "", options: [], steps: [], story: [], rest: long });
+  expect(readShape(long)).toEqual({ lead: "", diagram: "", options: [], steps: [], story: [], rest: long });
   expect(readShape("## Story\n").rest).toBe("");
 });
 
@@ -118,4 +118,23 @@ test("the check wants an option, one pick at most and the pictures it names", ()
   expect(options("- [ ] A · gone.png")).toHaveLength(1);
   expect(options("- [ ] A · gone.mp4", "- [x] B · gone.png")).toEqual([]);
   expect(faults(`${head("", "decision", "done")}## Options\n- [ ] A\n`)).toEqual([]);
+});
+
+test("a diagram above the first heading is taken as the note's own, and one further down stays in the text", () => {
+  const block = "```mermaid\nflowchart TD\n  a --> b\n```";
+  const top = readShape(`How it goes.\n\n${block}\n\nMore words.\n\n## Steps\n- [ ] One`);
+  expect([top.lead, top.diagram, top.rest]).toEqual(["How it goes.", block, "More words."]);
+  const below = readShape(`How it goes.\n\n## Why\n\n${block}`);
+  expect([below.diagram, below.rest]).toEqual(["", `## Why\n\n${block}`]);
+  expect(readShape("```mermaid\nflowchart TD\n a --> b").diagram).toBe("");
+  const example = `\`\`\`\`md\n${block}\n\`\`\`\``;
+  expect([readShape(example).diagram, readShape(example).rest]).toEqual(["", example]);
+  expect(readShape("```mermaid\nflowchart TD\n a --> b\n````\n\nAfter\n\n```\ncode\n```").rest).toBe("After\n\n```\ncode\n```");
+});
+
+test("the check names the line of a flowchart it cannot read and says nothing about other diagrams", () => {
+  const diagram = (...lines: string[]) => faults(`${head()}\`\`\`mermaid\n${lines.join("\n")}\n\`\`\`\n`);
+  expect(diagram("flowchart TD", "a[One] --> b{Two}")).toEqual([]);
+  expect(diagram("sequenceDiagram", "A->>B: hi")).toEqual([]);
+  expect(diagram("flowchart TD", "a --> b", "subgraph x")[0]).toContain("subgraph x");
 });

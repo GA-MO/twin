@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { readFlow } from "./flow.ts";
 import { tr } from "./lang.ts";
-import { eventOf, flipStep, isDate, linesOf, optionOf, ownName, stepOf } from "./note-shape.ts";
+import { diagramsIn, eventOf, flipStep, isDate, linesOf, optionOf, ownName, stepOf } from "./note-shape.ts";
 import { ROOT } from "./profile.ts";
 
 export const NOTES_DIR = join(ROOT, "notes");
@@ -71,6 +72,10 @@ export function checkNote(text: string, isNote: (file: string) => boolean, hasFi
   const unknown = Object.keys(fm).filter((k) => !fields.includes(k));
   const lines = linesOf(bodyOf(text)).filter((l) => l.part !== null);
   const steps = lines.filter((l) => l.part === "steps").flatMap((l) => stepOf(l.text) ?? []);
+  const torn = diagramsIn(linesOf(bodyOf(text))).flatMap((block) => {
+    const read = readFlow(block.slice(1, -1).map((l) => l.text).join("\n"));
+    return read.kind === "broken" ? [read.line] : [];
+  });
   const options = lines.filter((l) => l.part === "options").flatMap((l) => optionOf(l.text) ?? []);
   const isPicking = !(meta.success && ["done", "dropped"].includes(meta.data.status)) && options.every((o) => o.state !== "done");
   const missing = !isPicking ? [] : options.flatMap((o) => (o.picture && !hasFile(o.picture) ? [o.picture] : []));
@@ -86,6 +91,7 @@ export function checkNote(text: string, isNote: (file: string) => boolean, hasFi
     ...(lines.some((l) => l.part === "options") && !options.length ? [{ problem: tr("## Options ไม่มีตัวเลือก", "## Options has no option"), fix: tr("เขียนเป็น - [ ] ชื่อ · ได้อะไรเสียอะไร · ภาพ.png", "write each as - [ ] name · what it gives and costs · picture.png") }] : []),
     ...(options.filter((o) => o.state === "done").length > 1 ? [{ problem: tr("## Options ถูกเลือกมากกว่าหนึ่งอัน", "more than one option is picked"), fix: tr("เหลือ [x] ไว้อันเดียว ถ้าผสมกันให้เขียนเป็นตัวเลือกใหม่", "leave one [x]; write a mix as an option of its own") }] : []),
     ...missing.map((name) => ({ problem: tr(`ไม่มีไฟล์ ${name} ในโฟลเดอร์ของโน้ต`, `there is no ${name} in the note's folder`), fix: tr("ใส่ไฟล์ในโฟลเดอร์ชื่อเดียวกับโน้ต แก้ชื่อ หรือถ้าไม่ใช่ชื่อไฟล์ให้จบบรรทัดด้วยคำอื่น", "put it in the folder named after the note, correct the name, or end the line with another word if it is not a file"), canWait: true as const })),
+    ...torn.map((line) => ({ problem: tr(`flowchart อ่านไม่ได้ที่บรรทัด: ${line.slice(0, 80)}`, `the flowchart cannot be read at: ${line.slice(0, 80)}`), fix: tr("ใช้แค่กล่อง a[ชื่อ], คำถาม b{ถาม} และเส้น a -->|คำ| b ไม่เกิน 60 กล่อง ไม่มี subgraph, เส้นวนเข้ากล่องตัวเอง หรือหัวเส้น x กับ o", "use only boxes a[name], questions b{ask} and links a -->|words| b, up to 60 boxes, with no subgraph, no link from a box to itself and no x or o ends"), canWait: true as const })),
     ...undated.map((l) => ({ problem: tr(`บรรทัดใน ## Story ไม่มีวันที่จริง: ${l.text.slice(0, 80)}`, `a line in ## Story has no real date: ${l.text.slice(0, 80)}`), fix: tr("เขียนเป็น - YYYY-MM-DD เกิดอะไรขึ้น · ใคร", "write it as - YYYY-MM-DD what happened · who") })),
     ...under.map((l) => ({ problem: tr(`บรรทัดย่อหน้าใน ## Options, ## Steps หรือ ## Story จะหลุดจากข้อของมัน: ${l.text.trim().slice(0, 80)}`, `an indented line in ## Options, ## Steps or ## Story comes loose from its item: ${l.text.trim().slice(0, 80)}`), fix: tr("เขียนแต่ละข้อให้จบในบรรทัดเดียว", "keep each item on one line") })),
     ...lost.map((file) => ({ problem: tr(`ไม่มีโน้ต notes/${file}`, `there is no notes/${file}`), fix: tr("แก้ชื่อให้ตรงกับไฟล์จริง หรือเขียนโน้ตนั้น", "name the note that exists, or write it"), canWait: true as const })),

@@ -47,7 +47,7 @@ export function noteDetail(file: string): NoteDetail | null {
   const note = notes.find((n) => n.file === file);
   if (!note) return null;
   const body = bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"));
-  const { lead, options, steps, story, rest } = readShape(body);
+  const { lead, diagram, options, steps, story, rest } = readShape(body);
   const pictureOf = (o: NoteOption) => (o.picture === null ? null : ownName(o.picture, file));
   const { media, more, docs } = mediaOf(file, body, options.flatMap((o) => pictureOf(o) ?? []));
   const optionRow = (o: NoteOption): NoteOptionRow => {
@@ -62,6 +62,7 @@ export function noteDetail(file: string): NoteDetail | null {
     note.waiting || note.next || options.length || steps.length || story.length
       ? {
           lead: said(lead),
+          diagram: diagram && toHtml(diagram, attached),
           next: note.next ?? null,
           options: options.map(optionRow),
           steps: steps.map((s) => ({ ...s, name: said(s.name), detail: said(s.detail) })),

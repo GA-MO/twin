@@ -6,6 +6,7 @@ import { claudeLink, useMe } from "../me.ts";
 import { Html } from "./Html.tsx";
 import { stateOf, waitOf } from "./list.ts";
 import { Options } from "./Options.tsx";
+import { Prose } from "./Prose.tsx";
 import { StageLine } from "./Stages.tsx";
 
 const LINE_MAX = 5;
@@ -115,7 +116,7 @@ function Story({ story, now }: { story: StoryLine[]; now: number }) {
   );
 }
 
-export function Parts({ note, parts: { lead, next, options, steps: written, story }, media, now, onOpen, onFlip }: { note: NoteRow; parts: NoteParts; media: Media[]; now: number; onOpen(name: string): void; onFlip(at: number, step: NoteStep): Promise<boolean> }) {
+export function Parts({ note, parts: { lead, diagram, next, options, steps: written, story }, media, now, onOpen, onFlip }: { note: NoteRow; parts: NoteParts; media: Media[]; now: number; onOpen(name: string): void; onFlip(at: number, step: NoteStep): Promise<boolean> }) {
   const { steps, flip } = useFlips(written, onFlip);
   const { folder, canAct } = useMe();
   const wait = waitOf(note, now);
@@ -139,6 +140,7 @@ export function Parts({ note, parts: { lead, next, options, steps: written, stor
           {next}
         </a>
       )}
+      {diagram && <Prose html={diagram} />}
       {options.length > 0 && <Options note={note} options={options} media={media} onOpen={onOpen} />}
       {note.stages && <StageLine stages={note.stages} now={now} />}
       {steps.length > 0 && (isLine ? <Trail steps={steps} onFlip={canFlip} /> : <Tally steps={steps} onFlip={canFlip} />)}

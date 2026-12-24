@@ -15,6 +15,7 @@ import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading
 import { Files } from "./Files.tsx";
 import { Mentions, NoteLinks, Replaced } from "./Links.tsx";
 import { Parts } from "./Parts.tsx";
+import { Prose } from "./Prose.tsx";
 import { StageDots } from "./Stages.tsx";
 import { useIsWide } from "../ui/wide.ts";
 
@@ -141,7 +142,7 @@ function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob
   const whole = got.state === "ready" && (got.data.html.trim() || media.some((m) => !m.isPlaced) || got.data.more > 0 || got.data.docs.length > 0) && (
     <>
       <Gallery note={row.file} media={media.filter((m) => !m.isPlaced)} more={got.data.more} onOpen={view} />
-      {got.data.html.trim() && <div className="prose" dangerouslySetInnerHTML={{ __html: got.data.html }} />}
+      {got.data.html.trim() && <Prose html={got.data.html} />}
       <Files note={row.file} docs={got.data.docs} />
     </>
   );

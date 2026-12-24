@@ -426,6 +426,7 @@ test("a note that says where it stands is sent in parts, with nothing in them th
   expect(parts).toEqual({
     lead: "Out, <strong>not</strong> paid.",
     next: "Draft a reminder",
+    diagram: "",
     options: [],
     steps: [
       { name: "Sent", detail: "&lt;img src=x onerror=alert(1)&gt;", state: "done", line: "- [x] Sent · <img src=x onerror=alert(1)>" },

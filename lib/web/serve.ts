@@ -35,7 +35,8 @@ export async function bundle(): Promise<{ assets: Map<string, Asset>; build: str
     target: "browser",
     minify: true,
     external: ["/fonts/*"],
-    naming: "[name].[ext]",
+    splitting: true,
+    naming: { entry: "[name].[ext]", chunk: "[name]-[hash].[ext]", asset: "[name].[ext]" },
     define: { "process.env.NODE_ENV": '"production"' },
   });
   if (!out.success) throw new Error(out.logs.map(String).join("\n"));
