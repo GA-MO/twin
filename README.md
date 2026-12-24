@@ -59,7 +59,7 @@ Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, 
   </tr>
 </table>
 
-**Projects** shows what waits in each project, and **Profile** shows what your agent may do and who it thinks you are, and lets you pick its character from nineteen. The page runs on your computer only. [Every page, with pictures →](https://ga-mo.github.io/twin/docs/web-page)
+**Projects** shows what waits in each project, and **Profile** shows what your agent may do and who it thinks you are, and lets you pick its character from nineteen. You can also ask for a page, a character or a button of your own: your agent makes it, it gets its own tab, and [an update does not break it](https://ga-mo.github.io/twin/docs/web-page#your-own-pages-characters-and-buttons). The page runs on your computer only. [Every page, with pictures →](https://ga-mo.github.io/twin/docs/web-page)
 
 ## Every session starts with a brief
 

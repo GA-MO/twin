@@ -1,6 +1,6 @@
 ---
 title: Extending twin
-description: Add your own commands, data sources, skills, and standing instructions under profile/, without forking the engine.
+description: Add your own commands, data sources, skills, web pages, and standing instructions under profile/, without forking the engine.
 ---
 
 Your own additions live in `profile/`, next to your identity. Git ignores `profile/`, so a `git pull` of a new engine never touches them, and the hourly backup keeps them. Each kind is found by its directory, so there is nothing to register.
@@ -96,6 +96,50 @@ Write five bullets, most important first, in plain language.
 
 After you add a skill, run `bun twin.ts setup`. Setup links the skill next to the mode skill, so Claude Code can see it. If the name is already taken, setup skips the skill and the brief tells you to rename its folder. `uninstall` removes the link.
 
+## Your own pages, characters, and buttons
+
+These show in the [web page](/docs/web-page#your-own-pages-characters-and-buttons). Ask the agent for one, and its `mod` skill writes it.
+
+| What | Where |
+|---|---|
+| A page with its own tab | `profile/pages/<name>/page.ts` and `index.html` |
+| A character | `profile/looks/<name>/` |
+| Buttons that open Claude with a sentence filled in | `profile/buttons.json` |
+
+`page.ts` names what the page reads and what it may do:
+
+```ts title="profile/pages/home/page.ts"
+import { definePage } from "../../../lib/page.ts";
+
+export default definePage({
+	title: "Home",
+	uses: ["jobs", "notes"],
+	can: ["open", "job.approve"],
+	sources: {
+		dollar: {
+			everyMinutes: 60,
+			run: async () => (await fetch("https://open.er-api.com/v6/latest/USD")).json(),
+		},
+	},
+});
+```
+
+`index.html` draws it, with any HTML, CSS, and JavaScript you like:
+
+```html title="profile/pages/home/index.html"
+<!doctype html>
+<h1 id="jobs"></h1>
+<script>
+	twin.on(({ jobs, sources }) => {
+		document.getElementById("jobs").textContent = `${jobs.length} jobs`;
+	});
+</script>
+```
+
+The page runs in a frame of its own. It cannot reach the internet, the rest of the web page, or anything outside `uses` and `can`. Every name it may use is in [`reference.md`](https://github.com/GA-MO/twin/blob/main/.claude/skills/mod/reference.md) of the skill. Those names stay the same across updates, and a release that breaks one is stopped by a test.
+
+`page.ts` runs on your computer with your rights, like a command or a collector. Do not copy one from someone you do not trust.
+
 ## Standing instructions
 
 Instructions that apply every time you work in the twin repository go in `profile/CLAUDE.md`. The repository's `CLAUDE.md` imports it. When the file is missing, the import does nothing.
@@ -112,4 +156,4 @@ When I say "standup", run the weekly-update skill for yesterday only.
 - **Names** use lowercase letters, digits, and dashes. A file that starts with `_` is a helper, not a command or a collector.
 - **The engine wins a name clash.** Each kind has one namespace. If an engine update adds a command or collector with your file's name, the engine's version runs, and the brief and `bun twin.ts` name your file so you can rename it.
 - **A broken file breaks only itself.** A command with a syntax error, a throw while loading, or the wrong export reports its file and line when you run or list it. A broken collector becomes an error in the brief, like any other failure. Run it once and fix what its error names.
-- **Import only from `lib/command.ts` and `lib/collector.ts`.** These two files stay stable across pulls. The rest of the engine may change on any pull.
+- **Import only from `lib/command.ts`, `lib/collector.ts`, `lib/page.ts`, and `lib/open/index.ts`.** These stay stable across pulls. `readOpen("todo")` from the last one reads what the engine knows. The rest of the engine may change on any pull, and the brief names each import from it.

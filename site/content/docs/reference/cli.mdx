@@ -163,13 +163,36 @@ Removes regenerable files: git-ignored build folders such as `node_modules` in r
 bun twin.ts web [--open | --stop | --port <n>]
 ```
 
-Serves the web page (Live, Projects, Notes, Growth, Profile) from this computer. With no flag it prints the address and runs until you press Ctrl+C.
+Serves the web page (Live, Projects, Notes, Growth, Profile, and your own pages) from this computer. With no flag it prints the address and runs until you press Ctrl+C.
 
 | Flag | Effect |
 |---|---|
 | `--open` | Starts the server in the background if it is not running, and opens the page in your browser. The server closes 30 minutes after the last page closes. |
 | `--stop` | Closes the server, however it was started. |
 | `--port <n>` | Uses this port. |
+
+### `page`
+
+```bash
+bun twin.ts page [data <name> | look <name> | try | resume <name>]
+```
+
+Your own pages in `profile/pages/`. With nothing after it, the command lists them with what each one uses and may do, and which are paused.
+
+| Argument | Effect |
+|---|---|
+| `data <name>` | Prints what a name in `uses` holds now, such as `todo` or `jobs`. |
+| `look <name>` | Takes pictures of the page at 375, 768, and 1280 pixels, with the data now and with none, in `state/pages/`. Needs Chrome. |
+| `try` | Opens every page and says which paused and why. `update` does this for you. |
+| `resume <name>` | Lets a paused page go on. A page whose file changed goes on by itself. |
+
+### `look`
+
+```bash
+bun twin.ts look [draw <name> | check <name>]
+```
+
+Your own characters in `profile/looks/`. `draw` makes the pictures from `draw.json`, and `check` takes a picture of every mood, so you can see where the eyes land. Both need Chrome.
 
 ## Work in other projects
 

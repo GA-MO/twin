@@ -89,11 +89,55 @@ description: สรุปความคืบหน้าประจำสั�
 - ตอบเรื่องงานค้าง ให้บอกประชุมถัดไปเป็นบรรทัดแรก
 ```
 
+## หน้า ตัวละคร และปุ่มของคุณเอง [#your-own-pages-characters-and-buttons]
+
+ของพวกนี้อยู่ใน[หน้าเว็บ](/docs/web-page#your-own-pages) บอก agent ว่าอยากได้อะไร แล้ว skill `mod` เขียนให้
+
+| อะไร | อยู่ที่ |
+|---|---|
+| หน้าที่มีแท็บของตัวเอง | `profile/pages/<ชื่อ>/page.ts` กับ `index.html` |
+| ตัวละคร | `profile/looks/<ชื่อ>/` |
+| ปุ่มที่เปิด Claude พร้อมข้อความ | `profile/buttons.json` |
+
+`page.ts` บอกว่าหน้านี้อ่านอะไรและทำอะไรได้
+
+```ts title="profile/pages/home/page.ts"
+import { definePage } from "../../../lib/page.ts";
+
+export default definePage({
+	title: "Home",
+	uses: ["jobs", "notes"],
+	can: ["open", "job.approve"],
+	sources: {
+		dollar: {
+			everyMinutes: 60,
+			run: async () => (await fetch("https://open.er-api.com/v6/latest/USD")).json(),
+		},
+	},
+});
+```
+
+`index.html` วาดหน้า ใช้ HTML, CSS และ JavaScript อะไรก็ได้
+
+```html title="profile/pages/home/index.html"
+<!doctype html>
+<h1 id="jobs"></h1>
+<script>
+	twin.on(({ jobs, sources }) => {
+		document.getElementById("jobs").textContent = `${jobs.length} jobs`;
+	});
+</script>
+```
+
+หน้านี้ทำงานในกรอบของตัวเอง ออกอินเทอร์เน็ตเองไม่ได้ แตะส่วนอื่นของหน้าเว็บไม่ได้ และใช้อะไรนอก `uses` กับ `can` ไม่ได้ ชื่อทั้งหมดที่ใช้ได้อยู่ใน [`reference.md`](https://github.com/GA-MO/twin/blob/main/.claude/skills/mod/reference.md) ของ skill ชื่อพวกนี้ไม่เปลี่ยนเมื่ออัปเดต และมีการทดสอบที่หยุดการออกรุ่นใหม่ถ้าทำชื่อไหนพัง
+
+`page.ts` ทำงานในเครื่องคุณด้วยสิทธิ์ของคุณ เหมือนคำสั่งและ collector อย่าคัดลอกจากคนที่คุณไม่ไว้ใจ
+
 ## กฎ
 
 - ชื่อใช้ได้เฉพาะ a-z 0-9 และ `-`
 - ไฟล์ที่ขึ้นต้นด้วย `_` เป็นตัวช่วย ไม่ใช่คำสั่ง
 - ชื่อแต่ละแบบเป็น namespace เดียวกับของ engine และ engine ชนะเมื่อชื่อซ้ำ ถ้า engine เวอร์ชันใหม่เพิ่มคำสั่งชื่อเดียวกับของคุณ engine ยังทำงานได้ และ brief กับ `bun twin.ts` บอกว่าไฟล์ไหนต้องเปลี่ยนชื่อ
 - ไฟล์ที่พังเสียแค่ตัวเอง คำสั่งที่พังรายงานไฟล์และบรรทัดตอนรันหรือตอนแสดงรายการ collector ที่พังขึ้นเป็นข้อผิดพลาดใน brief เหมือน collector อื่น รันไฟล์นั้นหนึ่งครั้งแล้วแก้ตามที่ error บอก
-- import ได้เฉพาะ `lib/command.ts` และ `lib/collector.ts` สองไฟล์นี้คงรูปข้ามเวอร์ชัน ส่วนอื่นของ engine อาจเปลี่ยนได้ทุกครั้งที่ pull
+- import ได้เฉพาะ `lib/command.ts`, `lib/collector.ts`, `lib/page.ts` และ `lib/open/index.ts` สี่ไฟล์นี้คงรูปข้ามเวอร์ชัน `readOpen("todo")` จากไฟล์สุดท้ายอ่านสิ่งที่ engine รู้ ส่วนอื่นของ engine อาจเปลี่ยนได้ทุกครั้งที่ pull และ brief บอกทุก import ที่มาจากส่วนนั้น
 - collector ของคุณเขียนลง `state/<ชื่อ>/` เสมอ และรีเฟรชตอนสร้าง brief ไม่ได้ ตัวที่ช้าจึงไม่ทำให้การเปิดคุยช้า

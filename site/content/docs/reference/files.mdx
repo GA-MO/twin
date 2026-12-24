@@ -48,10 +48,10 @@ description: The directory map of a twin checkout, who writes each path, and wha
 |---|---|
 | `twin.ts` | The CLI. See [CLI](/docs/reference/cli). |
 | `CLAUDE.md` | The engine's instructions for the agent, and the map of where things are. It imports `profile/CLAUDE.md`. |
-| `lib/` | The engine. Only `lib/command.ts` and `lib/collector.ts` are stable for your own additions. |
+| `lib/` | The engine. Only `lib/command.ts`, `lib/collector.ts`, `lib/page.ts`, and `lib/open/index.ts` are stable for your own additions. |
 | `collectors/` | One file per data source. The directory is the only list. |
 | `.claude/settings.json` | The repository's permissions, the SessionStart hook that runs the brief, and the guard hook. |
-| `.claude/skills/` | The engine's skills: `onboard`, `improve`, `dispatch`, `idea`, `meeting`, and `computer`. |
+| `.claude/skills/` | The engine's skills: `onboard`, `improve`, `dispatch`, `idea`, `meeting`, `computer`, and `mod`. |
 | `mods/` | The status band for Claude Code. |
 | `evals/` | The harness that measures worker rules and replays situations. Results go to `evals/results/`, which git ignores. |
 | `profile/twin.json` | The agent's name, OS, `devRoot`, detected tools, collector choices, and consent switches. |
@@ -59,7 +59,7 @@ description: The directory map of a twin checkout, who writes each path, and wha
 | `profile/rules.json`, `red-lines.json`, `autonomy.json` | Rules with their reasons and sources, red lines, and autonomy per category. |
 | `profile/coverage.md`, `interview.md` | How well the agent knows each topic, and the log of every question and answer. |
 | `profile/imports/` | Where you put a claude.ai `conversations.json` export. |
-| `profile/commands/`, `collectors/`, `skills/`, `CLAUDE.md` | Your own additions. See [Extending twin](/docs/concepts/extending). |
+| `profile/commands/`, `collectors/`, `skills/`, `pages/`, `looks/`, `buttons.json`, `CLAUDE.md` | Your own additions. See [Extending twin](/docs/concepts/extending). |
 | `notes/` | Your notes, one file each, `notes/<YYYY-MM-DD>-<slug>.md`, and each note's attachments in the folder of the same name. |
 | `journal/` | One file per day, `journal/YYYY-MM-DD.md`, with your prompts and commits per project. |
 | `state/<collector>/` | Each collector's output, such as `state/projects/index.md` or `state/calendar/index.md`. |
@@ -83,7 +83,7 @@ There is one writer per path. The directory says who.
 | `notes/<date>-<slug>/` | The agent, that note's attachments | Backup only, images and video left out |
 | `profile/twin.json` | `bun twin.ts setup` and `bun twin.ts profile`, validated on write | Backup only |
 | `profile/mode/SKILL.md`, `rules.json`, `red-lines.json`, `autonomy.json`, `coverage.md`, `interview.md` | The `onboard` and `improve` skills | Backup only |
-| `profile/commands/`, `profile/collectors/`, `profile/skills/`, `profile/CLAUDE.md` | The agent, when you ask for an addition | Backup only |
+| `profile/commands/`, `profile/collectors/`, `profile/skills/`, `profile/pages/`, `profile/looks/`, `profile/buttons.json`, `profile/CLAUDE.md` | The agent, when you ask for an addition | Backup only |
 | `runs/<id>/` | `lib/dispatch.ts` and the worker wrapper | No |
 
 "Backup only" means git ignores the path on your branch, and the hourly snapshot keeps it on `refs/twin/backup`. See [Your data](/docs/concepts/your-data#backup).
