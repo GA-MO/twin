@@ -130,6 +130,13 @@ test("a note named in a note becomes a link with its title, and a name with no n
   expect(linked("notes/2026-01-09-gone.md x/notes/2026-01-02-tea.md notes/2026-01-02-tea/plan.md [x](https://example.com/2026-01-02-tea.md)")).toEqual([]);
 });
 
+test("a file and a note named in one breath never end up inside each other", () => {
+  const docs = [{ name: "(2026-01-02-b.md).pdf", kind: "pdf" as const, at: 1, size: 1 }, { name: "2026-01-02-b.md.pdf", kind: "pdf" as const, at: 1, size: 1 }];
+  const html = toHtml("See `(2026-01-02-b.md).pdf` and `2026-01-02-b.md.pdf` and 2026-01-02-b.md", { note: "2026-01-01-n.md", names: [], docs, titleOf: () => "B" });
+  expect(html.match(/<a /g)).toHaveLength(3);
+  expect(html).not.toMatch(/<a [^>]*<a |<a [^>]*>[^<]*<a /);
+});
+
 test("a picture shows in the text only when it is the note's own, whatever its name and caption hold", () => {
   const media = [{ name: "a b.png", kind: "image" as const, at: 7, isPlaced: true }, { name: "shots/c.png", kind: "image" as const, at: 8, isPlaced: true }, { name: "v.mp4", kind: "video" as const, at: 9, isPlaced: true }];
   const html = (markdown: string) => toHtml(markdown, { note: "2026-01-01-n.md", names: media.map((m) => m.name), media });
@@ -569,7 +576,7 @@ test("a job lands on the day it started, the oldest and today's included, and a 
   expect(rows[1]!.days).toEqual(Array.from({ length: DAYS }, (_, i) => (i === 0 ? 1 : i === DAYS - 1 ? 2 : 0)));
 });
 
-const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, replaced: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
+const row = (over: Partial<NoteRow>): NoteRow => ({ file: "2026-03-01-a.md", title: "a", kind: "todo", status: "open", project: null, date: "2026-03-01", due: null, waiting: null, replaced: null, stages: null, changedAt: 0, media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...over });
 
 test("a row says what is attached in one short word", () => {
   const said = (image: number, video: number, audio: number) => attachedOf(row({ media: { image, video, audio } }));

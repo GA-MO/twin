@@ -2,9 +2,9 @@ export type Landing = { in: string | null; next: string | null };
 
 export const NOT_LANDED: Landing = { in: null, next: null };
 
-const TRUNK = "develop";
-const TRIALS = ["uat", "sit", "sit-2", "staging"];
-const RELEASED = ["main", "master"];
+export const TRUNK = "develop";
+export const TRIALS = ["uat", "sit", "sit-2", "staging"];
+export const RELEASED = ["main", "master"];
 const ABANDONED_S = 60 * 86_400;
 
 const PULLED_IN = /^(branch: |pull\b|rebase\b|commit \(merge\)|(merge|reset: moving to) (refs\/(heads|remotes)\/)?(origin\/)?(develop|uat|sit|sit-2|staging|main|master|HEAD)\b)/;
@@ -27,13 +27,17 @@ function placesOf(repo: string): { root: string; places: string[]; main: string 
   return { root: "refs/heads/", places: local, main: local.find((n) => RELEASED.includes(n)) };
 }
 
-function trialsAfter(repo: string, root: string, trials: string[]): string[] {
-  const newest = Number(lines(repo, "log", "-1", "--format=%ct", root + TRUNK)[0]);
-  return trials
-    .map((name) => ({ name, missing: lines(repo, "log", "--format=%ct", `${root}${name}..${root}${TRUNK}`).map(Number) }))
+export type Trial = { name: string; missing: number[] };
+
+export const activeTrials = (newest: number, trials: Trial[]): string[] =>
+  trials
     .filter((t) => t.missing.every((at) => newest - at < ABANDONED_S))
     .sort((a, b) => a.missing.length - b.missing.length)
     .map((t) => t.name);
+
+function trialsAfter(repo: string, root: string, trials: string[]): string[] {
+  const newest = Number(lines(repo, "log", "-1", "--format=%ct", root + TRUNK)[0]);
+  return activeTrials(newest, trials.map((name) => ({ name, missing: lines(repo, "log", "--format=%ct", `${root}${name}..${root}${TRUNK}`).map(Number) })));
 }
 
 export function hasOwnWork(repo: string, from: string | null, branch: string): boolean {

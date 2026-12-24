@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { tr } from "./lang.ts";
-import { eventOf, isDate, linesOf, stepOf } from "./note-shape.ts";
+import { eventOf, flipStep, isDate, linesOf, stepOf } from "./note-shape.ts";
 import { ROOT } from "./profile.ts";
 
 export const NOTES_DIR = join(ROOT, "notes");
@@ -144,14 +144,28 @@ export function setNoteStatus(changes: NoteChange[]): void {
   const now = new Map(readNotes().notes.map((n) => [n.file, n.status]));
   const moved = changes.filter((c) => now.get(c.file) !== c.from);
   if (moved.length) throw new NotesMoved(tr(`โน้ตเปลี่ยนไปแล้ว: ${moved.map((c) => c.file).join(", ")}`, `These notes have changed: ${moved.map((c) => c.file).join(", ")}`));
-  const writes = changes.map(({ file, to }, i) => {
+  rewrite(changes.map(({ file, to }) => ({ file, text: withStatus(readFileSync(join(NOTES_DIR, file), "utf8"), to) })));
+}
+
+function rewrite(notes: { file: string; text: string }[]): void {
+  const writes = notes.map(({ file, text }, i) => {
     const path = realpathSync(join(NOTES_DIR, file));
-    return { path, to, tmp: join(dirname(path), `.status-${process.pid}-${i}.tmp`) };
+    return { path, text, tmp: join(dirname(path), `.note-${process.pid}-${i}.tmp`) };
   });
   try {
-    for (const { path, to, tmp } of writes) writeFileSync(tmp, withStatus(readFileSync(path, "utf8"), to), { mode: statSync(path).mode });
+    for (const { path, text, tmp } of writes) writeFileSync(tmp, text, { mode: statSync(path).mode });
     for (const { path, tmp } of writes) renameSync(tmp, path);
   } finally {
     for (const { tmp } of writes) rmSync(tmp, { force: true });
   }
+}
+
+export type StepFlip = { file: string; at: number; line: string };
+
+export function setStep({ file, at, line }: StepFlip): void {
+  const note = readNotes().notes.find((n) => n.file === file);
+  const isOpen = note && note.status !== "done" && note.status !== "dropped";
+  const text = isOpen ? flipStep(readFileSync(join(NOTES_DIR, file), "utf8"), at, line) : null;
+  if (text === null) throw new NotesMoved(tr(`โน้ตเปลี่ยนไปแล้ว: ${file}`, `This note has changed: ${file}`));
+  rewrite([{ file, text }]);
 }

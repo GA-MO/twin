@@ -427,15 +427,43 @@ test("a note that says where it stands is sent in parts, with nothing in them th
     lead: "Out, <strong>not</strong> paid.",
     next: "Draft a reminder",
     steps: [
-      { name: "Sent", detail: "&lt;img src=x onerror=alert(1)&gt;", state: "done" },
-      { name: "1. Paid", detail: "", state: "open" },
+      { name: "Sent", detail: "&lt;img src=x onerror=alert(1)&gt;", state: "done", line: "- [x] Sent · <img src=x onerror=alert(1)>" },
+      { name: "1. Paid", detail: "", state: "open", line: "- [ ] 1. Paid" },
     ],
-    story: [{ date: "2026-01-02", what: "<a>Sent</a>", by: "Nok", commits: ["4b1f2ac"] }],
+    story: [{ date: "2026-01-02", what: "<a>Sent</a>", by: "Nok", mark: null, commits: ["4b1f2ac"] }],
   });
   expect(html).toContain("The bank");
   expect(html).not.toContain("Steps");
   expect((await (await fetch(`${web.url}/api/note/2026-01-02-tea.md`)).json()).parts).toBeNull();
   rmSync(join(s.repo, "notes/2026-01-05-bill.md"));
+});
+
+test("a step is ticked from the page on the line it was seen on, and two pages ticking it end in one state", async () => {
+  const text = "---\nkind: todo\nproject: harbor\n---\n# Mend\n\n- [ ] Same\n\n## Steps\n- [ ] Same\n- [ ] Same\n- [ ] Sail · $& soon\n- [ ] ~~Paint~~\n\n## Story\n- 2026-01-02 Begun\n";
+  const file = "2026-01-06-mend.md";
+  const read = () => readFileSync(join(s.repo, "notes", file), "utf8");
+  const tick = async (at: number, line: string, name = file) => {
+    const r = await post("/api/step", { file: name, at, line });
+    return [r.status, (await r.json()).moved ?? null];
+  };
+  s.write(`notes/${file}`, text);
+  expect(await tick(1, "- [ ] Same")).toEqual([200, null]);
+  expect(read()).toBe(text.replace("- [ ] Same\n- [ ] Sail", "- [x] Same\n- [ ] Sail"));
+  expect(await tick(1, "- [ ] Same")).toEqual([200, null]);
+  expect(await tick(1, "- [ ] Same")).toEqual([409, true]);
+  s.write(`notes/${file}`, text.replace("## Steps\n", "## Steps\n- [ ] First\n"));
+  expect(await tick(2, "- [ ] Sail · $& soon")).toEqual([200, null]);
+  expect(read()).toContain("- [x] Sail · $& soon\n");
+  expect(await tick(2, "- [ ] Sail · $& soon")).toEqual([409, true]);
+  expect(await tick(4, "- [ ] ~~Paint~~")).toEqual([409, true]);
+  expect(await tick(0, "- [ ] a box that is not there")).toEqual([409, true]);
+  expect(await tick(0, "x", "../secret.md")).toEqual([409, true]);
+  const both = await Promise.all([tick(0, "- [ ] First"), tick(0, "- [ ] First")]);
+  expect(both.map(([status]) => status).sort()).toEqual([200, 409]);
+  s.write(`notes/${file}`, text.replace("kind: todo\n", "kind: todo\nstatus: done\n"));
+  expect(await tick(2, "- [ ] Sail · $& soon")).toEqual([409, true]);
+  expect((await post("/api/step", { file, at: 0, line: "- [ ] Same" }, { origin: "http://evil.example" })).ok).toBe(false);
+  rmSync(join(s.repo, "notes", file));
 });
 
 test("a note shows the pictures, videos and sounds in its own folder, and no path reaches anything else", async () => {

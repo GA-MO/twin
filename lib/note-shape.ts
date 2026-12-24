@@ -1,6 +1,7 @@
 export type StepState = "done" | "open" | "cut";
-export type NoteStep = { name: string; detail: string; state: StepState };
-export type StoryLine = { date: string; what: string; by: string; commits: string[] };
+export type NoteStep = { name: string; detail: string; state: StepState; line: string };
+export type StageMark = { kind: "on" | "checked"; stage: string };
+export type StoryLine = { date: string; what: string; by: string; mark: StageMark | null; commits: string[] };
 export type NoteShape = { lead: string; steps: NoteStep[]; story: StoryLine[]; rest: string };
 
 type Part = "steps" | "story";
@@ -14,6 +15,7 @@ const STEP = /^[-*]\s+\[([ xX])\]\s+(.+)$/;
 const EVENT = /^[-*]\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/;
 const NOT_PROSE = /^(\s|[-*+>|#`~]|\d+[.)]\s|!\[|<|=+\s*$)/;
 const COMMIT = /^(?=.*\d)(?=.*[a-f])[0-9a-f]{7,40}$/;
+const MARK = /^(on|checked) (\S.*)$/;
 const DOT = " · ";
 
 const partOf = (heading: string): Part | null => {
@@ -49,16 +51,32 @@ export function stepOf(text: string): NoteStep | null {
   if (!m) return null;
   const [first = "", ...more] = m[2]!.trim().split(DOT);
   const cut = first.match(/^~~(.+)~~$/)?.[1];
-  return { name: cut ?? first, detail: more.join(DOT), state: cut ? "cut" : m[1] === " " ? "open" : "done" };
+  return { name: cut ?? first, detail: more.join(DOT), state: cut ? "cut" : m[1] === " " ? "open" : "done", line: text };
 }
+
+export function flipStep(text: string, at: number, line: string): string | null {
+  const lines = linesOf(text);
+  const steps = lines.filter((l) => l.part === "steps" && stepOf(l.text) !== null);
+  const same = steps.filter((l) => l.text === line);
+  const found = steps[at]?.text === line ? steps[at] : same.length === 1 ? same[0] : undefined;
+  if (!found || stepOf(found.text)?.state === "cut") return null;
+  return lines.map((l) => (l === found ? flipped(l.text) : l.text)).join("\n");
+}
+
+const flipped = (line: string): string => line.replace(/\[([ xX])\]/, (_, mark: string) => (mark === " " ? "[x]" : "[ ]"));
+
+export const flippedStep = (step: NoteStep): NoteStep => ({ ...step, state: step.state === "open" ? "done" : "open", line: flipped(step.line) });
 
 export function eventOf(text: string): StoryLine | null {
   const m = text.match(EVENT);
   if (!m || !isDate(m[1]!)) return null;
   const said = m[2]!.trim().split(DOT);
   const commits = said.length > 1 && said.at(-1)!.split(", ").every((c) => COMMIT.test(c)) ? said.pop()!.split(", ") : [];
+  const [, kind, stage = ""] = (said.length > 1 && said.at(-1)!.match(MARK)) || [];
+  const mark = kind === "on" || kind === "checked" ? { kind, stage } as const : null;
+  if (mark) said.pop();
   const by = said.length > 1 ? said.pop()! : "";
-  return { date: m[1]!, what: said.join(DOT), by, commits };
+  return { date: m[1]!, what: said.join(DOT), by, mark, commits };
 }
 
 export function readShape(body: string): NoteShape {

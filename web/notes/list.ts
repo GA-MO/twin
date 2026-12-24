@@ -1,4 +1,5 @@
-import { MEDIA_KINDS, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStatus } from "../../lib/web/types.ts";
+import { MEDIA_KINDS, type MediaKind, type NoteKind, type NoteRow, type NotesBody, type NoteStages, type NoteStatus } from "../../lib/web/types.ts";
+import type { Stage } from "../../lib/stages.ts";
 import { dayName, daysAgo, localDay, plural } from "../format.ts";
 
 const KIND: Record<NoteKind, string> = { todo: "To do", decision: "Decision", idea: "Idea", fact: "Fact", feedback: "Feedback", meeting: "Meeting", seed: "Seed" };
@@ -52,6 +53,16 @@ export function waitOf(note: NoteRow, now: number): { who: string; days: number 
   return { who: OWNER.test(who) ? "you" : who, days: Math.max(0, daysAgo(localDay(since), now)) };
 }
 
+export const furthest = ({ list }: NoteStages): Stage | null => list.findLast((s) => s.state !== "off") ?? null;
+
+export function saidOfStage(stage: Stage, since: string, now: number): string {
+  if (stage.state === "off") return stage.isSkipped ? "Not in here" : "Not there yet";
+  if (stage.build === "failed") return "Build failed";
+  if (stage.build === "running") return "Building";
+  if (stage.checked) return `Checked ${inLine(dayName(localDay(stage.checked), now))}`;
+  return stage.needsCheck ? "Not checked yet" : dayName(localDay(since), now);
+}
+
 export type When = { text: string; tone: "late" | "today" | "soon" | "written" };
 
 export function whenOf(note: NoteRow, now: number): When {
@@ -62,11 +73,12 @@ export function whenOf(note: NoteRow, now: number): When {
   return { text: days === -1 ? "Tomorrow" : dayName(localDay(note.due), now), tone: "soon" };
 }
 
+const inLine = (day: string) => (/^(Today|Tomorrow|Yesterday)$/.test(day) ? day.toLowerCase() : day);
+
 export function datedOf(note: NoteRow, now: number): string {
   const { text, tone } = whenOf(note, now);
   const day = tone === "late" ? dayName(localDay(note.due ?? note.date), now) : text;
-  const inLine = /^(Today|Tomorrow|Yesterday)$/.test(day) ? day.toLowerCase() : day;
-  return `${tone === "written" ? "Written" : "Due"} ${inLine}${stateOf(note) === "closed" ? `, ${note.status}` : ""}`;
+  return `${tone === "written" ? "Written" : "Due"} ${inLine(day)}${stateOf(note) === "closed" ? `, ${note.status}` : ""}`;
 }
 
 export const aboutOf = ({ kind, project }: NoteRow) => (project ? `${KIND[kind]}, ${project}` : KIND[kind]);

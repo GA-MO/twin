@@ -88,7 +88,7 @@ export function sampleAt(now: number): Sample {
     repos: null,
   };
 
-  const note = (slug: string, title: string, kind: NoteKind, project: string | null, age: number, rest: Partial<NoteRow> = {}): NoteRow => ({ file: `${day(-age)}-${slug}.md`, title, kind, status: "open", project, date: day(-age), due: null, waiting: null, replaced: null, changedAt: ago(age * DAY + 2 * HOUR), media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...rest });
+  const note = (slug: string, title: string, kind: NoteKind, project: string | null, age: number, rest: Partial<NoteRow> = {}): NoteRow => ({ file: `${day(-age)}-${slug}.md`, title, kind, status: "open", project, date: day(-age), due: null, waiting: null, replaced: null, stages: null, changedAt: ago(age * DAY + 2 * HOUR), media: { image: 0, video: 0, audio: 0 }, mediaStamp: "", ...rest });
   const status = (s: NoteStatus) => ({ status: s });
   const refund = note("refund-rule", "Refunds go back to the card, never to store credit", "decision", "checkout-web", 0, status("done"));
   const rows: NoteRow[] = [

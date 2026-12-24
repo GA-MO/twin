@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
-import { Answer, answer, changeFix, changeLook, changeNotes, CollectorAct, FixAct, LookAct, NotesAct, push, PushAct, runCollectorAct, stopCollectors, UpdateAct } from "./act.ts";
+import { Answer, answer, changeFix, changeLook, changeNotes, changeStep, CollectorAct, FixAct, LookAct, NotesAct, push, PushAct, runCollectorAct, StepAct, stopCollectors, UpdateAct } from "./act.ts";
 import { decidedData } from "./decided.ts";
 import { selfParts } from "./self.ts";
 import { jobDetail, stillFile } from "./detail.ts";
@@ -16,6 +16,7 @@ import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
 import { createReader } from "./read.ts";
+import { createStages } from "./stages.ts";
 import { type ActResult, type Me, type Page, PAGES } from "./types.ts";
 import { createUsage } from "./usage.ts";
 
@@ -110,6 +111,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
   const me: Omit<Me, "look"> = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
+  const stages = createStages(() => feeds.notes.poke());
   const feeds: Record<Page, Feed> = {
     live: createFeed(() => {
       const now = Date.now();
@@ -122,7 +124,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     }, 5_000),
     notes: createFeed(() => {
       const now = Date.now();
-      return notesData(reader.open(now), now);
+      return notesData(reader.open(now), now, stages(now));
     }, 5_000),
     growth: createFeed(() => growthData(new Date()), 15_000),
     profile: createFeed(() => profileData(usage, Date.now(), () => feeds.profile.poke()), 10_000),
@@ -173,6 +175,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       });
       if (kind === "collector") return act(req, CollectorAct, runCollectorAct);
       if (kind === "notes") return act(req, NotesAct, changeNotes);
+      if (kind === "step") return act(req, StepAct, changeStep);
       if (kind === "look") return act(req, LookAct, changeLook);
       if (kind === "fix") return act(req, FixAct, changeFix);
       if (kind === "push") return act(req, PushAct, push);

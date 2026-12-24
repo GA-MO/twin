@@ -5,7 +5,8 @@ import { readShape } from "../note-shape.ts";
 import { type Attached, toHtml, toInline } from "./markdown.ts";
 import { attachedTo, mediaOf } from "./media.ts";
 import type { OpenRun } from "./read.ts";
-import type { NoteDetail, NoteParts, NoteRow, NotesData, SearchHit } from "./types.ts";
+import type { StagesReader } from "./stages.ts";
+import type { NoteDetail, NoteParts, NoteRow, NotesData, NoteStages, SearchHit } from "./types.ts";
 
 const HITS = 60;
 const SNIPPET = 160;
@@ -16,16 +17,20 @@ export const localDate = (at: number) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-const toRow = (n: Note): NoteRow => {
+const isOpen = (n: Note) => n.status !== "done" && n.status !== "dropped";
+
+const toRow = (n: Note, stages: NoteStages | null): NoteRow => {
   const changedAt = statSync(join(NOTES_DIR, n.file)).mtimeMs;
-  return { file: n.file, title: n.title, kind: n.kind, status: n.status, project: n.project ?? null, date: n.file.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? localDate(changedAt), due: n.due ?? null, waiting: n.waiting ?? null, replaced: n.replaced ?? null, changedAt, ...attachedTo(n.file) };
+  return { file: n.file, title: n.title, kind: n.kind, status: n.status, project: n.project ?? null, date: n.file.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? localDate(changedAt), due: n.due ?? null, waiting: n.waiting ?? null, replaced: n.replaced ?? null, stages, changedAt, ...attachedTo(n.file) };
 };
 
-export function notesData(runs: OpenRun[], now: number): NotesData {
+const storyOf = (n: Note) => readShape(bodyOf(readFileSync(join(NOTES_DIR, n.file), "utf8"))).story;
+
+export function notesData(runs: OpenRun[], now: number, stagesOf: StagesReader): NotesData {
   const { notes, problems } = readNotes();
   return {
     today: localDate(now),
-    notes: notes.map(toRow).sort((a, b) => b.date.localeCompare(a.date) || b.file.localeCompare(a.file)),
+    notes: notes.map((n) => toRow(n, isOpen(n) && n.project ? stagesOf(n.project, storyOf(n)) : null)).sort((a, b) => b.date.localeCompare(a.date) || b.file.localeCompare(a.file)),
     jobs: runs.flatMap((r) => (r.note ? [{ note: r.note, job: r.job }] : [])),
     problems,
   };
@@ -56,7 +61,7 @@ export function noteDetail(file: string): NoteDetail | null {
           story: story.map((e) => ({ ...e, what: said(e.what), by: said(e.by) })),
         }
       : null;
-  return { note: toRow(note), source: note.source ?? null, parts, html: toHtml(parts ? rest : body, attached), media, more, docs, mentions: mentionsOf(file, notes) };
+  return { note: toRow(note, null), source: note.source ?? null, parts, html: toHtml(parts ? rest : body, attached), media, more, docs, mentions: mentionsOf(file, notes) };
 }
 
 function snippet(body: string, word: string): string {

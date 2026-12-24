@@ -1,3 +1,4 @@
+import type { StepFlip } from "../lib/notes.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
 import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, LookBody, Me, NotesBody, Page, PageData, PushBody, UpdateBody } from "../lib/web/types.ts";
@@ -104,7 +105,7 @@ export function useGet<T>(path: string | null, stamp: unknown = null): Loaded<T>
   return why === null ? { state: "loading" } : { state: "failed", why, retry };
 }
 
-async function post(path: string, body: AnswerBody | CollectorBody | FixBody | LookBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
+async function post(path: string, body: AnswerBody | StepFlip | CollectorBody | FixBody | LookBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
   try {
     const r = await fetch(path, { method: "POST", keepalive: true, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as ActResult;
@@ -125,6 +126,7 @@ export async function updateAct(): Promise<ActResult> {
   }
   return result;
 }
+export const stepAct = (body: StepFlip) => post("/api/step", body);
 export const notesAct = (body: NotesBody) => post("/api/notes", body);
 const sendAnswer = (body: AnswerBody) => post("/api/answer", body);
 

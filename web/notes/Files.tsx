@@ -28,6 +28,7 @@ function Table({ note, file }: { note: string; file: Doc }) {
       </p>
     );
   const { rows, of } = got.data;
+  if (got.data.isTooLarge) return <p>This table is too large to show here.</p>;
   if (!rows.length) return <p>This table is empty.</p>;
   return (
     <>

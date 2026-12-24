@@ -1,4 +1,5 @@
 import { defineCollector, type AttentionItem } from "../lib/collector.ts";
+import { readRoutes } from "../lib/stages.ts";
 import { faultsIn, readNotes, type Note } from "../lib/notes.ts";
 
 const BRIEF_TODOS = 3;
@@ -15,6 +16,7 @@ export default defineCollector({
   refreshOnBrief: true,
   async run({ now, profile }) {
     const { notes, problems: unread, orphans } = readNotes();
+    const routes = readRoutes().problem;
     const open = notes.filter((n) => n.status !== "done" && n.status !== "dropped");
     const problems = [...unread, ...faultsIn(open.map((n) => n.file)).map(({ file, faults }) => ({ file, problem: faults.map((f) => `${f.problem} → ${f.fix}`).join("; ") }))];
     const feedback = open.filter((n) => n.kind === "feedback");
@@ -33,6 +35,7 @@ export default defineCollector({
           score: SCORE[n.kind]!,
         })),
       ...problems.map((p) => ({ key: `notes:bad:${p.file}`, title: `โน้ตรูปแบบผิด notes/${p.file}: ${p.problem}`, score: 50 })),
+      ...(routes ? [{ key: "notes:stages", title: `profile/stages.json อ่านไม่ได้: ${routes}`, score: 50 }] : []),
       ...orphans.map((dir) => ({ key: `notes:orphan:${dir}`, title: `ไฟล์แนบ notes/${dir}/ ไม่มีโน้ตชื่อเดียวกัน: เขียน notes/${dir}.md หรือย้ายไปโฟลเดอร์ของโน้ตที่ใช้`, score: 15 })),
     ];
     const count = (k: Note["kind"]) => open.filter((n) => n.kind === k).length;

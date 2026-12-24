@@ -1,9 +1,10 @@
 import { useState } from "react";
-import type { NoteStep, StoryLine } from "../../lib/note-shape.ts";
+import { flippedStep, type NoteStep, type StoryLine } from "../../lib/note-shape.ts";
 import type { NoteParts, NoteRow } from "../../lib/web/types.ts";
 import { dayName, localDay, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { stateOf, waitOf } from "./list.ts";
+import { StageLine } from "./Stages.tsx";
 
 const LINE_MAX = 5;
 const NAME_MAX = 90;
@@ -13,7 +14,7 @@ const STORY_SHOWN = 8;
 
 const lengthOf = (html: string) => html.replace(/<[^>]*>/g, "").length;
 
-const Html = ({ as: As = "span", html }: { as?: "span" | "b" | "em"; html: string }) => <As dangerouslySetInnerHTML={{ __html: html }} />;
+const Html = ({ as: As = "span", html, id }: { as?: "span" | "b" | "em"; html: string; id?: string }) => <As id={id} dangerouslySetInnerHTML={{ __html: html }} />;
 
 function More({ count, shown, onAll }: { count: number; shown: number; onAll(): void }) {
   if (count <= shown) return null;
@@ -24,14 +25,23 @@ function More({ count, shown, onAll }: { count: number; shown: number; onAll(): 
   );
 }
 
-function Trail({ steps }: { steps: NoteStep[] }) {
+type StepsProps = { steps: NoteStep[]; onFlip: ((at: number) => void) | null };
+
+const idOf = (at: number) => `step-${at}`;
+
+function Tick({ step, at, onFlip }: { step: NoteStep; at: number; onFlip: (() => void) | null }) {
+  if (!onFlip || step.state === "cut") return <i className="tick" role="img" aria-label={STATE[step.state]} />;
+  return <input className="tick" type="checkbox" checked={step.state === "done"} onChange={onFlip} aria-labelledby={idOf(at)} title={step.state === "done" ? "Open again" : "Mark done"} />;
+}
+
+function Trail({ steps, onFlip }: StepsProps) {
   return (
     <ol className="trail" aria-label="Steps">
       {steps.map((s, i) => (
         <li key={i} className={s.state}>
-          <i role="img" aria-label={s.state === "done" ? "Done" : "Not done"} />
+          <Tick step={s} at={i} onFlip={onFlip && (() => onFlip(i))} />
           <div>
-            <Html as="b" html={s.name} />
+            <Html as="b" id={idOf(i)} html={s.name} />
             <Html as="em" html={s.detail} />
           </div>
         </li>
@@ -42,12 +52,12 @@ function Trail({ steps }: { steps: NoteStep[] }) {
 
 const STATE = { done: "Done", open: "Not done", cut: "Cut" } as const;
 
-function Tally({ steps }: { steps: NoteStep[] }) {
+function Tally({ steps, onFlip }: StepsProps) {
   const [isAll, setAll] = useState(false);
+  const [from] = useState(() => Math.max(0, Math.min(steps.findIndex((s) => s.state === "open") - 1, steps.length - STEPS_SHOWN)));
   const kept = steps.filter((s) => s.state !== "cut");
   const done = kept.filter((s) => s.state === "done").length;
   const cut = steps.length - kept.length;
-  const from = Math.max(0, Math.min(steps.findIndex((s) => s.state === "open") - 1, steps.length - STEPS_SHOWN));
   return (
     <section className="tally" aria-label="Steps">
       <h2>
@@ -57,17 +67,30 @@ function Tally({ steps }: { steps: NoteStep[] }) {
         {kept.length <= BARS_MAX ? kept.map((_, i) => <i key={i} className={i < done ? "done" : ""} />) : <i className="part" style={{ backgroundSize: `${(done / kept.length) * 100}% 100%` }} />}
       </div>
       <ol>
-        {(isAll ? steps : steps.slice(from, from + STEPS_SHOWN)).map((s, i) => (
-          <li key={i} className={s.state}>
-            <i role="img" aria-label={STATE[s.state]} />
-            <Html html={s.name} />
-            <Html as="em" html={s.detail} />
-          </li>
-        ))}
+        {steps.map((s, i) =>
+          isAll || (i >= from && i < from + STEPS_SHOWN) ? (
+            <li key={i} className={s.state}>
+              <Tick step={s} at={i} onFlip={onFlip && (() => onFlip(i))} />
+              <Html id={idOf(i)} html={s.name} />
+              <Html as="em" html={s.detail} />
+            </li>
+          ) : null,
+        )}
       </ol>
       {!isAll && <More count={steps.length} shown={STEPS_SHOWN} onAll={() => setAll(true)} />}
     </section>
   );
+}
+
+function useFlips(written: NoteStep[], onFlip: (at: number, step: NoteStep) => Promise<boolean>) {
+  const [ahead, setAhead] = useState({ of: written, steps: written });
+  const steps = ahead.of === written ? ahead.steps : written;
+  const flip = (at: number) => {
+    const step = steps[at]!;
+    setAhead({ of: written, steps: steps.with(at, flippedStep(step)) });
+    void onFlip(at, step).then((isDone) => isDone || setAhead({ of: written, steps: written }));
+  };
+  return { steps, flip };
 }
 
 function Story({ story, now }: { story: StoryLine[]; now: number }) {
@@ -81,7 +104,7 @@ function Story({ story, now }: { story: StoryLine[]; now: number }) {
             <div>
               <Html as="b" html={e.what} />
               <span>
-                <Html html={e.by} /> <code>{e.commits.join(", ")}</code>
+                <Html html={e.by} /> {e.mark && <span>{`${e.mark.kind} ${e.mark.stage}`}</span>} <code>{e.commits.join(", ")}</code>
               </span>
             </div>
           </li>
@@ -92,10 +115,12 @@ function Story({ story, now }: { story: StoryLine[]; now: number }) {
   );
 }
 
-export function Parts({ note, parts: { lead, next, steps, story }, now }: { note: NoteRow; parts: NoteParts; now: number }) {
+export function Parts({ note, parts: { lead, next, steps: written, story }, now, onFlip }: { note: NoteRow; parts: NoteParts; now: number; onFlip(at: number, step: NoteStep): Promise<boolean> }) {
+  const { steps, flip } = useFlips(written, onFlip);
   const { folder, canAct } = useMe();
   const wait = waitOf(note, now);
   const isLine = steps.length <= LINE_MAX && steps.every((s) => s.state !== "cut" && lengthOf(s.name) + lengthOf(s.detail) <= NAME_MAX);
+  const canFlip = canAct && note.status !== "done" && note.status !== "dropped" ? flip : null;
   return (
     <>
       {(wait || lead) && (
@@ -114,7 +139,8 @@ export function Parts({ note, parts: { lead, next, steps, story }, now }: { note
           {next}
         </a>
       )}
-      {steps.length > 0 && (isLine ? <Trail steps={steps} /> : <Tally steps={steps} />)}
+      {note.stages && <StageLine stages={note.stages} now={now} />}
+      {steps.length > 0 && (isLine ? <Trail steps={steps} onFlip={canFlip} /> : <Tally steps={steps} onFlip={canFlip} />)}
       {story.length > 0 && <Story story={story} now={now} />}
     </>
   );

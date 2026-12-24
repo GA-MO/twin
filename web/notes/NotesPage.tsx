@@ -1,6 +1,7 @@
 import { type MouseEvent, type ReactNode, useDeferredValue, useEffect, useState } from "react";
+import { flippedStep, type NoteStep } from "../../lib/note-shape.ts";
 import type { Job, NoteDetail, NoteKind, NoteRow, NotesData, SearchHit } from "../../lib/web/types.ts";
-import { notesAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
+import { notesAct, stepAct, useFeed, useGet, useNow, useSent } from "../feed.ts";
 import { doingNow, plural } from "../format.ts";
 import { Face } from "../live/Face.tsx";
 import { moodOf } from "../live/scene.ts";
@@ -14,6 +15,7 @@ import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading
 import { Files } from "./Files.tsx";
 import { Mentions, NoteLinks, Replaced } from "./Links.tsx";
 import { Parts } from "./Parts.tsx";
+import { StageDots } from "./Stages.tsx";
 import { useIsWide } from "../ui/wide.ts";
 
 function useLater<T>(value: T, ms: number): T {
@@ -37,6 +39,7 @@ function Row({ note, line, isOn, isLeaving, now, onOpen, pick }: RowProps) {
     <>
       <b>{note.title}</b>
       <em>{when.text}</em>
+      {note.stages && !isClosed && <StageDots stages={note.stages} />}
       <span>
         {wait && <mark>Waiting for {wait.who}</mark>}
         {line || about}
@@ -120,7 +123,7 @@ function RelatedJob({ job, onOpen }: { job: Job; onOpen(): void }) {
   );
 }
 
-function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onJob, children }: { row: NoteRow; rowOf: ReadonlyMap<string, NoteRow>; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onJob(id: string): void; children?: ReactNode }) {
+function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob, children }: { row: NoteRow; rowOf: ReadonlyMap<string, NoteRow>; jobs: Job[]; now: number; isFound: boolean; isBusy: boolean; onMove: ((move: Move) => void) | null; onFlip(at: number, step: NoteStep): Promise<boolean>; onJob(id: string): void; children?: ReactNode }) {
   const got = useGet<NoteDetail>(`/api/note/${encodeURIComponent(row.file)}`, `${row.changedAt} ${row.mediaStamp}`);
   const [viewed, setViewed] = useState<{ name: string; opened: number } | null>(null);
   const [isWhole, setWhole] = useState(false);
@@ -162,7 +165,7 @@ function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onJob, childr
       {got.state === "ready" && (
         <NoteLinks rowOf={rowOf} now={now}>
           <div onClick={openNamed}>
-            {got.data.parts && <Parts note={row} parts={got.data.parts} now={now} />}
+            {got.data.parts && <Parts note={row} parts={got.data.parts} now={now} onFlip={onFlip} />}
             {got.data.parts && whole ? (
               <details className="whole" open={isWhole || isFound} onToggle={(e) => setWhole(e.currentTarget.open)}>
                 <summary className="btn">Read the whole note</summary>
@@ -226,7 +229,7 @@ function Moves({ notes, isBusy, onMove }: { notes: NoteRow[]; isBusy: boolean; o
   );
 }
 
-type Told = { id: number; text: string; undo: Changes | null };
+type Told = { id: number; text: string; undo: (() => void) | null };
 const TOLD_MS = 12_000;
 
 function useMoves() {
@@ -237,22 +240,32 @@ function useMoves() {
     const t = setTimeout(() => setTold(null), TOLD_MS);
     return () => clearTimeout(t);
   }, [told]);
-  const send = async (changes: Changes, text: string, after: { undo: Changes | null; retry: Changes | null }) => {
+  const tell = (text: string, undo: (() => void) | null) => setTold({ id: Date.now(), text, undo });
+  const send = async (changes: Changes, text: string, canUndo: boolean): Promise<boolean> => {
     setLeaving(new Set(changes.map((c) => c.file)));
     const result = await notesAct({ changes });
     setLeaving(new Set());
-    setTold({ id: Date.now(), text: result.ok ? text : result.why, undo: result.ok ? after.undo : result.moved ? null : after.retry });
+    const back = () => void send(undoOf(changes), changes.length === 1 ? "Put back" : `${plural(changes.length, "note")} put back`, false);
+    if (result.ok) tell(text, canUndo ? back : null);
+    else tell(result.why, canUndo || result.moved ? null : () => void send(changes, text, false));
+    return result.ok;
+  };
+  const flip = async (file: string, at: number, step: NoteStep, canUndo = true): Promise<boolean> => {
+    const result = await stepAct({ file, at, line: step.line });
+    const back = flippedStep(step);
+    if (result.ok) tell(back.state === "done" ? "Step done" : "Step open again", canUndo ? () => void flip(file, at, back, false) : null);
+    else tell(result.why, null);
     return result.ok;
   };
   return {
     leaving,
     told,
+    flip,
     dismiss: () => setTold(null),
     move: (move: Move, notes: NoteRow[]) => {
       const changes = changesFor(move, notes);
-      return send(changes, saidOf(move, changes.length), { undo: undoOf(changes), retry: null });
+      return send(changes, saidOf(move, changes.length), true);
     },
-    undo: (changes: Changes) => send(changes, changes.length === 1 ? "Put back" : `${plural(changes.length, "note")} put back`, { undo: null, retry: changes }),
   };
 }
 
@@ -302,7 +315,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
 
   const { due, recent, kept, closed } = groups(data.notes, kind);
   const { canAct } = useMe();
-  const { leaving, told, dismiss, move, undo } = useMoves();
+  const { leaving, told, flip, dismiss, move } = useMoves();
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
   const rowOf = new Map(data.notes.map((n) => [n.file, n]));
   const hits = query && found.state === "ready" ? found.data.flatMap((h) => (rowOf.has(h.file) ? [{ row: rowOf.get(h.file)!, line: h.line }] : [])) : null;
@@ -331,7 +344,7 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const hasAll = listed.length > 0 && listed.every((n) => chosen?.has(n.file));
 
   const reading = shown && (
-    <Reading key={shown.file} row={shown} rowOf={rowOf} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onJob={setOpened}>
+    <Reading key={shown.file} row={shown} rowOf={rowOf} jobs={data.jobs.filter((j) => j.note === shown.file).map((j) => j.job)} now={now} isFound={query !== ""} isBusy={leaving.size > 0} onMove={chosen && isWide ? null : (m) => void move(m, [shown]).then((isDone) => isDone && open(shown))} onFlip={(at, step) => flip(shown.file, at, step)} onJob={setOpened}>
       {!isWide && (
         <button className="btn plain back" onClick={() => go("notes")}>
           All notes
@@ -343,7 +356,10 @@ function View({ data, file, problem }: { data: NotesData; file: string | null; p
   const toast = told && (
     <div className="problem told" role="status" key={told.id}>
       <span>{told.text}</span>
-      <button className="link" onClick={() => (told.undo ? void undo(told.undo) : dismiss())}>
+      <button className="link" onClick={() => {
+          dismiss();
+          told.undo?.();
+        }}>
         {told.undo ? "Undo" : "OK"}
       </button>
     </div>

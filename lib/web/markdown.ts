@@ -40,8 +40,14 @@ function linkNames(html: string, { note, names, docs = [], titleOf }: Attached):
     .onDocument({
       text(t) {
         if (links || !t.text) return;
-        const files = pattern ? t.text.replace(pattern, toFile) : t.text;
-        const linked = titleOf ? files.replace(NOTE_NAMED, toNote) : files;
+        const notes = (text: string) => (titleOf ? text.replace(NOTE_NAMED, toNote) : text);
+        let linked = "";
+        let last = 0;
+        for (const m of pattern ? t.text.matchAll(pattern) : []) {
+          linked += notes(t.text.slice(last, m.index)) + toFile(m[0], m[1]!);
+          last = m.index + m[0].length;
+        }
+        linked += notes(t.text.slice(last));
         if (linked !== t.text) t.replace(linked, { html: true });
       },
     })

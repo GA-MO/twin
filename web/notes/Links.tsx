@@ -25,7 +25,10 @@ export function NoteLinks({ rowOf, now, children }: { rowOf: ReadonlyMap<string,
   const isShown = spot !== null;
   useEffect(() => {
     if (!isShown) return;
-    const hide = () => setSpot(null);
+    const hide = () => {
+      const link = document.activeElement && linkAt(document.activeElement);
+      setSpot((s) => (link && s && link.matches(":focus-visible") && link.dataset["note"] === s.file ? spotOf(link) : null));
+    };
     addEventListener("scroll", hide, true);
     return () => removeEventListener("scroll", hide, true);
   }, [isShown]);

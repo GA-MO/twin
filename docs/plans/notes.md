@@ -1,6 +1,6 @@
 # Notes: one shape for every kind of work
 
-ค้าง: Phase 2 (ลิงก์ เปิดไฟล์ ติ๊ก checklist และแถบ stage) รอเจ้าของสั่งเริ่ม · Phase 1 เสร็จ 24 ธ.ค.
+ค้าง: Phase 3 (ตัวเลือกเทียบกัน และ diagram หลังดูภาพเทียบ) รอเจ้าของสั่งเริ่ม · Phase 1 และ 2 เสร็จ 24 ธ.ค.
 
 Owner, 24 Dec: "note มันควรทำได้มากกว่าเก็บเฉยๆไหมอะไรจะมีประโยชน์กับ ai และ คนก็ดูง่ายด้วย" → "ต้องออกแบบ note ให้ใช้ได้หลายๆงานไม่ใช่แค่ coding" → "ใส่ plan".
 
@@ -107,6 +107,12 @@ Done when:
 Size: ใหญ่. A new contract that every owner's notes follow. One run, one reviewer.
 
 ## Phase 2: press through, open, tick, and see the release stage
+
+Built 24 Dec. What differs from the text below:
+- A replaced note says so in a field, `replaced: <file>.md`. A sentence in Story cannot be read by the page in every language.
+- A check is written as `checked <stage>` on a Story line, and `on <stage>` says the code is there when no branch can tell, as when a server is updated by hand.
+- There is no half-full dot. "Seen, but one case is missing" cannot be read from a branch or a build, so it stays in words in the note.
+- The build counts only when it ran on the latest code of the branch.
 
 - **Links.** `notes/<file>.md` in the text becomes a link with the title of the note, a preview on hover and focus, and "Notes that mention this" at the end. A note whose Story says it is replaced says so in the preview.
 - **Files.** CSV opens as a table, the first 200 rows. HTML and PDF are cards that open in a new tab. HTML keeps the locked headers attachments have today, so a file that needs scripts shows its text without them. The first page of a PDF is drawn where the OS can make one, and is a name and a size elsewhere.

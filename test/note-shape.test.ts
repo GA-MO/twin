@@ -26,13 +26,13 @@ Two words about the bank.
 `));
   expect(shape.lead).toBe("The bill is out, the money is not in.");
   expect(shape.steps).toEqual([
-    { name: "Invoice sent", detail: "4 Dec · IV-3", state: "done" },
-    { name: "Paid", detail: "", state: "open" },
-    { name: "Call them", detail: "not needed", state: "cut" },
+    { name: "Invoice sent", detail: "4 Dec · IV-3", state: "done", line: "- [x] Invoice sent · 4 Dec · IV-3" },
+    { name: "Paid", detail: "", state: "open", line: "- [ ] Paid" },
+    { name: "Call them", detail: "not needed", state: "cut", line: "- [ ] ~~Call them~~ · not needed" },
   ]);
   expect(shape.story).toEqual([
-    { date: "2026-12-18", what: "Not paid yet", by: "", commits: [] },
-    { date: "2026-12-04", what: "Bill sent · with the PDF", by: "emailed", commits: [] },
+    { date: "2026-12-18", what: "Not paid yet", by: "", mark: null, commits: [] },
+    { date: "2026-12-04", what: "Bill sent · with the PDF", by: "emailed", mark: null, commits: [] },
   ]);
   expect(shape.rest).toBe("## Steps\n\nTwo words about the bank.\n\n\n## Notes\n- [ ] a box that is not a step\n- 2026-01-01 a date that is not the story");
 });
@@ -71,14 +71,17 @@ test("a finished note may not hold an open step, and one that was cut is not ope
 
 test("commits at the end of a story line are kept apart from who did it", () => {
   const read = (line: string) => eventOf(`- 2026-12-04 ${line}`);
-  expect(read("On the test site · Nok · 4b1f2ac, 99e8d7c1")).toEqual({ date: "2026-12-04", what: "On the test site", by: "Nok", commits: ["4b1f2ac", "99e8d7c1"] });
-  expect(read("On the test site · 4b1f2ac")).toEqual({ date: "2026-12-04", what: "On the test site", by: "", commits: ["4b1f2ac"] });
+  expect(read("On the test site · Nok · 4b1f2ac, 99e8d7c1")).toEqual({ date: "2026-12-04", what: "On the test site", by: "Nok", mark: null, commits: ["4b1f2ac", "99e8d7c1"] });
+  expect(read("On the test site · 4b1f2ac")).toEqual({ date: "2026-12-04", what: "On the test site", by: "", mark: null, commits: ["4b1f2ac"] });
+  expect(read("Seen · Nok · checked UAT · 4b1f2ac")).toEqual({ date: "2026-12-04", what: "Seen", by: "Nok", mark: { kind: "checked", stage: "UAT" }, commits: ["4b1f2ac"] });
+  expect(read("Sent up · on test site")?.mark).toEqual({ kind: "on", stage: "test site" });
+  expect(read("checked UAT")).toMatchObject({ what: "checked UAT", mark: null });
   expect(read("Painted · defaced")?.by).toBe("defaced");
   expect(read("4b1f2ac")?.what).toBe("4b1f2ac");
 });
 
 test("a number at the end of a story line is not taken for a commit, and code on one line is not an open block", () => {
-  expect(eventOf("- 2026-12-05 Paid in full · 2500000")).toEqual({ date: "2026-12-05", what: "Paid in full", by: "2500000", commits: [] });
+  expect(eventOf("- 2026-12-05 Paid in full · 2500000")).toEqual({ date: "2026-12-05", what: "Paid in full", by: "2500000", mark: null, commits: [] });
   expect(readShape("```bun test``` passes.\n\n## Steps\n- [x] Sent").steps).toHaveLength(1);
 });
 

@@ -159,6 +159,7 @@ function coverOf(path: string): Promise<Uint8Array<ArrayBuffer> | null> {
   const key = `${path}\0${statSync(path).mtimeMs}`;
   const made = covers.get(key) ?? drawCover(path);
   covers.set(key, made);
+  void made.then((cover) => cover ?? covers.delete(key));
   return made;
 }
 
@@ -181,6 +182,7 @@ export async function mediaResponse(note: string, parts: string[], isSmall: bool
 
 export async function sheetOf(note: string, parts: string[]): Promise<Sheet | null> {
   const path = safePath(note, parts);
-  if (!path || docOf(path) !== "csv" || statSync(path).size > SHEET_MAX) return null;
+  if (!path || docOf(path) !== "csv") return null;
+  if (statSync(path).size > SHEET_MAX) return { rows: [], of: 0, isTooLarge: true };
   return readSheet(await Bun.file(path).text());
 }

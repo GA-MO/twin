@@ -4,7 +4,7 @@ import { approvedNote } from "../contract.ts";
 import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { setDeclined } from "../fixes.ts";
 import { tr } from "../lang.ts";
-import { NOTE_STATUSES, NotesMoved, setNoteStatus } from "../notes.ts";
+import { NOTE_STATUSES, NotesMoved, setNoteStatus, setStep, type StepFlip } from "../notes.ts";
 import { LOOKS } from "../looks.ts";
 import { CODE_ROOT } from "../profile.ts";
 import { pushCode } from "./git.ts";
@@ -28,6 +28,8 @@ export const CollectorAct = z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-
 
 const Status = z.enum(NOTE_STATUSES);
 export const NotesAct = z.object({ changes: z.array(z.object({ file: z.string().min(1).max(300), from: Status, to: Status })).min(1).max(300) }) satisfies z.ZodType<NotesBody>;
+
+export const StepAct = z.object({ file: z.string().min(1).max(300), at: z.number().int().min(0).max(10_000), line: z.string().min(1).max(TEXT_MAX) }) satisfies z.ZodType<StepFlip>;
 
 export const FixAct = z.object({ keys: z.array(z.string().min(1).max(300)).min(1).max(100), act: z.enum(["decline", "restore"]) }) satisfies z.ZodType<FixBody>;
 export const PushAct = z.object({ head: z.string().regex(/^[0-9a-f]{40,64}$/) }) satisfies z.ZodType<PushBody>;
@@ -70,6 +72,15 @@ export async function changeNotes({ changes }: NotesBody): Promise<ActResult> {
     return { ok: true };
   } catch (e) {
     return e instanceof NotesMoved ? moved(changes.length === 1 ? "This note changed since you opened it. Look again, then press once more." : "Some of these notes changed since you picked them, so none was changed. Look again, then press once more.") : failed(e);
+  }
+}
+
+export async function changeStep(step: StepFlip): Promise<ActResult> {
+  try {
+    setStep(step);
+    return { ok: true };
+  } catch (e) {
+    return e instanceof NotesMoved ? moved("This step changed since you opened the note. Look again, then press once more.") : failed(e);
   }
 }
 
