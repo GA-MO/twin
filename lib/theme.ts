@@ -16,13 +16,14 @@ const GREY_CHROMA = 0.04;
 const LIGHT_SHADOW = 0.3;
 const SAME_HUE = 30;
 const SAME_LIGHT = 0.12;
-const READ_ON: Partial<Record<Name, readonly Name[]>> = { fore: ["ink", "panel", "raised", "selected"], body: ["ink", "panel", "raised", "selected"], mut: ["ink", "panel", "raised", "selected"], live: ["ink", "panel"], late: ["ink", "panel"], ink: ["live", "late"] };
+const LAYERS = ["ink", "panel", "raised", "selected"] as const;
+const READ_ON: Partial<Record<Name, readonly Name[]>> = { fore: LAYERS, body: LAYERS, mut: LAYERS, live: ["ink", "panel"], late: ["ink", "panel"], ink: ["live", "late"] };
 const LITERAL = /#[0-9a-f]{3,8}\b|rgba?\([^()]*\)/gi;
 const RULE = /([^{}]*)\{([^{}]*)\}/g;
 const DRAWN_ON_FACES = ".face";
 
 const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => tr("ต้องเป็นสีแบบ #rrggbb", "must be a colour like #rrggbb") });
-export const ThemeFile = z.strictObject({ ...z.strictObject({ ink: Colour, panel: Colour, raised: Colour, selected: Colour, asleep: Colour, mut: Colour, body: Colour, fore: Colour, live: Colour, late: Colour, wait: Colour }).partial().shape, rain: z.array(Colour).min(2).max(12).optional() });
+export const ThemeFile = z.strictObject({ ink: Colour, panel: Colour, raised: Colour, selected: Colour, asleep: Colour, mut: Colour, body: Colour, fore: Colour, live: Colour, late: Colour, wait: Colour, rain: z.array(Colour).min(2).max(12) }).partial();
 type ThemeFile = z.infer<typeof ThemeFile>;
 
 type Lab = { l: number; a: number; b: number };
@@ -77,8 +78,9 @@ function mapper(given: ThemeFile, was: Record<Name, string>) {
   const exact = new Map(COLOURS.flatMap((name) => (given[name] === undefined ? [] : [[was[name].toLowerCase(), parsed(given[name])] as const])));
 
   const grey = (c: Lab): Lab => {
-    const above = Math.min(Math.max(ramp.findIndex((s) => s.old.l >= c.l), 1), ramp.length - 1);
-    const [low, high] = [ramp[c.l > (ramp.at(-1)?.old.l ?? 1) ? ramp.length - 2 : above - 1]!, ramp[c.l > (ramp.at(-1)?.old.l ?? 1) ? ramp.length - 1 : above]!];
+    const found = ramp.findIndex((s) => s.old.l >= c.l);
+    const above = found === -1 ? ramp.length - 1 : Math.max(found, 1);
+    const [low, high] = [ramp[above - 1]!, ramp[above]!];
     const t = (c.l - low.old.l) / (high.old.l - low.old.l);
     const move = (key: keyof Lab) => c[key] + (low.now[key] - low.old[key]) * (1 - t) + (high.now[key] - high.old[key]) * t;
     return { l: Math.min(1, Math.max(0, move("l"))), a: move("a"), b: move("b") };
