@@ -31,6 +31,9 @@
 .picker-choices header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
 .picker .picker-choices h2{font-size:18px;line-height:26px;font-weight:600}
 .picker-choices .why{width:100%;margin-top:4px}
+.picker-choices h3{margin:0 0 10px;font-size:13.5px;line-height:20px;font-weight:400;color:var(--mut)}
+.picker-tiles+h3{margin-top:22px}
+.picker-tiles b{max-width:100%;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .picker-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .picker-tiles button{display:grid;justify-items:center;gap:12px;padding:16px 4px 13px;border-radius:18px;text-align:center;font-size:14px;line-height:20px;font-weight:500;color:var(--body);background:rgb(255 255 255 / .035);transition:background .15s,color .15s,box-shadow .15s,scale .12s}
 .picker-tiles span{position:relative;display:block}

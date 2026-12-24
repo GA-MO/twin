@@ -18,10 +18,6 @@
 .face.glow:not(.done,.quiet) .eyes g{filter:drop-shadow(0 0 2px var(--eye-halo,#1fd9ff))}
 .face.own.done .body{filter:saturate(.2) brightness(.8)}
 .face.own.worker,.face.own.agent{--dx:4.5%;--gaze-x:5.5%;--gaze-y:5%}
-.face.retro.twin{--dx:1.6%;--dy:1%;--gaze-x:2%;--gaze-y:1.6%;--lift:1.8%}
-.face.flower.twin{--dx:2%;--gaze-x:2.6%}
-.face.kitty{--eye-lit:#ff9fd0;--eye-halo:#ff5fae}
-.face.alpaca.twin,.face.capybara.twin{--dx:2%;--gaze-x:2.6%;--gaze-y:2%;--lift:2%}
 .face.big{--dx:.8%;--dy:.4%;--gaze-x:1.2%;--gaze-y:1%;--lift:2.5%}
 .face.big.twin .eyes{transform-origin:50% 55%}
 .face.big .rim{fill:#4a3f55}
@@ -29,7 +25,6 @@
 .face.big .glow{fill:#a6e4ff}
 .face.big .pupil{--dx:2.4%;--dy:1%;--ex:calc(var(--gx)*2.6%);--ey:calc(var(--gy)*2%);translate:var(--ex) var(--ey)}
 .face.big .pupil circle{fill:#fff}
-.face.onigiri.worker{--gaze-y:2.5%;--lift:2.5%}
 .face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - var(--lift)*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}
 

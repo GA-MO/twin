@@ -392,8 +392,14 @@ export default defineCollector({
       "",
     ].join("\n");
     const nextSeen = { ...seen, ...Object.fromEntries(picks.map((p) => [p.url, seen[p.url] ?? today])) };
+    const news = ordered.map((p) => {
+      const c = byUrl.get(p.url)!;
+      const d = digests.get(p.url);
+      return { title: c.title, summary: d?.summary ?? p.why, idea: d?.action ?? null, group: groupOf(p).replace(/^[^\p{L}]+/u, ""), from: c.label, project: p.project, score: p.score, link: p.url };
+    });
     return {
       kind: "ok",
+      data: news,
       files: { "index.md": page, [`days/${today}.md`]: page, ...keptDays(today, now), "seen.json": `${JSON.stringify(nextSeen, null, 2)}\n` },
       brief: [
         ...lead.map((p) => `- ${clip(byUrl.get(p.url)!.title, 50)} · ${clip(p.why, 90)}${p.project ? ` → ${p.project}` : ""}`),

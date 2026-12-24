@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Connection, MayColumn, ProfileData, SkillRow } from "../../lib/web/types.ts";
 import { collectorAct, useFeed, useNow } from "../feed.ts";
 import { dayName, daysAgo, localDay } from "../format.ts";
-import { claudeLink, useMe } from "../me.ts";
+import { claudeLink, useCharacter, useMe } from "../me.ts";
 import { useGo } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Duo, Picker, shineOf } from "./Picker.tsx";
@@ -186,11 +186,12 @@ function Known({ known }: Pick<ProfileData, "known">) {
 
 function View({ data }: { data: ProfileData }) {
   const now = useNow();
-  const { name, look } = useMe();
+  const { name } = useMe();
+  const { id: look, shine } = useCharacter();
   const go = useGo();
   return (
     <div className="self">
-      <aside style={shineOf(look)}>
+      <aside style={shineOf(shine)}>
         <Duo key={look} look={look} />
         <h1>{name}</h1>
         {data.since && <p>Working for you since {dayName(localDay(data.since), now)}</p>}

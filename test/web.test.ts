@@ -3,9 +3,8 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync
 import { dirname, join } from "node:path";
 import { CLOCK_SLACK_MS } from "../lib/decisions.ts";
 import { isWebNews, webNewsText } from "../lib/webnews.ts";
-import { LOOKS } from "../lib/looks.ts";
+import { faceOf, LOOKS } from "../lib/looks.ts";
 import type { Decided, AnswerBody, FeedMessage, Job, JobDetail, LiveData, Page } from "../lib/web/types.ts";
-import { bodyOf } from "../web/live/looks.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 let s: WebFixture;
@@ -634,13 +633,14 @@ test("the look chosen on Profile is kept for every page, and a look that does no
   expect(s.twin(["profile", "look=glass"]).code).toBe(0);
 });
 
-test("a character that a later version took out falls back to Glass, and the rest of the profile still loads", async () => {
+test("a character that is not there is kept as the owner's choice, and the rest of the profile still loads", async () => {
   const file = join(s.repo, "profile/twin.json");
   const before = readFileSync(file, "utf8");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(before), look: "bunny" }));
   const me = await (await fetch(`${web.url}/api/me`)).json();
   writeFileSync(file, before);
-  expect(me).toMatchObject({ name: JSON.parse(before).name, look: "glass" });
+  expect(me).toMatchObject({ name: JSON.parse(before).name, look: "bunny", looks: [] });
+  expect(faceOf("bunny", me.looks)).toBeNull();
 });
 
 test("every look has a picture for each character in every mood", async () => {
@@ -648,7 +648,7 @@ test("every look has a picture for each character in every mood", async () => {
   for (const look of LOOKS)
     for (const who of ["twin", "worker", "agent"] as const)
       for (const mood of ["look", "work", "ask", "stuck", "listen", "quiet", "done"] as const)
-        for (const isLow of [false, true]) pictures.add(bodyOf(look, who, mood, isLow).src);
+        for (const isLow of [false, true]) pictures.add(faceOf(look, [])!.body(who, mood, isLow).src);
   for (const src of pictures) {
     const r = await fetch(`${web.url}${src}`);
     expect([src, r.status, r.headers.get("content-type")]).toEqual([src, 200, "image/webp"]);

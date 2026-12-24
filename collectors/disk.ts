@@ -51,8 +51,10 @@ export default defineCollector({
     const space = tr(`ว่าง ${gb(freeGB)} (ใช้ ${usedPct})`, `free ${gb(freeGB)} (${usedPct} used)`);
     const backupLine = backupMB > 0 ? [``, tr(`- backup ของ ${profile.name} (refs/twin/backup): ${backupSize} ในประวัติ git ซึ่งไม่ลดลงเอง`, `- ${profile.name}'s backup (refs/twin/backup): ${backupSize} in git history, which never shrinks by itself`)] : [];
     const md = [`# Disk`, ``, space, ``, ...consumers.map((c) => `- ${c.label}: ${gb(c.gb)}`), ...backupLine].join("\n");
+    const [total = 0, used = 0, free = 0] = df.slice(1, 4).map((kb) => Number(kb) * 1024);
     return {
       kind: "ok",
+      data: { free, used, total, largest: consumers.map((c) => ({ name: c.label, bytes: Math.round(c.gb * 1_073_741_824) })) },
       files: { "index.md": `${md}\n` },
       brief: `- ${space} · ${tr("ใหญ่สุด", "largest")}: ${top.slice(0, 4).join(" · ")}`,
       items:

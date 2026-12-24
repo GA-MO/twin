@@ -16,7 +16,8 @@ vec2 rot(vec2 p,float a){return mat2(cos(a),-sin(a),sin(a),cos(a))*p;}
 float rb(vec2 p,vec2 c,vec2 h,float k){vec2 q=abs(p-c)-h;return length(max(q,0.))+min(max(q.x,q.y),0.)-k;}
 float tz(vec2 p,float r1,float r2,float he){vec2 k1=vec2(r2,he),k2=vec2(r2-r1,2.*he);p.x=abs(p.x);vec2 ca=vec2(p.x-min(p.x,p.y<0.?r1:r2),abs(p.y)-he);vec2 cb=p-k1+k2*clamp(dot(k1-p,k2)/dot(k2,k2),0.,1.);float q=cb.x<0.&&ca.y<0.?-1.:1.;return q*sqrt(min(dot(ca,ca),dot(cb,cb)));}
 float tri(vec2 p,float r,float k){const float q=1.7320508;p.x=abs(p.x)-r;p.y=p.y+r/q;if(p.x+q*p.y>0.)p=vec2(p.x-q*p.y,-q*p.x-p.y)/2.;p.x-=clamp(p.x,-2.*r,0.);return -length(p)*sign(p.y)-k;}
-float d2(vec2 p){float ax=abs(p.x);vec2 m=vec2(ax,p.y);
+/*own*/
+float d2(vec2 p){if(S>=200)return ownShape(p);float ax=abs(p.x);vec2 m=vec2(ax,p.y);
  if(S==90)return sm(el(p,vec2(0,-.16),vec2(.8,.68)),el(m,vec2(.38,-.34),vec2(.46,.42)),.4);
  if(S==91)return tri(rot(m-vec2(.47,.36),-.4)+vec2(0,.02),.17,.16);
  if(S==94)return el(p,vec2(0,-.1),vec2(.72,.62));
@@ -77,7 +78,7 @@ float dm(vec2 p,vec2 c,float r){vec2 q=(p-c)/r;return sqrt(max(1.-dot(q,q),0.))*
 float sx(float a,float b){return -sm(-a,-b,.12);}
 float dq(vec2 p,vec2 c,vec2 e){vec2 q=(p-c)/e;return sqrt(max(1.-dot(q,q),0.));}
 float sq(vec2 p,vec2 c,vec2 e){vec2 q=(p-c)/e;q*=q;return sqrt(max(1.-sqrt(dot(q,q)),0.));}
-float H(vec2 p){
+float H(vec2 p){if(S>=200)return ownPuff(p);
  if(S==90)return dq(p,vec2(0,-.18),vec2(.86,.74));
  if(S==94)return dq(p,vec2(0,-.1),vec2(.74,.64));
  if(S==100)return sq(p,vec2(0,-.24),vec2(.8,.84));
@@ -128,6 +129,7 @@ vec3 ramp(float t){vec3 c[7]=vec3[7](vec3(1,.24,.34),vec3(1,.56,.2),vec3(.98,.85
 vec3 base(vec3 p){
  if(S>=23&&A.x<0.)return pow(ramp(.47+.5*dot(p.xy+vec2(0,.12),normalize(vec2(1,1.15)))),vec3(2.2));
  if(S>=20){vec3 c=mix(B,A,smoothstep(-.9,.5,p.y));
+  if(S>=200)c=ownPaint(p,c);
   if(S==90&&p.z>0.)c=mix(c,c*.72,smoothstep(.012,-.012,min(cp(p.xy,vec2(0,.3),vec2(0,.42),.035,.045),cp(vec2(abs(p.x),p.y),vec2(.17,.29),vec2(.2,.39),.03,.04))));
   if(S==91&&p.z>0.)c=mix(c,vec3(1.,.66,.74),smoothstep(-.08,-.11,d2(p.xy)));
   if(S==94)c=mix(c,vec3(1.,.93,.82),smoothstep(-.3,-.62,p.y));
@@ -212,13 +214,17 @@ vec4 shade(vec2 uv){vec3 ro=M==4?vec3(1.1,1.0,5.6):vec3(0,.0,5.6);vec3 f=normali
 void main(){vec4 a=vec4(0);for(int y=0;y<3;y++)for(int x=0;x<3;x++){vec2 q=(gl_FragCoord.xy+(vec2(x,y)-1.)/3.)/R*2.-1.;vec4 c=shade(q*1.16);c.rgb=c.rgb/(1.+.18*c.rgb);a+=vec4(pow(max(c.rgb/max(c.a,.001),0.),vec3(1./2.2))*c.a,c.a);}o=clamp(a/9.,0.,1.);}`;
 
 const FUR = 0, JELLY = 2, BLOCKS = 4, CANDY = 5;
+const MATERIALS = { fur: FUR, jelly: JELLY, blocks: BLOCKS, candy: CANDY };
+const NO_SHAPE = "float ownShape(vec2 p){return length(p)-.7;}\nfloat ownPuff(vec2 p){return dq(p,vec2(0),vec2(.72));}\nvec3 ownPaint(vec3 p,vec3 c){return c;}";
+const HELPERS = "float dq(vec2 p,vec2 c,vec2 e);float sq(vec2 p,vec2 c,vec2 e);\n";
+const DRAW = window.DRAW ?? { bodies: null, shape: null };
 const N = 768, OUT = 384, VIEW = 1.16, STRIP = 48;
 
 const layer = (shape, material, top = null, bottom = null) => ({ shape, material, top, bottom });
 const leaf = layer(26, CANDY, "#9df05a", "#3fbf4a");
 const eyes = (y, gap, z, w = 0.105, h = 0.2) => ({ y, gap, z, w, h });
 
-const BODIES = {
+const ENGINE_BODIES = {
   "alpaca-twin": { layers: [layer(120, FUR, "#fff8ec", "#ffdcc2"), layer(110, CANDY, "#fff3e2", "#ffe3c6"), layer(111, CANDY, "#ffdcba", "#ffc99c"), layer(121, FUR, "#fffaf0", "#ffe8d2")], eyes: eyes(0.17, 0.24, 0.45, 0.095, 0.175) },
   "alpaca-worker": { layers: [layer(112, CANDY, "#93e08a", "#3fae6d"), layer(113, CANDY, "#ff9cc8", "#ff6aa8"), layer(114, CANDY, "#ffe27a", "#ffd04a")], eyes: eyes(-0.2, 0.24, 0.55) },
   "capybara-twin": { layers: [layer(101, CANDY, "#b98259", "#a06c47"), layer(103, CANDY, "#9df05a", "#3fbf4a"), layer(102, CANDY, "#ffc04a", "#ff9d1f"), layer(100, CANDY, "#d9a06c", "#b57c52")], eyes: eyes(-0.02, 0.36, 0.48, 0.095, 0.165) },
@@ -259,6 +265,8 @@ const BODIES = {
   "sprout-blocks": { layers: [layer(24, BLOCKS, "#c7b4ff", "#8f74ff"), leaf], eyes: eyes(-0.2355, 0.314, 0.31, 0.0785, 0.157) },
 };
 
+const drawn = ({ layers, ring = false, eyes: e }) => ({ ring, layers: layers.map((l) => layer(l.shape, MATERIALS[l.material], l.top, l.bottom)), eyes: eyes(e.y, e.gap, e.z, e.w, e.h) });
+const BODIES = DRAW.bodies ? Object.fromEntries(Object.entries(DRAW.bodies).map(([name, body]) => [name, drawn(body)])) : ENGINE_BODIES;
 
 const canvas = (size) => Object.assign(document.createElement("canvas"), { width: size, height: size });
 const stage = canvas(N);
@@ -266,7 +274,7 @@ const gl = stage.getContext("webgl2", { premultipliedAlpha: true, preserveDrawin
 const program = gl.createProgram();
 const VERTEX = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
-for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, SHADER]]) {
+for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, SHADER.replace("/*own*/", () => HELPERS + (DRAW.shape ?? NO_SHAPE))]]) {
   const shader = gl.createShader(type);
   gl.shaderSource(shader, source);
   gl.compileShader(shader);

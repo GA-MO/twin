@@ -1,7 +1,7 @@
 import type { Action } from "../decisions.ts";
 import type { Lesson } from "../lessons.ts";
 import type { Word } from "../ledger.ts";
-import type { FaceLook } from "../looks.ts";
+import type { OwnLook } from "../looks.ts";
 import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.ts";
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
@@ -9,7 +9,7 @@ import type { Stage } from "../stages.ts";
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; folder: string; canAct: boolean; build: string; look: FaceLook };
+export type Me = { name: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[] };
 
 export type JobState = "working" | "asking" | "stuck" | "paused" | "ship" | "done";
 
@@ -157,7 +157,7 @@ export type LessonBody = { id: string; act: "remove" } | { id: string; act: "res
 
 export type PushBody = { head: string };
 
-export type LookBody = { look: FaceLook };
+export type LookBody = { look: string };
 export type UpdateBody = Record<string, never>;
 
 export type ActResult = { ok: true } | { ok: false; why: string; moved: boolean };

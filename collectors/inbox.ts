@@ -36,6 +36,7 @@ export default defineCollector({
     );
     return {
       kind: "ok",
+      data: out.map((e) => ({ id: e.id, title: e.name, text: e.text, at: Date.parse(e.created) || null, isTaken: taken.has(`notes-inbox:${e.id}`) })),
       files,
       brief: out.length ? `- ${tr(`ใหม่ ${fresh.length} จาก ${out.length}`, `${fresh.length} new of ${out.length}`)}${fresh.length ? `: ${fresh.slice(0, 3).map((e) => e.name).join(" · ")}` : ""}` : "",
       items: fresh.map((e) => ({

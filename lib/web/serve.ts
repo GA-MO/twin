@@ -1,7 +1,9 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { tr } from "../lang.ts";
+import { LOOKS_DIR, ownLooks } from "../look-file.ts";
+import { LOOK_ID } from "../looks.ts";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
 import { Answer, answer, changeFix, changeLesson, changeLook, changeNotes, changeStep, CollectorAct, FixAct, LessonAct, LookAct, NotesAct, push, PushAct, runCollectorAct, StepAct, stopCollectors, UpdateAct } from "./act.ts";
 import { decidedData } from "./decided.ts";
@@ -102,6 +104,11 @@ async function readBody<T>(req: Request, shape: z.ZodType<T>): Promise<T | null>
   }
 }
 
+function facePicture(id: string, file: string): Response {
+  const isPicture = LOOK_ID.test(id) && /^(twin|worker|agent)\.webp$/.test(file) && existsSync(join(LOOKS_DIR, id, file));
+  return isPicture ? new Response(Bun.file(join(LOOKS_DIR, id, file)), { headers: { ...SECURITY_HEADERS, "content-type": "image/webp" } }) : notFound();
+}
+
 const READ_ONLY: ActResult = { ok: false, why: "This page is showing another twin's data, so it cannot change anything.", moved: false };
 const STOPPING: ActResult = { ok: false, why: "twin is stopping, so nothing was sent.", moved: false };
 const BAD_BODY: ActResult = { ok: false, why: "The page sent something this server does not understand. Reload the page.", moved: false };
@@ -110,7 +117,7 @@ export type Web = { url: string; port: number; done: Promise<"stop" | "restart">
 
 export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null): Promise<Web | { already: string }> {
   const { assets, build } = await bundle();
-  const me: Omit<Me, "look"> = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
+  const me: Omit<Me, "look" | "looks"> = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const stages = createStages(() => feeds.notes.poke());
@@ -164,6 +171,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     const [, api, kind, ...rest] = parts;
     if (api !== "api") {
       if (req.method !== "GET") return notFound();
+      if (parts[1] === "faces" && parts[2] === "own") return facePicture(parts[3] ?? "", parts[4] ?? "");
       const asset = assets.get(path);
       if (asset) return new Response(asset.body, { headers: { ...SECURITY_HEADERS, "content-type": asset.type } });
       const isPage = path === "/" || PAGES.some((p) => path === `/${p}`);
@@ -199,7 +207,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "here") return json({ ok: true });
     if (kind === "me") {
       if (loadProfile().sources.claudeCode) void usage.scan(Date.now());
-      return json({ ...me, look: loadProfile().look } satisfies Me);
+      return json({ ...me, look: loadProfile().look, looks: ownLooks().looks } satisfies Me);
     }
     if (kind === "feed") {
       const page = PAGES.find((p) => p === rest[0]);

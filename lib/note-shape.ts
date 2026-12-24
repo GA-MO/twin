@@ -104,6 +104,7 @@ export function flipStep(text: string, at: number, line: string): string | null 
 
 const flipped = (line: string): string => line.replace(/\[([ xX])\]/, (_, mark: string) => (mark === " " ? "[x]" : "[ ]"));
 
+export const flippedLine = (line: string): string => flipped(line);
 export const flippedStep = (step: NoteStep): NoteStep => ({ ...step, state: step.state === "open" ? "done" : "open", line: flipped(step.line) });
 
 export function eventOf(text: string): StoryLine | null {

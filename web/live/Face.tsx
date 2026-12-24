@@ -1,10 +1,9 @@
 import { type CSSProperties, useEffect, useRef } from "react";
-import type { FaceLook } from "../../lib/looks.ts";
-import { useMe } from "../me.ts";
+import { type Body, type Gaze, type Mood, type Who } from "../../lib/looks.ts";
+import { useCharacter } from "../me.ts";
 import { followMouse } from "./gaze.ts";
-import { type Body, bodyOf, type Mood, type Who } from "./looks.ts";
 
-export type { Mood, Who } from "./looks.ts";
+export type { Mood, Who } from "../../lib/looks.ts";
 
 const AWAKE: Mood[] = ["look", "work", "ask", "stuck", "listen"];
 
@@ -45,13 +44,24 @@ function Eyes({ body, mood }: { body: Body; mood: Mood }) {
   });
 }
 
-type FaceProps = { who: Who; mood: Mood; size: number; id: string; isLow?: boolean; look?: FaceLook };
+type Vars = CSSProperties & Record<`--${string}`, string>;
+
+const GAZE = { x: "--gaze-x", y: "--gaze-y", dx: "--dx", dy: "--dy", lift: "--lift" } as const satisfies Record<keyof Gaze, `--${string}`>;
+const GAZES = ["x", "y", "dx", "dy", "lift"] as const;
+
+function varsOf({ gaze, colors }: Body): Vars {
+  const vars: Vars = {};
+  for (const key of GAZES) if (gaze?.[key] !== undefined) vars[GAZE[key]] = `${gaze[key]}%`;
+  if (colors?.lit) vars["--eye-lit"] = colors.lit;
+  if (colors?.halo) vars["--eye-halo"] = colors.halo;
+  return vars;
+}
+
+type FaceProps = { who: Who; mood: Mood; size: number; id: string; isLow?: boolean; look?: string };
 
 export function Face({ who, mood, size, id, isLow = false, look: only }: FaceProps) {
   const el = useRef<HTMLSpanElement>(null);
-  const me = useMe();
-  const look = only ?? me.look;
-  const body = bodyOf(look, who, mood, isLow);
+  const body = useCharacter(only).body(who, mood, isLow);
   const isAwake = AWAKE.includes(mood);
   useEffect(() => {
     const e = el.current;
@@ -63,9 +73,9 @@ export function Face({ who, mood, size, id, isLow = false, look: only }: FacePro
       unfollow();
     };
   }, [isAwake]);
-  const style: CSSProperties & Record<`--${string}`, string> = { "--s": `${size}px`, "--at": `-${offsetOf(id)}s` };
+  const style: Vars = { "--s": `${size}px`, "--at": `-${offsetOf(id)}s`, ...varsOf(body) };
   return (
-    <span ref={el} className={["face", look, who, mood, body.eyes, !body.isFirst && "own"].filter(Boolean).join(" ")} style={style} aria-hidden="true">
+    <span ref={el} className={["face", who, mood, body.eyes, !body.isFirst && "own"].filter(Boolean).join(" ")} style={style} aria-hidden="true">
       <span className="bob">
         <img className="body" src={body.src} alt="" draggable={false} />
         <svg viewBox="0 0 64 64" className="eyes">

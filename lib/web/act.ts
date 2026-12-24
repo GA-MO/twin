@@ -6,7 +6,7 @@ import { setDeclined } from "../fixes.ts";
 import { setRemoved } from "../lessons.ts";
 import { tr } from "../lang.ts";
 import { NOTE_STATUSES, NotesMoved, setNoteStatus, setStep, type StepFlip } from "../notes.ts";
-import { LOOKS } from "../looks.ts";
+import { LOOK_ID } from "../looks.ts";
 import { CODE_ROOT } from "../profile.ts";
 import { pushCode } from "./git.ts";
 import type { ActResult, AnswerBody, CollectorBody, FixBody, LessonBody, LookBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
@@ -25,7 +25,7 @@ export const Answer = z.object({
   ]),
 }) satisfies z.ZodType<AnswerBody>;
 
-export const CollectorAct = z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(60), act: z.enum(["on", "retry"]) }) satisfies z.ZodType<CollectorBody>;
+export const CollectorAct = z.object({ name: z.string().regex(/^[a-z0-9][a-zA-Z0-9.-]*$/).max(90), act: z.enum(["on", "retry"]) }) satisfies z.ZodType<CollectorBody>;
 
 const Status = z.enum(NOTE_STATUSES);
 export const NotesAct = z.object({ changes: z.array(z.object({ file: z.string().min(1).max(300), from: Status, to: Status })).min(1).max(300) }) satisfies z.ZodType<NotesBody>;
@@ -36,7 +36,7 @@ export const FixAct = z.object({ keys: z.array(z.string().min(1).max(300)).min(1
 const LessonId = z.string().min(1).max(300);
 export const LessonAct = z.discriminatedUnion("act", [z.object({ id: LessonId, act: z.literal("remove") }), z.object({ id: LessonId, act: z.literal("restore"), removedAt: z.iso.datetime().nullable() })]) satisfies z.ZodType<LessonBody>;
 export const PushAct = z.object({ head: z.string().regex(/^[0-9a-f]{40,64}$/) }) satisfies z.ZodType<PushBody>;
-export const LookAct = z.object({ look: z.enum(LOOKS) }) satisfies z.ZodType<LookBody>;
+export const LookAct = z.object({ look: z.string().regex(LOOK_ID) }) satisfies z.ZodType<LookBody>;
 export const UpdateAct = z.strictObject({}) satisfies z.ZodType<UpdateBody>;
 
 const moved = (why: string): ActResult => ({ ok: false, why, moved: true });
@@ -141,6 +141,8 @@ function saveSetting(setting: string): Promise<ActResult> {
   lastSetting = saved.catch(() => {});
   return saved;
 }
+
+export const syncNow = (collector: string): Promise<string | null> => runCollectorAct({ name: collector, act: "retry" }).then((r) => (r.ok ? null : r.why));
 
 export const changeLook = ({ look }: LookBody): Promise<ActResult> => saveSetting(`look=${look}`);
 

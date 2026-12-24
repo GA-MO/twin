@@ -209,8 +209,10 @@ export default defineCollector({
     const membersOf = (p: Proposal) => (p.kind === "new" ? p.members : []);
     const all = [...fresh.sort((a, b) => b.count - a.count), ...merges, ...idle].filter((p) => !isDeclined({ key: p.key, members: membersOf(p) }, declined));
     const entries: Entry[] = all.map((p, i) => ({ n: i + 1, key: p.key, title: describe(p), members: membersOf(p) }));
+    const data = all.flatMap((p) => (p.kind === "new" ? [{ title: p.title, as: p.as, times: p.count, days: p.days, project: p.project }] : []));
     return {
       kind: "ok",
+      data,
       files: { "index.md": render(all, covered, now, profile.name), [PROPOSALS_FILE]: JSON.stringify(entries, null, 2) },
       ...briefOf(entries, declined),
     };

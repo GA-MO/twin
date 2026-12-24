@@ -8,7 +8,7 @@ import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
 import { loadOwnerCommand, runOwnerCommand } from "./lib/command.ts";
 import { ORDER_FLAG } from "./lib/decisions.ts";
-import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, unmetRequirement } from "./lib/collector.ts";
+import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, runIsolated, unmetRequirement } from "./lib/collector.ts";
 import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
 import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, markTold, markVerify, notifyDone, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
@@ -20,7 +20,11 @@ import { faultsIn, NOTES_DIR, notesSince, saidOf } from "./lib/notes.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
-import { LOOKS } from "./lib/looks.ts";
+import { ownLooks } from "./lib/look-file.ts";
+import { faceOf, LOOKS } from "./lib/looks.ts";
+import { runMod } from "./lib/mod-run.ts";
+import { turn } from "./lib/mod-turn.ts";
+import { refreshPages } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
@@ -152,7 +156,6 @@ async function closeCmd(args: string[]) {
   console.log(await close(id, { discard, stop, take, dropUnmergedRemote: discard }));
 }
 
-const DEFAULT_TIMEOUT_SECONDS = 120;
 const GUARDED_DIRS = ["state", "runs", "journal"].map((d) => join(ROOT, d));
 
 function consentLine({ sources }: Profile): string {
@@ -171,15 +174,7 @@ function consentLine({ sources }: Profile): string {
 }
 
 async function syncIsolated(names: string[]) {
-  await Promise.all(
-    names.map(async (name) => {
-      const timeout = (await loadCollector(name)).timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
-      const child = Bun.spawn([process.execPath, join(ROOT, "twin.ts"), "sync", name], { stdout: "pipe", stderr: "pipe", timeout: timeout * 1000, killSignal: "SIGKILL" });
-      const out = (await new Response(child.stdout).text()).trim();
-      await child.exited;
-      console.log(child.signalCode ? `${name}: timeout ${timeout}s` : out || `${name}: exit ${child.exitCode}`);
-    }),
-  );
+  await Promise.all(names.map(async (name) => console.log(await runIsolated(name))));
 }
 
 async function sync(names: string[]) {
@@ -188,6 +183,7 @@ async function sync(names: string[]) {
     for (const n of names) console.log(`${n}: ${await runCollector(n, profile)}`);
     return;
   }
+  await refreshPages();
   const now = new Date();
   const due: string[] = [];
   const enabled = await enabledCollectors(profile);
@@ -195,9 +191,11 @@ async function sync(names: string[]) {
   for (const name of enabled) if (isDue(await loadCollector(name), name, now)) due.push(name);
   if (due.length) await syncIsolated(due);
   else console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
+  await turn(MOD_WAIT_MS);
   if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) console.log(`backup: ${(await backup()).line}`);
 }
 
+const MOD_WAIT_MS = 30_000;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 async function backup(): Promise<Snapshot> {
   const result = await snapshot();
@@ -207,6 +205,7 @@ async function backup(): Promise<Snapshot> {
 
 async function daily() {
   const profile = loadProfile();
+  await refreshPages();
   const enabled = await enabledCollectors(profile);
   await syncIsolated(enabled);
   console.log(await clean(false, profile.devRoot, profile.autoClean ? "all" : "runs"));
@@ -417,9 +416,10 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
       if (!language && value !== "auto") throw new Error(`language must be ${LANGS.join(", ")} or auto (got "${value}")`);
       next.language = language;
     } else if (key === "look") {
-      const look = LOOKS.find((l) => l === value);
-      if (!look) throw new Error(tr(`look ต้องเป็น ${LOOKS.join(" หรือ ")} (ได้ "${value}")`, `look must be ${LOOKS.join(" or ")} (got "${value}")`));
-      next.look = look;
+      const { looks } = ownLooks();
+      const all = [...looks.map((l) => l.id), ...LOOKS];
+      if (!faceOf(value, looks)) throw new Error(tr(`look ต้องเป็น ${all.join(" หรือ ")} (ได้ "${value}")`, `look must be ${all.join(" or ")} (got "${value}")`));
+      next.look = value;
     } else if (key.startsWith("collector.")) {
       const name = key.slice("collector.".length);
       if (!collectorNames().includes(name)) throw new Error(tr(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`, `no collector ${name} (there are: ${collectorNames().join(", ")})`));
@@ -831,6 +831,22 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     help: tr("web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Growth, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C", "web [--open | --stop | --port <n>]  twin's web page on this computer (Live, Projects, Notes, Growth, Profile): --open opens it in a browser and stops the server once no page has been open for 30 minutes, --stop stops it now, nothing = print the address and run until Ctrl+C"),
     run: web,
   },
+  look: {
+    help: tr("look [draw|check <ชื่อ>]  ตัวละครของเจ้าของใน profile/looks/: draw วาดภาพจาก draw.json (และ shape.glsl) ด้วย renderer ของ engine, check ตรวจไฟล์แล้วถ่ายภาพทุกอารมณ์ให้ดูว่าตาอยู่ตรงไหน, ไม่ใส่ = บอกว่ามีตัวไหนบ้าง", "look [draw|check <name>]  the owner's characters in profile/looks/: draw makes the pictures from draw.json (and shape.glsl) with the engine's renderer, check reads the files and takes a picture of every mood to show where the eyes land, nothing = list them"),
+    run: async ([what, name, ...rest]) => {
+      if (what === undefined) {
+        const { looks, bad } = ownLooks();
+        for (const l of looks) console.log(`- ${l.id} · ${l.name}, ${l.helper}`);
+        for (const b of bad) console.log(`⚠ ${b.why}`);
+        if (!looks.length && !bad.length) console.log(tr("ยังไม่มีตัวละครใน profile/looks/", "No characters in profile/looks/ yet"));
+        return;
+      }
+      if ((what !== "draw" && what !== "check") || !name || rest.length) throw new Error(tr("ใช้: look · look draw <ชื่อ> · look check <ชื่อ>", "usage: look · look draw <name> · look check <name>"));
+      const lines = what === "draw" ? await (await import("./lib/draw.ts")).drawLook(name) : await (await import("./lib/look-check.ts")).checkLook(name);
+      for (const l of lines) console.log(l);
+    },
+  },
+  _mod: { help: "_mod read|on|act <page>", run: runMod },
   guard: { help: tr("guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", "guard  PreToolUse hook: stops writes to state/ runs/ journal/ profile/twin.json and other projects"), run: guard },
   "note-check": { help: tr("note-check  PostToolUse hook: ตรวจรูปแบบโน้ตที่เพิ่งเขียน แล้วบอก agent ว่าต้องแก้ตรงไหน", "note-check  PostToolUse hook: checks the shape of a note just written and tells the agent what to fix"), run: noteCheck },
   "band-hook": { help: tr("band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", "band-hook  UserPromptSubmit hook: the band's buttons (Answer, Approve, Take) go to the run by themselves, without waiting for the agent"), run: bandHook },
@@ -851,7 +867,7 @@ async function help(): Promise<string> {
 
 async function main(cmd: string | undefined, args: string[]) {
   if (cmd === "--version" || cmd === "-v") return console.log(VERSION);
-  if (READ_ROOT !== null && cmd !== "web") throw new Error(tr(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`, "TWIN_READ_ROOT is read only and works only with bun twin.ts web"));
+  if (READ_ROOT !== null && cmd !== "web" && !(cmd === "_mod" && args[0] === "read")) throw new Error(tr(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`, "TWIN_READ_ROOT is read only and works only with bun twin.ts web"));
   const engine = cmd ? COMMANDS[cmd] : undefined;
   if (engine) {
     if (mine().problems.some((p) => p.startsWith(`profile/commands/${cmd}.ts `))) console.error(tr(`⚠ profile/commands/${cmd}.ts ชื่อซ้ำกับคำสั่งของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`, `⚠ profile/commands/${cmd}.ts has the name of an engine command, so the engine's is used: rename the file`));

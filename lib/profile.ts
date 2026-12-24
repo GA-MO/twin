@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { LANGS, tr } from "./lang.ts";
-import { DEFAULT_LOOK, LOOKS } from "./looks.ts";
+import { DEFAULT_LOOK, LOOK_ID } from "./looks.ts";
 
 export const CODE_ROOT = dirname(import.meta.dir);
 export const READ_ROOT = process.env.TWIN_READ_ROOT || null;
@@ -40,7 +40,7 @@ export const Profile = z.object({
   secretService: AgentName.optional(),
   maxRuns: z.number().int().min(1).max(MAX_RUNS_CEILING).default(DEFAULT_MAX_RUNS),
   schedule: z.boolean().optional(),
-  look: z.enum(LOOKS).catch(DEFAULT_LOOK),
+  look: z.string().regex(LOOK_ID).catch(DEFAULT_LOOK),
   language: z.enum(LANGS).optional(),
 });
 export type Profile = z.infer<typeof Profile>;

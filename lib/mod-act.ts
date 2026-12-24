@@ -1,0 +1,146 @@
+import { type ActionName, ACTIONS, isAction, type Outcome } from "./actions.ts";
+import { isOwnEvent } from "./events.ts";
+import { tr } from "./lang.ts";
+import { ownLooks } from "./look-file.ts";
+import { faceOf } from "./looks.ts";
+import { changeState, type LoggedEvent, modOf, type State } from "./mod-state.ts";
+import { type PageMod, pageSources, signOf } from "./mods.ts";
+import { addNote, NotesMoved, readNotes, removeNote, setNoteStatus, setStep } from "./notes.ts";
+import { flippedLine } from "./note-shape.ts";
+import { notify } from "./os.ts";
+import { VERSION } from "./version.ts";
+
+export const ACTS_AN_HOUR = 30;
+export const CHAIN_MAX = 5;
+const HOUR = 3_600_000;
+const LOG_KEPT = 200;
+const QUEUE_KEPT = 100;
+
+export type Undo = () => void;
+type Done = { about: string[]; undo?: Undo };
+export type Performed = { outcome: Outcome; undo: Undo | null };
+
+const failed = (why: string): Outcome => ({ state: "failed", why });
+const whyOf = (e: unknown) => (e instanceof NotesMoved ? "It changed since this page read it. Look again, then press once more." : e instanceof Error ? e.message.split("\n")[0]! : String(e));
+
+export const refusal = ({ manifest }: PageMod, action: string): string | null => {
+  if (manifest.actions.some((a) => a.name === action)) return null;
+  if (!isAction(action)) return `There is no action named ${action}.`;
+  return manifest.can.includes(action) ? null : `${action} is not in the page's "can" list, so it was refused.`;
+};
+
+type Engine = { sync(collector: string): Promise<string | null>; setLook(look: string): Promise<string | null> };
+
+const need = (why: string | null) => {
+  if (why !== null) throw new Error(why);
+};
+
+export function put(state: State, event: LoggedEvent) {
+  state.log = [...state.log, event].slice(-LOG_KEPT);
+  for (const [page, mod] of Object.entries(state.mods)) {
+    if (page === event.by || !mod.hears.includes(event.name)) continue;
+    if (event.by === null || event.chain < CHAIN_MAX) mod.queue = [...mod.queue, { event, tries: 0, did: [] }].slice(-QUEUE_KEPT);
+    else for (const each of [event.by, page]) state.paused[each] ??= { why: tr(`${event.by} กับ ${page} สั่งงานกันไปมาไม่หยุด`, `${event.by} and ${page} kept setting each other off`), at: event.at, sign: signOf(each), version: VERSION };
+  }
+}
+
+async function send(page: string, name: string, data: unknown, chain: number): Promise<Done> {
+  const event = `my:${name}`;
+  if (!isOwnEvent(event)) throw new Error(`${name} is not a name to send: use a-z 0-9 . -`);
+  await changeState((state) => put(state, { id: `${event}:${crypto.randomUUID()}`, name: event, at: Date.now(), about: event, by: page, chain: chain + 1, data: { from: page, data: data ?? null } }));
+  return { about: [] };
+}
+
+async function perform({ name: page, manifest }: PageMod, action: ActionName, raw: unknown, chain: number, engine: Engine): Promise<Done> {
+  const input = raw ?? {};
+  switch (action) {
+    case "send": {
+      const { name, data } = ACTIONS["send"].input.parse(input);
+      return send(page, name, data, chain);
+    }
+    case "refresh": {
+      const { source } = ACTIONS["refresh"].input.parse(input);
+      const own = pageSources().filter((s) => s.page === page && (!source || s.source === source));
+      if (source && !own.length) throw new Error(`This page has no source named ${source}.`);
+      const why = await Promise.all(own.map((s) => engine.sync(s.id)));
+      need(why.find((w) => w !== null) ?? null);
+      return { about: own.map((s) => `collector:${s.id}`) };
+    }
+    case "look.set": {
+      const { look } = ACTIONS["look.set"].input.parse(input);
+      if (!faceOf(look, ownLooks().looks)) throw new Error(`There is no character named ${look}.`);
+      need(await engine.setLook(look));
+      return { about: ["look"] };
+    }
+    case "toast": {
+      await notify(manifest.title, ACTIONS["toast"].input.parse(input).text);
+      return { about: [] };
+    }
+    case "note.add": {
+      const { file, written } = addNote({ ...ACTIONS["note.add"].input.parse(input), source: `page:${page}` });
+      return { about: [`note:${file}`], undo: () => removeNote(file, written) };
+    }
+    case "note.status": {
+      const { file, status } = ACTIONS["note.status"].input.parse(input);
+      const from = readNotes().notes.find((n) => n.file === file)?.status;
+      if (!from) throw new Error("This note is not there any more.");
+      if (from === status) return { about: [] };
+      setNoteStatus([{ file, from, to: status }]);
+      return { about: [`note:${file}`], undo: () => setNoteStatus([{ file, from: status, to: from }]) };
+    }
+    case "note.step": {
+      const step = ACTIONS["note.step"].input.parse(input);
+      setStep(step);
+      return { about: [`note:${step.file}`], undo: () => setStep({ ...step, line: flippedLine(step.line) }) };
+    }
+    case "collector.run": {
+      const { name } = ACTIONS["collector.run"].input.parse(input);
+      need(await engine.sync(name));
+      return { about: [`collector:${name}`] };
+    }
+    default:
+      throw new Error(`${action} needs the page open and your press.`);
+  }
+}
+
+const touch = (page: string, about: string[], chain: number) =>
+  changeState((state) => {
+    const mod = modOf(state, page);
+    const now = Date.now();
+    mod.touched = [...mod.touched.filter((t) => now - t.at < HOUR), ...about.map((a) => ({ about: a, at: now, chain }))];
+  });
+
+export async function act(page: PageMod, action: ActionName, input: unknown, chain: number, engine: Engine): Promise<Performed> {
+  try {
+    const { about, undo } = await perform(page, action, input, chain, engine);
+    if (about.length) await touch(page.name, about, chain);
+    return { outcome: { state: "done" }, undo: undo ?? null };
+  } catch (e) {
+    return { outcome: failed(whyOf(e)), undo: null };
+  }
+}
+
+export async function countAct(page: string): Promise<string | null> {
+  return changeState((state) => {
+    const mod = modOf(state, page);
+    const now = Date.now();
+    mod.acts = [...mod.acts.filter((at) => now - at < HOUR), now];
+    if (mod.acts.length <= ACTS_AN_HOUR) return null;
+    const why = tr(`ทำอะไรเองเกิน ${ACTS_AN_HOUR} ครั้งในหนึ่งชั่วโมง`, `it did more than ${ACTS_AN_HOUR} things by itself in an hour`);
+    state.paused[page] ??= { why, at: now, sign: signOf(page), version: VERSION };
+    return why;
+  });
+}
+
+export async function askOwner(page: string, action: ActionName, input: unknown): Promise<Outcome> {
+  const checked = ACTIONS[action].input.safeParse(input ?? {});
+  if (!checked.success) return failed(checked.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; "));
+  await changeState((state) => {
+    const same = JSON.stringify(checked.data);
+    if (!state.asks.some((a) => a.page === page && a.action === action && JSON.stringify(a.input) === same)) state.asks.push({ id: crypto.randomUUID().slice(0, 8), page, action, input: checked.data, at: Date.now() });
+  });
+  return { state: "done", value: "asked" };
+}
+
+export const dropAsk = (id: string) => changeState((state) => void (state.asks = state.asks.filter((a) => a.id !== id)));
+
