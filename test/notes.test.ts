@@ -36,7 +36,7 @@ test("closing a run writes the note for an evidence folder it used that has no n
   sb.write("runs/1105-1000-shop-retest/queue/1.json", JSON.stringify({ message: "ดู notes/2026-11-05-shop-qa/b.mp4 ด้วย", approve: [] }));
   sb.write("runs/1105-1100-shop-wip/run.json", runJson("1105-1100-shop-wip", "wip", "2026-11-05T04:00:00.000Z"));
   sb.write("runs/1105-1100-shop-wip/turn-1/prompt.md", "เก็บที่ notes/2026-11-05-wip/");
-  const adopt = (dry: boolean) => Bun.spawnSync([process.execPath, "-e", `import { adoptAttachments } from "./lib/dispatch.ts"; console.log(JSON.stringify(adoptAttachments(${dry})));`], { cwd: sb.repo });
+  const adopt = (dry: boolean) => Bun.spawnSync([process.execPath, "-e", `import { adoptAttachments } from "./lib/dispatch.ts"; console.log(JSON.stringify(adoptAttachments(${dry})));`], { cwd: sb.repo, env: { ...process.env } });
   expect(JSON.parse(adopt(true).stdout.toString())).toEqual(["2026-11-05-shop-qa", "2026-11-06-QA_รอบ2"]);
   expect(() => readFileSync(join(sb.repo, "notes/2026-11-05-shop-qa.md"), "utf8")).toThrow();
   sb.write("notes/2026-11-06-QA_รอบ2.md", "---\nkind: fact\n---\n# written meanwhile\n");
