@@ -6,6 +6,7 @@ import { readSkills, type Skill } from "../skills.ts";
 import { savedCopies } from "./git.ts";
 import { firstDay } from "./days.ts";
 import type { Connection, Failure, MayColumn, ProfileData, SkillRow } from "./types.ts";
+import { isSource } from "../mods.ts";
 import type { Service, Usage } from "./usage.ts";
 
 const SERVICES: { id: Service; name: string; what: string }[] = [
@@ -45,7 +46,7 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
   });
   const sources = collectors.flatMap((c): Connection[] => {
     const known = COLLECTORS[c.id];
-    const base = { id: `collector-${c.id}`, name: known?.name ?? titleOf(c.id), what: known?.what ?? (c.isOwner ? c.title : "Works in the background"), lastUsed: timeOf(c.row?.okAt) };
+    const base = { id: `collector-${c.id}`, name: known?.name ?? (isSource(c.id) ? c.title : titleOf(c.id)), what: known?.what ?? (c.isOwner ? c.title : "Works in the background"), lastUsed: timeOf(c.row?.okAt) };
     const failed = failureOf(c);
     if (failed) return shownAsSkill.has(c.id) ? [] : [{ ...base, state: "failed", failed }];
     if ((!known && !c.isOwner) || SERVICES.some((s) => s.name === base.name)) return [];

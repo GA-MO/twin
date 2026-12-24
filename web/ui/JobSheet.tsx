@@ -6,6 +6,7 @@ import { dayName, doingNow, duration, plural } from "../format.ts";
 import { whenOf } from "../growth/words.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { Face } from "../live/Face.tsx";
+import { OwnButtons } from "../my/OwnButtons.tsx";
 import { moodOf } from "../live/scene.ts";
 import { AnswersView, deedBy } from "./Answers.tsx";
 import { Bubble } from "./Bubble.tsx";
@@ -104,6 +105,7 @@ function Body({ detail, opensAt }: { detail: JobDetail; opensAt: Tab | null }) {
       {!job.need && job.landing.next && job.state === "ship" && (
         <InClaude title={stepLabel(job.landing.next)} why={`Landing happens in a chat, where ${name} checks the branch and tells you before anything goes live.`} text={`Take ${job.id} into this session and land it in ${job.landing.next}`} />
       )}
+      <OwnButtons at={{ on: "job", job: job.id, title: job.title, state: job.state, project: job.project }} />
       {readable.length > 1 && (
         <div ref={tabs} className="tabs" role="group" aria-label="What to read">
           {readable.map((r) => (

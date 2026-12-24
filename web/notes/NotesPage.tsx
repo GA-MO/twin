@@ -6,6 +6,7 @@ import { doingNow, plural } from "../format.ts";
 import { Face } from "../live/Face.tsx";
 import { moodOf } from "../live/scene.ts";
 import { useMe } from "../me.ts";
+import { OwnButtons } from "../my/OwnButtons.tsx";
 import { useGo } from "../route.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
@@ -176,6 +177,7 @@ function Reading({ row, turn, rowOf, jobs, now, isFound, isBusy, onMove, onFlip,
       <NoteLinks rowOf={rowOf} now={now}>
         <Replaced note={row} rowOf={rowOf} />
       </NoteLinks>
+      <OwnButtons at={{ on: "note", note: row.file, title: row.title, kind: row.kind, project: row.project ?? "" }} />
       {jobs.map((j) => (
         <RelatedJob key={j.id} job={j} onOpen={() => onJob(j.id)} />
       ))}

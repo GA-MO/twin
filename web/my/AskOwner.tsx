@@ -18,6 +18,7 @@ export function AskOwner({ ask, answer, close, hold }: Props) {
 
   useEffect(() => {
     dialog.current?.showModal();
+    dialog.current?.focus();
     const t = setTimeout(() => setReady(true), READY_MS);
     return () => clearTimeout(t);
   }, []);
@@ -49,6 +50,7 @@ export function AskOwner({ ask, answer, close, hold }: Props) {
   return (
     <dialog
       ref={dialog}
+      tabIndex={-1}
       className="ask-owner"
       aria-labelledby="ask-title"
       onCancel={(e) => {
@@ -68,7 +70,7 @@ export function AskOwner({ ask, answer, close, hold }: Props) {
         </p>
       )}
       <footer>
-        <button className="btn" autoFocus disabled={state.is === "doing"} onClick={() => void no()}>
+        <button className="btn" disabled={state.is === "doing"} onClick={() => void no()}>
           {state.is === "failed" ? "Close" : "Not now"}
         </button>
         {state.is !== "failed" && (

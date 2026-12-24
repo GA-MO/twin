@@ -3,12 +3,12 @@ import type { Connection, MayColumn, ProfileData, SkillRow } from "../../lib/web
 import { collectorAct, useFeed, useNow } from "../feed.ts";
 import { dayName, daysAgo, localDay } from "../format.ts";
 import { claudeLink, useCharacter, useMe } from "../me.ts";
-import { useGo } from "../route.ts";
+import { useGo, useGoMy } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Duo, Picker, shineOf } from "./Picker.tsx";
 import { Saved } from "./Saved.tsx";
 import { Self } from "./Self.tsx";
-import { brokenConnections, firstSkills, knowingOf, listed, rowProblem, trouble, usesText } from "./words.ts";
+import { brokenConnections, doWords, firstSkills, knowingOf, listed, readWords, rowProblem, trouble, usesText } from "./words.ts";
 
 type Act = "on" | "retry";
 type Said = (why: string | null) => void;
@@ -161,6 +161,33 @@ function May({ columns }: { columns: MayColumn[] }) {
   );
 }
 
+function Pages() {
+  const { mods } = useMe();
+  const goMy = useGoMy();
+  if (!mods.tabs.length) return null;
+  return (
+    <section className="tile">
+      <h2>Your pages</h2>
+      <ul className="pages">
+        {mods.tabs.map((t) => (
+          <li key={t.name}>
+            <button className="link" onClick={() => goMy(t.name)}>
+              {t.title}
+            </button>
+            {t.paused ? (
+              <p className="late">Paused. {t.paused.why}</p>
+            ) : (
+              <p>
+                {t.uses.length ? `Reads ${listed(t.uses.map(readWords))}.` : "Reads nothing."} {t.can.length ? `May ${listed([...new Set(t.can.map(doWords))])}.` : "It can only show."}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Known({ known }: Pick<ProfileData, "known">) {
   const { name, folder } = useMe();
   const { bars, well, least } = knowingOf(known);
@@ -209,6 +236,7 @@ function View({ data }: { data: ProfileData }) {
           </p>
         ))}
         <May columns={data.may} />
+        <Pages />
         <Connections data={data} now={now} />
         <Skills data={data} />
       </div>

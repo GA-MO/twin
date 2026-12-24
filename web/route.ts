@@ -21,5 +21,7 @@ export type Go = (page: Page, query?: Record<string, string>) => void;
 export type GoMy = (name: string, path?: string) => void;
 export const GoContext = createContext<Go>(() => {});
 export const useGo = () => useContext(GoContext);
+export const GoMyContext = createContext<GoMy>(() => {});
+export const useGoMy = () => useContext(GoMyContext);
 
 export const myPath = (name: string, path = "") => `/my/${encodeURIComponent(name)}${path ? `/${encodeURIComponent(path).replaceAll("%2F", "/")}` : ""}`;

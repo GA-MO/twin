@@ -46,6 +46,7 @@
 .my~.bars{bottom:86px}
 
 .ask-owner{width:min(430px,calc(100vw - 32px));max-height:calc(100dvh - 48px);margin:auto;padding:26px 30px 24px;border:0;border-radius:26px;color:var(--fore);background:var(--selected);box-shadow:inset 0 0 0 1px var(--line),0 30px 80px -10px #000;text-align:center;overflow-y:auto;opacity:0;translate:0 10px;scale:.97;transition:opacity .16s ease-out,translate .3s var(--out),scale .3s var(--out),display .18s allow-discrete,overlay .18s allow-discrete}
+.ask-owner:focus-visible{outline:none}
 .ask-owner[open]{display:grid;justify-items:center;opacity:1;translate:0 0;scale:1}
 @starting-style{.ask-owner[open]{opacity:0;translate:0 10px;scale:.97}}
 .ask-owner::backdrop{background:rgb(5 6 9 / .62);opacity:0;transition:opacity .18s ease,display .18s allow-discrete,overlay .18s allow-discrete}
@@ -58,3 +59,10 @@
 .ask-owner footer{justify-self:stretch;display:flex;gap:10px;margin-top:24px}
 .ask-owner footer .btn{flex:1;min-height:44px;font-size:14.5px}
 @media (max-width:720px){.bars{bottom:78px;width:calc(100vw - 32px)}.my~.bars{bottom:138px}.my .bars{bottom:20px}.ask-owner{padding:24px 20px 20px}}
+
+.own-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.month li:has(.own-buttons){height:auto;padding-bottom:12px}
+.month li .own-buttons{grid-column:3;margin:0 0 0 var(--gap)}
+.repos .own-buttons{grid-column:1/-1;margin-top:0}
+@media (max-width:980px){.month li .own-buttons{grid-column:2}}
+@media (max-width:720px){.month li .own-buttons{grid-column:1;margin:4px 0 0}}

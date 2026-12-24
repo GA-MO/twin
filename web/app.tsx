@@ -23,7 +23,7 @@ import { Nav, TITLES } from "./my/Nav.tsx";
 import { NotesPage } from "./notes/NotesPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { ProjectsPage } from "./projects/ProjectsPage.tsx";
-import { type Go, GoContext, type GoMy, myPath, type Place, placeOf } from "./route.ts";
+import { type Go, GoContext, type GoMy, GoMyContext, myPath, type Place, placeOf } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
 import { Version } from "./ui/Version.tsx";
 
@@ -101,24 +101,26 @@ function App() {
   const isReady = me.state === "ready";
   return (
     <GoContext value={go}>
-      <MeContext value={isReady ? me.data : NOBODY}>
-        <Header name={name} isReady={isReady}>
-          <Nav place={place} go={go} goMy={goMy} />
-          {isReady && <Version />}
-        </Header>
-        {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
-        {isReady && page === "live" && <LivePage job={query.get("job")} />}
-        {isReady && page === "projects" && <ProjectsPage />}
-        {isReady && page === "notes" && <NotesPage note={query.get("note")} />}
-        {isReady && page === "growth" && <GrowthPage lesson={query.get("lesson")} isTeach={query.has("teach")} did={query.get("did")} at={query.get("at")} />}
-        {isReady && page === "profile" && (
-          <ChooseLookContext value={chooseLook}>
-            <ProfilePage read={query.get("read")} />
-          </ChooseLookContext>
-        )}
-        {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} goMy={goMy} />}
-        <ClosedAsks />
-      </MeContext>
+      <GoMyContext value={goMy}>
+        <MeContext value={isReady ? me.data : NOBODY}>
+          <Header name={name} isReady={isReady}>
+            <Nav place={place} />
+            {isReady && <Version />}
+          </Header>
+          {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
+          {isReady && page === "live" && <LivePage job={query.get("job")} />}
+          {isReady && page === "projects" && <ProjectsPage />}
+          {isReady && page === "notes" && <NotesPage note={query.get("note")} />}
+          {isReady && page === "growth" && <GrowthPage lesson={query.get("lesson")} isTeach={query.has("teach")} did={query.get("did")} at={query.get("at")} />}
+          {isReady && page === "profile" && (
+            <ChooseLookContext value={chooseLook}>
+              <ProfilePage read={query.get("read")} />
+            </ChooseLookContext>
+          )}
+          {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} />}
+          <ClosedAsks />
+        </MeContext>
+      </GoMyContext>
     </GoContext>
   );
 }

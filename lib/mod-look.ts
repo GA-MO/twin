@@ -1,0 +1,70 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { type Tab, withTab } from "./chrome.ts";
+import { shown } from "./extensions.ts";
+import { tr } from "./lang.ts";
+import { readPages, refreshPages } from "./mods.ts";
+import { ROOT } from "./profile.ts";
+
+const OUT = join(ROOT, "state/pages");
+const PORT = 4760;
+const WIDTHS = [375, 768, 1280];
+const HEIGHT = 800;
+const SETTLE_MS = 900;
+const LOAD_MS = 12_000;
+const DRAWN = `document.querySelector(".my .cover.gone") !== null || document.querySelector(".my > .state") !== null`;
+
+async function withPages<T>(hasEmptyMods: boolean, work: (url: string) => Promise<T>): Promise<T> {
+  const { serveWeb } = await import("./web/serve.ts");
+  const web = await serveWeb(PORT + (hasEmptyMods ? 1 : 0), false, null, hasEmptyMods);
+  const url = "already" in web ? web.already : web.url;
+  try {
+    return await work(url);
+  } finally {
+    if (!("already" in web)) await web.stop();
+  }
+}
+
+async function open(tab: Tab, url: string, name: string): Promise<string | null> {
+  await tab.go(`${url}/my/${name}`);
+  const isDrawn = await tab.until(DRAWN, false, LOAD_MS);
+  await Bun.sleep(SETTLE_MS);
+  const said = await tab.run(`document.querySelector(".my > .state .err")?.textContent ?? document.querySelector(".my .problem span")?.textContent ?? null`);
+  return typeof said === "string" ? said : isDrawn ? null : tr("โหลดไม่จบ", "it never finished loading");
+}
+
+export async function lookAtPage(name: string): Promise<string[]> {
+  await refreshPages();
+  const { pages, paused } = readPages();
+  const stopped = paused.find((p) => p.name === name);
+  if (stopped) throw new Error(`${stopped.title}: ${stopped.why}`);
+  if (!pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name}`, `there is no page ${name}`));
+  mkdirSync(OUT, { recursive: true });
+  const lines: string[] = [];
+  for (const kind of ["now", "empty"] as const)
+    await withPages(kind === "empty", (url) =>
+      withTab({ width: 1280, height: HEIGHT }, async (tab) => {
+        for (const width of WIDTHS) {
+          await tab.resize({ width, height: HEIGHT });
+          const wrong = await open(tab, url, name);
+          const file = join(OUT, `${name}-${kind}-${width}.png`);
+          await tab.picture(file);
+          const over = Number(await tab.runInside("document.documentElement.scrollWidth - innerWidth").catch(() => 0));
+          lines.push([shown(file), wrong && `⚠ ${wrong}`, over > 0 && `⚠ ${tr(`กว้างเกินจอ ${over}px`, `${over}px wider than the screen`)}`].filter(Boolean).join(" · "));
+        }
+      }),
+    );
+  return lines;
+}
+
+export async function tryPages(): Promise<string[]> {
+  await refreshPages();
+  const { pages } = readPages();
+  if (!pages.length) return [];
+  await withPages(false, (url) =>
+    withTab({ width: 1280, height: HEIGHT }, async (tab) => {
+      for (const { name } of pages) await open(tab, url, name);
+    }),
+  );
+  return pages.map((p) => p.name);
+}

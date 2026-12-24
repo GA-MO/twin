@@ -144,3 +144,9 @@
 .paper header h1{margin-top:0;color:var(--fore)}
 .paper .prose{margin-top:18px;font-size:15px;line-height:27px}
 .begin{margin-top:22px}
+.pages{display:grid;gap:12px;margin-top:12px}
+.pages li{display:grid;grid-template-columns:minmax(112px,200px) minmax(0,1fr);gap:4px 18px;align-items:baseline}
+.pages .link{justify-self:start;font-weight:500;font-size:15px;overflow-wrap:anywhere}
+.pages p{color:var(--body);font-size:14.5px;line-height:22px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.pages .late{color:var(--late)}
+@media (max-width:720px){.pages li{grid-template-columns:minmax(0,1fr)}}

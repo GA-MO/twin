@@ -14,7 +14,7 @@ export function isPressedIn(frame: HTMLIFrameElement): boolean {
   return performance.now() - pressed.at > HOST_PRESS_MS || (document.activeElement === frame && pressed.leftAt > pressed.at);
 }
 
-async function post<T>(kind: "do" | "undo" | "ask" | "drop", body: DoBody | { id: string }): Promise<T | Outcome> {
+async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke", body: DoBody | { id: string } | { id: string; stamp: string; why: string }): Promise<T | Outcome> {
   try {
     const r = await fetch(`/api/mod/${kind}`, { method: "POST", headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as T | Outcome;
@@ -28,6 +28,8 @@ const asResult = (r: DoResult | Outcome): DoResult => ("kind" in r ? r : { kind:
 export const doAct = async (body: DoBody): Promise<DoResult> => asResult(await post<DoResult>("do", body));
 export const openAsk = async (id: string): Promise<DoResult> => asResult(await post<DoResult>("ask", { id }));
 export const undoAct = (id: string) => post<Outcome>("undo", { id });
+export const resumeAct = (id: string) => post<Outcome>("resume", { id });
+export const breakAct = (id: string, stamp: string, why: string) => post<Outcome>("broke", { id, stamp, why });
 export const dropAsk = (id: string) => post<Outcome>("drop", { id });
 
 const outcomeOf = (r: Awaited<ReturnType<typeof pushAct>>): Outcome => (r.ok ? { state: "done" } : { state: "failed", why: r.why });

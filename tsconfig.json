@@ -7,5 +7,5 @@
     "verbatimModuleSyntax": true, "allowImportingTsExtensions": true
   },
   "include": ["twin.ts", "lib", "web", "collectors", "test", "evals", "scripts"],
-  "exclude": ["evals/fixtures/*/**", "evals/fixtures-hard", "evals/fixtures-ui"]
+  "exclude": ["evals/fixtures/*/**", "evals/fixtures-hard", "evals/fixtures-ui", "test/mods"]
 }

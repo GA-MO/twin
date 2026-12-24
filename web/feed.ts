@@ -30,6 +30,14 @@ export function followNews(source: EventSource) {
   source.addEventListener("open", () => void reloadIfNew());
 }
 
+export function useNews() {
+  useEffect(() => {
+    const source = new EventSource("/api/news");
+    followNews(source);
+    return () => source.close();
+  }, []);
+}
+
 async function reloadIfNew() {
   const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
   if (!me) return;

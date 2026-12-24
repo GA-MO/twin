@@ -25,10 +25,10 @@ export const Manifest = z.object({
 });
 export type Manifest = z.infer<typeof Manifest>;
 
-const Known = z.record(z.string(), z.object({ sign: z.string(), manifest: Manifest.nullable(), why: z.string().nullable() }));
+const Known = z.record(z.string(), z.object({ sign: z.string(), version: z.string(), worked: z.string().nullable(), manifest: Manifest.nullable(), why: z.string().nullable() }));
 type Known = z.infer<typeof Known>;
 
-export type PausedPage = { name: string; title: string; sign: string; why: string; file: string; since: number; was: string | null };
+export type PausedPage = { name: string; title: string; sign: string; manifest: Manifest | null; why: string; file: string; since: number; worked: string | null };
 export type PageMod = { name: string; sign: string; manifest: Manifest };
 
 export const pageDir = (name: string) => join(PAGES_DIR, name);
@@ -74,6 +74,7 @@ async function refresh(): Promise<boolean> {
   const before = known();
   const names = pageFolders();
   if (!names.length && !Object.keys(before).length) return false;
+  const { paused } = readState();
   let hasChanged = Object.keys(before).some((n) => !names.includes(n));
   const next: Known = {};
   await Promise.all(
@@ -82,7 +83,8 @@ async function refresh(): Promise<boolean> {
       const old = before[name];
       if (old?.sign === sign) return void (next[name] = old);
       hasChanged = true;
-      next[name] = { sign, ...(await readManifest(name)) };
+      const isKnownGood = old !== undefined && old.version !== VERSION && old.manifest !== null && !paused[name];
+      next[name] = { sign, version: VERSION, worked: isKnownGood ? old.version : (old?.worked ?? null), ...(await readManifest(name)) };
     }),
   );
   if (!hasChanged) return false;
@@ -111,11 +113,11 @@ export function readPages(): { pages: PageMod[]; paused: PausedPage[] } {
   const { paused, since } = readState();
   const pages: PageMod[] = [];
   const stopped: PausedPage[] = [];
-  for (const [name, { manifest, why, sign }] of Object.entries(all)) {
+  for (const [name, { manifest, why, sign, worked }] of Object.entries(all)) {
     const pause = paused[name];
-    const base = { name, sign, title: manifest?.title ?? titleFor(name), file: shown(pageFile(name)) };
-    if (!manifest) stopped.push({ ...base, why: why ?? "", since: since[name] ?? Date.now(), was: null });
-    else if (pause?.sign === sign) stopped.push({ ...base, why: pause.why, since: pause.at, was: pause.version });
+    const base = { name, sign, manifest, title: manifest?.title ?? titleFor(name), file: shown(pageFile(name)), worked };
+    if (!manifest) stopped.push({ ...base, why: why ?? "", since: since[name] ?? Date.now() });
+    else if (pause?.sign === sign) stopped.push({ ...base, why: pause.why, since: pause.at });
     else pages.push({ name, sign, manifest });
   }
   return { pages, paused: stopped };
@@ -125,7 +127,7 @@ export const pageNamed = (name: string): PageMod | null => readPages().pages.fin
 
 export const pausePage = (name: string, why: string): Promise<void> =>
   changeState((state) => {
-    state.paused[name] ??= { why, at: Date.now(), sign: known()[name]?.sign ?? signOf(name), version: VERSION } satisfies Pause;
+    state.paused[name] ??= { why, at: Date.now(), sign: known()[name]?.sign ?? signOf(name) } satisfies Pause;
   });
 
 export const resumePage = (name: string): Promise<void> =>

@@ -9,6 +9,7 @@ const PLACES: Partial<Record<NodeJS.Platform, string[]>> = {
   win32: ["C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"],
 };
 const NAMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"];
+const QUIET = ["--headless=new", "--no-first-run", "--hide-scrollbars", "--use-mock-keychain", "--password-store=basic"];
 const LIMIT_MS = 5 * 60_000;
 
 export const findChrome = (): string | null => process.env["CHROME"] ?? (PLACES[process.platform] ?? []).find(existsSync) ?? NAMES.map((n) => Bun.which(n)).find((p) => p !== null) ?? null;
@@ -23,7 +24,7 @@ export async function chrome(args: string[]): Promise<string> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
   try {
-    const p = Bun.spawn([bin, "--headless=new", `--user-data-dir=${home}`, "--no-first-run", "--hide-scrollbars", ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT_MS });
+    const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT_MS });
     const [out] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     return out;
   } finally {
@@ -60,7 +61,7 @@ async function answerOf(url: string): Promise<string> {
 export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Promise<T> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
-  const p = Bun.spawn([bin, "--headless=new", `--user-data-dir=${home}`, "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
   try {
     const portFile = join(home, "DevToolsActivePort");
     for (const end = Date.now() + START_MS; !existsSync(portFile) && Date.now() < end; ) await Bun.sleep(100);

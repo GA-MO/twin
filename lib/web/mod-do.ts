@@ -3,7 +3,7 @@ import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "../actions.ts";
 import { act, countAct, dropAsk, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
-import { type PageMod, pageNamed } from "../mods.ts";
+import { type PageMod, pageNamed, pausePage, resumePage } from "../mods.ts";
 import { CODE_ROOT } from "../profile.ts";
 import { redact } from "../transcript.ts";
 import { changeLook, syncNow } from "./act.ts";
@@ -20,6 +20,7 @@ const Text = z.string().max(100);
 
 export const ModDo = z.object({ page: Text, action: Text, input: z.unknown(), isPressed: z.boolean(), isConfirmed: z.boolean() });
 export const ModId = z.object({ id: Text });
+export const ModBroke = z.object({ id: Text, stamp: Text, why: z.string().min(1).max(4_000) });
 export type ModDo = z.infer<typeof ModDo>;
 
 const engine = { sync: syncNow, setLook: async (look: string) => changeLook({ look }).then((r) => (r.ok ? null : r.why)) };
@@ -194,6 +195,16 @@ export async function openAsk({ id }: { id: string }, reader: Reader): Promise<D
   const kept: ModAsk | undefined = readState().asks.find((a) => a.id === id);
   if (!kept || !isAction(kept.action)) return failed("This was answered already.");
   return ask(titleOf(kept.page), kept.action, kept.input, reader);
+}
+
+export async function breakPage({ id, stamp, why }: z.infer<typeof ModBroke>): Promise<Outcome> {
+  if (pageNamed(id)?.sign === stamp) await pausePage(id, redact(why));
+  return { state: "done" };
+}
+
+export async function resumeByOwner({ id }: { id: string }): Promise<Outcome> {
+  await resumePage(id);
+  return { state: "done" };
 }
 
 export async function closeAsk({ id }: { id: string }): Promise<Outcome> {

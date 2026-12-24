@@ -8,7 +8,6 @@ import { type PageMod, pageSources, signOf } from "./mods.ts";
 import { addNote, NotesMoved, readNotes, removeNote, setNoteStatus, setStep } from "./notes.ts";
 import { flippedLine } from "./note-shape.ts";
 import { notify } from "./os.ts";
-import { VERSION } from "./version.ts";
 
 export const ACTS_AN_HOUR = 30;
 export const CHAIN_MAX = 5;
@@ -40,7 +39,7 @@ export function put(state: State, event: LoggedEvent) {
   for (const [page, mod] of Object.entries(state.mods)) {
     if (page === event.by || !mod.hears.includes(event.name)) continue;
     if (event.by === null || event.chain < CHAIN_MAX) mod.queue = [...mod.queue, { event, tries: 0, did: [] }].slice(-QUEUE_KEPT);
-    else for (const each of [event.by, page]) state.paused[each] ??= { why: tr(`${event.by} กับ ${page} สั่งงานกันไปมาไม่หยุด`, `${event.by} and ${page} kept setting each other off`), at: event.at, sign: signOf(each), version: VERSION };
+    else for (const each of [event.by, page]) state.paused[each] ??= { why: tr(`${event.by} กับ ${page} สั่งงานกันไปมาไม่หยุด`, `${event.by} and ${page} kept setting each other off`), at: event.at, sign: signOf(each) };
   }
 }
 
@@ -127,7 +126,7 @@ export async function countAct(page: string): Promise<string | null> {
     mod.acts = [...mod.acts.filter((at) => now - at < HOUR), now];
     if (mod.acts.length <= ACTS_AN_HOUR) return null;
     const why = tr(`ทำอะไรเองเกิน ${ACTS_AN_HOUR} ครั้งในหนึ่งชั่วโมง`, `it did more than ${ACTS_AN_HOUR} things by itself in an hour`);
-    state.paused[page] ??= { why, at: now, sign: signOf(page), version: VERSION };
+    state.paused[page] ??= { why, at: now, sign: signOf(page) };
     return why;
   });
 }

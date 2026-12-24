@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import type { Outcome } from "../actions.ts";
+import { readButtons } from "../buttons.ts";
 import { tr } from "../lang.ts";
 import { LOOKS_DIR, ownLooks } from "../look-file.ts";
 import { LOOK_ID } from "../looks.ts";
@@ -18,11 +19,12 @@ import { growthData } from "./growth.ts";
 import { ACT_HEADER, isOwnHost, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
 import { mediaResponse, sheetOf } from "./media.ts";
-import { askings, closeAsk, doForPage, ModDo, ModId, openAsk, undoForPage } from "./mod-do.ts";
+import { askings, breakPage, closeAsk, doForPage, ModBroke, ModDo, ModId, openAsk, resumeByOwner, undoForPage } from "./mod-do.ts";
 import { createModHub, modTabs } from "./mods.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
 import { profileData } from "./profile.ts";
 import { projectsData } from "./projects.ts";
+import { VERSION } from "../version.ts";
 import { createReader } from "./read.ts";
 import { createStages } from "./stages.ts";
 import { type ActResult, type DoResult, type Me, type Page, PAGES } from "./types.ts";
@@ -133,10 +135,10 @@ const BAD_BODY = { ok: false, why: "The page sent something this server does not
 
 export type Web = { url: string; port: number; done: Promise<"stop" | "restart">; stop(): Promise<void> };
 
-export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null): Promise<Web | { already: string }> {
+export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, hasEmptyMods = false): Promise<Web | { already: string }> {
   const [{ assets, build }, shim] = await Promise.all([bundle(), bundleShim()]);
   const frames = createFrames(shim, () => frameStyle(readFileSync(join(CLIENT, "tokens.css"), "utf8")));
-  const fixed: Omit<Me, "look" | "looks" | "mods"> = { name: loadProfile().name, folder: ROOT, canAct: READ_ROOT === null, build };
+  const fixed: Omit<Me, "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null, build };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const stages = createStages(() => feeds.notes.poke());
@@ -166,12 +168,12 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = idleMs === null || openPages ? null : setTimeout(() => done.resolve("stop"), idleMs);
   };
-  const meNow = (): Me => ({ ...fixed, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings() } });
+  const meNow = (): Me => ({ ...fixed, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings(), buttons: readButtons().buttons } });
   const news = createFeed(async () => {
     await refreshPages();
     return meNow();
   }, NEWS_MS);
-  const hub = createModHub(() => ({ now: new Date(), reader: () => reader }), tracked);
+  const hub = createModHub(() => ({ now: new Date(), reader: () => reader }), tracked, hasEmptyMods);
   const poke = () => {
     PAGES.forEach((p) => feeds[p].poke());
     news.poke();
@@ -250,6 +252,8 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
         if (rest[0] === "do") return modAct(req, ModDo, (body) => doForPage(body, reader));
         if (rest[0] === "undo") return modAct(req, ModId, undoForPage);
         if (rest[0] === "ask") return modAct(req, ModId, (body) => openAsk(body, reader));
+        if (rest[0] === "broke") return modAct(req, ModBroke, breakPage);
+        if (rest[0] === "resume") return modAct(req, ModId, resumeByOwner);
         if (rest[0] === "drop") return modAct(req, ModId, closeAsk);
       }
       if (kind === "update") {
@@ -277,6 +281,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if (!page) return notFound();
       return watched(req, server, feeds[page].subscribe);
     }
+    if (kind === "news") return watched(req, server, () => () => {});
     if (kind === "mod" && rest[0] === "feed") {
       const page = pageNamed(rest[1] ?? "")?.name;
       if (!page) return notFound();

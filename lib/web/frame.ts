@@ -42,6 +42,8 @@ export function frameStyle(tokens: string): string {
 :where(button,input,textarea,select){font:inherit;color:inherit}`;
 }
 
+const saysErrors = new HTMLRewriter().on("script[src]:not([crossorigin])", { element: (script) => void script.setAttribute("crossorigin", "anonymous") });
+
 function headed(html: string, at: string): string {
   const head = `<link rel="stylesheet" href="${at}_twin/twin.css"><script src="${at}_twin/twin.js"></script>`;
   const start = /^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i.exec(html)?.[0];
@@ -94,7 +96,7 @@ export function createFrames(shim: string, style: () => string): Frames {
       }
       const file = ownFile(page, path);
       if (!file) return missing;
-      return /\.html?$/.test(file) ? text(headed(readFileSync(file, "utf8"), base), "text/html") : new Response(Bun.file(file), { headers });
+      return /\.html?$/.test(file) ? text(headed(saysErrors.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers });
     },
   };
 }

@@ -5,7 +5,7 @@ import { collected } from "../open/collected.ts";
 import { isEvent } from "../events.ts";
 import { type LoggedEvent, readJson, readState } from "../mod-state.ts";
 import { deliver, look } from "../mod-turn.ts";
-import { pageNamed, PAGES_DIR, readPages, refreshPages } from "../mods.ts";
+import { type Manifest, pageNamed, PAGES_DIR, readPages, refreshPages } from "../mods.ts";
 import type { OpenContext } from "../open/define.ts";
 import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
@@ -18,18 +18,27 @@ const EARLY_MS = 500;
 const ORDER_FILE = join(PAGES_DIR, "order.json");
 const isLive = READ_ROOT === null;
 
+const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...m.sources.map((s) => s.name)] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
+
 export function modTabs(): ModTab[] {
   const { pages, paused } = readPages();
   const order = readJson(ORDER_FILE, z.array(z.string())) ?? [];
   const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
-  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, stamp: sign, paused: null })), ...paused.map(({ name, title, sign, why, since, file, was }): ModTab => ({ name, title, stamp: sign, paused: { why, since, file, was } }))].sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
+  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, stamp: sign, ...asksFor(manifest), paused: null })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } }))].sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
 }
+
+const NEVER_WORKED: SourceValue = { value: null, at: null, failed: { why: "It has never worked yet.", since: Date.now() } };
+const emptied = (value: unknown): unknown => {
+  if (Array.isArray(value)) return [];
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, Array.isArray(v) && key !== "at" ? [] : v]));
+};
 
 type Ear = { page: string; events: Set<string>; since: number | null; sent: Set<string>; send(message: ModMessage): void };
 
 export type ModHub = { join(page: string, events: string[], since: number | null, send: (message: string) => void): () => void; poke(): void };
 
-export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subprocess) => void): ModHub {
+export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subprocess) => void, isEmpty = false): ModHub {
   const values = new Map<string, { at: number; value: unknown }>();
   const running = new Set<string>();
   const feeds = new Map<string, { sign: string; feed: Feed }>();
@@ -44,13 +53,13 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     const known = values.get(name);
     const now = ctx.now.getTime();
     if (known && now - known.at < sourceOf(name).everyMs - EARLY_MS) return known.value;
-    const value = await readOpen(name, ctx);
+    const value = isEmpty ? emptied(await readOpen(name, ctx)) : await readOpen(name, ctx);
     values.set(name, { at: now, value });
     return value;
   };
 
   const start = async (id: string, now: Date) => {
-    if (!isLive || running.has(id)) return;
+    if (!isLive || isEmpty || running.has(id)) return;
     running.add(id);
     try {
       if (isCollectorDue(await loadCollector(id), id, now)) {
@@ -64,6 +73,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
   };
 
   const sourceValue = (id: string): SourceValue => {
+    if (isEmpty) return NEVER_WORKED;
     const f = collected(id);
     if (!f) return { value: null, at: null, failed: null };
     return { value: f.data ?? null, at: f.okAt ? Date.parse(f.okAt) : null, failed: f.status === "error" ? { why: f.why ?? "", since: Date.parse(f.failedAt ?? f.ranAt) } : null };

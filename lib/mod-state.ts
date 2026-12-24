@@ -21,7 +21,7 @@ export const ModState = z.object({
 export type ModState = z.infer<typeof ModState>;
 export const ModAsk = z.object({ id: z.string(), page: z.string(), action: z.string(), input: z.unknown(), at: z.number() });
 export type ModAsk = z.infer<typeof ModAsk>;
-const Pause = z.object({ why: z.string(), at: z.number(), sign: z.string(), version: z.string() });
+const Pause = z.object({ why: z.string(), at: z.number(), sign: z.string() });
 export type Pause = z.infer<typeof Pause>;
 
 const State = z.object({

@@ -1,7 +1,7 @@
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type Page, PAGES } from "../../lib/web/types.ts";
 import { useMe } from "../me.ts";
-import { type Go, type GoMy, myPath, type Place } from "../route.ts";
+import { myPath, type Place, useGo, useGoMy } from "../route.ts";
 import { useIsPhone } from "../ui/wide.ts";
 
 export const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
@@ -50,8 +50,10 @@ function useFits(count: number, titles: string): [React.RefObject<HTMLElement | 
   return [nav, isPhone ? PHONE_FITS : fits];
 }
 
-export function Nav({ place, go, goMy }: { place: Place; go: Go; goMy: GoMy }) {
+export function Nav({ place }: { place: Place }) {
   const { tabs } = useMe().mods;
+  const go = useGo();
+  const goMy = useGoMy();
   const menu = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...PAGES.map((p): Item => ({ key: p, href: `/${p}`, title: TITLES[p], isHere: "page" in place && place.page === p, isPaused: false, open: () => go(p) })),

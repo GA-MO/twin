@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { ACTIONS, Outcome } from "../actions.ts";
 import type { Action } from "../decisions.ts";
+import type { OwnButton } from "../buttons.ts";
 import type { Lesson } from "../lessons.ts";
 import type { Word } from "../ledger.ts";
 import type { OwnLook } from "../looks.ts";
@@ -12,7 +13,7 @@ import type { FrameEvent } from "./frame-talk.ts";
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[] } };
+export type Me = { name: string; version: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[]; buttons: OwnButton[] } };
 
 export type ModAsking = { id: string; title: string; wants: string; at: number };
 
@@ -26,7 +27,7 @@ export type DoResult = { kind: "done"; outcome: Outcome; undo: { id: string; act
 
 export type DoBody = { page: string; action: string; input: unknown; isPressed: boolean; isConfirmed: boolean };
 
-export type ModTab = { name: string; title: string; stamp: string; paused: { why: string; since: number; file: string; was: string | null } | null };
+export type ModTab = { name: string; title: string; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null };
 
 export type SourceValue = { value: unknown; at: number | null; failed: { why: string; since: number } | null };
 

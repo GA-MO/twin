@@ -1,0 +1,8 @@
+{
+  "twin": { "layers": [
+    { "shape": 202, "material": "candy", "top": "#ff8fb8", "bottom": "#ff6aa0" },
+    { "shape": 200, "material": "candy", "top": "#f5cc9e", "bottom": "#e09e66" },
+    { "shape": 201, "material": "candy", "top": "#ffffff", "bottom": "#ece4f5" }
+  ], "eyes": { "y": 0, "gap": 0.25, "z": 0.5 } },
+  "worker": { "layers": [{ "shape": 203, "material": "candy", "top": "#7a4a3a", "bottom": "#3f221c" }], "eyes": { "y": -0.1, "gap": 0.25, "z": 0.55 } }
+}

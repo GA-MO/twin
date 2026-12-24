@@ -2,12 +2,12 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { heardFrom, type FrameError, type FrameEvent, type ToFrame } from "../../lib/web/frame-talk.ts";
 import type { Outcome } from "../../lib/actions.ts";
 import { type ModMessage, type ModTab, type OpenTo, PAGES } from "../../lib/web/types.ts";
-import { followNews, isRestarting, LOST } from "../feed.ts";
+import { followNews, isRestarting, LOST, useNews } from "../feed.ts";
 import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
-import { type GoMy, useGo } from "../route.ts";
+import { useGo, useGoMy } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
-import { doAct, isPressedIn, undoAct } from "./doing.ts";
+import { breakAct, doAct, isPressedIn, resumeAct, undoAct } from "./doing.ts";
 import { useAsks } from "./useAsks.tsx";
 
 const SLOW_MS = 10_000;
@@ -15,20 +15,31 @@ const DID: Partial<Record<string, string>> = { "note.add": "The note is added.",
 
 type Broken = { why: string; since: number | null };
 
-const fixText = (tab: ModTab, why: string) => `Fix my page "${tab.title}" in ${tab.paused?.file ?? `profile/pages/${tab.name}/page.ts`}. It stopped with: ${why}`;
+const versions = (tab: ModTab, version: string) => (tab.paused?.worked && tab.paused.worked !== version ? ` It worked on twin ${tab.paused.worked}, and this is twin ${version}.` : ` This is twin ${version}.`);
 
-function Stopped({ tab, broken, retry }: { tab: ModTab; broken: Broken; retry: (() => void) | null }) {
-  const { folder } = useMe();
+function Fix({ tab, why, look = "btn main", children }: { tab: ModTab; why: string; look?: string; children: string }) {
+  const { folder, version } = useMe();
+  const text = `Fix my page "${tab.title}" in ${tab.paused?.file ?? `profile/pages/${tab.name}/page.ts`}. It stopped with: ${why}${/[.!?]$/.test(why) ? "" : "."}${versions(tab, version)}`;
+  return (
+    <a className={look} href={claudeLink(folder, text)}>
+      {children}
+    </a>
+  );
+}
+
+function Stopped({ tab, broken, retry }: { tab: ModTab; broken: Broken; retry(): void }) {
+  const { canAct } = useMe();
+  useNews();
   return (
     <div className="state" role="alert">
       <h2>{tab.title} is paused.</h2>
-      <p>{broken.since === null ? "Everything else works as before." : `Something in it failed ${sinceWords(broken.since)}. Everything else works as before.`}</p>
+      <p>{broken.since === null ? "" : `Something in it failed ${sinceWords(broken.since)}. `}Everything else works as before.</p>
       <pre className="err">{broken.why}</pre>
       <div className="row">
-        <a className="btn main" href={claudeLink(folder, fixText(tab, broken.why))}>
+        <Fix tab={tab} why={broken.why}>
           Fix in Claude
-        </a>
-        {retry && (
+        </Fix>
+        {canAct && (
           <button className="btn" onClick={retry}>
             Try again
           </button>
@@ -90,9 +101,10 @@ function useModFeed(name: string, events: string[] | null, hear: (message: ModMe
   return { problem, retry: () => setAttempt((n) => n + 1) };
 }
 
-function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy: GoMy; onBroken(why: string): void }) {
+function Frame({ tab, path, onBroken }: { tab: ModTab; path: string; onBroken(why: string): void }) {
   const { mods } = useMe();
   const go = useGo();
+  const goMy = useGoMy();
   const { ask, say: sayBar, bars, dialog } = useAsks();
   const frame = useRef<HTMLIFrameElement>(null);
   const [src] = useState(() => `${mods.at}${encodeURIComponent(tab.name)}/`);
@@ -201,7 +213,11 @@ function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy:
           <div className="state" role="alert">
             <h2>{tab.title} is still loading.</h2>
             <p>It did not finish in {plural(SLOW_MS / 1000, "second")}. Something in it may never end.</p>
-            <Ways tab={tab} why="it never finished loading" />
+            <div className="row">
+              <Fix tab={tab} why="it never finished loading">
+                Fix in Claude
+              </Fix>
+            </div>
           </div>
         ) : (
           <>
@@ -221,25 +237,13 @@ function Frame({ tab, path, goMy, onBroken }: { tab: ModTab; path: string; goMy:
   );
 }
 
-function Ways({ tab, why }: { tab: ModTab; why: string }) {
-  const { folder } = useMe();
-  return (
-    <div className="row">
-      <a className="btn main" href={claudeLink(folder, fixText(tab, why))}>
-        Fix in Claude
-      </a>
-    </div>
-  );
-}
-
 function Notice({ tab, why, close }: { tab: ModTab; why: string; close(): void }) {
-  const { folder } = useMe();
   return (
     <div className="problem" role="alert">
       <span>{why}</span>
-      <a className="link" href={claudeLink(folder, fixText(tab, why))}>
+      <Fix tab={tab} why={why} look="link">
         Fix
-      </a>
+      </Fix>
       <button className="link" onClick={close}>
         Hide
       </button>
@@ -247,26 +251,40 @@ function Notice({ tab, why, close }: { tab: ModTab; why: string; close(): void }
   );
 }
 
-export function MyPage({ name, tab, path, goMy }: { name: string; tab: ModTab | null; path: string; goMy: GoMy }) {
+function Missing({ name }: { name: string }) {
+  useNews();
+  return (
+    <main className="my">
+      <div className="state">
+        <h2>There is no page named {name}.</h2>
+        <p>Its folder is gone, or it was given another name.</p>
+      </div>
+    </main>
+  );
+}
+
+export function MyPage({ name, tab, path }: { name: string; tab: ModTab | null; path: string }) {
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
-  if (!tab)
-    return (
-      <main className="my">
-        <div className="state">
-          <h2>There is no page named {name}.</h2>
-          <p>Its folder is gone, or it was given another name.</p>
-        </div>
-      </main>
-    );
+  const { canAct } = useMe();
+  if (!tab) return <Missing name={name} />;
+  const stopped = (why: string) => {
+    setBroken({ stamp: tab.stamp, why });
+    if (canAct) void breakAct(tab.name, tab.stamp, why);
+  };
+  const retry = async () => {
+    await resumeAct(tab.name);
+    setBroken(null);
+    setRound(round + 1);
+  };
   const here = broken?.stamp === tab.stamp ? broken : null;
   const stop: Broken | null = tab.paused ? { why: tab.paused.why, since: tab.paused.since } : here && { why: here.why, since: null };
   return (
     <main className="my">
       {stop ? (
-        <Stopped tab={tab} broken={stop} retry={tab.paused ? null : () => (setBroken(null), setRound(round + 1))} />
+        <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round}`} tab={tab} path={path} goMy={goMy} onBroken={(why) => setBroken({ stamp: tab.stamp, why })} />
+        <Frame key={`${tab.stamp} ${round}`} tab={tab} path={path} onBroken={stopped} />
       )}
     </main>
   );

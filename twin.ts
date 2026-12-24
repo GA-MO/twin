@@ -20,11 +20,13 @@ import { faultsIn, NOTES_DIR, notesSince, saidOf } from "./lib/notes.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
+import { readButtons } from "./lib/buttons.ts";
+import { findChrome } from "./lib/chrome.ts";
 import { ownLooks } from "./lib/look-file.ts";
 import { faceOf, LOOKS } from "./lib/looks.ts";
 import { runMod } from "./lib/mod-run.ts";
 import { turn } from "./lib/mod-turn.ts";
-import { refreshPages } from "./lib/mods.ts";
+import { badLooks, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
@@ -519,6 +521,25 @@ async function readHidden(label: string): Promise<string> {
   }
 }
 
+async function pageCmd([what, name = "", ...rest]: string[]) {
+  const usage = new Error(tr("ใช้: page [look <ชื่อ> | try | resume <ชื่อ>]", "usage: page [look <name> | try | resume <name>]"));
+  if (rest.length || (name && !PAGE_NAME.test(name)) || ((what === "look" || what === "resume") && !name)) throw usage;
+  if (what === "resume") await resumePage(name);
+  else if (what === "look" || what === "try") {
+    const { lookAtPage, tryPages } = await import("./lib/mod-look.ts");
+    if (what === "look") for (const line of await lookAtPage(name)) console.log(`- ${line}`);
+    else if (findChrome()) await tryPages();
+  } else if (what !== undefined) throw usage;
+  await refreshPages();
+  if (what === "look") return;
+  const { pages, paused } = readPages();
+  const list = (words: string[]) => words.join(", ") || "-";
+  for (const { name: page, manifest: m } of pages) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}`);
+  for (const p of paused) console.log(`⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.why} · ${p.file}`);
+  if (what === "try") for (const b of [...badLooks().map((l) => l.why), ...readButtons().bad.map((w) => `profile/buttons.json: ${w}`)]) console.log(`⚠ ${b}`);
+  if (what === undefined && !pages.length && !paused.length) console.log(tr("ยังไม่มีหน้าของเจ้าของ", "The owner has no pages yet"));
+}
+
 const SETUP_TIERS: Tier[] = [1, 2];
 
 async function web(args: string[]) {
@@ -830,6 +851,10 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
   web: {
     help: tr("web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Growth, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C", "web [--open | --stop | --port <n>]  twin's web page on this computer (Live, Projects, Notes, Growth, Profile): --open opens it in a browser and stops the server once no page has been open for 30 minutes, --stop stops it now, nothing = print the address and run until Ctrl+C"),
     run: web,
+  },
+  page: {
+    help: tr("page [look <ชื่อ> | try | resume <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ", "page [look <name> | try | resume <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on"),
+    run: pageCmd,
   },
   look: {
     help: tr("look [draw|check <ชื่อ>]  ตัวละครของเจ้าของใน profile/looks/: draw วาดภาพจาก draw.json (และ shape.glsl) ด้วย renderer ของ engine, check ตรวจไฟล์แล้วถ่ายภาพทุกอารมณ์ให้ดูว่าตาอยู่ตรงไหน, ไม่ใส่ = บอกว่ามีตัวไหนบ้าง", "look [draw|check <name>]  the owner's characters in profile/looks/: draw makes the pictures from draw.json (and shape.glsl) with the engine's renderer, check reads the files and takes a picture of every mood to show where the eyes land, nothing = list them"),

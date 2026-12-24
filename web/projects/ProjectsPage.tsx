@@ -6,6 +6,7 @@ import { dayName, isOnItsWay, plural } from "../format.ts";
 import { Face } from "../live/Face.tsx";
 import { moodOf } from "../live/scene.ts";
 import { useMe } from "../me.ts";
+import { OwnButtons } from "../my/OwnButtons.tsx";
 import { useGo } from "../route.ts";
 import { JobSheet, jobStatus } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
@@ -121,6 +122,7 @@ function Rows({ data, now }: { data: ProjectsData; now: number }) {
             <b>{r.project}</b>
             <Days row={r} from={data.from} now={now} />
             <Next next={r.next} />
+            <OwnButtons at={{ on: "project", project: r.project }} isSmall />
           </li>
         ))}
       </ul>
@@ -130,7 +132,7 @@ function Rows({ data, now }: { data: ProjectsData; now: number }) {
 
 const lastWork = (days: number | null) => (days === null ? "No commits yet" : days === 0 ? "Last commit today" : days === 1 ? "Last commit yesterday" : `Last commit ${days} days ago`);
 
-function All({ repos }: { repos: RepoRow[] }) {
+function All({ repos, isShown }: { repos: RepoRow[]; isShown(project: string): boolean }) {
   return (
     <ul className="repos">
       {repos.map((r) => (
@@ -138,6 +140,7 @@ function All({ repos }: { repos: RepoRow[] }) {
           <b>{r.project}</b>
           <span>{[r.hasSession && "Chat open", r.dirty > 0 && `${plural(r.dirty, "file")} not committed`, r.ahead > 0 && `${plural(r.ahead, "commit")} not pushed`].filter(Boolean).join(", ")}</span>
           <em>{lastWork(r.lastCommitDays)}</em>
+          {!isShown(r.project) && <OwnButtons at={{ on: "project", project: r.project }} isSmall />}
         </li>
       ))}
     </ul>
@@ -197,7 +200,7 @@ export function ProjectsPage() {
           <button className="btn all" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
             {showsAll ? "Hide the list" : `Show all ${plural(repos.length, "project")}`}
           </button>
-          {showsAll && <All repos={repos} />}
+          {showsAll && <All repos={repos} isShown={(project) => rows.some((r) => r.project === project)} />}
         </>
       )}
       {feed.problem && <Problem why={feed.problem} retry={feed.retry} />}

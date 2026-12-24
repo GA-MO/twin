@@ -1,6 +1,7 @@
 import { $ } from "bun";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, readProfile } from "./profile.ts";
+import { PROFILE_DIR, ROOT, readProfile } from "./profile.ts";
 import { tr } from "./lang.ts";
 import { CHANGELOG, changesBetween, parseVersion, VERSION } from "./version.ts";
 const retry = () => tr("แก้แล้วรัน bun twin.ts update ซ้ำ", "fix it, then run bun twin.ts update again");
@@ -59,6 +60,8 @@ export async function available(): Promise<Available | null> {
   return { upstream, subjects, version: await versionAt(upstream), changelog: (await git("show", `${upstream}:${CHANGELOG}`)).text() };
 }
 
+const hasMods = () => ["pages", "looks", "buttons.json"].some((f) => existsSync(join(PROFILE_DIR, f)));
+
 export async function update(): Promise<string[]> {
   const profile = readProfile();
   if (!profile) throw new Error(tr("ยังไม่ได้ setup: รัน bun twin.ts setup ก่อน", "not set up yet: run bun twin.ts setup first"));
@@ -82,6 +85,10 @@ export async function update(): Promise<string[]> {
   const told = log ?? (await newCodeSays(before, after, upstream));
   const setup = await $`${process.execPath} ${join(ROOT, "twin.ts")} setup --no-sync`.cwd(ROOT).quiet().nothrow();
   if (setup.exitCode !== 0) throw new Error(`${tr("โค้ดใหม่ลงแล้ว แต่ setup ซ้ำไม่ผ่าน", "the new code is in, but setup failed")}: ${setup.stderr.toString().trim() || setup.text().trim()} · ${retry()}`);
+  if (hasMods()) {
+    const tried = await $`${process.execPath} ${join(ROOT, "twin.ts")} page try`.cwd(ROOT).quiet().nothrow();
+    told.push(tr("ลองหน้า ตัวละคร และปุ่มของคุณบนโค้ดใหม่แล้ว:", "tried your own pages, characters and buttons on the new code:"), ...(tried.exitCode === 0 ? tried.text() : tried.stderr.toString()).split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
+  }
   told.push(tr("ตั้งค่าซ้ำแล้ว:", "set up again:"), ...setup.text().split("\n").filter((l) => l.trim()).map((l) => `  ${l.replace(/^- /, "")}`));
   return told;
 }
