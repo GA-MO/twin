@@ -7,7 +7,7 @@ const CLOSE_MS = 180;
 const TALL = 2.6;
 const SWIPE = 50;
 
-function Preview({ note, file, isSmall }: { note: string; file: Media; isSmall: boolean }) {
+export function Preview({ note, file, isSmall }: { note: string; file: Media; isSmall: boolean }) {
   const [isBroken, setBroken] = useState(false);
   if (isBroken || file.kind === "audio")
     return (

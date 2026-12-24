@@ -426,6 +426,7 @@ test("a note that says where it stands is sent in parts, with nothing in them th
   expect(parts).toEqual({
     lead: "Out, <strong>not</strong> paid.",
     next: "Draft a reminder",
+    options: [],
     steps: [
       { name: "Sent", detail: "&lt;img src=x onerror=alert(1)&gt;", state: "done", line: "- [x] Sent · <img src=x onerror=alert(1)>" },
       { name: "1. Paid", detail: "", state: "open", line: "- [ ] 1. Paid" },
@@ -436,6 +437,22 @@ test("a note that says where it stands is sent in parts, with nothing in them th
   expect(html).not.toContain("Steps");
   expect((await (await fetch(`${web.url}/api/note/2026-01-02-tea.md`)).json()).parts).toBeNull();
   rmSync(join(s.repo, "notes/2026-01-05-bill.md"));
+});
+
+test("a note's options are sent with their pictures, which are not shown twice", async () => {
+  mkdirSync(join(s.repo, "notes/2026-01-07-door/old"), { recursive: true });
+  for (const f of ["blue.png", "old/red.png", "extra.png"]) writeFileSync(join(s.repo, "notes/2026-01-07-door", f), "x");
+  s.write("notes/2026-01-07-door.md", "---\nkind: decision\nwaiting: owner, 2026-01-07\n---\n# Door\n\n## Options\n- [ ] *Blue* & co · calm · blue.png\n- [ ] Red · loud · notes/2026-01-07-door/old/red.png\n- [ ] Bare · gone.png\n- [ ] Page · saved as .png\n");
+  const { parts, media, html } = await (await fetch(`${web.url}/api/note/2026-01-07-door.md`)).json();
+  expect(parts.options.map((o: { label: string; title: string; name: string; detail: string; picture: string }) => [o.label, o.title, o.name, o.detail, o.picture])).toEqual([
+    ["*Blue* & co", "Blue & co", "<em>Blue</em> &amp; co", "calm", "blue.png"],
+    ["Red", "Red", "Red", "loud", "old/red.png"],
+    ["Bare", "Bare", "Bare", "gone.png", null],
+    ["Page", "Page", "Page", "saved as .png", null],
+  ]);
+  expect(media.map((m: { name: string; isPlaced: boolean }) => [m.name, m.isPlaced])).toEqual([["blue.png", true], ["extra.png", false], ["old/red.png", true]]);
+  expect(html).toBe("");
+  rmSync(join(s.repo, "notes/2026-01-07-door.md"));
 });
 
 test("a step is ticked from the page on the line it was seen on, and two pages ticking it end in one state", async () => {

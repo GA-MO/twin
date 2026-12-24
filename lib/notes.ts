@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { tr } from "./lang.ts";
-import { eventOf, flipStep, isDate, linesOf, stepOf } from "./note-shape.ts";
+import { eventOf, flipStep, isDate, linesOf, optionOf, ownName, stepOf } from "./note-shape.ts";
 import { ROOT } from "./profile.ts";
 
 export const NOTES_DIR = join(ROOT, "notes");
@@ -63,7 +63,7 @@ export type NoteFault = { problem: string; fix: string; canWait?: true };
 
 const NOTE_LINK = /(?<![\w/.-])notes\/(\d{4}-\d{2}-\d{2}-[^\s/,()[\]|`"'<>*{}]+?\.md)\b/g;
 
-export function checkNote(text: string, isNote: (file: string) => boolean): NoteFault[] {
+export function checkNote(text: string, isNote: (file: string) => boolean, hasFile: (name: string) => boolean): NoteFault[] {
   const fm = frontmatter(text);
   if (!fm) return [{ problem: tr("ไม่มี frontmatter", "there is no frontmatter"), fix: tr("ขึ้นต้นไฟล์ด้วย ---, kind:, status:, ---", "start the file with ---, kind:, status:, ---") }];
   const meta = NoteMeta.safeParse(fm);
@@ -71,6 +71,9 @@ export function checkNote(text: string, isNote: (file: string) => boolean): Note
   const unknown = Object.keys(fm).filter((k) => !fields.includes(k));
   const lines = linesOf(bodyOf(text)).filter((l) => l.part !== null);
   const steps = lines.filter((l) => l.part === "steps").flatMap((l) => stepOf(l.text) ?? []);
+  const options = lines.filter((l) => l.part === "options").flatMap((l) => optionOf(l.text) ?? []);
+  const isPicking = !(meta.success && ["done", "dropped"].includes(meta.data.status)) && options.every((o) => o.state !== "done");
+  const missing = !isPicking ? [] : options.flatMap((o) => (o.picture && !hasFile(o.picture) ? [o.picture] : []));
   const undated = lines.filter((l) => l.part === "story" && /^[-*]\s/.test(l.text) && !eventOf(l.text));
   const under = lines.filter((l) => /^\s+\S/.test(l.text));
   const open = steps.filter((s) => s.state === "open");
@@ -80,8 +83,11 @@ export function checkNote(text: string, isNote: (file: string) => boolean): Note
     ...unknown.map((k) => ({ problem: tr(`ไม่รู้จักช่อง ${k}:`, `${k}: is not a field`), fix: tr(`ช่องที่มี: ${fields.join(", ")}`, `the fields are ${fields.join(", ")}`) })),
     ...((fm.next?.length ?? 0) > NEXT_MAX ? [{ problem: tr(`next ยาว ${fm.next!.length} ตัวอักษร`, `next is ${fm.next!.length} characters long`), fix: tr(`เป็นข้อความบนปุ่ม ให้ไม่เกิน ${NEXT_MAX}`, `it is a button, so keep it to ${NEXT_MAX}`) }] : []),
     ...(lines.some((l) => l.part === "steps") && !steps.length ? [{ problem: tr("## Steps ไม่มีขั้นตอน", "## Steps has no step"), fix: tr("เขียนเป็น - [ ] ชื่อ · รายละเอียด", "write each as - [ ] name · detail") }] : []),
+    ...(lines.some((l) => l.part === "options") && !options.length ? [{ problem: tr("## Options ไม่มีตัวเลือก", "## Options has no option"), fix: tr("เขียนเป็น - [ ] ชื่อ · ได้อะไรเสียอะไร · ภาพ.png", "write each as - [ ] name · what it gives and costs · picture.png") }] : []),
+    ...(options.filter((o) => o.state === "done").length > 1 ? [{ problem: tr("## Options ถูกเลือกมากกว่าหนึ่งอัน", "more than one option is picked"), fix: tr("เหลือ [x] ไว้อันเดียว ถ้าผสมกันให้เขียนเป็นตัวเลือกใหม่", "leave one [x]; write a mix as an option of its own") }] : []),
+    ...missing.map((name) => ({ problem: tr(`ไม่มีไฟล์ ${name} ในโฟลเดอร์ของโน้ต`, `there is no ${name} in the note's folder`), fix: tr("ใส่ไฟล์ในโฟลเดอร์ชื่อเดียวกับโน้ต แก้ชื่อ หรือถ้าไม่ใช่ชื่อไฟล์ให้จบบรรทัดด้วยคำอื่น", "put it in the folder named after the note, correct the name, or end the line with another word if it is not a file"), canWait: true as const })),
     ...undated.map((l) => ({ problem: tr(`บรรทัดใน ## Story ไม่มีวันที่จริง: ${l.text.slice(0, 80)}`, `a line in ## Story has no real date: ${l.text.slice(0, 80)}`), fix: tr("เขียนเป็น - YYYY-MM-DD เกิดอะไรขึ้น · ใคร", "write it as - YYYY-MM-DD what happened · who") })),
-    ...under.map((l) => ({ problem: tr(`บรรทัดย่อหน้าใน ## Steps หรือ ## Story จะหลุดจากข้อของมัน: ${l.text.trim().slice(0, 80)}`, `an indented line in ## Steps or ## Story comes loose from its item: ${l.text.trim().slice(0, 80)}`), fix: tr("เขียนแต่ละข้อให้จบในบรรทัดเดียว", "keep each item on one line") })),
+    ...under.map((l) => ({ problem: tr(`บรรทัดย่อหน้าใน ## Options, ## Steps หรือ ## Story จะหลุดจากข้อของมัน: ${l.text.trim().slice(0, 80)}`, `an indented line in ## Options, ## Steps or ## Story comes loose from its item: ${l.text.trim().slice(0, 80)}`), fix: tr("เขียนแต่ละข้อให้จบในบรรทัดเดียว", "keep each item on one line") })),
     ...lost.map((file) => ({ problem: tr(`ไม่มีโน้ต notes/${file}`, `there is no notes/${file}`), fix: tr("แก้ชื่อให้ตรงกับไฟล์จริง หรือเขียนโน้ตนั้น", "name the note that exists, or write it"), canWait: true as const })),
     ...(meta.success && meta.data.status === "done" && open.length
       ? [{ problem: tr(`status เป็น done แต่ยังมีขั้นตอนค้าง ${open.length} ข้อ`, `status is done with ${open.length} open steps`), fix: tr("ติ๊ก [x], ตัดออกด้วย - [ ] ~~ชื่อ~~ หรือเปิดโน้ตต่อ", "tick them, cut them with - [ ] ~~name~~, or reopen the note") }]
@@ -93,9 +99,21 @@ export const isNote = (file: string): boolean => existsSync(join(NOTES_DIR, file
 
 export const saidOf = (file: string, faults: NoteFault[]): string => [`notes/${file}`, ...faults.map((f) => `- ${f.problem} → ${f.fix}`)].join("\n");
 
+export function hasFileOf(file: string): (name: string) => boolean {
+  let names: Set<string> | null = null;
+  const list = (folder: string): string[] => {
+    try {
+      return readdirSync(folder, { recursive: true, encoding: "utf8" }).map((n) => n.replaceAll("\\", "/")).filter((n) => !n.split("/").some((p) => p.startsWith(".") || p === "node_modules"));
+    } catch {
+      return [];
+    }
+  };
+  return (name) => (names ??= new Set(list(join(NOTES_DIR, file.replace(/\.md$/, ""))))).has(ownName(name, file));
+}
+
 export const faultsIn = (files: string[]): { file: string; faults: NoteFault[] }[] =>
   files.filter(isNote).flatMap((file) => {
-    const faults = checkNote(readFileSync(join(NOTES_DIR, file), "utf8"), isNote);
+    const faults = checkNote(readFileSync(join(NOTES_DIR, file), "utf8"), isNote, hasFileOf(file));
     return faults.length ? [{ file, faults }] : [];
   });
 

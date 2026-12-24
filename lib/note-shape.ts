@@ -2,25 +2,28 @@ export type StepState = "done" | "open" | "cut";
 export type NoteStep = { name: string; detail: string; state: StepState; line: string };
 export type StageMark = { kind: "on" | "checked"; stage: string };
 export type StoryLine = { date: string; what: string; by: string; mark: StageMark | null; commits: string[] };
-export type NoteShape = { lead: string; steps: NoteStep[]; story: StoryLine[]; rest: string };
+export type NoteOption = { name: string; detail: string; picture: string | null; state: StepState };
+export type NoteShape = { lead: string; options: NoteOption[]; steps: NoteStep[]; story: StoryLine[]; rest: string };
 
-type Part = "steps" | "story";
+const PARTS = ["options", "steps", "story"] as const;
+type Part = (typeof PARTS)[number];
 type Line = { at: number; text: string; part: Part | null };
 
 const LEAD_MAX = 240;
 const HEADING = /^#{1,2}\s/;
-const PART = /^##\s+(steps|story)\s*$/i;
+const PART = /^##\s+(options|steps|story)\s*$/i;
 const FENCE = /^ {0,3}(`{3,}(?!.*`)|~{3,})/;
 const STEP = /^[-*]\s+\[([ xX])\]\s+(.+)$/;
 const EVENT = /^[-*]\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/;
 const NOT_PROSE = /^(\s|[-*+>|#`~]|\d+[.)]\s|!\[|<|=+\s*$)/;
 const COMMIT = /^(?=.*\d)(?=.*[a-f])[0-9a-f]{7,40}$/;
 const MARK = /^(on|checked) (\S.*)$/;
+const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg|mp4|mov|webm)$/i;
 const DOT = " · ";
 
 const partOf = (heading: string): Part | null => {
   const name = heading.match(PART)?.[1]?.toLowerCase();
-  return name === "steps" || name === "story" ? name : null;
+  return PARTS.find((p) => p === name) ?? null;
 };
 
 export const isDate = (text: string): boolean => {
@@ -52,6 +55,26 @@ export function stepOf(text: string): NoteStep | null {
   const [first = "", ...more] = m[2]!.trim().split(DOT);
   const cut = first.match(/^~~(.+)~~$/)?.[1];
   return { name: cut ?? first, detail: more.join(DOT), state: cut ? "cut" : m[1] === " " ? "open" : "done", line: text };
+}
+
+export function optionOf(text: string): NoteOption | null {
+  const step = stepOf(text);
+  if (!step) return null;
+  const said = step.detail.split(DOT);
+  const picture = PICTURE.test(said.at(-1)!) ? said.pop()! : null;
+  return { name: step.name, detail: said.join(DOT), picture, state: step.state };
+}
+
+export function ownName(named: string, note: string): string {
+  const stem = note.replace(/\.md$/, "");
+  const path = (() => {
+    try {
+      return decodeURI(named);
+    } catch {
+      return named;
+    }
+  })().replace(/^(\.\/)?(notes\/)?/, "");
+  return path.startsWith(`${stem}/`) ? path.slice(stem.length + 1) : path;
 }
 
 export function flipStep(text: string, at: number, line: string): string | null {
@@ -89,6 +112,7 @@ export function readShape(body: string): NoteShape {
       taken.add(l.at);
       return [found];
     });
+  const options = take("options", optionOf);
   const steps = take("steps", stepOf);
   const story = take("story", eventOf).sort((a, b) => b.date.localeCompare(a.date));
 
@@ -106,5 +130,5 @@ export function readShape(body: string): NoteShape {
   const isLead = opening.length > 0 && lead.length <= LEAD_MAX && opening.every((l) => !NOT_PROSE.test(l.text));
   if (isLead) for (const l of opening) taken.add(l.at);
 
-  return { lead: isLead ? lead : "", steps, story, rest: lines.filter((l) => !taken.has(l.at)).map((l) => l.text).join("\n").trim() };
+  return { lead: isLead ? lead : "", options, steps, story, rest: lines.filter((l) => !taken.has(l.at)).map((l) => l.text).join("\n").trim() };
 }

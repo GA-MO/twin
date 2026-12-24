@@ -4,7 +4,7 @@ import { bodyOf, checkNote } from "../lib/notes.ts";
 
 const head = (more = "", kind = "todo", status = "open") => `---\nkind: ${kind}\nstatus: ${status}\n${more}---\n# Title\n\n`;
 const known = (file: string) => file === "2026-01-01-here.md";
-const faults = (text: string) => checkNote(text, known).map((f) => f.problem);
+const faults = (text: string) => checkNote(text, known, (name) => name === "a.png").map((f) => f.problem);
 
 test("a note is read as its first words, its steps, what happened newest first, and everything else untouched", () => {
   const shape = readShape(bodyOf(`${head()}The bill is out,\nthe money is not in.
@@ -39,12 +39,12 @@ Two words about the bank.
 
 test("nothing is taken out of a note that has none of the parts, and code is never read as one", () => {
   const plain = "- a list first\n\n## Plan\n\n1. one";
-  expect(readShape(plain)).toEqual({ lead: "", steps: [], story: [], rest: plain });
+  expect(readShape(plain)).toEqual({ lead: "", options: [], steps: [], story: [], rest: plain });
   const fenced = "```md\n## Steps\n- [x] an example\n```\n\n## Story of the harbor\n- 2026-01-01 not ours";
-  expect(readShape(fenced)).toEqual({ lead: "", steps: [], story: [], rest: fenced });
-  expect(readShape("")).toEqual({ lead: "", steps: [], story: [], rest: "" });
+  expect(readShape(fenced)).toEqual({ lead: "", options: [], steps: [], story: [], rest: fenced });
+  expect(readShape("")).toEqual({ lead: "", options: [], steps: [], story: [], rest: "" });
   const long = "word ".repeat(80).trim();
-  expect(readShape(long)).toEqual({ lead: "", steps: [], story: [], rest: long });
+  expect(readShape(long)).toEqual({ lead: "", options: [], steps: [], story: [], rest: long });
   expect(readShape("## Story\n").rest).toBe("");
 });
 
@@ -96,4 +96,26 @@ test("a note names the one that replaced it by its file, and that note has to be
   expect(faults(head("replaced: notes/2026-01-01-here.md\n"))).toEqual([]);
   expect(faults(head("replaced: 2026-01-02-gone.md\n"))).toHaveLength(1);
   expect(faults(head("replaced: the new one\n"))[0]).toStartWith("replaced: ");
+});
+
+test("options are read with their picture and the one that was picked, and never as steps", () => {
+  const shape = readShape("Pick one.\n\n## Options\n- [x] A · floats · light · a.png\n- [ ] B · pushes the page\n- [ ] ~~C~~ · too slow · c.mp4\n\n## Steps\n- [ ] Build it");
+  expect(shape.options).toEqual([
+    { name: "A", detail: "floats · light", picture: "a.png", state: "done" },
+    { name: "B", detail: "pushes the page", picture: null, state: "open" },
+    { name: "C", detail: "too slow", picture: "c.mp4", state: "cut" },
+  ]);
+  expect(shape.steps).toHaveLength(1);
+  expect(shape.rest).toBe("");
+  expect(readShape("## Options\n- [ ] a.png").options[0]).toMatchObject({ name: "a.png", picture: null });
+});
+
+test("the check wants an option, one pick at most and the pictures it names", () => {
+  const options = (...lines: string[]) => faults(`${head()}## Options\n${lines.join("\n")}\n`);
+  expect(options("- [x] A · light · a.png", "- [ ] B")).toEqual([]);
+  expect(options("A or B")).toHaveLength(1);
+  expect(options("- [x] A", "- [x] B")).toHaveLength(1);
+  expect(options("- [ ] A · gone.png")).toHaveLength(1);
+  expect(options("- [ ] A · gone.mp4", "- [x] B · gone.png")).toEqual([]);
+  expect(faults(`${head("", "decision", "done")}## Options\n- [ ] A\n`)).toEqual([]);
 });

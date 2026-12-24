@@ -1,6 +1,6 @@
 # Notes: one shape for every kind of work
 
-ค้าง: Phase 3 (ตัวเลือกเทียบกัน และ diagram หลังดูภาพเทียบ) รอเจ้าของสั่งเริ่ม · Phase 1 และ 2 เสร็จ 24 ธ.ค.
+ค้าง: diagram ใน Phase 3 รอเจ้าของเลือกจากภาพเทียบ · Phase 1, 2 และตัวเลือกเทียบกัน เสร็จ 24 ธ.ค.
 
 Owner, 24 Dec: "note มันควรทำได้มากกว่าเก็บเฉยๆไหมอะไรจะมีประโยชน์กับ ai และ คนก็ดูง่ายด้วย" → "ต้องออกแบบ note ให้ใช้ได้หลายๆงานไม่ใช่แค่ coding" → "ใส่ plan".
 
@@ -128,6 +128,10 @@ Done when each part works on a real note, a commit known to be in uat and not in
 Size: ใหญ่. Links and files in one run, ticking and stages in a second.
 
 ## Phase 3: diagrams and options
+
+Options were built 24 Dec, as `- [ ] name · what it gives and costs · picture.png`, with `[x]` on the pick.
+
+The diagram spike was drawn the same day: three real flows, one straight, one with branches, one that loops back, from the same text both ways. Drawn by the page they are 13 to 40% shorter (607 against 1,004 px for the one with branches) and use the page's own type. In Mermaid's picture the page's fonts cannot load, and Thai tone marks touch the line above in a box of two lines. Our reader and the layout library come to 66 KB in the page. What is lost is every kind of diagram that is not a flowchart, which would stay as text. The owner picks before anything is built.
 
 - **Options.** `## Options` with one picture and one line each. Before a pick each has a button that opens Claude with the choice; the agent writes the pick into Story and the page marks it.
 - **Diagrams.** Written as a `mermaid` block, the form agents already write. What draws it is decided by a still first, since the obvious answer costs a lot:

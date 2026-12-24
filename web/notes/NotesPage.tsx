@@ -138,7 +138,7 @@ function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob
     const file = index ? media[Number(index)] : undefined;
     if (file) view(file.name);
   };
-  const whole = got.state === "ready" && (got.data.html.trim() || media.length > 0 || got.data.more > 0 || got.data.docs.length > 0) && (
+  const whole = got.state === "ready" && (got.data.html.trim() || media.some((m) => !m.isPlaced) || got.data.more > 0 || got.data.docs.length > 0) && (
     <>
       <Gallery note={row.file} media={media.filter((m) => !m.isPlaced)} more={got.data.more} onOpen={view} />
       {got.data.html.trim() && <div className="prose" dangerouslySetInnerHTML={{ __html: got.data.html }} />}
@@ -165,7 +165,7 @@ function Reading({ row, rowOf, jobs, now, isFound, isBusy, onMove, onFlip, onJob
       {got.state === "ready" && (
         <NoteLinks rowOf={rowOf} now={now}>
           <div onClick={openNamed}>
-            {got.data.parts && <Parts note={row} parts={got.data.parts} now={now} onFlip={onFlip} />}
+            {got.data.parts && <Parts note={row} parts={got.data.parts} media={media} now={now} onOpen={view} onFlip={onFlip} />}
             {got.data.parts && whole ? (
               <details className="whole" open={isWhole || isFound} onToggle={(e) => setWhole(e.currentTarget.open)}>
                 <summary className="btn">Read the whole note</summary>

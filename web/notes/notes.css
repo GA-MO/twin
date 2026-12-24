@@ -89,6 +89,19 @@ input.tick:active{scale:.88}
 .trail div>b{font-size:15px;line-height:23px;font-weight:600}
 .trail div>em{font-style:normal;font-size:13px;line-height:20px;color:var(--mut)}
 .trail .open div>b{color:var(--mut)}
+.options{display:grid;gap:16px;margin-top:26px}
+.of-2{grid-template-columns:repeat(2,minmax(0,1fr))}.of-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.options li{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.options .clip{width:100%;aspect-ratio:16/10;margin-bottom:12px}
+.options .clip :is(img,video){object-fit:contain}
+.options .caption{display:none}
+.options b{font-size:15px;line-height:23px;font-weight:600}
+.options b>em{margin-left:9px;font-style:normal;font-weight:400;font-size:13px;color:var(--mut)}
+.options p{margin:3px 0 14px;font-size:13.5px;line-height:21px;color:var(--mut)}
+.options .btn{margin-top:auto;color:var(--fore)}
+.options .passed :is(.clip,b,p){opacity:.55}
+.options .chosen .clip{outline:2px solid var(--live);outline-offset:3px}
+.options .chosen b>em{color:var(--live)}
 .route .trail{margin:24px -14px 0}
 .route .trail li{padding:0}
 .route button{display:grid;align-content:start;width:100%;height:100%;padding:12px 14px;border-radius:14px;transition:background .15s}
@@ -267,6 +280,7 @@ input.tick:active{scale:.88}
   .trail .tick{margin:3px 0 0}
   .trail li:not(:last-child)::after{inset:27px auto -15px 8px;width:2px;height:auto}
   .nr .reached{max-width:104px}
+  .options{grid-template-columns:minmax(0,1fr)}
   .route .trail{gap:0;margin:16px -12px 0}
   .route .trail li{display:block}
   .route button{display:grid;grid-template-columns:18px minmax(0,1fr);gap:0 14px;align-items:center;padding:11px 12px}

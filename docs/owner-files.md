@@ -21,6 +21,10 @@ replaced: <optional, the file name of the note that took its place>
 
 <one short sentence: where it stands>
 
+## Options
+- [ ] <name> · <what it gives and costs> · <picture or video in the note's folder>
+- [x] <the one that was picked>
+
 ## Steps
 - [x] <done> · <when, or a detail>
 - [ ] <not done yet>
@@ -36,21 +40,22 @@ Everything after the title is optional, and a note with none of it is shown as p
 |---|---|
 | a payment, an email, a client's answer | `waiting`, `next`, two or three steps |
 | a series, a list of projects or fixes | Steps, one line each; six or more, long ones, or a cut one show as a bar with a count |
-| a choice between designs | the pictures in the note's folder and a line for each in the text, with no other part, so the pictures show first |
+| a choice between designs | Options, `waiting: owner` until one is picked, the pick in Story |
 | a rule, a decision, a fact | the text alone |
 
 - `waiting: owner` means the owner has to do something. Take the line out when it stops being true.
 - `next` is a button on the page. It opens Claude with this note and those words, so write what a press should do: "Draft a reminder", not "Reminder".
 - The first paragraph shows beside `waiting` when it is up to 240 characters.
-- `## Steps` and `## Story` keep these English names; the lines under them are in the owner's language. Story is newest first, so a new line goes on top. Each step and each Story line stays on one line of the file.
+- `## Options`, `## Steps` and `## Story` keep these English names; the lines under them are in the owner's language. Story is newest first, so a new line goes on top. Each option, step and Story line stays on one line of the file.
 - `replaced` is for a decision or a plan that no longer holds. The page says so on top and wherever the note is linked, so nobody works from the old one.
 - Name another note as `notes/<file>.md`: the page shows its title and a preview, and lists on that note who mentions it.
 - `![caption](file.png)` shows a picture from the note's own folder where it is written. HTML and PDF files in the folder open in a new tab, an HTML file without its scripts, and a CSV shows as a table of up to 200 rows.
 - A commit at the end of a Story line, seven characters or more, shows how far the work has gone: the page looks for it in the branches of the note's project. When the first seven are all digits, write more of it, since a plain number is read as an amount. `· checked UAT` before the commit, or on a line above it, says somebody saw it work on that stage, and `· on UAT` says it is there when no branch can tell.
 - The stages of a project come from its branches: develop, the test branches, then main. When its real route is another one, write it in `profile/stages.json`: `{ "<project>": [{ "name": "UAT", "branch": "uat" }, { "name": "Production", "branch": "release-*" }] }`, in order. A stage with no `branch` is reached by Story lines alone.
+- `## Options` shows the choices side by side. Until one has `[x]`, each has a button that opens Claude with the pick. The agent then ticks it, writes it in Story and corrects `waiting`. A mix of two is an option of its own; `- [ ] ~~name~~` is one that was ruled out.
 - Keep a part only when it says something. An idea nobody started has no steps.
 
-A hook (`bun twin.ts note-check`) reads each note after it is written and hands back what is wrong: an unknown field, `waiting` with no real date, Steps with no box, a Story line with no date, an item that runs over two lines, a link to a note that is not there, or `status: done` with a step still open. A note written some other way is checked by the brief while it is open.
+A hook (`bun twin.ts note-check`) reads each note after it is written and hands back what is wrong: an unknown field, `waiting` with no real date, Options or Steps with no box, two picks, a picture that is not in the folder while the choice is open, a Story line with no date, an item that runs over two lines, a link to a note that is not there, or `status: done` with a step still open. A note written some other way is checked by the brief while it is open.
 
 Attachments (screenshots, recordings, exports) go in `notes/<YYYY-MM-DD>-<slug>/`, the folder named after the note that uses them; a folder with no note of that name shows in the brief, and closing a run that named it writes that note (kind fact, status done, the runs and notes that use it). `จำไว้ว่า…` → `kind: fact`; `ตัดสินใจแล้วว่า…` → `kind: decision`; `เตือน/ต้องทำ…` → `kind: todo`.
 

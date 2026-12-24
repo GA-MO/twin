@@ -11,8 +11,9 @@ export type NoteState = "open" | "kept" | "closed";
 const KEPT: readonly NoteKind[] = ["fact", "decision"];
 const isRunning = (s: NoteStatus) => s !== "done" && s !== "dropped";
 
-export function stateOf({ kind, status, due }: NoteRow): NoteState {
-  if (KEPT.includes(kind) && !due && status !== "dropped") return "kept";
+export function stateOf({ kind, status, due, waiting }: NoteRow): NoteState {
+  const isWaiting = waiting !== null && isRunning(status);
+  if (KEPT.includes(kind) && !due && !isWaiting && status !== "dropped") return "kept";
   return isRunning(status) ? "open" : "closed";
 }
 const isOpen = (n: NoteRow) => stateOf(n) === "open";

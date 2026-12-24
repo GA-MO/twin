@@ -2,7 +2,7 @@ import type { Action } from "../decisions.ts";
 import type { ROUTES } from "../fixes.ts";
 import type { Word } from "../ledger.ts";
 import type { FaceLook } from "../looks.ts";
-import type { NoteStep, StoryLine } from "../note-shape.ts";
+import type { NoteOption, NoteStep, StoryLine } from "../note-shape.ts";
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
 
@@ -96,7 +96,9 @@ export type NoteRow = { file: string; title: string; kind: NoteKind; status: Not
 
 export type NotesData = { today: string; notes: NoteRow[]; jobs: { note: string; job: Job }[]; problems: { file: string; problem: string }[] };
 
-export type NoteParts = { lead: string; next: string | null; steps: NoteStep[]; story: StoryLine[] };
+export type NoteOptionRow = NoteOption & { label: string; title: string };
+
+export type NoteParts = { lead: string; next: string | null; options: NoteOptionRow[]; steps: NoteStep[]; story: StoryLine[] };
 
 export type NoteDetail = { note: NoteRow; source: string | null; parts: NoteParts | null; html: string; media: Media[]; more: number; docs: Doc[]; mentions: string[] };
 

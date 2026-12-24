@@ -765,6 +765,12 @@ test("a move takes only the notes it fits, and undo puts each one back to what i
   expect([saidOf("done", 1), saidOf("drop", 3)]).toEqual(["1 note done", "3 notes dropped"]);
 });
 
+test("a decision that still waits for somebody is open, and is kept once it does not", () => {
+  const waiting = { who: "owner", since: "2026-03-08" };
+  expect(groups([row({ kind: "decision", waiting })], null).recent).toHaveLength(1);
+  expect(groups([row({ kind: "decision" }), row({ kind: "decision", status: "done", waiting })], null)).toEqual({ due: [], recent: [], kept: [], closed: [] });
+});
+
 test("a note says who it waits for and for how long, only while it is open", () => {
   const wait = (who: string, since: string, over: Partial<NoteRow> = {}) => waitOf(row({ waiting: { who, since }, ...over }), NOON);
   expect(wait("Client", "2026-03-08")).toEqual({ who: "Client", days: 2 });

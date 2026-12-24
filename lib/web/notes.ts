@@ -1,12 +1,12 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { bodyOf, type Note, NOTES_DIR, readNotes } from "../notes.ts";
-import { readShape } from "../note-shape.ts";
-import { type Attached, toHtml, toInline } from "./markdown.ts";
+import { type NoteOption, ownName, readShape } from "../note-shape.ts";
+import { type Attached, toHtml, toInline, toPlain } from "./markdown.ts";
 import { attachedTo, mediaOf } from "./media.ts";
 import type { OpenRun } from "./read.ts";
 import type { StagesReader } from "./stages.ts";
-import type { NoteDetail, NoteParts, NoteRow, NotesData, NoteStages, SearchHit } from "./types.ts";
+import type { NoteDetail, NoteOptionRow, NoteParts, NoteRow, NotesData, NoteStages, SearchHit } from "./types.ts";
 
 const HITS = 60;
 const SNIPPET = 160;
@@ -47,16 +47,23 @@ export function noteDetail(file: string): NoteDetail | null {
   const note = notes.find((n) => n.file === file);
   if (!note) return null;
   const body = bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"));
-  const { media, more, docs } = mediaOf(file, body);
+  const { lead, options, steps, story, rest } = readShape(body);
+  const pictureOf = (o: NoteOption) => (o.picture === null ? null : ownName(o.picture, file));
+  const { media, more, docs } = mediaOf(file, body, options.flatMap((o) => pictureOf(o) ?? []));
+  const optionRow = (o: NoteOption): NoteOptionRow => {
+    const picture = media.find((m) => m.name === pictureOf(o))?.name ?? null;
+    const name = said(o.name);
+    return { ...o, picture, label: o.name, title: toPlain(name), name, detail: said(o.picture !== null && picture === null ? [o.detail, o.picture].filter(Boolean).join(" · ") : o.detail) };
+  };
   const titles = new Map(notes.map((n) => [n.file, n.title]));
   const attached: Attached = { note: file, names: media.map((m) => m.name), media, docs, titleOf: (f) => titles.get(f) ?? null };
-  const { lead, steps, story, rest } = readShape(body);
   const said = (text: string) => toInline(text, attached);
   const parts: NoteParts | null =
-    note.waiting || note.next || steps.length || story.length
+    note.waiting || note.next || options.length || steps.length || story.length
       ? {
           lead: said(lead),
           next: note.next ?? null,
+          options: options.map(optionRow),
           steps: steps.map((s) => ({ ...s, name: said(s.name), detail: said(s.detail) })),
           story: story.map((e) => ({ ...e, what: said(e.what), by: said(e.by) })),
         }

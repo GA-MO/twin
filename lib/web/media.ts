@@ -1,6 +1,7 @@
 import { type Dirent, lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, relative, sep } from "node:path";
+import { ownName } from "../note-shape.ts";
 import { NOTES_DIR } from "../notes.ts";
 import { SECURITY_HEADERS } from "./guard.ts";
 import { readSheet } from "./sheet.ts";
@@ -93,23 +94,11 @@ export function namesIn(text: string, names: string[], note: string): RegExp | n
 
 const PLACED = /!\[[^\]\n]*\]\(<?([^)>\n]+?)>?\)/g;
 
-export function ownName(named: string, note: string): string {
-  const stem = note.replace(/\.md$/, "");
-  const path = (() => {
-    try {
-      return decodeURI(named);
-    } catch {
-      return named;
-    }
-  })().replace(/^(\.\/)?(notes\/)?/, "");
-  return path.startsWith(`${stem}/`) ? path.slice(stem.length + 1) : path;
-}
-
-export function mediaOf(note: string, body: string): { media: Media[]; more: number; docs: Doc[] } {
+export function mediaOf(note: string, body: string, pictures: string[] = []): { media: Media[]; more: number; docs: Doc[] } {
   const files = filesIn(folderOf(note)).sort((a, b) => byName(a.name, b.name));
   const nested = files.filter((f) => !isTop(f));
   const pattern = namesIn(body, nested.map((f) => f.name), note);
-  const placed = new Set([...body.matchAll(PLACED)].map((m) => ownName(m[1]!, note)));
+  const placed = new Set([...[...body.matchAll(PLACED)].map((m) => ownName(m[1]!, note)), ...pictures]);
   const said = new Set([...(pattern ? [...body.matchAll(pattern)].map((m) => m[1]!) : []), ...placed]);
   const shown = [...files.filter(isTop), ...nested.filter((f) => said.has(f.name))];
   const media = mediaIn(shown).map((m) => ({ ...m, isPlaced: placed.has(m.name) }));

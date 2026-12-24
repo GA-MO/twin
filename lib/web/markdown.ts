@@ -1,4 +1,5 @@
-import { namesIn, ownName } from "./media.ts";
+import { ownName } from "../note-shape.ts";
+import { namesIn } from "./media.ts";
 import type { Doc, Media } from "./types.ts";
 import { fileUrl } from "./urls.ts";
 
@@ -101,6 +102,8 @@ export function toHtml(markdown: string, attached: Attached | null = null): stri
     .transform(raw);
   return attached ? linkNames(html, attached) : html;
 }
+
+export const toPlain = (html: string): string => plain(html.replace(/<[^>]*>/g, ""));
 
 export function toInline(text: string, attached: Attached | null = null): string {
   const inside = text && toHtml(text, attached).trim().match(/^<p>((?:(?!<\/?p>)[\s\S])*)<\/p>$/)?.[1];

@@ -94,3 +94,14 @@ test("a note written wrong is handed back to the agent that wrote it, however it
   sb.twin(["sync", "notes"]);
   expect(readFileSync(join(sb.repo, "state/brief/notes.json"), "utf8")).toContain("## Steps ไม่มีขั้นตอน");
 });
+
+test("a picture an option names is looked for by its exact name in the note's own folder, for as long as the choice is open", () => {
+  for (const f of ["2026-11-08-door/blue.png", "2026-11-08-door/old/red.png", "2026-11-08-door/.hid.png", "2026-11-09-else/else.png"]) sb.write(`notes/${f}`, "x");
+  const wrong = (picture: string, more = "") => {
+    sb.write("notes/2026-11-08-door.md", `---\nkind: decision\n---\n# Door\n\n## Options\n- [ ] A · ${picture}\n${more}`);
+    return sb.twin(["note-check"], JSON.stringify({ tool_input: { file_path: join(sb.repo, "notes/2026-11-08-door.md") } })).out.includes("2026-11-08-door.md");
+  };
+  for (const picture of ["blue.png", "./blue.png", "old/red.png", "notes/2026-11-08-door/blue.png"]) expect([picture, wrong(picture)]).toEqual([picture, false]);
+  for (const picture of ["Blue.PNG", ".hid.png", "../2026-11-09-else/else.png", "gone.png"]) expect([picture, wrong(picture)]).toEqual([picture, true]);
+  expect(wrong("gone.png", "- [x] B\n")).toBe(false);
+});
