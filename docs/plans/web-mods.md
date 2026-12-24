@@ -2,7 +2,7 @@
 
 สร้างครบทั้งแผนแล้วบน branch `claude/web-mods-266e0a` · ค้าง: เจ้าของลองใช้ แล้วสั่งออกรุ่น
 
-Owner, 24 Dec: "คนทำ mods ก็จะไปสั่ง twin ของตัวเองทำอยู่ดีแค่ต้องประมาณว่า update แล้ว mods ที่ทำไว้ต้องไม่พัง" → "แบบนี้ก็ไม่อิสระสิในการสร้าง card" → "แบบนี้ทุกอย่างใน engine ก็ส่งออกไปได้จะได้ custom ได้เยอะ" → "ทำทั้งทีเอาเต็มระบบไม่ต้องแยกรุ่น" → "สร้าง page custom เองยังได้เลย engine ควรมี event ให้ด้วยเพื่อตอบโต้กับ mods หรือ trigger บางอย่างจาก custom page/widget ได้เลย" → "ถ้าทำ page ได้แบบนี้ไม่ต้องมี widget เลยดีกว่าไหม" → "แก้ plan ตัด widget ออก แล้วเพิ่ม sources เลย".
+Owner, 24 Dec: "คนทำ mods ก็จะไปสั่ง twin ของตัวเองทำอยู่ดีแค่ต้องประมาณว่า update แล้ว mods ที่ทำไว้ต้องไม่พัง" → "แบบนี้ก็ไม่อิสระสิในการสร้าง card" → "แบบนี้ทุกอย่างใน engine ก็ส่งออกไปได้จะได้ custom ได้เยอะ" → "ทำทั้งทีเอาเต็มระบบไม่ต้องแยกรุ่น" → "สร้าง page custom เองยังได้เลย engine ควรมี event ให้ด้วยเพื่อตอบโต้กับ mods หรือ trigger บางอย่างจาก custom page/widget ได้เลย" → "ถ้าทำ page ได้แบบนี้ไม่ต้องมี widget เลยดีกว่าไหม" → "แก้ plan ตัด widget ออก แล้วเพิ่ม sources เลย" → "ถ้าผมอยากให้ agent หาข่าวที่ไม่มี web ให้ไปค้นตายตัวได้ไหมมีแค่สิ่งที่อยากได้" → "เพิ่มเลย" → "เพิ่มทั้ง 3 ข้อเข้า plan เลย" (memory, point to edit, going back).
 
 An owner asks their own twin for a mod in chat. The twin writes files under `profile/`, and the page shows them. The engine is changed once, here; after that no mod touches engine code. An update must not break a mod.
 
@@ -13,6 +13,8 @@ An owner asks their own twin for a mod in chat. The twin writes files under `pro
 | Who makes a mod | the owner's own twin, on request | owner |
 | What they make | whole pages, each with its own tab | owner |
 | How free is a page | any HTML, CSS and JavaScript, inside its own frame | owner |
+| Where a page's data comes from | engine data, code that fetches it, or Claude looking for it from a wish in words | owner |
+| A page remembers, can be changed by pointing at it, and can be taken back to an earlier day | yes, all three | owner |
 | Widgets | out: a page does all of it, and several things to watch are one page with several sources. They can be added later without breaking a page | owner |
 | A mod that fails after an update | the update stays, only that mod pauses, with a Fix button | owner |
 | How much engine data | everything the page can show, except the list under "Never" | owner |
@@ -29,6 +31,8 @@ An owner asks their own twin for a mod in chat. The twin writes files under `pro
 - An owner's collector shows on the page as a name and a status on Profile. Nothing it found is shown.
 - The rule "import only `lib/command.ts` and `lib/collector.ts`" is prose. This owner's own files break it in six places, because there was no allowed way to read engine data.
 - `update` never tries the owner's files on the new code.
+- A page in the frame has no `localStorage`: the same wall that keeps it from the engine's page takes its memory away.
+- The backup keeps `profile/` every hour and can save here on demand with a reason (`withSave` in `lib/backup.ts`); `lib/versions.ts` lists, compares and restores, for the identity files only.
 - `lib/web/types.ts`, the shapes the page uses, changed in 12 commits between 0.5.0 and 0.8.1. Those shapes cannot be the promise.
 - 221 colours are written outside `web/tokens.css` (239 with the characters' own).
 
@@ -42,6 +46,7 @@ An owner asks their own twin for a mod in chat. The twin writes files under `pro
 | Is an error inside a frame seen outside | Yes, with its message |
 | Can a page of several files (module, style, font, pictures) load inside the frame | Yes, from an address with a random key made at each server start; a guessed key gets 404 |
 | Can a press inside a custom page open the engine's own window, over the frame | Yes |
+| Can Claude find news from a wish alone, with no site named, and return set fields | Yes, one try with `claude -p` on Sonnet and only WebSearch and WebFetch: 73 seconds, two items of at most five, each with a link and a date, and a note where a date could not be confirmed |
 
 Only Chrome was tried. Safari and Firefox are checked in step 3.
 
@@ -85,6 +90,7 @@ export default definePage({
   | `twin.when(event, fn)` | calls `fn` when something happens, see Events |
   | `twin.do(action, input)` | asks the engine to do something, see Actions; answers `done`, `declined` or `failed` with why |
   | `twin.send(name, data)` | sends `my:<name>` to the owner's other pages |
+  | `twin.store` | what the page remembers: `get(key)`, `set(key, value)`, `remove(key)`, `on(fn)`, see Memory |
   | `twin.path` | the place inside the page, kept in the address (`/my/<name>/…`), so Back and a reload work |
   | `var(--twin-…)` | the engine's colours and fonts, for a page that wants to match |
 
@@ -92,6 +98,55 @@ export default definePage({
 - Files beside `index.html` are served to the frame only, under `/mod/<key>/<name>/`. The key is random and new at each server start, because the frame has no origin of its own and those files must be readable without one; without the key any website could read them. `page.ts` is never served.
 - Tabs: the five of the engine, then the owner's pages in the order of `profile/pages/order.json`, which the twin changes on request. What does not fit goes under More, on a phone from the fifth on.
 - Asking for one more thing to watch ("add the gold price to Home") changes a page that is there. The skill looks for a page that fits before it makes a new one, so tabs do not pile up.
+
+#### A source that looks for it: `ask`
+
+```ts
+sources: {
+  cafes: {
+    everyMinutes: 1440,
+    ask: "New cafés in Bangkok worth a visit, at most five",
+    shape: z.object({ items: z.array(z.object({ title: z.string(), why: z.string(), url: z.url(), date: z.iso.date() })) }),
+  },
+}
+```
+
+A source has either `run` or `ask`. `ask` is what the owner wants, in their words, with no site named. `shape` is what the page draws. Everything else about a source holds here too: its own round, last good value, failing alone.
+
+- **It only searches and reads.** `claude -p` gets WebSearch and WebFetch and no other tool, no MCP server, no project, no settings and none of the owner's identity, in an empty folder. The request holds the wish, today's date, the rules below and what was shown before; never engine data. A site that hides an order in its text has nothing to take and nothing to act with.
+- **No source, no item.** `shape` must have a list of items with `url` and `date`; a page that would drop them is refused when it is checked. The rules in the request: open the page before naming it, say when something could not be confirmed, return an empty list before guessing. The answer is parsed with `shape`, and links that are not `http` or `https` are dropped.
+- **New things only.** The links and titles shown in the last 30 days go with the request and are taken out of the answer. An empty round keeps the last items on the page, with their age, and says when it last looked.
+- **Once a day unless told otherwise**, at most once an hour, one search at a time, three minutes each. `twin.do("source.refresh", { source })` looks again now, after a real press, and is refused while one is running.
+- Without `claude` on the computer the source is off and says how to turn it on, like a collector that needs it.
+- Two rounds of the same wish differ, and it can miss something real. When there is a site the owner trusts, `run` is faster and complete; the skill says so and may use both on one page.
+
+#### Memory
+
+`twin.store.set("water", 5)` is there after a reload, on another day and on the owner's other computers.
+
+- One JSON file per key, `profile/pages/<name>/store/<key>.json`, so two computers that changed different keys merge without a conflict. It is backed up like the rest of `profile/`.
+- `get` answers with the saved value or `undefined`. `on` hears a change made in another tab or by the page's own `on` handlers and actions, which read and write the same store.
+- A page reaches only its own store. Another page hears about it through `twin.send`.
+- No press is needed, because it changes nothing but the page. Writes are gathered for half a second, and one page holds up to 1 MB and 200 keys, 32 KB each; past that `set` fails and says so, and nothing is cut.
+- `set` answers once the file is written, never before, so a page can show that something was not saved.
+
+#### Changing a page by pointing at it
+
+Every page of the owner's has a small Edit button in the bar, drawn by the engine.
+
+- Pressing it lets the owner point: what is under the pointer gets an outline, a press picks it, Esc or Edit again ends it, and "The whole page" is always there. On a phone, a tap outlines and a second tap picks. While pointing, the page's own buttons do nothing.
+- Claude then opens with the message filled in: the page, what was picked (its words, its place in the page) and an empty line for the owner to write on, such as "too big". Nothing is sent by itself.
+- What was picked comes from inside the frame, where a news title may hold anything. It is cut to 200 characters, put in quotes, and named in the message as text from the page and not as a request.
+- The page reloads when its files change, and keeps its memory and its `twin.path`.
+
+#### Going back
+
+- Before a twin changes a page or a character it saves a version with the reason ("Home: bigger gold price"), through the save the identity versions use. The hourly backup catches what was changed any other way.
+- `bun twin.ts mod log <name>` lists the versions by date and reason, and `mod restore <name> <version>` puts the files back, saving the present ones first, so going back can itself be undone. The owner says it in words: "เอาหน้า Home เมื่อวานกลับมา".
+- What the page remembers is not taken back unless the owner asks for it: a page from yesterday keeps today's ticks. A restore names this in one line.
+- A page that was deleted comes back the same way.
+- The restored page is tried on the code of today before it is shown. One that no longer works says so, with Fix.
+- `lib/versions.ts` learns to keep more than the four identity files; there is no second store.
 
 ### Buttons: `profile/buttons.json`
 
@@ -134,8 +189,8 @@ A mod lists what it may do in `can`, as it lists data in `uses`. Profile shows e
 
 | Level | Actions | What happens |
 |---|---|---|
-| Free | `open` (a page, job, note or project), `toast`, `refresh`, `look.set`, `send` | at once |
-| Undo | `note.add`, `note.status`, `note.step`, `collector.run` | after a real press, with Undo where the page has it today |
+| Free | `open` (a page, job, note or project), `toast`, `refresh`, `look.set`, `send`, and the page's own `store` | at once |
+| Undo | `note.add`, `note.status`, `note.step`, `collector.run`, `source.refresh` | after a real press, with Undo where the page has it today |
 | Ask | `job.answer`, `job.approve`, `job.pick`, `code.push`, `update`, `chat.open` | the engine's own window says what will happen, in the engine's words, and the owner presses there |
 | Own | whatever is under `actions` in the mod's file | after a real press, in its own process; `confirm: true` puts it under Ask |
 
@@ -183,7 +238,7 @@ Disk, news, packages, meetings and repeats are only text on disk today. Their co
 
 ## Why an update does not break a mod
 
-1. **The surface is small and named.** `look.json`, `definePage`, the `twin` names, the names and fields of events and actions, `--twin-…`, `lib/open/`, `buttons.json`, the token names, `lib/command.ts`, `lib/collector.ts`. Fields may be added. None is removed, renamed or given another meaning.
+1. **The surface is small and named.** `look.json`, `definePage`, the `twin` names, the files in `store/`, the names and fields of events and actions, `--twin-…`, `lib/open/`, `buttons.json`, the token names, `lib/command.ts`, `lib/collector.ts`. Fields may be added. None is removed, renamed or given another meaning.
 2. **A release proves it.** `test/mods/<version>/` keeps one of each mod as written for that version, and nobody edits them later. `bun test` loads and draws all of them, and `bun run release` runs that test and stops when one fails.
 3. **A wrong import is said at once.** Loading a mod, a command or a collector lists imports from outside the surface, and the brief names file and line. It warns and does not block, since six such imports work today. Those that only want engine data move to `lib/open/` in this work.
 4. **`update` tries every mod on the new code** and says which paused and why. An error while drawing pauses the page too, with the message from inside. A failing source does not: it is marked in the data.
@@ -216,10 +271,10 @@ Known limits:
 
 1. **Surface.** `architect` first: `lib/open/`, `lib/page.ts`, `lib/mods.ts` (find, check, pause), events and actions as types, the `data` field on collectors. Characters open up in `lib/looks.ts` and the profile.
 2. **Characters**, with the drawing command.
-3. **Pages**: serving the frame and its files, engine data, sources, the tabs and their order, `twin.path`. Then Safari and Firefox.
+3. **Pages**: serving the frame and its files, engine data, sources of both kinds, the tabs and their order, `twin.path`, `twin.store`. Then Safari and Firefox.
 4. **Events**, open and closed.
 5. **Actions** and the engine's window, then the buttons, which are `chat.open` without a frame.
-6. **Update check, pause and Fix**, the kept mods, the import warning, the release gate.
+6. **Update check, pause and Fix**, the kept mods, the import warning, the release gate. **Edit** by pointing and **going back** come here, because both lean on Fix and on the check.
 7. **How a twin learns it**: `docs/owner-files.md`, a `mod` skill that makes a page or a character, looks at it at 375, 768 and 1280 with real and with empty data and fixes it before showing it, `docs/design.md`, the site in both languages.
 8. **Colours.**
 
@@ -235,6 +290,11 @@ Tabs have to fit a phone: `.nav` has five columns today. The still of More comes
 - Every name in the data table returns real data on this computer, and valid empty data on a fresh install with no collector on.
 - No secret, past message, interview answer or identity text is in any of it, tested with marked text planted in each.
 - A mod broken on purpose pauses alone, the others keep drawing, and Fix opens Claude with the error. The character comes back by itself once repaired.
+- An `ask` source with no site named returns real items whose links open, twice on two rounds with nothing repeated. A wish nobody can meet returns an empty list. A test page that orders Claude to read a file or call the API gets nothing, and marked text planted in the identity and in `profile/` never appears in the request.
+- A tick made on a page is there after a reload, after a server restart and on a second computer after both sync. Two computers that changed different keys lose nothing. A full store refuses and says so.
+- Another page's store, and a key such as `../x`, are refused.
+- Edit on a real page: point, pick, and Claude opens with the page, the words picked and a place to write, at 375 and 1280. Picked text that reads like an order arrives in quotes.
+- A page changed three times goes back to the first version and forward again, byte for byte, and keeps its memory both times. A deleted page comes back.
 - One source broken on purpose: the page shows its last value and since when, and the other source goes on by its own round.
 - A renamed field in `lib/open/` makes `bun run release` stop.
 - An open page that does nothing costs close to no CPU, and ten pages in the tabs cost the same as one. Both measured, with the numbers in the report.
