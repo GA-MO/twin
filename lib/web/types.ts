@@ -153,6 +153,7 @@ export type CollectorBody = { name: string; act: "on" | "retry" };
 export type NotesBody = { changes: { file: string; from: NoteStatus; to: NoteStatus }[] };
 
 export type FixBody = { keys: string[]; act: "decline" | "restore" };
+export type LessonBody = { id: string; act: "remove" } | { id: string; act: "restore"; removedAt: string | null };
 
 export type PushBody = { head: string };
 

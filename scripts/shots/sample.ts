@@ -116,6 +116,7 @@ export function sampleAt(now: number): Sample {
     days,
     isLearned: days >= LEARNED_DAYS,
     fix,
+    removedAt: null,
     events: Array.from({ length: times }, (_, i) => ({ kind: "said", at: ago((days + (times - 1 - i) * 6) * DAY), project: "booking-site", text: "The gap under the title is off again." })),
   });
   const habits = ["Read every comment on the design", "Fix small things right away", "Look at the page before saying it is done", "Fix it everywhere, not in one place", "Bring choices that are ready to pick", "Close browser tabs when done", "Try a tool before judging it", "Match the other pages", "Ask once, before a long job", "Test the longest name on every button", "Keep the design you approved", "Say what is left, not only what is done"];

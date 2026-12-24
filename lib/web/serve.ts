@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
-import { Answer, answer, changeFix, changeLook, changeNotes, changeStep, CollectorAct, FixAct, LookAct, NotesAct, push, PushAct, runCollectorAct, StepAct, stopCollectors, UpdateAct } from "./act.ts";
+import { Answer, answer, changeFix, changeLesson, changeLook, changeNotes, changeStep, CollectorAct, FixAct, LessonAct, LookAct, NotesAct, push, PushAct, runCollectorAct, StepAct, stopCollectors, UpdateAct } from "./act.ts";
 import { decidedData } from "./decided.ts";
 import { selfParts } from "./self.ts";
 import { jobDetail, stillFile } from "./detail.ts";
@@ -179,6 +179,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if (kind === "step") return act(req, StepAct, changeStep);
       if (kind === "look") return act(req, LookAct, changeLook);
       if (kind === "fix") return act(req, FixAct, changeFix);
+      if (kind === "lesson") return act(req, LessonAct, changeLesson);
       if (kind === "push") return act(req, PushAct, push);
       if (kind === "update") {
         server.timeout(req, 0);

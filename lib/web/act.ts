@@ -3,12 +3,13 @@ import { readFragments } from "../collector.ts";
 import { approvedNote } from "../contract.ts";
 import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { setDeclined } from "../fixes.ts";
+import { setRemoved } from "../lessons.ts";
 import { tr } from "../lang.ts";
 import { NOTE_STATUSES, NotesMoved, setNoteStatus, setStep, type StepFlip } from "../notes.ts";
 import { LOOKS } from "../looks.ts";
 import { CODE_ROOT } from "../profile.ts";
 import { pushCode } from "./git.ts";
-import type { ActResult, AnswerBody, CollectorBody, FixBody, LookBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
+import type { ActResult, AnswerBody, CollectorBody, FixBody, LessonBody, LookBody, NotesBody, PushBody, UpdateBody } from "./types.ts";
 
 const TEXT_MAX = 20_000;
 const Id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).max(200);
@@ -32,6 +33,8 @@ export const NotesAct = z.object({ changes: z.array(z.object({ file: z.string().
 export const StepAct = z.object({ file: z.string().min(1).max(300), at: z.number().int().min(0).max(10_000), line: z.string().min(1).max(TEXT_MAX) }) satisfies z.ZodType<StepFlip>;
 
 export const FixAct = z.object({ keys: z.array(z.string().min(1).max(300)).min(1).max(100), act: z.enum(["decline", "restore"]) }) satisfies z.ZodType<FixBody>;
+const LessonId = z.string().min(1).max(300);
+export const LessonAct = z.discriminatedUnion("act", [z.object({ id: LessonId, act: z.literal("remove") }), z.object({ id: LessonId, act: z.literal("restore"), removedAt: z.iso.datetime().nullable() })]) satisfies z.ZodType<LessonBody>;
 export const PushAct = z.object({ head: z.string().regex(/^[0-9a-f]{40,64}$/) }) satisfies z.ZodType<PushBody>;
 export const LookAct = z.object({ look: z.enum(LOOKS) }) satisfies z.ZodType<LookBody>;
 export const UpdateAct = z.strictObject({}) satisfies z.ZodType<UpdateBody>;
@@ -87,6 +90,15 @@ export async function changeStep(step: StepFlip): Promise<ActResult> {
 export async function changeFix({ keys, act }: FixBody): Promise<ActResult> {
   try {
     setDeclined(keys, act === "decline");
+    return { ok: true };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+export async function changeLesson(body: LessonBody): Promise<ActResult> {
+  try {
+    setRemoved(body.id, body.act === "remove" ? new Date().toISOString() : body.removedAt);
     return { ok: true };
   } catch (e) {
     return failed(e);

@@ -31,8 +31,13 @@ function Happened({ event, at, now }: { event: LessonEvent; at: number; now: num
   );
 }
 
-function Next({ lesson, fix, at, isBusy, onSkip }: { lesson: Lesson; fix: Fix | undefined; at: number; isBusy: boolean; onSkip(fix: Fix): void }) {
+function Next({ lesson, fix, at, isBusy, onSkip, onRemove }: { lesson: Lesson; fix: Fix | undefined; at: number } & Pick<StoryProps, "isBusy" | "onSkip" | "onRemove">) {
   const { name, folder, canAct } = useMe();
+  const remove = (
+    <button className="link" disabled={!canAct || isBusy} onClick={() => onRemove(lesson)}>
+      Just a remark, remove it
+    </button>
+  );
   if (!fix)
     return (
       <section className="g-line g-next" style={row(at)}>
@@ -41,6 +46,7 @@ function Next({ lesson, fix, at, isBusy, onSkip }: { lesson: Lesson; fix: Fix | 
         <a className="btn" href={claudeLink(folder, draftPrompt(lesson))}>
           Draft a fix
         </a>
+        {remove}
       </section>
     );
   return (
@@ -51,16 +57,19 @@ function Next({ lesson, fix, at, isBusy, onSkip }: { lesson: Lesson; fix: Fix | 
         Fix this
       </a>
       {fix.check && <p className="g-check">You will know it worked when: {fix.check}</p>}
-      <button className="link" disabled={!canAct || isBusy} onClick={() => onSkip(fix)}>
-        Not this one
-      </button>
+      <div className="g-links">
+        <button className="link" disabled={!canAct || isBusy} onClick={() => onSkip(fix)}>
+          Skip this fix
+        </button>
+        {remove}
+      </div>
     </section>
   );
 }
 
-export type StoryProps = { lesson: Lesson; fixes: Fix[]; now: number; isBusy: boolean; onSkip(fix: Fix): void };
+export type StoryProps = { lesson: Lesson; fixes: Fix[]; now: number; isBusy: boolean; onSkip(fix: Fix): void; onRemove(lesson: Lesson): void };
 
-export function StoryCard({ lesson, fixes, now, isBusy, onSkip, most = Number.POSITIVE_INFINITY }: StoryProps & { most?: number }) {
+export function StoryCard({ lesson, fixes, now, isBusy, onSkip, onRemove, most = Number.POSITIVE_INFINITY }: StoryProps & { most?: number }) {
   const { isLearned, days, events } = lesson;
   const shown = events.slice(-most);
   const older = events.length - shown.length;
@@ -82,13 +91,13 @@ export function StoryCard({ lesson, fixes, now, isBusy, onSkip, most = Number.PO
           <Happened key={`${e.at} ${e.kind} ${i}`} event={e} at={i + 1} now={now} />
         ))}
       </ol>
-      {!isLearned && <Next lesson={lesson} fix={fix} at={shown.length + 1} isBusy={isBusy} onSkip={onSkip} />}
+      {!isLearned && <Next lesson={lesson} fix={fix} at={shown.length + 1} isBusy={isBusy} onSkip={onSkip} onRemove={onRemove} />}
     </article>
   );
 }
 
-export function TeachCard({ teach }: { teach: Teach[] }) {
-  const { name, folder } = useMe();
+export function TeachCard({ teach, isBusy, onRemove }: { teach: Teach[]; isBusy: boolean; onRemove(note: Teach): void }) {
+  const { name, folder, canAct } = useMe();
   return (
     <article className="g-card">
       <header className="g-line" style={row(0)}>
@@ -105,6 +114,11 @@ export function TeachCard({ teach }: { teach: Teach[] }) {
             <a className="btn" href={claudeLink(folder, teachPrompt(t.file))}>
               Teach
             </a>
+            <button className="g-x" disabled={!canAct || isBusy} aria-label={`Just a remark, remove it: ${t.title}`} title="Just a remark, remove it" onClick={() => onRemove(t)}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 4 8 8m0-8-8 8" />
+              </svg>
+            </button>
           </li>
         ))}
       </ul>

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { ACTIONS } from "../decisions.ts";
 import { handledAt, openFixes, readStored, REFLECT_DIR, settledKeys } from "../fixes.ts";
 import { compared, type Day, dateOf, groups, type Handed, overruled, shift, TRUST_DAYS, verdict, WINDOW_DAYS, weekly } from "../ledger.ts";
-import { isLesson, type LessonName, lessonsOf, noteId, readLessons, saidAgain } from "../lessons.ts";
+import { isLesson, keptIn, type LessonName, lessonsOf, noteId, readLessons, readRemoved, saidAgain } from "../lessons.ts";
 import { clip, firstQuote, isFromChat, MISSES_FILE, readJsonl, readMisses, Tag, TAGS_FILE } from "../misses.ts";
 import { bodyOf, NOTES_DIR, readNotes } from "../notes.ts";
 import { loadProfile } from "../profile.ts";
@@ -63,13 +63,14 @@ function mostlyAbout(keys: string[], tags: Tag[]): string | null {
 function learningIn(commits: ImproveCommit[], now: Date): Pick<GrowthData, "lessons" | "fixes" | "again" | "teach"> {
   const stored = readStored();
   const misses = readMisses(join(AUDIT_DIR, MISSES_FILE));
+  const removed = readRemoved();
   const mayQuoteChat = loadProfile().sources.claudeCode;
-  const tags = readJsonl(join(REFLECT_DIR, TAGS_FILE), Tag).map((t) => (mayQuoteChat || !isFromChat(t) ? t : { ...t, said: "" }));
+  const tags = readJsonl(join(REFLECT_DIR, TAGS_FILE), Tag).filter(keptIn(removed)).map((t) => (mayQuoteChat || !isFromChat(t) ? t : { ...t, said: "" }));
   const named = readLessons();
   const open = openFixes(stored?.proposals ?? [], { misses, tags, handled: handledAt(stored, commits), settled: settledKeys(commits) });
   const week = now.getTime() - WINDOW_DAYS * DAY;
   return {
-    lessons: lessonsOf(tags, named, { commits: commits.map((c) => ({ ...c, what: whatOf(c.what) })), fixes: open, today: dateOf(now) }),
+    lessons: lessonsOf(tags, named, { commits: commits.map((c) => ({ ...c, what: whatOf(c.what) })), fixes: open, removed, today: dateOf(now) }),
     fixes: open.toSorted((a, b) => b.keys.length - a.keys.length).map(({ keys, title, change, check, plain }) => ({ keys, lesson: mostlyAbout(keys, tags), title, change: plain || change, check: plain || /^-?$/.test(check.trim()) ? "" : check })),
     again: { week: saidAgain(tags, week, now.getTime() + 1), before: saidAgain(tags, week - WINDOW_DAYS * DAY, week) },
     teach: teachIn(named.names),

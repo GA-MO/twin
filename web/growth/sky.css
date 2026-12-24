@@ -86,9 +86,13 @@
 .g-next p{font-size:14.5px;line-height:22px;overflow-wrap:anywhere}
 .g-next .g-check{font-size:13.5px;line-height:20px;color:var(--mut);margin-top:5px}
 .g-next .btn{min-width:76px}
+.g-links{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 18px}
 .g-next .link{justify-self:start;margin-top:5px;padding:4px 0;font-size:13.5px;color:var(--mut)}
 .g-next .link:disabled{cursor:default;opacity:.45}
-.g-ask{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;margin-top:16px}
+.g-x{width:32px;height:32px;margin-left:-8px;border-radius:9px;display:grid;place-items:center;color:var(--mut);transition:color .15s,background .15s}
+.g-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.g-x:disabled{cursor:default;opacity:.45}
+.g-ask{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;margin-top:16px}
 .g-ask b{display:block;font-size:15px;line-height:22px;font-weight:500;overflow-wrap:anywhere}
 .g-ask p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:21px;color:var(--mut);overflow-wrap:anywhere}
 
@@ -186,6 +190,7 @@
   .g-lesson:not([aria-current]):hover{background:rgb(255 255 255 / .04)}
   .g-big button:not(:disabled):hover::before{background:var(--fill)}
   .g-big button:not(:disabled):hover b::after{translate:3px 0;border-color:var(--live)}
+  .g-x:not(:disabled):hover{background:var(--fill);color:var(--fore)}
   .g-split button:not(:disabled):hover{background:var(--fill);color:var(--fore)}
 }
 
@@ -212,6 +217,8 @@
   .g-start .btn,.g-card .btn{min-height:44px}
   .g-next{grid-template-columns:minmax(0,1fr)}
   .g-next .btn{margin-top:10px}
+  .g-links{justify-content:center}
   .g-next .link{min-height:44px;justify-self:center}
+  .g-x{width:44px;height:44px;margin:0 -14px 0 -14px}
   .g-split b{display:block;font-size:16px}
 }

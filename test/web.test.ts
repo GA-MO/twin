@@ -655,7 +655,7 @@ test("every look has a picture for each character in every mood", async () => {
   }
 });
 
-test("Growth counts the week, shows each lesson with its fix and the feedback nobody handled yet, and Not this one is kept until it is undone", async () => {
+test("Growth counts the week, shows each lesson with its fix and the feedback nobody handled yet, and a skipped fix, a removed lesson and a removed note stay away until undone", async () => {
   const run = (id: string, touch: "none" | "more" | "fix", kind: string) => ({ id, project: "harbor", kind, touch, settled: true, dropped: false });
   const day = (ago: number, runs: unknown[], decisions: unknown[] = []) => JSON.stringify({ date: localDate(daysBack(ago)), prompts: 1, goAheads: 0, corrections: 0, chases: 0, asks: 0, model: null, version: null, decisions, recommended: [], runs });
   const decision = (action: string) => ({ at: daysBack(1).toISOString(), action, run: null, cause: "notification", correctedAt: null, corrected: null });
@@ -684,6 +684,22 @@ test("Growth counts the week, shows each lesson with its fix and the feedback no
   expect(await (await post("/api/fix", { keys, act: "restore" })).json()).toEqual({ ok: true });
   await growth.until((m) => m.ok && m.data.fixes.length === 1);
   expect((await post("/api/fix", { keys: [], act: "decline" })).status).toBe(400);
+
+  expect(await (await post("/api/lesson", { id: "c", act: "remove" })).json()).toEqual({ ok: true });
+  const without = await growth.until((m) => m.ok && !m.data.lessons.length);
+  expect(without.ok && [without.data.fixes, without.data.again]).toEqual([[], { week: 0, before: 0 }]);
+  expect(await (await post("/api/lesson", { id: "c", act: "restore", removedAt: null })).json()).toEqual({ ok: true });
+  await growth.until((m) => m.ok && m.data.lessons.length === 1 && m.data.fixes.length === 1);
+  for (const bad of [{ id: "", act: "remove" }, { id: "c", act: "restore" }, { id: "c", act: "restore", removedAt: "yesterday" }]) expect((await post("/api/lesson", bad)).status).toBe(400);
+  const earlier = daysBack(9).toISOString();
+  await post("/api/lesson", { id: "c", act: "restore", removedAt: earlier });
+  await growth.until((m) => m.ok && m.data.lessons[0]?.removedAt === earlier);
+
+  const file = first.data.teach[0]!.file;
+  expect(await (await post("/api/notes", { changes: [{ file, from: "open", to: "dropped" }] })).json()).toEqual({ ok: true });
+  await growth.until((m) => m.ok && !m.data.teach.length);
+  expect(await (await post("/api/notes", { changes: [{ file, from: "dropped", to: "open" }] })).json()).toEqual({ ok: true });
+  await growth.until((m) => m.ok && m.data.teach.length === 1);
   await growth.close();
 }, 60_000);
 

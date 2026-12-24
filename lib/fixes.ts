@@ -30,15 +30,19 @@ export function readShape<T>(file: string, shape: z.ZodType<T>): T | null {
   }
 }
 
+export function writeShape(file: string, value: unknown) {
+  const path = join(REFLECT_DIR, file);
+  writeFileSync(`${path}.tmp`, `${JSON.stringify(value)}\n`);
+  renameSync(`${path}.tmp`, path);
+}
+
 export const readStored = () => readShape(PROPOSALS_FILE, Stored);
 export const readDeclined = () => new Set(readShape(DECLINED_FILE, z.array(z.string())) ?? []);
 
 export function setDeclined(keys: string[], isDeclined: boolean) {
   const kept = [...readDeclined()].filter((k) => !keys.includes(k));
   const next = isDeclined ? [...kept, ...keys] : kept;
-  const path = join(REFLECT_DIR, DECLINED_FILE);
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(next.slice(-DECLINED_KEPT))}\n`);
-  renameSync(`${path}.tmp`, path);
+  writeShape(DECLINED_FILE, next.slice(-DECLINED_KEPT));
 }
 
 export function handledAt(stored: Stored | null, commits: ImproveCommit[]): string | null {

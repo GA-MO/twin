@@ -6,7 +6,7 @@ import { defineCollector } from "../lib/collector.ts";
 import { DECLINED_FILE, handledAt, type LADDER, MIN_GROUP, openFixes, Proposal, PROPOSALS_FILE, readStored, REFLECT_DIR, type ROUTES, settledKeys, type StoredProposal } from "../lib/fixes.ts";
 import { readIdentity, type Rule } from "../lib/identity.ts";
 import { dateOf, shift } from "../lib/ledger.ts";
-import { type Change, isLesson, LESSONS_FILE, LessonName, type Lessons, noteId, readLessons, UNTAGGED } from "../lib/lessons.ts";
+import { type Change, isLesson, keptIn, LESSONS_FILE, LessonName, type Lessons, noteId, readLessons, readRemoved, REMOVED_FILE, UNTAGGED } from "../lib/lessons.ts";
 import { clip, isFromChat, type Miss, MISS_DAYS, MISSES_FILE, ownerWords, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
 import { bodyOf, NOTES_DIR, readNotes } from "../lib/notes.ts";
 import { ROOT } from "../lib/profile.ts";
@@ -177,7 +177,7 @@ export default defineCollector({
   timeoutSeconds: 900,
   inBrief: false,
   keep: "snapshot",
-  preserve: [TAGS_FILE, PROPOSALS_FILE, DECLINED_FILE, LESSONS_FILE],
+  preserve: [TAGS_FILE, PROPOSALS_FILE, DECLINED_FILE, LESSONS_FILE, REMOVED_FILE],
   defaultOn: true,
   requires: ["claude"],
   async run({ now, profile }) {
@@ -195,7 +195,8 @@ export default defineCollector({
     const known = new Map(stored.map((t) => [t.key, t]));
     const fresh = misses.filter((m) => !known.has(m.key));
     const last = readStored();
-    const answer = fresh.length || !last ? (misses.length ? await askClaude(Answer, prompt(misses, rules, known, profile.name)) : { tags: [], proposals: [] }) : null;
+    const wasKept = keptIn(readRemoved());
+    const answer = fresh.length || !last ? (misses.length ? await askClaude(Answer, prompt(misses.filter((m) => !known.has(m.key) || wasKept(known.get(m.key)!)), rules, known, profile.name)) : { tags: [], proposals: [] }) : null;
     const byKey = new Map(misses.map((m) => [m.key, m]));
     const answered = new Map((answer?.tags ?? []).map((t) => [t.key, t]));
     const added = answer
@@ -216,11 +217,12 @@ export default defineCollector({
     const handled = handledAt(last, commits);
     const { lessons, failed: unnamed } = await nameLessons(tags, commits, profile.name);
     const drafts = answer ? answer.proposals.map((p) => ({ ...p, rule: p.rule !== null && ids.has(p.rule) ? p.rule : null })) : last!.proposals;
-    const proposals = openFixes(drafts, { misses, tags, handled, settled: settledKeys(commits) });
+    const kept = tags.filter(keptIn(readRemoved()));
+    const proposals = openFixes(drafts, { misses, tags: kept, handled, settled: settledKeys(commits) });
     const basedOn = answer ? misses.map((m) => m.key) : last!.basedOn;
-    const failing = effects(rules, tags, today);
+    const failing = effects(rules, kept, today);
     const countFrom = shift(today, -COUNT_DAYS);
-    const recent = tags.filter((t) => t.agentFault && dateOf(new Date(t.at)) >= countFrom);
+    const recent = kept.filter((t) => t.agentFault && dateOf(new Date(t.at)) >= countFrom);
     const perRule = [...Map.groupBy(recent, (t) => t.rule ?? `(ไม่มี rule) ${t.cause}`).entries()].sort((a, b) => b[1].length - a[1].length);
     const faults = misses.filter((m) => tagged.get(m.key)?.agentFault).length;
     const show = (p: StoredProposal) => [

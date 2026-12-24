@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Fix, GrowthData, WorkKind } from "../../lib/web/types.ts";
-import { fixAct, useFeed, useNow } from "../feed.ts";
+import type { ActResult, GrowthData, Teach, WorkKind } from "../../lib/web/types.ts";
+import { fixAct, lessonAct, notesAct, useFeed, useNow } from "../feed.ts";
 import { Face } from "../live/Face.tsx";
 import { useMe } from "../me.ts";
 import { useGo } from "../route.ts";
@@ -213,23 +213,28 @@ function NarrowView({ data, view, onView, opened, story, now, side, onLesson, on
   );
 }
 
-type Told = { id: number; text: string; undo: string[] | null };
+type Told = { id: number; text: string; undo: (() => void) | null };
+type Change = { text: string; act(): Promise<ActResult>; undo(): Promise<ActResult> };
 
-function useSkips() {
+function useUndo() {
   const [told, setTold] = useState<Told | null>(null);
   const [isBusy, setBusy] = useState(false);
+  const isSending = useRef(false);
   useEffect(() => {
     if (!told) return;
     const t = setTimeout(() => setTold(null), TOLD_MS);
     return () => clearTimeout(t);
   }, [told]);
-  const send = async (keys: string[], act: "decline" | "restore") => {
+  const send = async (act: () => Promise<ActResult>, text: string, undo: Told["undo"]) => {
+    if (isSending.current) return;
+    isSending.current = true;
     setBusy(true);
-    const result = await fixAct({ keys, act });
+    const result = await act();
+    isSending.current = false;
     setBusy(false);
-    setTold(result.ok ? { id: Date.now(), text: act === "decline" ? "Set aside" : "Put back", undo: act === "decline" ? keys : null } : { id: Date.now(), text: result.why, undo: null });
+    setTold({ id: Date.now(), text: result.ok ? text : result.why, undo: result.ok ? undo : null });
   };
-  return { told, isBusy, send, dismiss: () => setTold(null) };
+  return { told, isBusy, change: ({ text, act, undo }: Change) => void send(act, text, () => void send(undo, "Put back", null)), dismiss: () => setTold(null) };
 }
 
 function useChecked(asked: number[]): [number, () => void] {
@@ -249,17 +254,32 @@ function View({ data, lesson, isTeach, did, at }: { data: GrowthData } & Shown) 
   const go = useGo();
   const isWide = useIsWide();
   const { name } = useMe();
-  const { told, isBusy, send, dismiss } = useSkips();
+  const { told, isBusy, change, dismiss } = useUndo();
+  const undoButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (told?.undo) undoButton.current?.focus({ preventScroll: true });
+  }, [told]);
   const [picked, setPicked] = useState<ViewName | null>(null);
   const [toCheck, see] = useChecked(data.asked);
   const view = picked ?? (isWide ? "map" : "list");
   const opened = data.lessons.find((l) => l.id === lesson);
   const isNew = data.weeks.every((w) => !w.runs) && !total(data.did) && !data.lessons.length && !data.teach.length;
 
-  const props: Omit<StoryProps, "lesson"> = { fixes: data.fixes, now, isBusy, onSkip: (fix: Fix) => void send(fix.keys, "decline") };
-  const story = opened ? <StoryCard {...props} lesson={opened} {...(isWide && view === "map" ? { most: MOST_ON_MAP } : {})} /> : isTeach && data.teach.length ? <TeachCard teach={data.teach} /> : null;
-
   const close = () => go("growth");
+  const props: Omit<StoryProps, "lesson"> = {
+    fixes: data.fixes,
+    now,
+    isBusy,
+    onSkip: ({ keys }) => change({ text: "Fix skipped", act: () => fixAct({ keys, act: "decline" }), undo: () => fixAct({ keys, act: "restore" }) }),
+    onRemove: ({ id, removedAt }) => {
+      close();
+      change({ text: "Removed. Say it again and it comes back.", act: () => lessonAct({ id, act: "remove" }), undo: () => lessonAct({ id, act: "restore", removedAt }) });
+    },
+  };
+  const removeNote = ({ file }: Teach) =>
+    change({ text: "Removed", act: () => notesAct({ changes: [{ file, from: "open", to: "dropped" }] }), undo: () => notesAct({ changes: [{ file, from: "dropped", to: "open" }] }) });
+  const story = opened ? <StoryCard {...props} lesson={opened} {...(isWide && view === "map" ? { most: MOST_ON_MAP } : {})} /> : isTeach && data.teach.length ? <TeachCard teach={data.teach} isBusy={isBusy} onRemove={removeNote} /> : null;
+
   const show = (query: Record<string, string>) => {
     if (view === "trend") setPicked("map");
     go("growth", query);
@@ -310,7 +330,7 @@ function View({ data, lesson, isTeach, did, at }: { data: GrowthData } & Shown) 
       {told && (
         <div className="problem told" role="status" key={told.id}>
           <span>{told.text}</span>
-          <button className="link" onClick={() => (told.undo ? void send(told.undo, "restore") : dismiss())}>
+          <button className="link" ref={undoButton} disabled={isBusy} onClick={told.undo ?? dismiss}>
             {told.undo ? "Undo" : "OK"}
           </button>
         </div>

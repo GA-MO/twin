@@ -1,7 +1,7 @@
 import type { StepFlip } from "../lib/notes.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
-import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, LookBody, Me, NotesBody, Page, PageData, PushBody, UpdateBody } from "../lib/web/types.ts";
+import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, LessonBody, LookBody, Me, NotesBody, Page, PageData, PushBody, UpdateBody } from "../lib/web/types.ts";
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
@@ -105,7 +105,7 @@ export function useGet<T>(path: string | null, stamp: unknown = null): Loaded<T>
   return why === null ? { state: "loading" } : { state: "failed", why, retry };
 }
 
-async function post(path: string, body: AnswerBody | StepFlip | CollectorBody | FixBody | LookBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
+async function post(path: string, body: AnswerBody | StepFlip | CollectorBody | FixBody | LessonBody | LookBody | NotesBody | PushBody | UpdateBody): Promise<ActResult> {
   try {
     const r = await fetch(path, { method: "POST", keepalive: true, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as ActResult;
@@ -116,6 +116,7 @@ async function post(path: string, body: AnswerBody | StepFlip | CollectorBody | 
 
 export const collectorAct = (body: CollectorBody) => post("/api/collector", body);
 export const fixAct = (body: FixBody) => post("/api/fix", body);
+export const lessonAct = (body: LessonBody) => post("/api/lesson", body);
 export const lookAct = (body: LookBody) => post("/api/look", body);
 export const pushAct = (body: PushBody) => post("/api/push", body);
 export async function updateAct(): Promise<ActResult> {

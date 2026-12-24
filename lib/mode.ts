@@ -2,6 +2,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { forbid, readIdentity, renderIdentity } from "./identity.ts";
+import { keptIn, readRemoved } from "./lessons.ts";
 import { readJsonl, Tag, TAGS_FILE } from "./misses.ts";
 import { inside } from "./paths.ts";
 import { HOME, MODE_DIR, ROOT, modeHookCommand, potetoDir, readProfile } from "./profile.ts";
@@ -205,7 +206,7 @@ function contextTokens(file: string): number | null {
 function missedRules(): string[] {
   const from = Date.now() - CARD_DAYS * 86_400_000;
   const rules = new Map(readIdentity().rules.map((r) => [r.id, r.rule]));
-  const missed = readJsonl(join(ROOT, "state/reflect", TAGS_FILE), Tag).flatMap((t) => {
+  const missed = readJsonl(join(ROOT, "state/reflect", TAGS_FILE), Tag).filter(keptIn(readRemoved())).flatMap((t) => {
     const rule = t.rule === null ? undefined : rules.get(t.rule);
     return t.agentFault && rule && Date.parse(t.at) >= from ? [rule] : [];
   });

@@ -22,7 +22,7 @@ import { connectionsOf, type CollectorState, mayOf, skillRows, triggerOf } from 
 import { createUsage, servicesOf } from "../lib/web/usage.ts";
 import { PACE_MS, readPulses } from "../lib/web/pulse.ts";
 import { CLOCK_SLACK_MS, historyOf, isOwnerOrder, turnSender } from "../lib/decisions.ts";
-import { type Lesson, lessonsOf, plainName, saidAgain } from "../lib/lessons.ts";
+import { keptIn, type Lesson, lessonsOf, plainName, saidAgain } from "../lib/lessons.ts";
 import { readLines } from "../lib/transcript.ts";
 import type { Task } from "../lib/steps.ts";
 import { stepsOf } from "../lib/web/steps.ts";
@@ -309,7 +309,7 @@ test("a lesson counts the days since it was last said, is learned at 14, and tel
   const tags = [tagged("a", "2026-01-01", "no-look"), tagged("b", "2026-01-10", "no-look"), tagged("c", "2026-01-06", "wrong-tab"), tagged("d", "2026-01-19", "taste", { agentFault: false }), tagged("e", "2026-01-19", "untagged")];
   const commits = [improved("h1", "2026-01-05", "look first", "a"), improved("h2", "2026-01-07", "close tabs"), improved("h3", "2026-01-08", "nothing to do with it")];
   const named = { names: [{ id: "no-look", mistake: "Did not look", short: "No look", habit: "Look first" }], changes: [{ commit: "h2", at: commits[1]!.at, did: "Tabs are closed", causes: ["wrong-tab"] }] };
-  const lessons = lessonsOf(tags, named, { commits, fixes: [{ keys: ["b", "z"] }], today: "2026-01-20" });
+  const lessons = lessonsOf(tags, named, { commits, fixes: [{ keys: ["b", "z"] }], removed: {}, today: "2026-01-20" });
   expect(lessons.map((l) => [l.id, l.days, l.isLearned])).toEqual([["no-look", 10, false], ["wrong-tab", 14, true]]);
   const [noLook, wrongTab] = [lessons[0]!, lessons[1]!];
   expect(noLook).toMatchObject({ mistake: "Did not look", fix: ["b", "z"] });
@@ -318,7 +318,7 @@ test("a lesson counts the days since it was last said, is learned at 14, and tel
   expect(wrongTab).toMatchObject({ mistake: "Wrong tab", habit: "Wrong tab", fix: null });
   expect(wrongTab.events.map((e) => e.text)).toEqual(["about c", "Tabs are closed"]);
   expect([cameBack(wrongTab), standing(wrongTab)]).toEqual([false, "14 days"]);
-  expect(lessonsOf([], named, { commits, fixes: [], today: "2026-01-20" })).toEqual([]);
+  expect(lessonsOf([], named, { commits, fixes: [], removed: {}, today: "2026-01-20" })).toEqual([]);
   expect(plainName("a_b-c")).toBe("A b c");
 });
 
@@ -330,7 +330,16 @@ test("saying it again counts only a mistake that was already corrected before, i
   expect(saidAgain([], 0, at("2026-01-17"))).toBe(0);
 });
 
-const lesson = (id: string, days: number, extra: Partial<Lesson> = {}): Lesson => ({ id, mistake: id, short: id, habit: id, days, isLearned: days >= 14, events: [{ kind: "said", at: 0, project: null, text: "" }], fix: null, ...extra });
+test("a removed lesson stays away until it is said again, and then starts over from that day", () => {
+  const removed = { "no-look": "2026-01-10T12:00:00.000Z" };
+  const before = [tagged("a", "2026-01-01", "no-look"), tagged("b", "2026-01-10", "no-look"), tagged("c", "2026-01-06", "wrong-tab")];
+  const named = { names: [], changes: [{ commit: "h", at: "2026-01-05T00:00:00.000Z", did: "Looks first", causes: ["no-look"] }] };
+  const shown = (tags: Tag[]) => lessonsOf(tags.filter(keptIn(removed)), named, { commits: [], fixes: [], removed, today: "2026-01-20" }).map((l) => [l.id, l.days, l.events.length, l.removedAt]);
+  expect(shown(before)).toEqual([["wrong-tab", 14, 1, null]]);
+  expect(shown([...before, tagged("d", "2026-01-18", "no-look")])).toEqual([["no-look", 2, 1, removed["no-look"]], ["wrong-tab", 14, 1, null]]);
+});
+
+const lesson = (id: string, days: number, extra: Partial<Lesson> = {}): Lesson => ({ id, mistake: id, short: id, habit: id, days, isLearned: days >= 14, events: [{ kind: "said", at: 0, project: null, text: "" }], fix: null, removedAt: null, ...extra });
 
 test("the Growth title holds from no lesson to all of them", () => {
   const said = (learned: number, all: number) => Object.values(learnedLine(learned, all, "nova")).join("");
