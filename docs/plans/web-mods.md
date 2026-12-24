@@ -1,6 +1,6 @@
 # Mods for twin web: an owner's own pages, characters, events, buttons and colours
 
-ค้าง: ทั้งแผน รอเจ้าของสั่งสร้าง (ออกเป็นรุ่นเดียว)
+สร้างครบทั้งแผนแล้วบน branch `claude/web-mods-266e0a` · ค้าง: เจ้าของลองใช้ แล้วสั่งออกรุ่น
 
 Owner, 24 Dec: "คนทำ mods ก็จะไปสั่ง twin ของตัวเองทำอยู่ดีแค่ต้องประมาณว่า update แล้ว mods ที่ทำไว้ต้องไม่พัง" → "แบบนี้ก็ไม่อิสระสิในการสร้าง card" → "แบบนี้ทุกอย่างใน engine ก็ส่งออกไปได้จะได้ custom ได้เยอะ" → "ทำทั้งทีเอาเต็มระบบไม่ต้องแยกรุ่น" → "สร้าง page custom เองยังได้เลย engine ควรมี event ให้ด้วยเพื่อตอบโต้กับ mods หรือ trigger บางอย่างจาก custom page/widget ได้เลย" → "ถ้าทำ page ได้แบบนี้ไม่ต้องมี widget เลยดีกว่าไหม" → "แก้ plan ตัด widget ออก แล้วเพิ่ม sources เลย".
 
@@ -188,6 +188,28 @@ Disk, news, packages, meetings and repeats are only text on disk today. Their co
 3. **A wrong import is said at once.** Loading a mod, a command or a collector lists imports from outside the surface, and the brief names file and line. It warns and does not block, since six such imports work today. Those that only want engine data move to `lib/open/` in this work.
 4. **`update` tries every mod on the new code** and says which paused and why. An error while drawing pauses the page too, with the message from inside. A failing source does not: it is marked in the data.
 5. **A paused mod loses nothing.** A paused page keeps its tab, with what is wrong and since when in place of the page. A character falls back to Glass while `twin.json` keeps the owner's choice; today's schema replaces an unknown name, so that has to change. Fix opens Claude with the file, the error and both versions filled in.
+
+## What changed while building, and why
+
+| The plan said | It is | Why |
+|---|---|---|
+| The 221 colours outside `web/tokens.css` become tokens first | They stay where they are. `lib/theme.ts` maps every colour in the built CSS when there is a `theme.json` | 115 different values would have needed names. With no theme the CSS is served byte for byte as built, which is a stronger promise than pictures that match, and a colour written later is themed too |
+| `theme.json` takes names from `tokens.css` | eleven of them, one new (`wait`, the glow round a job that waits), and `rain` as a list | the rest follows from these |
+| More than 30 actions an hour pauses a mod | the 30 count what it does by itself. Presses are not counted; more than 10 in 5 seconds are refused | an owner who ticks 31 steps in an hour is not a loop |
+| Two mods that set each other off stop at 30 | a chain of five events pauses both | with the page closed, one round is 10 minutes, so 30 would take hours |
+| The page is imported to read what it declares | a child process reads it, kept in `state/open/pages.json` until a file or the version changes | a page that hangs while loading would stop the web page |
+| | `link.open` is one more action, under Ask | a frame has no pop-ups, so a news page could not open an article |
+| | `twin.path` also arrives in the data of `twin.on` | Back has to redraw the page |
+| `job.done` when a job is done | also when it finished and waits to be landed | a finished job whose chat is closed shows as asking, so the event would never have come |
+| Frames inside a page | are removed, and WebRTC with them | the policy that blocks the network does not cover WebRTC, and a frame inside the frame gave a page a fresh copy of it |
+| The names are written in `docs/owner-files.md` | in `.claude/skills/mod/reference.md`, which it points to | every session that writes a note would have read them |
+| Try every mod on the new code | `bun twin.ts page try`, run by `update` after setup in the new code | the old code cannot say what the new one does |
+
+Known limits:
+
+- A press counts for five seconds, as the browser counts it. A page that is pressed for one thing can use that press for another of its Undo or Own actions. It cannot press in the engine's window.
+- Removing WebRTC is done by a script inside the frame and is best effort. `page.ts` is the owner's own code either way.
+- A twin on another computer that still runs an older engine does not know an owner's character and shows its first one there; its schema then drops the choice when it writes the profile.
 
 ## Order of work, one release
 
