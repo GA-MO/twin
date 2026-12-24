@@ -25,19 +25,30 @@ function Preview({ note, file, isSmall }: { note: string; file: Media; isSmall: 
   return <img src={mediaUrl(note, file, isSmall)} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />;
 }
 
-export function Strip({ note, media, more, onOpen }: { note: string; media: Media[]; more: number; onOpen(name: string): void }) {
+const FEW = 8;
+const columnsFor = (count: number) => (count < 4 ? count : count === 5 || count === 6 ? 3 : 4);
+
+export function Gallery({ note, media, more, onOpen }: { note: string; media: Media[]; more: number; onOpen(name: string): void }) {
+  const [isAll, setAll] = useState(false);
   if (!media.length && !more) return null;
+  const shown = isAll ? media : media.slice(0, FEW);
+  const hidden = media.length - shown.length;
   return (
     <section className="media" aria-label="Attached files">
       {media.length > 0 && (
-        <ul className={media.length === 1 ? "one" : "strip"}>
-          {media.map((file) => (
-            <li key={file.name}>
-              <button className="clip" aria-label={`Open ${file.name}`} title={file.name} onClick={() => onOpen(file.name)}>
-                <Preview key={file.at} note={note} file={file} isSmall={media.length > 1} />
-              </button>
-            </li>
-          ))}
+        <ul className={media.length === 1 ? "one" : "gallery"} style={{ gridTemplateColumns: `repeat(${columnsFor(media.length)}, minmax(0, 1fr))` }}>
+          {shown.map((file, i) => {
+            const rest = hidden && i === FEW - 1 ? hidden + 1 : 0;
+            const label = rest ? `Show ${rest} more` : `Open ${file.name}`;
+            return (
+              <li key={file.name}>
+                <button className="clip" aria-label={label} title={rest ? label : file.name} onClick={() => (rest ? setAll(true) : onOpen(file.name))}>
+                  <Preview key={file.at} note={note} file={file} isSmall={media.length > 2} />
+                  {rest > 0 && <span className="others">+{rest}</span>}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {more > 0 && <p>{media.length ? `${plural(more, "more file")} in its folders` : `${plural(more, "file")} in its folders`}</p>}

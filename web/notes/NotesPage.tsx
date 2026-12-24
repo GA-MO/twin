@@ -9,7 +9,7 @@ import { useGo } from "../route.ts";
 import { JobSheet } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
-import { Strip, Viewer } from "./Attached.tsx";
+import { Gallery, Viewer } from "./Attached.tsx";
 import { aboutOf, attachedOf, type Changes, changesFor, datedOf, groups, heading, type Move, MOVE_ORDER, MOVES, saidOf, stateOf, tabsOf, undoOf, whenOf } from "./list.ts";
 import { useIsWide } from "../ui/wide.ts";
 
@@ -136,7 +136,7 @@ function Reading({ row, jobs, now, isBusy, onMove, onJob, children }: { row: Not
       {jobs.map((j) => (
         <RelatedJob key={j.id} job={j} onOpen={() => onJob(j.id)} />
       ))}
-      {got.state === "ready" && <Strip note={row.file} media={media} more={got.data.more} onOpen={view} />}
+      {got.state === "ready" && <Gallery note={row.file} media={media} more={got.data.more} onOpen={view} />}
       {got.state === "ready" &&
         (got.data.html.trim() ? (
           <div
