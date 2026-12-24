@@ -2,6 +2,11 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.8.1 · 2026-12-24
+
+- Three new animals to choose from. Pick an alpaca with a cactus, a capybara with a yuzu, or a cat with a goldfish, under Change character on Profile.
+- The cat has big eyes that watch your pointer. They look around while your agent works, and stay still if your computer is set to reduce motion.
+
 ## 0.8.0 · 2026-12-24
 
 - Your agent works in the language you write in. The brief, notifications, commands and the orders it sends to workers are in English or Thai, whichever you use. Set it yourself with `bun twin.ts profile language=en`.
