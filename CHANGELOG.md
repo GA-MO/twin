@@ -2,6 +2,13 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.7.1 · 2026-12-24
+
+- Four new characters to choose from. Pick a rice ball, a pudding, a whale or a robot cat, each with its own worker, under Change character on Profile.
+- No character has a mouth any more. Their eyes show how they are doing, and the axolotl and both robots were redrawn to match.
+- The triangle characters are rounder. Glass, Fluffy, Jelly and Blocks now have the soft corners of Candy.
+- The bunny and the chick are gone. If you had picked one, your agent goes back to Glass and everything else stays as it was.
+
 ## 0.7.0 · 2026-12-24
 
 - Choose from twelve new characters. On Profile, press Change character to pick a bunny, a robot, a ghost and more. Each one brings its own workers. Yours stays as it is until you change it.
