@@ -1,6 +1,7 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { tr } from "./lang.ts";
 
 const PLACES: Partial<Record<NodeJS.Platform, string[]>> = {
@@ -12,9 +13,14 @@ const LIMIT_MS = 5 * 60_000;
 
 export const findChrome = (): string | null => process.env["CHROME"] ?? (PLACES[process.platform] ?? []).find(existsSync) ?? NAMES.map((n) => Bun.which(n)).find((p) => p !== null) ?? null;
 
-export async function chrome(args: string[]): Promise<string> {
+function needChrome(): string {
   const bin = findChrome();
   if (!bin) throw new Error(tr("ไม่พบ Chrome ในเครื่องนี้: ติดตั้ง Chrome หรือบอกที่อยู่ด้วย CHROME=<path>", "Chrome is not on this computer: install it, or say where it is with CHROME=<path>"));
+  return bin;
+}
+
+export async function chrome(args: string[]): Promise<string> {
+  const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
   try {
     const p = Bun.spawn([bin, "--headless=new", `--user-data-dir=${home}`, "--no-first-run", "--hide-scrollbars", ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT_MS });
@@ -22,5 +28,99 @@ export async function chrome(args: string[]): Promise<string> {
     return out;
   } finally {
     rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+const START_MS = 20_000;
+const ANSWER_MS = 30_000;
+const Message = z.object({ id: z.number().optional(), method: z.string().optional(), sessionId: z.string().optional(), result: z.looseObject({}).optional(), error: z.object({ message: z.string() }).optional(), params: z.looseObject({}).optional() });
+const Evaluated = z.object({ result: z.object({ value: z.unknown() }), exceptionDetails: z.object({ text: z.string(), exception: z.object({ description: z.string().optional() }).optional() }).optional() });
+const Attached = z.object({ sessionId: z.string(), targetInfo: z.object({ type: z.string() }) });
+export type Size = { width: number; height: number };
+
+export type Tab = {
+  go(url: string): Promise<void>;
+  resize(size: Size): Promise<void>;
+  run(code: string): Promise<unknown>;
+  runInside(code: string): Promise<unknown>;
+  until(code: string, isInside?: boolean, limitMs?: number): Promise<boolean>;
+  press(x: number, y: number): Promise<void>;
+  picture(file: string): Promise<void>;
+};
+
+async function answerOf(url: string): Promise<string> {
+  for (const end = Date.now() + START_MS; Date.now() < end; await Bun.sleep(100)) {
+    const list = await fetch(url).then((r) => r.json(), () => null);
+    const page = z.array(z.object({ type: z.string(), webSocketDebuggerUrl: z.string().optional() })).safeParse(list).data?.find((t) => t.type === "page")?.webSocketDebuggerUrl;
+    if (page) return page;
+  }
+  throw new Error("Chrome did not start");
+}
+
+export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Promise<T> {
+  const bin = needChrome();
+  const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
+  const p = Bun.spawn([bin, "--headless=new", `--user-data-dir=${home}`, "--no-first-run", "--hide-scrollbars", "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  try {
+    const portFile = join(home, "DevToolsActivePort");
+    for (const end = Date.now() + START_MS; !existsSync(portFile) && Date.now() < end; ) await Bun.sleep(100);
+    const port = existsSync(portFile) ? readFileSync(portFile, "utf8").split("\n")[0] : "0";
+    const socket = new WebSocket(await answerOf(`http://127.0.0.1:${port}/json`));
+    await new Promise((done, fail) => Object.assign(socket, { onopen: done, onerror: fail }));
+    const waiting = new Map<number, PromiseWithResolvers<unknown>>();
+    let calls = 0;
+    let inside: string | null = null;
+    const send = (method: string, params: object = {}, sessionId?: string): Promise<unknown> => {
+      const id = ++calls;
+      const wait = Promise.withResolvers<unknown>();
+      waiting.set(id, wait);
+      socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+      const timer = setTimeout(() => wait.reject(new Error(`Chrome did not answer ${method}`)), ANSWER_MS);
+      return wait.promise.finally(() => clearTimeout(timer));
+    };
+    socket.onmessage = (e) => {
+      const m = Message.parse(JSON.parse(String(e.data)));
+      if (m.id !== undefined) {
+        const wait = waiting.get(m.id);
+        waiting.delete(m.id);
+        return m.error ? wait?.reject(new Error(m.error.message)) : wait?.resolve(m.result);
+      }
+      if (m.method === "Target.attachedToTarget") {
+        const to = Attached.parse(m.params);
+        if (to.targetInfo.type === "iframe") inside = to.sessionId;
+      }
+    };
+    const evaluate = async (code: string, sessionId?: string) => {
+      const { result, exceptionDetails: wrong } = Evaluated.parse(await send("Runtime.evaluate", { expression: code, returnByValue: true, awaitPromise: true }, sessionId));
+      if (wrong) throw new Error(wrong.exception?.description ?? wrong.text);
+      return result.value;
+    };
+    await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    const tab: Tab = {
+      go: async (url) => void (await send("Page.navigate", { url })),
+      resize: async ({ width, height }) => void (await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })),
+      run: (code) => evaluate(code),
+      runInside: async (code) => {
+        if (!inside) throw new Error("there is no frame on this page");
+        return evaluate(code, inside);
+      },
+      async until(code, isInside = false, limitMs = 10_000) {
+        for (const end = Date.now() + limitMs; Date.now() < end; await Bun.sleep(100)) if (await (isInside ? tab.runInside(code) : tab.run(code)).catch(() => false)) return true;
+        return false;
+      },
+      async press(x, y) {
+        for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
+      },
+      async picture(file) {
+        const { data } = z.object({ data: z.string() }).parse(await send("Page.captureScreenshot", { format: "png" }));
+        await Bun.write(file, Buffer.from(data, "base64"));
+      },
+    };
+    await tab.resize(size);
+    return await work(tab);
+  } finally {
+    p.kill("SIGKILL");
+    await p.exited;
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }

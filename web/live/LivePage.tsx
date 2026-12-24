@@ -1,9 +1,10 @@
-import { type PointerEvent as ReactPointer, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type PointerEvent as ReactPointer, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Chat, Job, LiveData } from "../../lib/web/types.ts";
 import { useFeed, useNow, useSent } from "../feed.ts";
 import { useMe } from "../me.ts";
 import { JobSheet, type Tab } from "../ui/JobSheet.tsx";
 import { Bone, Empty, Failed, Problem } from "../ui/States.tsx";
+import { useIsPhone } from "../ui/wide.ts";
 import { AskCard } from "./AskCard.tsx";
 import { type Board, chatKey, createBoard, helpedKey } from "./board.ts";
 import { Face } from "./Face.tsx";
@@ -11,18 +12,7 @@ import { FACE } from "./geometry.ts";
 import { Helped, JobCard, SubCard } from "./JobCard.tsx";
 import { chatNote, headline, isAsleep, isOver, isWaiting, MAX_SUBS, needsYou, type SentOf, shownSubs, tally, toModel, visible } from "./scene.ts";
 
-const PHONE = "(max-width:720px)";
-const phone = matchMedia(PHONE);
 const DRAG_FROM = 4;
-
-const useIsPhone = () =>
-  useSyncExternalStore(
-    (l) => {
-      phone.addEventListener("change", l);
-      return () => phone.removeEventListener("change", l);
-    },
-    () => phone.matches,
-  );
 
 function Boss({ chat, sent, size, now }: { chat: Chat; sent: Job[]; size: number; now: number }) {
   const { name } = useMe();

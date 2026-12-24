@@ -1,0 +1,63 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createSocket } from "node:dgram";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { findChrome, withTab } from "../lib/chrome.ts";
+import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
+
+const HERE = import.meta.dir;
+const WIDE = { width: 1280, height: 800 };
+const inChrome = test.skipIf(findChrome() === null);
+
+let f: WebFixture;
+let web: WebServer;
+
+const page = (name: string, definition: string, html = "<!doctype html><h1>hi</h1>") => {
+  f.write(`profile/pages/${name}/page.ts`, `import { definePage } from "../../../lib/page.ts";\nexport default definePage(${definition});\n`);
+  f.write(`profile/pages/${name}/index.html`, html);
+};
+const frameAt = async () => ((await fetch(`${web.url}/api/me`).then((r) => r.json())) as { mods: { at: string } }).mods.at;
+
+beforeAll(async () => {
+  f = webFixture("twin-mods-web-");
+  page("other", `{ title: "Other" }`);
+  f.write("profile/pages/other/secret.png", "secret");
+  web = await f.serve();
+}, 60_000);
+afterAll(async () => {
+  await web.stop();
+  f.remove();
+});
+
+test("a page's files need the key of this start, and its code is never served", async () => {
+  const at = await frameAt();
+  const status = (path: string, headers: Record<string, string> = {}) => fetch(`${web.url}${path}`, { headers }).then((r) => r.status);
+  expect(await status(`${at}other/`)).toBe(200);
+  expect(await status(`${at}other/secret.png`)).toBe(200);
+  expect(await status("/mod/guess/other/")).toBe(404);
+  for (const hidden of ["page.ts", "../order.json", "%2e%2e/%2e%2e/twin.json", "..%2f..%2ftwin.json", "_twin/fonts/..%2f..%2ftokens.css", ".env"]) expect(await status(`${at}other/${hidden}`)).toBe(404);
+  expect(await status(`${at}other/`, { host: "evil.example" })).toBe(403);
+  expect((await fetch(`${web.url}${at}other/`)).headers.get("content-security-policy")).toContain("sandbox allow-scripts; default-src 'none'");
+});
+
+inChrome("a hostile page reaches neither the page around it, nor the API, nor the internet, nor storage", async () => {
+  const hits: string[] = [];
+  const outside = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (r) => (hits.push(new URL(r.url).pathname), new Response("x", { headers: { "access-control-allow-origin": "*" } })) });
+  const stun = createSocket("udp4").on("message", () => hits.push("udp"));
+  await new Promise<void>((done) => stun.bind(0, "127.0.0.1", done));
+  page("attack", `{ title: "Attack", uses: ["about"], can: ["toast"] }`, readFileSync(join(HERE, "attack/index.html"), "utf8"));
+  f.write("profile/pages/attack/attack.js", readFileSync(join(HERE, "attack/attack.js"), "utf8").replace("OUTSIDE", String(outside.port)).replace("STUN", String(stun.address().port)));
+  try {
+    const result = await withTab(WIDE, async (tab) => {
+      await tab.go(`${web.url}/my/attack`);
+      await tab.until(`location.pathname.includes("result")`, false, 60_000);
+      await Bun.sleep(1_500);
+      return tab.run("location.pathname");
+    });
+    expect(result).toBe("/my/attack/result/all-refused/33");
+    expect(hits).toEqual([]);
+  } finally {
+    await outside.stop(true);
+    stun.close();
+  }
+}, 90_000);

@@ -5,13 +5,14 @@ import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, Lesson
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
-const LOST = "The page lost its connection to twin. Press Web on the band in Claude, or type /twin-web there, to start it again.";
+export const LOST = "The page lost its connection to twin. Press Web on the band in Claude, or type /twin-web there, to start it again.";
 const STILL_HERE_MS = 5 * 60_000;
 const RESTART_MS = 30_000;
 const RECHECK_MS = 3_000;
 const last = new Map<Page, unknown>();
 let build: string | null = null;
 let restartingUntil = 0;
+export const isRestarting = () => Date.now() < restartingUntil;
 let isUpdated = false;
 let recheck: Timer | null = null;
 let hearMe: ((me: Me) => void) | null = null;
@@ -19,6 +20,14 @@ let hearMe: ((me: Me) => void) | null = null;
 export const onMe = (hear: typeof hearMe) => {
   hearMe = hear;
 };
+
+export function followNews(source: EventSource) {
+  source.addEventListener("me", (e: MessageEvent<string>) => {
+    const message = JSON.parse(e.data) as { ok: true; data: Me } | { ok: false };
+    if (message.ok) hearMe?.(message.data);
+  });
+  source.addEventListener("open", () => void reloadIfNew());
+}
 
 async function reloadIfNew() {
   const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
@@ -51,9 +60,9 @@ export function useFeed<P extends Page>(page: P): Loaded<PageData[P]> {
         setData(message.data);
         setProblem(null);
       };
-      source.onopen = () => void reloadIfNew();
+      followNews(source);
       source.onerror = () => {
-        if (Date.now() >= restartingUntil) setProblem(LOST);
+        if (!isRestarting()) setProblem(LOST);
       };
     };
     const follow = () => {

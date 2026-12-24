@@ -1,0 +1,100 @@
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { extname, join } from "node:path";
+import { LOOKS_DIR } from "../look-file.ts";
+import { LOOK_ID } from "../looks.ts";
+import { pageDir, pageNamed } from "../mods.ts";
+import { inside } from "../paths.ts";
+import { CODE_ROOT } from "../profile.ts";
+
+const WEB = join(CODE_ROOT, "web");
+const HIDDEN = new Set([".ts", ".tsx", ".mts", ".cts"]);
+const FACE = /^[a-z0-9-]+\.webp$/;
+const FONT = /^[A-Za-z0-9-]+\.woff2$/;
+export const FRAME_TOKENS = ["ink", "panel", "raised", "selected", "fore", "body", "mut", "live", "late", "asleep", "rain", "line", "fill", "fill-hover", "card", "drop", "out"] as const;
+
+const frameCsp = (here: string) =>
+  [
+    "sandbox allow-scripts",
+    "default-src 'none'",
+    `script-src 'unsafe-inline' ${here}`,
+    `style-src 'unsafe-inline' ${here}`,
+    `img-src data: blob: ${here}`,
+    `media-src data: blob: ${here}`,
+    `font-src data: ${here}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join("; ");
+
+const FONTS = [
+  ["Geist", "100 900", "Geist-Variable", ""],
+  ...["400", "500", "600"].map((w) => ["PlexThai", w, `PlexThai-${w}`, "unicode-range:U+0E00-0E7F;"]),
+];
+
+export function frameStyle(tokens: string): string {
+  const values = new Map([...tokens.matchAll(/--([a-z0-9-]+):([^;}]+)[;}]/g)].map((m) => [m[1]!, m[2]!.trim()] as const));
+  const own = FRAME_TOKENS.map((t) => `--twin-${t}:${values.get(t) ?? "initial"}`);
+  const fonts = FONTS.map(([family, weight, file, range]) => `@font-face{font-family:"Twin ${family}";font-weight:${weight};font-display:swap;${range}src:url(fonts/${file}.woff2)}`);
+  return `${fonts.join("\n")}
+:root{${own.join(";")};--twin-font:"Twin Geist","Twin PlexThai",system-ui,sans-serif}
+:where(:root){color-scheme:dark;background:var(--twin-ink);color:var(--twin-fore);font:400 14px/1.5 var(--twin-font);-webkit-font-smoothing:antialiased}
+:where(body){margin:0}
+:where(button,input,textarea,select){font:inherit;color:inherit}`;
+}
+
+function headed(html: string, at: string): string {
+  const head = `<link rel="stylesheet" href="${at}_twin/twin.css"><script src="${at}_twin/twin.js"></script>`;
+  const start = /^\s*(?:<!--[\s\S]*?-->\s*)*<!doctype[^>]*>/i.exec(html)?.[0];
+  return start === undefined ? `<!doctype html>${head}${html}` : `${start}${head}${html.slice(start.length)}`;
+}
+
+function engineFile([kind = "", ...rest]: string[]): string | null {
+  const [a = "", b = "", c = ""] = rest;
+  if (kind === "fonts" && rest.length === 1 && FONT.test(a)) return join(WEB, "fonts", a);
+  if (kind === "faces" && rest.length === 1 && FACE.test(a)) return join(WEB, "live/faces", a);
+  if (kind === "faces" && rest.length === 3 && a === "own" && LOOK_ID.test(b) && FACE.test(c)) return join(LOOKS_DIR, b, c);
+  return null;
+}
+
+function ownFile(page: string, parts: string[]): string | null {
+  const dir = pageDir(page);
+  const file = join(dir, ...parts);
+  if (parts.some((p) => !p || p.startsWith(".")) || HIDDEN.has(extname(file)) || !existsSync(file)) return null;
+  return inside(realpathSync(dir), realpathSync(file)) && statSync(file).isFile() ? file : null;
+}
+
+export type Frames = { at: string; hostPolicy(host: string): string; serve(host: string, parts: string[]): Response };
+
+export function createFrames(shim: string, style: () => string): Frames {
+  const key = crypto.randomUUID().replaceAll("-", "");
+  const at = `/mod/${key}/`;
+  return {
+    at,
+    hostPolicy: (host) => `frame-src http://${host}${at}`,
+    serve(host, [given, page = "", ...rest]) {
+      const missing = new Response("Not found", { status: 404 });
+      if (given !== key || !pageNamed(page)) return missing;
+      const base = `${at}${encodeURIComponent(page)}/`;
+      const headers = {
+        "content-security-policy": frameCsp(`http://${host}${base}`),
+        "access-control-allow-origin": "null",
+        "cross-origin-resource-policy": "cross-origin",
+        "x-content-type-options": "nosniff",
+        "x-dns-prefetch-control": "off",
+        "referrer-policy": "no-referrer",
+        "cache-control": "no-store",
+      };
+      const text = (body: string, type: string) => new Response(body, { headers: { ...headers, "content-type": `${type}; charset=utf-8` } });
+      const path = rest.length === 1 && rest[0] === "" ? ["index.html"] : rest;
+      if (path[0] === "_twin") {
+        if (path[1] === "twin.js") return text(shim, "text/javascript");
+        if (path[1] === "twin.css") return text(style(), "text/css");
+        const file = engineFile(path.slice(1));
+        return file && existsSync(file) ? new Response(Bun.file(file), { headers }) : missing;
+      }
+      const file = ownFile(page, path);
+      if (!file) return missing;
+      return /\.html?$/.test(file) ? text(headed(readFileSync(file, "utf8"), base), "text/html") : new Response(Bun.file(file), { headers });
+    },
+  };
+}

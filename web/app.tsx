@@ -7,26 +7,28 @@ import "./profile/profile.css";
 import "./notes/notes.css";
 import "./growth/growth.css";
 import "./growth/sky.css";
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import "./my/my.css";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { type Me, type Page, PAGES } from "../lib/web/types.ts";
+import type { Me } from "../lib/web/types.ts";
 import { lookAct, onMe, useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
 import { GrowthPage } from "./growth/GrowthPage.tsx";
 import { Face } from "./live/Face.tsx";
 import { LivePage } from "./live/LivePage.tsx";
 import { type ChooseLook, ChooseLookContext, MeContext, NOBODY } from "./me.ts";
+import { MyPage } from "./my/MyPage.tsx";
+import { Nav, TITLES } from "./my/Nav.tsx";
 import { NotesPage } from "./notes/NotesPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { ProjectsPage } from "./projects/ProjectsPage.tsx";
-import { type Go, GoContext } from "./route.ts";
+import { type Go, GoContext, type GoMy, myPath, type Place, placeOf } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
 import { Version } from "./ui/Version.tsx";
 
-const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
-const pageAt = (path: string): Page => PAGES.find((p) => path === `/${p}`) ?? "live";
+type Route = { place: Place; query: URLSearchParams; go: Go; goMy: GoMy };
 
-function useRoute(): [Page, URLSearchParams, Go] {
+function useRoute(): Route {
   const [at, setAt] = useState(() => location.pathname + location.search);
   useEffect(() => {
     const back = () => setAt(location.pathname + location.search);
@@ -34,31 +36,16 @@ function useRoute(): [Page, URLSearchParams, Go] {
     return () => removeEventListener("popstate", back);
   }, []);
   const url = new URL(at, location.origin);
+  const to = (path: string) => {
+    if (path !== location.pathname + location.search) history.pushState(null, "", path);
+    setAt(path);
+  };
   const go: Go = (page, query = {}) => {
     const search = new URLSearchParams(query).toString();
-    const to = `/${page}${search ? `?${search}` : ""}`;
-    if (to !== location.pathname + location.search) history.pushState(null, "", to);
     scrollTo(0, 0);
-    setAt(to);
+    to(`/${page}${search ? `?${search}` : ""}`);
   };
-  return [pageAt(url.pathname), url.searchParams, go];
-}
-
-function Nav({ page, go }: { page: Page; go: Go }) {
-  const press = (p: Page) => (e: MouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    go(p);
-  };
-  return (
-    <nav className="nav" aria-label="Pages">
-      {PAGES.map((p) => (
-        <a key={p} href={`/${p}`} aria-current={p === page ? "page" : undefined} onClick={press(p)}>
-          {TITLES[p]}
-        </a>
-      ))}
-    </nav>
-  );
+  return { place: placeOf(url.pathname), query: url.searchParams, go, goMy: (name, path) => to(myPath(name, path)) };
 }
 
 function Header({ name, isReady, children }: { name: string; isReady: boolean; children: ReactNode }) {
@@ -75,22 +62,28 @@ function Header({ name, isReady, children }: { name: string; isReady: boolean; c
 
 function App() {
   const got = useGet<Me>("/api/me");
+  const [fresh, setFresh] = useState<Me | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const saving = useRef<{ open: number; saved: string | null }>({ open: 0, saved: null });
-  const me = got.state === "ready" && picked ? { ...got, data: { ...got.data, look: picked } } : got;
-  const [page, query, go] = useRoute();
-  const name = me.state === "ready" ? me.data.name : "";
+  const now = got.state === "ready" ? { ...(fresh ?? got.data), ...(picked ? { look: picked } : {}) } : null;
+  const me = got.state === "ready" && now ? { ...got, data: now } : got;
+  const { place, query, go, goMy } = useRoute();
+  const page = "page" in place ? place.page : null;
+  const mine = "my" in place ? (now?.mods.tabs.find((t) => t.name === place.my) ?? null) : null;
+  const name = now?.name ?? "";
+  const title = page ? TITLES[page] : (mine?.title ?? "Page");
 
   useEffect(() => {
-    onMe((now) => {
-      if (!saving.current.open) setPicked(now.look);
+    onMe((next) => {
+      setFresh(next);
+      if (!saving.current.open) setPicked(next.look);
     });
     return () => onMe(null);
   }, []);
 
   useEffect(() => {
-    document.title = name ? `${TITLES[page]}, ${name}` : TITLES[page];
-  }, [page, name]);
+    document.title = name ? `${title}, ${name}` : title;
+  }, [title, name]);
 
   const chooseLook: ChooseLook = async (look) => {
     const s = saving.current;
@@ -109,7 +102,7 @@ function App() {
     <GoContext value={go}>
       <MeContext value={isReady ? me.data : NOBODY}>
         <Header name={name} isReady={isReady}>
-          <Nav page={page} go={go} />
+          <Nav place={place} go={go} goMy={goMy} />
           {isReady && <Version />}
         </Header>
         {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
@@ -122,6 +115,7 @@ function App() {
             <ProfilePage read={query.get("read")} />
           </ChooseLookContext>
         )}
+        {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} goMy={goMy} />}
       </MeContext>
     </GoContext>
   );

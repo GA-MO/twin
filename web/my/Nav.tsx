@@ -1,0 +1,98 @@
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type Page, PAGES } from "../../lib/web/types.ts";
+import { useMe } from "../me.ts";
+import { type Go, type GoMy, myPath, type Place } from "../route.ts";
+import { useIsPhone } from "../ui/wide.ts";
+
+export const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
+const PHONE_FITS = 4;
+const MORE_WIDTH = 72;
+const MENU = "more";
+
+type Item = { key: string; href: string; title: string; isHere: boolean; isPaused: boolean; open(): void };
+
+function Link({ item, children }: { item: Item; children?: ReactNode }) {
+  const press = (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    item.open();
+  };
+  return (
+    <a href={item.href} title={item.title.length > 18 ? item.title : undefined} aria-current={item.isHere ? "page" : undefined} className={item.isPaused ? "off" : undefined} onClick={press}>
+      <span>{item.title}</span>
+      {item.isPaused && <i aria-label="paused" />}
+      {children}
+    </a>
+  );
+}
+
+function useFits(count: number, titles: string): [React.RefObject<HTMLElement | null>, number] {
+  const nav = useRef<HTMLElement>(null);
+  const [fits, setFits] = useState(count);
+  const isPhone = useIsPhone();
+  useLayoutEffect(() => {
+    const el = nav.current;
+    if (!el || isPhone || count <= PAGES.length) return;
+    const measure = () => {
+      const widths = [...el.querySelectorAll<HTMLElement>(".sizes a")].map((a) => a.offsetWidth);
+      const room = el.clientWidth;
+      const sums = widths.map((_, i) => widths.slice(0, i + 1).reduce((a, b) => a + b, 0));
+      const isAll = (sums.at(-1) ?? 0) <= room;
+      setFits(isAll ? count : sums.filter((s) => s + MORE_WIDTH <= room).length);
+    };
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    void document.fonts.ready.then(measure);
+    return () => watcher.disconnect();
+  }, [count, titles, isPhone]);
+  if (count <= PAGES.length) return [nav, count];
+  return [nav, isPhone ? PHONE_FITS : fits];
+}
+
+export function Nav({ place, go, goMy }: { place: Place; go: Go; goMy: GoMy }) {
+  const { tabs } = useMe().mods;
+  const menu = useRef<HTMLDivElement>(null);
+  const items: Item[] = [
+    ...PAGES.map((p): Item => ({ key: p, href: `/${p}`, title: TITLES[p], isHere: "page" in place && place.page === p, isPaused: false, open: () => go(p) })),
+    ...tabs.map((t): Item => ({ key: `my:${t.name}`, href: myPath(t.name), title: t.title, isHere: "my" in place && place.my === t.name, isPaused: t.paused !== null, open: () => goMy(t.name) })),
+  ];
+  const [nav, fits] = useFits(items.length, items.map((i) => i.title).join("\n"));
+  const rest = items.slice(fits);
+
+  const pin = (button: HTMLElement) => {
+    const { left } = button.getBoundingClientRect();
+    menu.current?.style.setProperty("--left", `${Math.round(left)}px`);
+  };
+
+  return (
+    <nav className={tabs.length ? "nav own" : "nav"} aria-label="Pages" ref={nav}>
+      {items.slice(0, fits).map((i) => (
+        <Link key={i.key} item={i} />
+      ))}
+      {rest.length > 0 && (
+        <>
+          <button className={rest.some((i) => i.isHere) ? "here" : undefined} popoverTarget={MENU} onClick={(e) => pin(e.currentTarget)}>
+            More
+            {rest.some((i) => i.isPaused) && <i aria-label="something is paused" />}
+          </button>
+          <div id={MENU} ref={menu} popover="auto" className="more" onClick={() => menu.current?.hidePopover()}>
+            {rest.map((i) => (
+              <Link key={i.key} item={i} />
+            ))}
+          </div>
+        </>
+      )}
+      {tabs.length > 0 && (
+        <div className="sizes" aria-hidden="true" inert>
+          {items.map((i) => (
+            <a key={i.key}>
+              <span>{i.title}</span>
+              {i.isPaused && <i />}
+            </a>
+          ))}
+        </div>
+      )}
+    </nav>
+  );
+}

@@ -56,8 +56,9 @@ export const modOf = (state: State, page: string): ModState => (state.mods[page]
 export const tryState = <T>(waitMs: number, change: (state: State) => T | Promise<T>): Promise<T | typeof BUSY> =>
   withLock("open-state", waitMs, async () => {
     const state = readState();
+    const before = JSON.stringify(state);
     const result = await change(state);
-    writeJson(FILE, state);
+    if (JSON.stringify(state) !== before) writeJson(FILE, state);
     return result;
   });
 

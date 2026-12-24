@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { collectorNames, readFragments } from "./collector.ts";
-import type { OpenContext } from "./open/define.ts";
+import { MINUTES, type OpenContext, SECONDS } from "./open/define.ts";
 import { Lesson } from "./open/growth.ts";
 import { readOpen } from "./open/index.ts";
 import { Job } from "./open/jobs.ts";
@@ -59,11 +59,12 @@ export const isEvent = (name: string) => Object.hasOwn(EVENTS, name) || isOwnEve
 
 export type Happened = { name: EventName; key: string; about: string; data: Record<string, unknown> };
 
-type Watch<Now, Seen> = { events: readonly EventName[]; seen: z.ZodType<Seen>; read(ctx: OpenContext): Promise<Now>; keep(now: Now): Seen; diff(before: Seen, now: Now): Happened[] };
-type AnyWatch = { events: readonly EventName[]; turn(before: unknown, ctx: OpenContext): Promise<{ seen: unknown; happened: Happened[] }> };
+type Watch<Now, Seen> = { events: readonly EventName[]; everyMs: number; seen: z.ZodType<Seen>; read(ctx: OpenContext): Promise<Now>; keep(now: Now): Seen; diff(before: Seen, now: Now): Happened[] };
+type AnyWatch = { events: readonly EventName[]; everyMs: number; turn(before: unknown, ctx: OpenContext): Promise<{ seen: unknown; happened: Happened[] }> };
 
-const watch = <Now, Seen>({ events, seen, read, keep, diff }: Watch<Now, Seen>): AnyWatch => ({
+const watch = <Now, Seen>({ events, everyMs, seen, read, keep, diff }: Watch<Now, Seen>): AnyWatch => ({
   events,
+  everyMs,
   async turn(raw, ctx) {
     const now = await read(ctx);
     const before = raw === undefined ? null : seen.safeParse(raw);
@@ -86,6 +87,7 @@ const meetingKey = (m: Meeting) => `${m.start}:${m.title}`;
 export const WATCHES: Record<string, AnyWatch> = {
   jobs: watch({
     events: ["job.started", "job.asks", "job.stuck", "job.done", "job.closed"],
+    everyMs: 2 * SECONDS,
     seen: z.array(Job),
     read: (ctx) => readOpen("jobs", ctx),
     keep: (now) => now,
@@ -105,6 +107,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   notes: watch({
     events: ["note.added", "note.changed", "note.due"],
+    everyMs: 5 * SECONDS,
     seen: z.array(DueNote),
     read: async (ctx) => ({ notes: await readOpen("notes", ctx), today: localDate(ctx.now.getTime()) }),
     keep: ({ notes, today }) => notes.map((n) => ({ file: n.file, changedAt: n.changedAt, isDue: isDue(n, today) })),
@@ -120,6 +123,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   todo: watch({
     events: ["todo.added", "todo.cleared"],
+    everyMs: 5 * SECONDS,
     seen: z.array(Todo),
     read: (ctx) => readOpen("todo", ctx),
     keep: (now) => now,
@@ -131,6 +135,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   meetings: watch({
     events: ["meeting.soon"],
+    everyMs: MINUTES,
     seen: z.array(z.string()),
     read: async (ctx) => (await readOpen("meetings", ctx)).filter((m) => !m.isAllDay && m.start > ctx.now.getTime() && m.start - ctx.now.getTime() <= SOON_MS),
     keep: (now) => now.map(meetingKey),
@@ -138,6 +143,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   projects: watch({
     events: ["project.pushed", "project.idle"],
+    everyMs: 5 * SECONDS,
     seen: z.array(Pushed),
     read: (ctx) => readOpen("projects", ctx),
     keep: (now) => now.map((p) => ({ name: p.name, unpushed: p.unpushed, isIdle: isIdle(p) })),
@@ -153,6 +159,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   lessons: watch({
     events: ["lesson.again", "lesson.held"],
+    everyMs: 15 * SECONDS,
     seen: z.array(z.object({ id: z.string(), times: z.number(), isLearned: z.boolean() })),
     read: async (ctx) => (await readOpen("growth", ctx)).lessons,
     keep: (now) => now.map((l) => ({ id: l.id, times: l.times.length, isLearned: l.isLearned })),
@@ -168,6 +175,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   collectors: watch({
     events: ["collector.ok", "collector.failed"],
+    everyMs: 5 * SECONDS,
     seen: z.record(z.string(), z.number()),
     read: async () => readFragments(collectorNames()).map((f): z.infer<typeof Ran> => ({ name: f.name, title: f.title, status: f.status, why: f.why ?? null, at: Date.parse(f.ranAt) })),
     keep: (now) => Object.fromEntries(now.map((c) => [c.name, c.at])),
@@ -175,6 +183,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   update: watch({
     events: ["update.ready"],
+    everyMs: MINUTES,
     seen: z.string().nullable(),
     read: async (ctx) => (await readOpen("update", ctx)).next,
     keep: (now) => now,
@@ -182,6 +191,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   look: watch({
     events: ["look.changed"],
+    everyMs: 5 * SECONDS,
     seen: z.string(),
     read: async () => loadProfile().look,
     keep: (now) => now,
@@ -189,6 +199,7 @@ export const WATCHES: Record<string, AnyWatch> = {
   }),
   day: watch({
     events: ["day.started"],
+    everyMs: MINUTES,
     seen: z.string(),
     read: async (ctx) => localDate(ctx.now.getTime()),
     keep: (now) => now,

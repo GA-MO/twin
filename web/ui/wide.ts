@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from "react";
 
-const wide = matchMedia("(min-width:981px)");
+const watching = (query: string) => {
+  const media = matchMedia(query);
+  const subscribe = (l: () => void) => {
+    media.addEventListener("change", l);
+    return () => media.removeEventListener("change", l);
+  };
+  return () => useSyncExternalStore(subscribe, () => media.matches);
+};
 
-export const useIsWide = () =>
-  useSyncExternalStore(
-    (l) => {
-      wide.addEventListener("change", l);
-      return () => wide.removeEventListener("change", l);
-    },
-    () => wide.matches,
-  );
+export const useIsWide = watching("(min-width:981px)");
+export const useIsPhone = watching("(max-width:720px)");

@@ -28,8 +28,8 @@ export type Manifest = z.infer<typeof Manifest>;
 const Known = z.record(z.string(), z.object({ sign: z.string(), manifest: Manifest.nullable(), why: z.string().nullable() }));
 type Known = z.infer<typeof Known>;
 
-export type PausedPage = { name: string; title: string; why: string; file: string; since: number; was: string | null };
-export type PageMod = { name: string; manifest: Manifest };
+export type PausedPage = { name: string; title: string; sign: string; why: string; file: string; since: number; was: string | null };
+export type PageMod = { name: string; sign: string; manifest: Manifest };
 
 export const pageDir = (name: string) => join(PAGES_DIR, name);
 export const pageFile = (name: string) => join(pageDir(name), "page.ts");
@@ -113,10 +113,10 @@ export function readPages(): { pages: PageMod[]; paused: PausedPage[] } {
   const stopped: PausedPage[] = [];
   for (const [name, { manifest, why, sign }] of Object.entries(all)) {
     const pause = paused[name];
-    const base = { name, title: manifest?.title ?? titleFor(name), file: shown(pageFile(name)) };
+    const base = { name, sign, title: manifest?.title ?? titleFor(name), file: shown(pageFile(name)) };
     if (!manifest) stopped.push({ ...base, why: why ?? "", since: since[name] ?? Date.now(), was: null });
     else if (pause?.sign === sign) stopped.push({ ...base, why: pause.why, since: pause.at, was: pause.version });
-    else pages.push({ name, manifest });
+    else pages.push({ name, sign, manifest });
   }
   return { pages, paused: stopped };
 }

@@ -116,6 +116,11 @@ export async function push({ head }: PushBody): Promise<ActResult> {
 const running = new Set<Bun.Subprocess>();
 let isStopping = false;
 
+export const tracked = (p: Bun.Subprocess) => {
+  running.add(p);
+  void p.exited.then(() => running.delete(p));
+};
+
 export function stopCollectors() {
   isStopping = true;
   for (const p of running) {

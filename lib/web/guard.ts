@@ -2,10 +2,11 @@ export const ACT_HEADER = "x-twin-act";
 
 export type Refusal = { status: 403 | 405 | 415; why: string };
 
+export const isOwnHost = (host: string, port: number) => host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+
 export function refuse(req: Request, port: number): Refusal | null {
-  const own = [`127.0.0.1:${port}`, `localhost:${port}`];
   const host = req.headers.get("host") ?? "";
-  if (!own.includes(host)) return { status: 403, why: "wrong host" };
+  if (!isOwnHost(host, port)) return { status: 403, why: "wrong host" };
   if (req.method !== "GET" && req.method !== "POST") return { status: 405, why: "method not allowed" };
   const site = req.headers.get("sec-fetch-site");
   const origin = req.headers.get("origin");

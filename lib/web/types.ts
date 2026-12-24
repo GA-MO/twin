@@ -1,3 +1,5 @@
+import type { z } from "zod";
+import type { ACTIONS, Outcome } from "../actions.ts";
 import type { Action } from "../decisions.ts";
 import type { Lesson } from "../lessons.ts";
 import type { Word } from "../ledger.ts";
@@ -5,11 +7,30 @@ import type { OwnLook } from "../looks.ts";
 import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.ts";
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
+import type { FrameEvent } from "./frame-talk.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[] };
+export type Me = { name: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[] } };
+
+export type ModAsking = { id: string; title: string; wants: string; at: number };
+
+export type AskThen = { kind: "reply"; body: AnswerBody; label: string } | { kind: "push"; head: string } | { kind: "update" } | { kind: "chat"; text: string } | { kind: "link"; url: string } | { kind: "own"; page: string; action: string; input?: unknown };
+
+export type AskWindow = { from: string; face: string | null; title: string; body: string; quote: string | null; yes: string; then: AskThen };
+
+export type OpenTo = z.output<(typeof ACTIONS)["open"]["input"]>;
+
+export type DoResult = { kind: "done"; outcome: Outcome; undo: { id: string; action: string } | null; isRefused?: boolean } | { kind: "open"; to: OpenTo } | { kind: "toast"; text: string } | { kind: "ask"; ask: AskWindow };
+
+export type DoBody = { page: string; action: string; input: unknown; isPressed: boolean; isConfirmed: boolean };
+
+export type ModTab = { name: string; title: string; stamp: string; paused: { why: string; since: number; file: string; was: string | null } | null };
+
+export type SourceValue = { value: unknown; at: number | null; failed: { why: string; since: number } | null };
+
+export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string };
 
 export type JobState = "working" | "asking" | "stuck" | "paused" | "ship" | "done";
 

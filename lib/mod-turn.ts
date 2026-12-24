@@ -13,6 +13,7 @@ const LEFT_MS = 2 * 60_000;
 const TOUCH_MS = 30 * 60_000;
 const HANDLER_MS = 60_000;
 export const TRIES = 3;
+const SEEN_MS = 60_000;
 const ROUNDS = 20;
 
 function causeOf(state: State, event: Happened, now: number): { by: string | null; chain: number } {
@@ -23,19 +24,22 @@ function causeOf(state: State, event: Happened, now: number): { by: string | nul
   return { by: null, chain: 0 };
 }
 
-export async function advance(state: State, pages: PageMod[], alsoHeard: string[], ctx: OpenContext): Promise<void> {
+type IsDue = (watch: string, everyMs: number) => boolean;
+
+async function advance(state: State, pages: PageMod[], alsoHeard: string[], ctx: OpenContext, isDue: IsDue): Promise<void> {
   const now = ctx.now.getTime();
   const kept = new Set(pages.flatMap((p) => p.manifest.on));
   const wanted = new Set([...kept, ...alsoHeard]);
   const happened: Happened[] = [];
   for (const [name, watch] of Object.entries(WATCHES)) {
-    if (!watch.events.some((e) => wanted.has(e))) continue;
+    if (!watch.events.some((e) => wanted.has(e)) || !isDue(name, watch.everyMs)) continue;
     const last = state.seen[name];
     const isKept = watch.events.some((e) => kept.has(e));
     const before = last && (last.isKept || now - last.at < LEFT_MS) ? last.value : undefined;
     const turn = await watch.turn(before, ctx);
-    state.seen[name] = { at: now, isKept, value: turn.seen };
-    happened.push(...turn.happened.filter((e) => wanted.has(e.name)));
+    const isSame = last !== undefined && before !== undefined && last.isKept === isKept && now - last.at < SEEN_MS && JSON.stringify(last.value) === JSON.stringify(turn.seen);
+    if (!isSame) state.seen[name] = { at: now, isKept, value: turn.seen };
+    happened.push(...turn.happened);
   }
   const caused = new Set<string>();
   for (const event of happened) {
@@ -79,10 +83,13 @@ export async function deliver(): Promise<void> {
 let reader: Reader | null = null;
 export const turnContext = (): OpenContext => ({ now: new Date(), reader: () => (reader ??= createReader()) });
 
-export async function turn(waitMs: number, alsoHeard: string[] = [], ctx = turnContext()): Promise<void> {
-  await refreshPages();
+export async function look(waitMs: number, alsoHeard: string[] = [], ctx = turnContext(), isDue: IsDue = () => true): Promise<boolean> {
   const { pages } = readPages();
-  if (!pages.length && !alsoHeard.length) return;
-  const result = await tryState(waitMs, (state) => advance(state, pages, alsoHeard, ctx));
-  if (result !== BUSY) await deliver();
+  if (!pages.length) return false;
+  return (await tryState(waitMs, (state) => advance(state, pages, alsoHeard, ctx, isDue))) !== BUSY;
+}
+
+export async function turn(waitMs: number): Promise<void> {
+  await refreshPages();
+  if (await look(waitMs)) await deliver();
 }

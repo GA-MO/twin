@@ -1,0 +1,160 @@
+import { join } from "node:path";
+import { z } from "zod";
+import { isDue as isCollectorDue, loadCollector, runIsolated } from "../collector.ts";
+import { collected } from "../open/collected.ts";
+import { isEvent } from "../events.ts";
+import { type LoggedEvent, readJson, readState } from "../mod-state.ts";
+import { deliver, look } from "../mod-turn.ts";
+import { pageNamed, PAGES_DIR, readPages, refreshPages } from "../mods.ts";
+import type { OpenContext } from "../open/define.ts";
+import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
+import { READ_ROOT } from "../profile.ts";
+import { createFeed, type Feed } from "./feed.ts";
+import type { ModMessage, ModTab, SourceValue } from "./types.ts";
+
+const SOURCE_MS = 5_000;
+const EVENTS_MS = 2_000;
+const EARLY_MS = 500;
+const ORDER_FILE = join(PAGES_DIR, "order.json");
+const isLive = READ_ROOT === null;
+
+export function modTabs(): ModTab[] {
+  const { pages, paused } = readPages();
+  const order = readJson(ORDER_FILE, z.array(z.string())) ?? [];
+  const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
+  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, stamp: sign, paused: null })), ...paused.map(({ name, title, sign, why, since, file, was }): ModTab => ({ name, title, stamp: sign, paused: { why, since, file, was } }))].sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
+}
+
+type Ear = { page: string; events: Set<string>; since: number | null; sent: Set<string>; send(message: ModMessage): void };
+
+export type ModHub = { join(page: string, events: string[], since: number | null, send: (message: string) => void): () => void; poke(): void };
+
+export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subprocess) => void): ModHub {
+  const values = new Map<string, { at: number; value: unknown }>();
+  const running = new Set<string>();
+  const feeds = new Map<string, { sign: string; feed: Feed }>();
+  const ears = new Set<Ear>();
+  const read = new Map<string, number>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let isLooking = false;
+  let delivering: Promise<void> | null = null;
+
+  const valueOf = async (name: string, ctx: OpenContext): Promise<unknown> => {
+    if (!isOpenName(name)) return null;
+    const known = values.get(name);
+    const now = ctx.now.getTime();
+    if (known && now - known.at < sourceOf(name).everyMs - EARLY_MS) return known.value;
+    const value = await readOpen(name, ctx);
+    values.set(name, { at: now, value });
+    return value;
+  };
+
+  const start = async (id: string, now: Date) => {
+    if (!isLive || running.has(id)) return;
+    running.add(id);
+    try {
+      if (isCollectorDue(await loadCollector(id), id, now)) {
+        await runIsolated(id, onStart);
+        const [page = ""] = id.split(".");
+        feeds.get(page)?.feed.poke();
+      }
+    } finally {
+      running.delete(id);
+    }
+  };
+
+  const sourceValue = (id: string): SourceValue => {
+    const f = collected(id);
+    if (!f) return { value: null, at: null, failed: null };
+    return { value: f.data ?? null, at: f.okAt ? Date.parse(f.okAt) : null, failed: f.status === "error" ? { why: f.why ?? "", since: Date.parse(f.failedAt ?? f.ranAt) } : null };
+  };
+
+  const dataOf = async (name: string): Promise<Record<string, unknown>> => {
+    const mod = pageNamed(name);
+    if (!mod) throw new Error("This page is paused or gone.");
+    const { uses, sources } = mod.manifest;
+    const ctx = context();
+    for (const s of sources) void start(`${name}.${s.name}`, ctx.now);
+    const engine = await Promise.all(uses.map(async (use) => [use, await valueOf(use, ctx)] as const));
+    return { ...Object.fromEntries(engine), sources: Object.fromEntries(sources.map((s) => [s.name, sourceValue(`${name}.${s.name}`)])) };
+  };
+
+  const feedOf = (name: string): Feed | null => {
+    const mod = pageNamed(name);
+    if (!mod) return null;
+    const sign = JSON.stringify(mod.manifest);
+    const known = feeds.get(name);
+    if (known?.sign === sign) return known.feed;
+    const rounds = mod.manifest.uses.flatMap((use) => (isOpenName(use) ? [sourceOf(use).everyMs] : []));
+    const feed = createFeed(() => dataOf(name), Math.min(SOURCE_MS, ...rounds));
+    feeds.set(name, { sign, feed });
+    return feed;
+  };
+
+  const hears = (ear: Ear, event: LoggedEvent) => ear.since !== null && event.at > ear.since && event.by !== ear.page && ear.events.has(event.name) && !ear.sent.has(event.id);
+
+  const isWatchDue = (now: number) => (name: string, everyMs: number) => {
+    if (now - (read.get(name) ?? 0) < everyMs - EARLY_MS) return false;
+    read.set(name, now);
+    return true;
+  };
+
+  const listen = async () => {
+    if (isLooking) return;
+    isLooking = true;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    try {
+      const here = [...ears];
+      const wanted = [...new Set(here.flatMap((e) => [...e.events]))];
+      if (!wanted.length && !readPages().pages.some((p) => p.manifest.on.length)) return;
+      const ctx = context();
+      const now = ctx.now.getTime();
+      const isFirst = here.some((e) => e.since === null);
+      if (!(await look(0, wanted, ctx, (name, everyMs) => isWatchDue(now)(name, everyMs) || isFirst))) return;
+      const { log } = readState();
+      for (const ear of here) {
+        for (const e of log.filter((e) => hears(ear, e))) {
+          ear.sent.add(e.id);
+          ear.send({ kind: "event", event: { ...e.data, id: e.id, name: e.name, at: e.at } });
+        }
+        if (ear.since !== null) continue;
+        ear.since = now;
+        ear.send({ kind: "from", at: now });
+      }
+      delivering ??= deliver().finally(() => (delivering = null));
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : e);
+    } finally {
+      isLooking = false;
+      if (ears.size && !timer) timer = setTimeout(() => void listen(), EVENTS_MS);
+    }
+  };
+
+  const say = (send: (message: string) => void) => (message: ModMessage) => send(JSON.stringify(message));
+
+  return {
+    join(page, events, since, sendText) {
+      const send = say(sendText);
+      const leave = feedOf(page)?.subscribe((raw) => sendText(raw)) ?? (() => {});
+      const unknown = events.filter((e) => !isEvent(e));
+      if (unknown.length) send({ kind: "notice", why: `There is no event named ${unknown.join(", ")}.` });
+      if (!isLive) return leave;
+      const ear: Ear = { page, events: new Set(events.filter(isEvent)), since, sent: new Set(), send };
+      ears.add(ear);
+      void listen();
+      return () => {
+        leave();
+        ears.delete(ear);
+        if (!ears.size && timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
+    },
+    poke() {
+      values.clear();
+      for (const { feed } of feeds.values()) feed.poke();
+    },
+  };
+}
