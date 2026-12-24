@@ -160,6 +160,7 @@ export default defineCollector({
   timeoutSeconds: 180,
   inBrief: false,
   keep: "snapshot",
+  preserve: [WRITES_FILE],
   defaultOn: true,
   requires: ["consent"],
   async run({ now, profile }) {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { localeLang } from "../lib/lang.ts";
@@ -84,10 +84,11 @@ test("consent shows each source, allows and withdraws one at a time, and refuses
   expect(shown.out).toContain("· git · ยังไม่ให้");
   expect(twin(["consent", "claudeCode", "on"]).code).toBe(0);
   expect(twin(["consent"]).out).toContain("✓ Claude Code · ให้อ่าน");
+  writeFileSync(join(repo, "state/history/language"), "th\n");
   const off = twin(["consent", "claudeCode", "off"]);
   expect(off.code).toBe(0);
   expect(off.out).toContain("หยุดอ่าน Claude Code แล้ว · ลบ state/history แล้ว เพราะไม่เหลือแหล่งที่ให้อ่าน");
-  expect(existsSync(join(repo, "state/history/index.md"))).toBe(false);
+  expect(readdirSync(join(repo, "state/history"))).toEqual(["language"]);
   expect(twin(["consent", "claudeCode", "off"]).out).not.toContain("หยุดอ่าน");
   const notExport = join(work, "not-an-export.json");
   writeFileSync(notExport, "{}");

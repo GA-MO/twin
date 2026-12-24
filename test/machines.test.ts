@@ -63,11 +63,13 @@ test("joining brings the identity and notes over, and keeps this computer's own 
   b.write("journal/2026-12-01.md", "# 2026-12-01\n\nfrom B\n");
   b.write("notes/2026-12-03-b.md", "---\nkind: fact\n---\n# b\n");
   b.write("profile/twin.json", JSON.stringify({ ...profile(b), maxRuns: 2 }));
+  expect(a.twin(["profile", "language=en"]).code).toBe(0);
+  sync(a);
   const joined = b.twin(["machines", "join", remote]);
   expect(joined.err).toBe("");
   expect(joined.code).toBe(0);
   expect(read(b, "profile/mode/SKILL.md")).toContain("owner of A");
-  expect(profile(b)).toMatchObject({ name: "nok", radar: "ui", maxRuns: 2, sources: { claudeCode: false } });
+  expect(profile(b)).toMatchObject({ name: "nok", radar: "ui", language: "en", maxRuns: 2, sources: { claudeCode: false } });
   expect(profile(b).onboarded).toBe(profile(a).onboarded);
   expect(existsSync(join(b.home, ".claude/skills/nok-mode/SKILL.md"))).toBe(true);
   expect(existsSync(join(b.home, ".claude/skills/temp-mode"))).toBe(false);

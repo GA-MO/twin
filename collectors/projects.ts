@@ -13,10 +13,9 @@ const BRIEF_DAYS = 7;
 const BRIEF_LINES = 8;
 const CONCURRENCY = 8;
 
-const PLAN_WORDS = {
-  th: { pending: /^\s*ค้าง:\s*/, next: /^\s*ถัดไป:\s*/ },
-  en: { pending: /^\s*Pending:\s*/, next: /^\s*Next:\s*/ },
-} satisfies Record<Lang, { pending: RegExp; next: RegExp }>;
+const PENDING = /^\s*(?:ค้าง|Pending):\s*/;
+const NEXT = { th: /^\s*ถัดไป:\s*/, en: /^\s*Next:\s*/ };
+const ENGLISH_PENDING = /^\s*Pending:/;
 const pendingLine = (what: string) => `${tr("ค้าง", "pending")}: ${what}`;
 
 type Repo = {
@@ -46,9 +45,9 @@ function readPlans(repo: string): Repo["plans"] {
     .filter((f) => f.endsWith(".md"))
     .map((file) => {
       const lines = readFileSync(join(dir, file), "utf8").split("\n");
-      const words = lines.some((l) => PLAN_WORDS.en.pending.test(l)) ? PLAN_WORDS.en : PLAN_WORDS.th;
-      const pending = lines.filter((l) => words.pending.test(l)).map((l) => l.replace(words.pending, "").trim()).filter((l) => l && l !== "-");
-      const next = lines.find((l) => words.next.test(l))?.replace(words.next, "").trim() ?? null;
+      const after = (label: RegExp) => lines.filter((l) => label.test(l)).map((l) => l.replace(label, "").trim());
+      const pending = after(PENDING).filter((l) => l && l !== "-");
+      const next = after(NEXT.th)[0] ?? (lines.some((l) => ENGLISH_PENDING.test(l)) ? after(NEXT.en)[0] : undefined) ?? null;
       return { file, pending, next };
     });
 }

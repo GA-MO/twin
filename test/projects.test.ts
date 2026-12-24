@@ -31,7 +31,7 @@ test("a project's open notes are in its state file, which dispatch reads before 
 
 test("an owner who writes English reads project state in English, from a plan written in either language", () => {
   const dev = join(sb.work, "dev-en");
-  for (const [name, plan] of [["store", "Pending: export as CSV\nNext: phase 2\n"], ["blog", "ค้าง: add search\nถัดไป: phase 3\n"], ["kit", "Next: not a plan status\n"]] as const) {
+  for (const [name, plan] of [["store", "Pending: export as CSV\nNext: phase 2\n"], ["blog", "ค้าง: add search\nถัดไป: phase 3\n"], ["kit", "Next: not a plan status\n"], ["mixed", "Pending: -\nNext: walking skeleton\nค้าง: fix the login\nถัดไป: login\n"]] as const) {
     mkdirSync(join(dev, name, "docs/plans"), { recursive: true });
     sb.git(join(dev, name), "init", "-q");
     writeFileSync(join(dev, name, "docs/plans/orders.md"), plan);
@@ -44,11 +44,14 @@ test("an owner who writes English reads project state in English, from a plan wr
   const state = (name: string) => readFileSync(join(sb.repo, "state/projects", `${name}.md`), "utf8");
   const fragment: { body: string; items: { title: string }[] } = JSON.parse(readFileSync(join(sb.repo, "state/brief/projects.json"), "utf8"));
   expect([state("index"), state("store"), state("blog"), JSON.stringify(fragment)].join("\n")).not.toMatch(/\p{Script=Thai}/u);
-  expect(state("index")).toContain("# All projects (3)");
+  expect(state("index")).toContain("# All projects (4)");
   expect(state("store")).toContain("## plan orders.md\n- pending: export as CSV\n");
   expect(state("store")).toContain("phase 2");
   expect(state("blog")).toContain("- pending: add search\n");
   expect(state("blog")).toContain("phase 3");
+  expect(state("mixed")).toContain("- pending: fix the login\n");
+  expect(state("mixed")).toContain("login");
+  expect(state("mixed")).not.toContain("walking skeleton");
   expect(state("kit")).not.toContain("not a plan status");
   expect(fragment.items.map((i) => i.title)).toContain("pending: export as CSV (orders.md)");
 }, 60_000);

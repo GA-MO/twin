@@ -165,7 +165,7 @@ function consentLine({ sources }: Profile): string {
   const reading = all.filter(([, on]) => on).map(([what]) => what);
   if (!waiting.length) return tr(`อ่านได้ตามที่คุณยินยอมแล้ว: ${reading.join(", ")} · ดูหรือถอนได้ด้วย bun twin.ts consent`, `reading what you agreed to: ${reading.join(", ")} · see or withdraw with bun twin.ts consent`);
   return tr(
-    tr(`ยังไม่อ่าน ${waiting.join(", ")} จนกว่าคุณจะตอบว่าให้อ่านตอน onboard${reading.length ? ` · อ่านอยู่แล้ว: ${reading.join(", ")}` : ""} · ดูหรือเปลี่ยนได้ด้วย bun twin.ts consent`, `Not reading ${waiting.join(", ")} until you say yes during onboard${reading.length ? ` · already reading: ${reading.join(", ")}` : ""} · see or change it with bun twin.ts consent`),
+    `ยังไม่อ่าน ${waiting.join(", ")} จนกว่าคุณจะตอบว่าให้อ่านตอน onboard${reading.length ? ` · อ่านอยู่แล้ว: ${reading.join(", ")}` : ""} · ดูหรือเปลี่ยนได้ด้วย bun twin.ts consent`,
     `not reading ${waiting.join(", ")} until you say yes during onboard${reading.length ? ` · already reading: ${reading.join(", ")}` : ""} · see or change with bun twin.ts consent`,
   );
 }
@@ -237,10 +237,10 @@ async function joinMachine(url: string, isMain: boolean) {
   if (result.offsite !== "pushed") throw new Error(tr("ยังเชื่อมไม่สำเร็จ รันคำสั่งเดิมซ้ำได้", "not joined yet; the same command can be run again"));
   const main = Profile.safeParse(mainProfile);
   if (!main.success) throw new Error(tr("อ่าน profile ของเครื่องหลักไม่ได้: อัปเดต twin ทั้ง 2 เครื่องให้เป็นรุ่นเดียวกันแล้วรันซ้ำ", "cannot read the main computer's profile: update twin to the same version on both computers, then run this again"));
-  const { name, radar, onboarded, look, collectors } = main.data;
+  const { name, radar, onboarded, look, language, collectors } = main.data;
   const here = prev ?? { ...main.data, devRoot: null, sources: defaultSources(), autoClean: false, secretService: name, schedule: true, scope: "global" as const };
   if (prev && prev.name !== name) dropModeLinks(prev.name);
-  writeProfile({ ...here, name, radar, onboarded, look, collectors: { ...collectors, ...prev?.collectors }, secretService: prev?.secretService ?? prev?.name ?? name });
+  writeProfile({ ...here, name, radar, onboarded, look, ...(language ? { language } : {}), collectors: { ...collectors, ...prev?.collectors }, secretService: prev?.secretService ?? prev?.name ?? name });
   const { log } = await setup({ name, devRoot: null, schedule: here.schedule ?? true, scope: null });
   for (const l of log) console.log(`- ${l}`);
   console.log(tr(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`, `\nJoined: ${name} on this computer uses the same identity and notes as the main one · secrets must be set again here · ${consentLine(loadProfile())}`));
@@ -476,7 +476,7 @@ function consentDetail(p: Profile, source: ConsentSource): string {
 }
 
 const HISTORY_NOTICE = {
-  cleared: tr("ลบ state/history แล้ว เพราะไม่เหลือแหล่งที่ให้อ่าน", "state/history is deleted, because no source is left to read"),
+  cleared: tr("ลบ state/history แล้ว เพราะไม่เหลือแหล่งที่ให้อ่าน (เก็บไว้แค่ว่าคุณเขียนภาษาไหน)", "state/history is deleted, because no source is left to read (only which language you write is kept)"),
   rebuilt: tr("state/history สร้างใหม่จากแหล่งที่ยังให้อ่านแล้ว", "state/history was built again from the sources still allowed"),
   skipped: tr("collector history ปิดอยู่ sync รอบถัดไปจะล้าง state/history ให้", "the history collector is off; the next sync clears state/history"),
   failed: tr("สร้าง state/history ใหม่ไม่สำเร็จ ข้อมูลเดิมอาจยังอยู่ รัน bun twin.ts sync history ซ้ำ", "state/history could not be built again and may still hold the old data; run bun twin.ts sync history again"),
@@ -590,7 +590,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       console.log("");
       console.log(
         tr(
-          tr(`พร้อมแล้ว: ถ้าเปิด Claude Desktop ค้างไว้ ให้ปิดแอปแล้วเปิดใหม่ก่อน (session ที่เปิดอยู่จะยังไม่เห็น twin) แล้วเปิดแท็บ Code เลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้ใน terminal ใหม่) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`, `Ready: if Claude Desktop is open, quit it and open it again first (open sessions do not see twin yet), then open the Code tab on the folder ${ROOT} (or type claude in that folder in a new terminal) and type onboard so ${profile.name} gets to know you`),
+          `พร้อมแล้ว: ถ้าเปิด Claude Desktop ค้างไว้ ให้ปิดแอปแล้วเปิดใหม่ก่อน (session ที่เปิดอยู่จะยังไม่เห็น twin) แล้วเปิดแท็บ Code เลือกโฟลเดอร์ ${ROOT} (หรือพิมพ์ claude ในโฟลเดอร์นี้ใน terminal ใหม่) แล้วพิมพ์ onboard ให้ ${profile.name} รู้จักคุณ`,
           `Ready: if Claude Desktop is open, quit it and open it again first (sessions already open do not see twin), then open the Code tab, pick the folder ${ROOT} (or type claude in this folder in a new terminal), then type onboard so ${profile.name} gets to know you`,
         ),
       );

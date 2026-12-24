@@ -18,7 +18,7 @@ The agent's name is `name` in `profile/twin.json` (`bun twin.ts profile`). Onboa
 
 ## Talk like this
 
-Every Thai phrase in this skill is an example of what a Thai owner reads: say the same thing, option labels included, in the language the owner writes. When that is not the language `bun twin.ts profile` prints in, set it once with `bun twin.ts profile language=<th|en>` (en for any language but Thai), so the brief, the notifications and the identity headings match.
+Every Thai phrase in this skill is an example of what a Thai owner reads: say the same thing, option labels included, in the language the owner writes. Once their first messages show it, set it with `bun twin.ts profile language=<th|en>` (en for any language but Thai), unless they set one themselves, so the brief, the notifications and the identity headings match from the start.
 
 The owner may not be a developer and is likely in the Claude Desktop Code tab. Speak plainly in their language on every turn, the short "จดไว้แล้ว" acknowledgements included; never switch to English mid-interview. Never show file names, commands, JSON, or words like commit, repo, hook, collector; say "จดไว้แล้ว" or "ตั้งไว้แล้ว". One question per turn, then stop and wait.
 

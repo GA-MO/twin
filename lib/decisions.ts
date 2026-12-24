@@ -22,16 +22,16 @@ export type History = { commands: Command[]; decisions: Decision[]; exchanges: E
 const GO_AHEAD = /^(ทำ|ทำเลย|ทำต่อ|เอา|เอาด้วย|ลุย|ลุยเลย|ได้|ได้เลย|ok|โอเค|okay|ตามแนะนำ|เอาตามที่แนะนำ|ตามนี้|ลุยตามนี้|yes|yep|yeah|sure|go|go ahead|do it|sounds good|please do|as recommended|agreed)[\s.!ครับค่ะ]*$/i;
 const ASKED = /ไหม|มั้ย|\?|ตอบ "ทำ"|ได้เลย|reply "go"/i;
 const ASK_TAIL = 300;
-const CORRECTION = /ไม่ใช่|ทำไม|บอกแล้ว|บอกผิด|ลองใช้เองหรือยัง|ไม่ควร|เดา|งง|สั่งหลายรอบ|ไม่เห็นจะ|ไม่สมกับ|ยังไม่ได้|ไม่ ok|ไม่โอเค|\bthat's (not|wrong)\b|\bnot what i\b|\bi (already )?(told|said)\b|\byou (didn't|did not|should have)\b|\bwhy (did|didn't|do|are) you\b|\bdid you (even |actually )?(test|try|check)\b|\b(stop|don't) guess|\bstill (wrong|broken|not|doesn't)\b/i;
-const CHASE = /ถึงไหนแล้ว|ยังไม่เสร็จ|นานจัง|นานเกิน|ช้า|\bwhere are we\b|\bhow far\b|\bany update\b|\b(is it )?done yet\b|\btaking (so|too) long\b/i;
+const CORRECTION = /ไม่ใช่|ทำไม|บอกแล้ว|บอกผิด|ลองใช้เองหรือยัง|ไม่ควร|เดา|งง|สั่งหลายรอบ|ไม่เห็นจะ|ไม่สมกับ|ยังไม่ได้|ไม่ ok|ไม่โอเค|\bthat's (not|wrong)\b|\bnot what i\b|\bi('ve)? (already )?told you\b|\bi already said\b|\byou (didn't|did not|should have)\b|\bwhy (did|didn't) you\b|\bdid you (even |actually )?(test|try|check)\b|\b(stop|don't) guess|\bstill (wrong|broken|not|doesn't)\b/i;
+const CHASE = /ถึงไหนแล้ว|ยังไม่เสร็จ|นานจัง|นานเกิน|ช้า|\bwhere are we\b|\bhow far (along|are (we|you)|is (it|the job))\b|\bany update\b|\b(is it )?done yet\b|\btaking (so|too) long\b/i;
 export const isGoAhead = (e: Exchange) => GO_AHEAD.test(e.said) && ASKED.test(e.asked.slice(-ASK_TAIL));
 export const isCorrection = (e: Exchange) => CORRECTION.test(e.said);
 export const isChase = (e: Exchange) => CHASE.test(e.said);
-const SENT_BACK = /ยัง(ไม่(ผ่าน|ชอบ|ถูก|ตรง|หาย|ลื่น|ดี)|กระตุก|เพี้ยน|ผิด|พัง)|กระตุก|เพี้ยน|พัง|บั๊ก|defect|ไม่ ok|ไม่โอเค|ไม่ชอบ|ไม่ควร|ดูไม่|ทำใหม่|แก้ใหม่|แก้(อีก)? ?\d+ ?(ข้อ|จุด)|แก้(จุด|ข้อ)เดียว|เกินไป|จืด|เด็กทำ|กดแล้วไม่|ผิด|\bstill (not|wrong|broken|off|doesn't|does not|isn't|janky)\b|\b(is|are|looks?|feels?) (wrong|broken|off|ugly|cheap)\b|\b(doesn't|does not|didn't|did not) work\b|\bnot (right|what i)\b|\bi don't like\b|\b(redo|do) (it|this) (over|again)\b|\bjanky\b/i;
+const SENT_BACK = /ยัง(ไม่(ผ่าน|ชอบ|ถูก|ตรง|หาย|ลื่น|ดี)|กระตุก|เพี้ยน|ผิด|พัง)|กระตุก|เพี้ยน|พัง|บั๊ก|defect|ไม่ ok|ไม่โอเค|ไม่ชอบ|ไม่ควร|ดูไม่|ทำใหม่|แก้ใหม่|แก้(อีก)? ?\d+ ?(ข้อ|จุด)|แก้(จุด|ข้อ)เดียว|เกินไป|จืด|เด็กทำ|กดแล้วไม่|ผิด|\bstill (not|wrong|broken|off|doesn't|does not|isn't|janky)\b|\b(is|are|looks?|feels?) (wrong|broken|ugly|cheap)\b|\b(looks?|feels?) off\b|\b(doesn't|does not|didn't|did not) work\b|\bnot (right|what i)\b|\bi don't like\b|\b(redo|do) (it|this) (over|again)\b|\bjanky\b/i;
 const SENT_BACK_HEAD = 160;
 export const sendsBack = (message: string) => SENT_BACK.test(message.replace(/\s+/g, " ").slice(0, SENT_BACK_HEAD));
-const REFUSED = /^(ไม่เอา|ไม่ต้อง|ไม่ทำ|ยังไม่|อย่า(?!ลืม)|ไม่ใช่(?!แค่)|ไม่ควร|ไม่ ok|ไม่โอเค|(no|nope|not (now|yet|that)|don't|do not|skip (it|that))\b)/i;
-const AGREED = /^((ทำ|เอา|ลุย|ok|โอเค|ได้)(เลย|สิ|ด้วย|ต่อ|ครับ|ค่ะ|ให้หมด|ทั้งหมด|\s)*)+($|และ|ตาม|[.!,])|ตามที่แนะนำ|ตามแนะนำ|^(yes|yep|yeah|sure|okay|go ahead|do it|sounds good|please do|agreed)\b|\bas (you )?recommended?\b/i;
+const REFUSED = /^(ไม่เอา|ไม่ต้อง|ไม่ทำ|ยังไม่|อย่า(?!ลืม)|ไม่ใช่(?!แค่)|ไม่ควร|ไม่ ok|ไม่โอเค|(no(?! (problem|worries|need))|nope|not (now|yet|that)|don't(?! (forget|worry|ask))|do not|skip (it|that))\b)/i;
+const AGREED = /^((ทำ|เอา|ลุย|ok|โอเค|ได้)(เลย|สิ|ด้วย|ต่อ|ครับ|ค่ะ|ให้หมด|ทั้งหมด|\s)*)+($|และ|ตาม|[.!,])|ตามที่แนะนำ|ตามแนะนำ|^((ok|okay|sure|yes),? )?(yes|yep|yeah|sure|okay|go ahead|go for it|no problem|do it|sounds good|please do|agreed)\b|\bas (you )?recommended?\b/i;
 const ECHO_TRIM = /(เลย|ครับ|ค่ะ|สิ|[\s.!])+$/;
 const ECHO_CHARS = 30;
 const RECOMMENDED = /(?<!คำ)แนะนำ|ผมว่า|ผมเลือก|ผมเอา|\brecommend|\bi('d| would) (pick|choose|go with)\b/i;
@@ -129,7 +129,7 @@ function commandsIn(shell: string): Said[] {
   });
 }
 
-function replyTo(said: string, question: string): Reply {
+export function replyTo(said: string, question: string): Reply {
   if (REFUSED.test(said)) return "objected";
   if (/แต่|\bbut\b/i.test(said)) return "other";
   if (GO_AHEAD.test(said) || AGREED.test(said)) return "agreed";
