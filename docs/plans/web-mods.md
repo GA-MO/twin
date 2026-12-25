@@ -1,6 +1,6 @@
 # Mods for twin web: an owner's own pages, characters, events, buttons and colours
 
-สร้างครบทั้งแผนแล้วบน branch `claude/web-mods-266e0a` · ค้าง: เจ้าของลองใช้ แล้วสั่งออกรุ่น
+สร้างครบทั้งแผนแล้วบน branch `claude/web-mods-266e0a` · ค้าง: เจ้าของลองใช้ ผ่านด่านใน `release-0.9.0.md` แล้วสั่งออกรุ่น
 
 Owner, 24 Dec: "คนทำ mods ก็จะไปสั่ง twin ของตัวเองทำอยู่ดีแค่ต้องประมาณว่า update แล้ว mods ที่ทำไว้ต้องไม่พัง" → "แบบนี้ก็ไม่อิสระสิในการสร้าง card" → "แบบนี้ทุกอย่างใน engine ก็ส่งออกไปได้จะได้ custom ได้เยอะ" → "ทำทั้งทีเอาเต็มระบบไม่ต้องแยกรุ่น" → "สร้าง page custom เองยังได้เลย engine ควรมี event ให้ด้วยเพื่อตอบโต้กับ mods หรือ trigger บางอย่างจาก custom page/widget ได้เลย" → "ถ้าทำ page ได้แบบนี้ไม่ต้องมี widget เลยดีกว่าไหม" → "แก้ plan ตัด widget ออก แล้วเพิ่ม sources เลย" → "ถ้าผมอยากให้ agent หาข่าวที่ไม่มี web ให้ไปค้นตายตัวได้ไหมมีแค่สิ่งที่อยากได้" → "เพิ่มเลย" → "เพิ่มทั้ง 3 ข้อเข้า plan เลย" (memory, point to edit, going back).
 
