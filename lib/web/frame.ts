@@ -1,3 +1,4 @@
+import { OWN } from "../../web/my/character.tsx";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { LOOKS_DIR } from "../look-file.ts";
@@ -8,7 +9,10 @@ import { CODE_ROOT } from "../profile.ts";
 
 const WEB = join(CODE_ROOT, "web");
 const WIDGETS = join(WEB, "widgets");
-export const WIDGET_FILES = new Set(["shell.js", "kit.js", "arrange.js", "order.js", "base.css"]);
+export const WIDGET_FILES = new Set(["shell.js", "kit.js", "pet.js", "arrange.js", "order.js", "base.css"]);
+export const MADE_FILES = { "twin.js": "text/javascript", "twin.css": "text/css", "character.js": "text/javascript", "face.css": "text/css" } as const;
+type MadeFile = keyof typeof MADE_FILES;
+const isMade = (name: string): name is MadeFile => Object.hasOwn(MADE_FILES, name);
 const HIDDEN = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const WIDGET_STYLE = /^(page|widgets\/[^/]+)\.css$/;
 const FACE = /^[a-z0-9-]+\.webp$/;
@@ -34,8 +38,10 @@ const FONTS = [
   ...["400", "500", "600"].map((w) => ["PlexThai", w, `PlexThai-${w}`, "unicode-range:U+0E00-0E7F;"]),
 ];
 
+const tokenValues = (tokens: string) => new Map([...tokens.matchAll(/--([a-z0-9-]+):([^;}]+)[;}]/g)].map((m) => [m[1]!, m[2]!.trim()] as const));
+
 export function frameStyle(tokens: string, isLight: boolean): string {
-  const values = new Map([...tokens.matchAll(/--([a-z0-9-]+):([^;}]+)[;}]/g)].map((m) => [m[1]!, m[2]!.trim()] as const));
+  const values = tokenValues(tokens);
   const own = FRAME_TOKENS.map((t) => `--twin-${t}:${values.get(t) ?? "initial"}`);
   const fonts = FONTS.map(([family, weight, file, range]) => `@font-face{font-family:"Twin ${family}";font-weight:${weight};font-display:swap;${range}src:url(fonts/${file}.woff2)}`);
   return `${fonts.join("\n")}
@@ -43,6 +49,14 @@ export function frameStyle(tokens: string, isLight: boolean): string {
 :where(:root){color-scheme:${isLight ? "light" : "dark"};background:var(--twin-ink);color:var(--twin-fore);font:400 14px/1.5 var(--twin-font);-webkit-font-smoothing:antialiased}
 :where(body){margin:0}
 :where(button,input,textarea,select){font:inherit;color:inherit}`;
+}
+
+const FACE_TOKENS = ["ink", "body", "late", "asleep-eye"] as const;
+
+export function faceStyle(face: string, tokens: string): string {
+  const values = tokenValues(tokens);
+  const own = face.replace(/\.(?=[a-z])/g, `.${OWN}`).replaceAll(" Geist,", ' "Twin Geist",');
+  return `${own}\n.${OWN}face{${FACE_TOKENS.map((t) => `--${t}:${values.get(t) ?? "initial"}`).join(";")}}\n@media (prefers-reduced-motion:reduce){.${OWN}face,.${OWN}face *{animation:none!important;transition:none!important}}`;
 }
 
 const ownRewriter = new HTMLRewriter().on(`link[rel~="preconnect" i],link[rel~="dns-prefetch" i]`, { element: (link) => void link.remove() }).on("script[src]:not([crossorigin])", { element: (script) => void script.setAttribute("crossorigin", "anonymous") });
@@ -71,7 +85,7 @@ function ownFile(page: string, parts: string[]): string | null {
 
 export type Frames = { at: string; hostPolicy(host: string): string; serve(host: string, parts: string[]): Response };
 
-export function createFrames(shim: string, style: () => string): Frames {
+export function createFrames(made: Record<MadeFile, () => string>): Frames {
   const key = crypto.randomUUID().replaceAll("-", "");
   const at = `/mod/${key}/`;
   return {
@@ -93,8 +107,8 @@ export function createFrames(shim: string, style: () => string): Frames {
       const text = (body: string, type: string) => new Response(body, { headers: { ...headers, "content-type": `${type}; charset=utf-8` } });
       const path = rest.length === 1 && rest[0] === "" ? ["index.html"] : rest;
       if (path[0] === "_twin") {
-        if (path[1] === "twin.js") return text(shim, "text/javascript");
-        if (path[1] === "twin.css") return text(style(), "text/css");
+        const [, name = ""] = path;
+        if (path.length === 2 && isMade(name)) return text(made[name](), MADE_FILES[name]);
         const file = engineFile(path.slice(1));
         return file && existsSync(file) ? new Response(Bun.file(file), { headers }) : missing;
       }

@@ -6,6 +6,7 @@ import { readSkills, type Skill } from "../skills.ts";
 import { savedCopies } from "./git.ts";
 import { firstDay } from "./days.ts";
 import type { Connection, Failure, MayColumn, ProfileData, SkillRow } from "./types.ts";
+import { isResting } from "../mod-off.ts";
 import { isSource } from "../mods.ts";
 import type { Service, Usage } from "./usage.ts";
 
@@ -37,7 +38,7 @@ const titleOf = (name: string) => (name.charAt(0).toUpperCase() + name.slice(1))
 export type CollectorState = { id: string; title: string; isOwner: boolean; isOn: boolean; unmet: string | null; needsOtherSystem: boolean; row: Fragment | null };
 
 const timeOf = (iso: string | undefined) => (iso ? Date.parse(iso) : null);
-const failureOf = (c: CollectorState): Failure | null => (c.isOn && c.row?.status === "error" ? { collector: c.id, why: c.row.why ?? "", at: Date.parse(c.row.ranAt) } : null);
+const failureOf = (c: CollectorState): Failure | null => (c.isOn && c.row?.status === "error" && !isResting(c.id) ? { collector: c.id, why: c.row.why ?? "", at: Date.parse(c.row.ranAt) } : null);
 
 export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Service) => number | null, hasBrowser: boolean, shownAsSkill: ReadonlySet<string>): Connection[] {
   const services = SERVICES.flatMap((s): Connection[] => {

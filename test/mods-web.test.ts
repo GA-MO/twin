@@ -470,3 +470,91 @@ inChrome("groups have a heading each, a widget is moved between them and a whole
     expect(await now()).toBe("<b>Home</b> two three Work one");
   });
 }, 60_000);
+
+inChrome("a widget is taken off the page and put back, and the character goes where it is called", async () => {
+  page("shelf", `{ title: "Shelf" }`);
+  rmSync(join(f.repo, "profile/pages/shelf/index.html"));
+  f.write("profile/pages/shelf/layout.js", `export const layout = ["tea", "# More", "cake", "bell"];\nexport const options = {};\n`);
+  const widget = (id: string, more: string) => {
+    f.write(`profile/pages/shelf/widgets/${id}.js`, `import { character, come, fill, html, keep, page, press } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\n${more}\n`);
+    f.write(`profile/pages/shelf/widgets/${id}.css`, `.w-${id}{}\n`);
+  };
+  widget("tea", `export const keeps = ["cups"];\nexport const draw = (w, { kept }) => { fill(w.front, html\`<button class="cup">\${kept.cups ?? 0}</button>\`); press(w, ".cup", () => void keep("cups", (page.kept.cups ?? 0) + 1)); };`);
+  widget("cake", `export const draw = (w) => fill(w.front, html\`\${character("ask", { who: "worker", size: 40 })}\`);`);
+  widget("bell", `export const start = (w) => { window.ring = (mood) => come(w, mood); };\nexport const draw = (w) => fill(w.front, html\`<p>bell</p>\`);`);
+  await withTab(WIDE, async (tab) => {
+    const press = (pick: string) => tab.runInside(`document.querySelector(${JSON.stringify(pick)}).click()`);
+    const open = async () => {
+      await tab.go(`${web.url}/my/shelf`);
+      expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === document.querySelectorAll(".w").length && !!document.querySelector(".tools")`, true, 15_000)).toBe(true);
+    };
+    const shown = () => tab.runInside(`[...document.querySelectorAll(".w")].map((w) => w.className.match(/w-(\\w+)/)[1]).join(" ")`);
+    const isAt = (pick: string) => tab.until(`document.querySelector(".companion:not(.flying)")?.parentElement?.matches(${JSON.stringify(pick)}) ?? false`, true);
+
+    await open();
+    expect(await tab.until(`document.querySelector(".w-cake .tw-worker img").naturalWidth > 0`, true)).toBe(true);
+    expect(await tab.runInside(`document.querySelector(".w-cake .tw-face").offsetWidth`)).toBe(40);
+    expect(await isAt(".w-tea")).toBe(true);
+    await tab.runInside(`ring("ask")`);
+    expect(await isAt(".w-bell")).toBe(true);
+    expect(await tab.until(`!!document.querySelector(".companion .tw-face.tw-ask")`, true)).toBe(true);
+    await tab.runInside(`ring(null)`);
+    expect(await tab.until(`!document.querySelector(".companion .tw-face.tw-ask")`, true)).toBe(true);
+    await tab.runInside(`for (let i = 0; i < 5; i++) document.querySelector(".cup").click()`);
+    expect(await tab.until(`document.querySelector(".cup").textContent === "5"`, true)).toBe(true);
+
+    await press("[data-arrange]");
+    expect(await isAt(".seat")).toBe(true);
+    await press(".w-cake .take");
+    await press(".w-bell .take");
+    expect(await shown()).toBe("tea");
+    await press(`[data-back="bell"]`);
+    expect(await shown()).toBe("tea bell");
+    await press("[data-undo]");
+    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    expect(await shown()).toBe("tea cake bell");
+    expect(await tab.runInside(`[...document.querySelectorAll(".w")].some((w) => w.querySelector(".front").inert || w.hasAttribute("tabindex"))`)).toBe(false);
+
+    await press("[data-arrange]");
+    await press(".w-cake .take");
+    await press("[data-take]");
+    await press("[data-done]");
+    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    await open();
+    expect([await shown(), await tab.runInside(`!!document.querySelector(".companion")`)]).toEqual(["tea bell", false]);
+    expect(await tab.runInside(`document.querySelector(".cup").textContent`)).toBe("5");
+    await press("[data-arrange]");
+    for (const id of ["tea", "bell"]) await press(`.w-${id} .take`);
+    expect(await tab.runInside(`document.querySelector(".none").textContent`)).toContain("Every widget is off the page");
+    for (const id of ["bell", "cake", "tea", "@character"]) await press(`[data-back="${id}"]`);
+    expect(await shown()).toBe("tea cake bell");
+    expect(await isAt(".seat")).toBe(true);
+    await press("[data-done]");
+    expect(await isAt(".w-tea")).toBe(true);
+
+    f.write("profile/pages/shelf/index.html", `<!doctype html><h1>Mine</h1><main id="grid"></main><footer id="foot"></footer><link rel="stylesheet" href="_twin/base.css"><script type="module" src="_twin/shell.js"></script>`);
+    await tab.go(`${web.url}/add?to=shelf`);
+    expect(await tab.until(`document.querySelector(".add fieldset [aria-pressed=true]")?.textContent === "Shelf"`, false, 15_000)).toBe(true);
+    await open();
+    expect(await isAt(".w-tea")).toBe(true);
+    expect(await tab.until(`document.querySelector(".companion img").getBoundingClientRect().width < 80`, true)).toBe(true);
+    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="bar"></div><div class="shelf"></div><div class="take"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e).display); })()`)).toEqual(["block", "block", "block"]);
+  });
+}, 60_000);
+
+inChrome("the page behind + fills the box with what is pressed, and knows the page it was opened from", async () => {
+  page("spot", `{ title: "Spot" }`);
+  rmSync(join(f.repo, "profile/pages/spot/index.html"));
+  f.write("profile/pages/spot/layout.js", "export const layout = [];\nexport const options = {};\n");
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/live`);
+    expect(await tab.until(`!!document.querySelector(".nav .plus")`, false, 15_000)).toBe(true);
+    await tab.run(`document.querySelector(".nav .plus").click()`);
+    expect(await tab.until(`location.pathname === "/add" && !!document.querySelector(".add h1")`)).toBe(true);
+    await tab.go(`${web.url}/add?to=spot`);
+    expect(await tab.until(`document.querySelector(".add fieldset [aria-pressed=true]")?.textContent === "Spot"`, false, 15_000)).toBe(true);
+    await tab.run(`document.querySelector(".examples button").click()`);
+    expect(await tab.until(`document.querySelector(".add textarea").value === "The gold price, and what mine is worth"`)).toBe(true);
+    expect(await tab.run(`[...document.querySelectorAll(".examples img")].every((i) => i.naturalWidth > 0)`)).toBe(true);
+  });
+}, 60_000);

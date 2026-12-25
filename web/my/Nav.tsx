@@ -1,24 +1,28 @@
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { type Page, PAGES } from "../../lib/web/types.ts";
 import { useMe } from "../me.ts";
-import { myPath, type Place, useGo, useGoMy } from "../route.ts";
+import { ADD, myPath, type Place, useGo, useGoMy } from "../route.ts";
 import { useIsPhone } from "../ui/wide.ts";
 
 export const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
 const PHONE_FITS = 4;
 const MORE_WIDTH = 72;
+const PLUS_WIDTH = 44;
 const MENU = "more";
 
 type Item = { key: string; href: string; title: string; isHere: boolean; isPaused: boolean; open(): void };
 
+const pressed = (open: () => void) => (e: MouseEvent) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+  e.preventDefault();
+  open();
+};
+
+const Plus = ({ item }: { item: Item }) => <a className="plus" href={item.href} title={item.title} aria-label={item.title} aria-current={item.isHere ? "page" : undefined} onClick={pressed(item.open)} />;
+
 function Link({ item, children }: { item: Item; children?: ReactNode }) {
-  const press = (e: MouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    item.open();
-  };
   return (
-    <a href={item.href} title={item.title.length > 18 ? item.title : undefined} aria-current={item.isHere ? "page" : undefined} className={item.isPaused ? "off" : undefined} onClick={press}>
+    <a href={item.href} title={item.title.length > 18 ? item.title : undefined} aria-current={item.isHere ? "page" : undefined} className={item.isPaused ? "off" : undefined} onClick={pressed(item.open)}>
       <span>{item.title}</span>
       {item.isPaused && <i aria-label="paused" />}
       {children}
@@ -35,7 +39,7 @@ function useFits(count: number, titles: string): [React.RefObject<HTMLElement | 
     if (!el || isPhone || count <= PAGES.length) return;
     const measure = () => {
       const widths = [...el.querySelectorAll<HTMLElement>(".sizes a")].map((a) => a.offsetWidth);
-      const room = el.clientWidth;
+      const room = el.clientWidth - PLUS_WIDTH;
       const sums = widths.map((_, i) => widths.slice(0, i + 1).reduce((a, b) => a + b, 0));
       const isAll = (sums.at(-1) ?? 0) <= room;
       setFits(isAll ? count : sums.filter((s) => s + MORE_WIDTH <= room).length);
@@ -62,6 +66,10 @@ export function Nav({ place }: { place: Place }) {
   const [nav, fits] = useFits(items.length, items.map((i) => i.title).join("\n"));
   const rest = items.slice(fits);
 
+  const isPhone = useIsPhone();
+  const isAdding = "add" in place;
+  const add: Item = { key: ADD, href: `/${ADD}`, title: "Add a widget", isHere: isAdding, isPaused: false, open: () => go(ADD) };
+
   const pin = (button: HTMLElement) => {
     const { left } = button.getBoundingClientRect();
     menu.current?.style.setProperty("--left", `${Math.round(left)}px`);
@@ -74,7 +82,7 @@ export function Nav({ place }: { place: Place }) {
       ))}
       {rest.length > 0 && (
         <>
-          <button className={rest.some((i) => i.isHere) ? "here" : undefined} popoverTarget={MENU} onClick={(e) => pin(e.currentTarget)}>
+          <button className={rest.some((i) => i.isHere) || (isPhone && isAdding) ? "here" : undefined} popoverTarget={MENU} onClick={(e) => pin(e.currentTarget)}>
             More
             {rest.some((i) => i.isPaused) && <i aria-label="something is paused" />}
           </button>
@@ -82,9 +90,11 @@ export function Nav({ place }: { place: Place }) {
             {rest.map((i) => (
               <Link key={i.key} item={i} />
             ))}
+            {isPhone && <Link item={add} />}
           </div>
         </>
       )}
+      {!(isPhone && rest.length > 0) && <Plus item={add} />}
       {tabs.length > 0 && (
         <div className="sizes" aria-hidden="true" inert>
           {items.map((i) => (

@@ -45,6 +45,14 @@ export function ordered(layout, saved) {
   return now;
 }
 
+export function woven(whole, shown) {
+  const now = [...shown];
+  whole.forEach((id, i) => {
+    if (!now.includes(id)) now.splice(i === 0 ? 0 : now.indexOf(whole[i - 1]) + 1, 0, id);
+  });
+  return now;
+}
+
 export function moved(ids, id, to) {
   const rest = ids.filter((other) => other !== id);
   return [...rest.slice(0, to), id, ...rest.slice(to)];

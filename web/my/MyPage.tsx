@@ -232,6 +232,9 @@ function Frame({ tab, path, pointing, onBroken }: { tab: ModTab; path: string; p
     else if (message?.twin === "picked") {
       if (pointing.isOn) change(message);
     } else if (message?.twin === "unpointed") endPointing();
+    else if (message?.twin === "add") {
+      if (!pointing.isOn && frame.current && isPressedIn(frame.current)) go("add", { to: tab.name });
+    }
     else if (message?.twin === "error") wrong(message);
     else if (message?.twin === "path") {
       framePath.current = message.path;

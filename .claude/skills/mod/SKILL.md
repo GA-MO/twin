@@ -25,6 +25,8 @@ They can choose from pictures and cannot describe what they have not seen. So:
 
 Ask only what changes the drawings: a city, a package, a price they paid. One question at a time.
 
+**When the wish came from + in the web page** it names the page and what they want to see: go straight to section 2 with it.
+
 **When they do not know what they want** ("I want a page of my own"): run `bun twin.ts page data` once for each of `jobs`, `projects`, `notes`, `meetings` and `days`, and `bun twin.ts page` for what they already have. Offer three wishes made of their own data, two lines each ("the 9 commits in checkout-web that are only on this computer", never "project stats"), at least one about work and one not. Say which one you would take and why. Send `site/public/web/own-page.webp` once to show how it can look. Their answer is the wish for section 2.
 
 ## 2. A widget
@@ -58,7 +60,7 @@ If they turn all three down, ask what bothered them, and draw three new ones fro
 
 **A page they have with an `index.html` of its own** (no `layout.js` in its folder): draw on its draft in its own way of building and its own look, the three each at its own `twin.path`, `a`, `b` and `c`, and look with `bun twin.ts page look draft-<page> a b c`. `page keep` names each file you edited there: read the difference, see that only what they asked for changed, and name them. Do not rebuild the page as widgets unless they ask. When the wish has nothing to do with that page, it goes on `home`.
 
-**Moving widgets** they do themselves: **Arrange** at the foot of the page, then drag, also from one group to another. The arrows beside a heading move the whole group. Tell them so when that is all they want. Their order is in `store/order.json` and wins over `layout.js` as long as the widgets `layout.js` had then still stand there in the same order and the same groups. Read it before you draw a new layout.
+**Moving widgets and taking them off** they do themselves: **Arrange** at the foot of the page, then drag, also from one group to another, or press **−**. The arrows beside a heading move the whole group. Tell them so when that is all they want. Their order is in `store/order.json` and wins over `layout.js` as long as the widgets `layout.js` had then still stand there in the same order and the same groups. Read it before you draw a new layout. `off` in it names what they took off the page (`@character` is their character), and `bun twin.ts page` lists it: those widgets keep their files, and a source only they show is not looked up. Do not count them as on the page, do not put one back unasked, and delete one, with its files and its source, only when they say so.
 
 **Changing the layout** starts from their layout too, and needs no drawings, since the widgets are there already: `options = { a: { layout: [...], says }, … }` with the same widgets in another order or size. Never leave one out without saying so. When a page reaches about ten widgets, offer groups with a heading each (`widgets.md`); do not add them unasked.
 

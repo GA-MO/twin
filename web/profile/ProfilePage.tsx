@@ -162,21 +162,19 @@ function May({ columns }: { columns: MayColumn[] }) {
   );
 }
 
-const FIRST_PAGE = "I want a page of my own in the web page. Look at what I have and show me three ideas.";
-const NEXT_WIDGET = "I want one more widget on my page: ";
-
 function Pages() {
-  const { mods, name, folder } = useMe();
+  const { mods, name } = useMe();
+  const go = useGo();
   const goMy = useGoMy();
   if (!mods.tabs.length)
     return (
       <section className="tile">
         <h2>Your own page</h2>
         <div className="first-page">
-          <p>What waits for you, your next trip, a price you watch: {name} draws three widgets for it, you pick one, and it gets a tab of its own. No idea yet? Press anyway.</p>
-          <a className="btn main" href={claudeLink(folder, FIRST_PAGE)}>
+          <p>What waits for you, your next trip, a price you watch: {name} draws three widgets for it, you pick one, and it gets a tab of its own.</p>
+          <button className="btn main" onClick={() => go("add")}>
             Make my page
-          </a>
+          </button>
         </div>
       </section>
     );
@@ -199,9 +197,9 @@ function Pages() {
           </li>
         ))}
       </ul>
-      <a className="link" href={claudeLink(folder, NEXT_WIDGET)}>
+      <button className="link" onClick={() => go("add")}>
         Add a widget
-      </a>
+      </button>
     </section>
   );
 }

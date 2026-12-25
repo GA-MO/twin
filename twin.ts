@@ -28,6 +28,7 @@ import { faceOf, LOOKS } from "./lib/looks.ts";
 import { runMod } from "./lib/mod-run.ts";
 import { modLog, modNames, modRestore, modSave } from "./lib/mod-versions.ts";
 import { turn } from "./lib/mod-turn.ts";
+import { offWidgets } from "./lib/mod-off.ts";
 import { badLooks, isAskSource, isSource, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
@@ -580,10 +581,15 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
   if (what === "look") return;
   const { pages, paused } = readPages();
   const list = (words: string[]) => words.join(", ") || "-";
-  for (const { name: page, manifest: m } of pages) if (!broken.has(page)) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}`);
+  for (const { name: page, manifest: m } of pages) if (!broken.has(page)) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}${offLine(page)}`);
   for (const p of paused) console.log(`⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.why} · ${p.file}`);
   if (what === "try") for (const b of [...badLooks().map((l) => l.why), ...badFiles()]) console.log(`⚠ ${b}`);
   if (what === undefined && !pages.length && !paused.length) console.log(tr("ยังไม่มีหน้าของเจ้าของ", "The owner has no pages yet"));
+}
+
+function offLine(page: string): string {
+  const off = offWidgets(page);
+  return off.length ? tr(` · เจ้าของเอาออกจากหน้า: ${off.join(", ")}`, ` · taken off the page by the owner: ${off.join(", ")}`) : "";
 }
 
 async function modCmd([what, name = "", ...rest]: string[]) {

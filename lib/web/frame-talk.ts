@@ -10,6 +10,7 @@ export type FromFrame =
   | { twin: "keep"; id: number; key: string; value?: unknown }
   | { twin: "picked"; words: string; place: string }
   | { twin: "unpointed" }
+  | { twin: "add" }
   | ({ twin: "error" } & FrameError);
 
 export type FrameEvent = { id: string; name: string; at: number } & Record<string, unknown>;
@@ -37,6 +38,8 @@ export function heardFrom(raw: unknown): FromFrame | null {
       return { twin: "picked", words: text(m["words"], 1_000), place: text(m["place"], 300) };
     case "unpointed":
       return { twin: "unpointed" };
+    case "add":
+      return { twin: "add" };
     case "path":
       return { twin: "path", path: text(m["path"], 500) };
     case "error":

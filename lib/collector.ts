@@ -5,6 +5,7 @@ import { z } from "zod";
 import { importOwner, ownerFiles, shown, type OwnerFiles } from "./extensions.ts";
 import { lookFor } from "./ask.ts";
 import { tr } from "./lang.ts";
+import { isResting } from "./mod-off.ts";
 import { isDraft, isSource, pageSources } from "./mods.ts";
 import type { Page } from "./page.ts";
 import { inside } from "./paths.ts";
@@ -192,6 +193,7 @@ function readFragment(name: string): Fragment | null {
 const RETRY_MINUTES = 60;
 
 export function isDue(c: Collector, name: string, now: Date): boolean {
+  if (isSource(name) && isResting(name)) return false;
   const f = readFragment(name);
   const minutes = isSource(name) && f?.status === "error" ? Math.min(c.everyMinutes, RETRY_MINUTES) : c.everyMinutes;
   return !f || now.getTime() - Date.parse(f.ranAt) >= minutes * 60_000;

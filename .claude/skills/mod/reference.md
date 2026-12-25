@@ -59,7 +59,7 @@ twin.path = "table/4";
 - `twin.store` is what the page remembers, see Memory.
 - `twin.path` is the place inside the page. Setting it changes the address, so Back and a reload work; the new value also arrives in `twin.on`.
 - Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-wait`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-card`, `--twin-drop`, `--twin-out` (easing), `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
-- The owner's character: `about.look.twin.picture` goes straight into `<img src>`. It has no eyes: draw them at `at` (two points), `w` wide and `h` high, on a square of 64 × 64.
+- The owner's character: `character(mood)` from `_twin/kit.js` draws it whole (`widgets.md`); a page with an `index.html` of its own also links `_twin/face.css`. To draw it yourself, `about.look.twin.picture` goes straight into `<img src>`. It has no eyes: draw them at `at` (two points), `w` wide and `h` high, on a square of 64 × 64.
 - An error while the page loads or inside a `twin.on` or `twin.when` function pauses the page. An error after a press shows a line above it.
 
 `profile/pages/order.json` is a list of page names in tab order. Without it they are in alphabetical order.

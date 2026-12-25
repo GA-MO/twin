@@ -31,6 +31,10 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     for (const id of ids) {
       if (id === held?.id || isCalm.matches) continue;
       const el = rootOf(id), was = before.get(id), now = rectOf(id), scale = scaleOf(el);
+      if (!was) {
+        el.animate([{ scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
+        continue;
+      }
       const x = (was.left - now.left) / scale, y = (was.top - now.top) / scale;
       if (x || y) el.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
     }
@@ -101,7 +105,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (from && !isCalm.matches) el.animate([{ translate: from }, { translate: "0 0" }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
   }
 
-  const idAt = (e) => widgetsNow().find((id) => rootOf(id).contains(e.target));
+  const idAt = (e) => (e.target.closest(".take") ? undefined : widgetsNow().find((id) => rootOf(id).contains(e.target)));
   const place = (id) => {
     const heading = headingOver(idsNow(), id), { ids } = groupsOf(idsNow()).find((g) => g.ids.includes(id));
     return `${titleOf(id) || "Widget"}, ${ids.indexOf(id) + 1} of ${ids.length}${heading === null ? "" : ` in ${headingText(heading)}`}`;
@@ -150,16 +154,28 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     say(`${headingText(heading)}, group ${groups.findIndex((g) => g.heading === heading) + 1} of ${groups.length}`);
   });
 
-  return (next) => {
-    letGo();
-    isOn = next;
-    grid.classList.toggle("arranging", isOn);
-    for (const id of widgetsNow()) {
-      const el = rootOf(id);
-      el.querySelector(".front").inert = isOn;
-      if (isOn) el.tabIndex = 0;
-      else el.removeAttribute("tabindex");
-      el.setAttribute("aria-label", isOn ? place(id) : titleOf(id));
-    }
+  const dress = (id, isOn) => {
+    const el = rootOf(id);
+    for (const part of el.querySelectorAll(".front, .name")) part.inert = isOn;
+    if (isOn) el.tabIndex = 0;
+    else el.removeAttribute("tabindex");
+    el.setAttribute("aria-label", isOn ? place(id) : titleOf(id));
+    if (isOn) el.setAttribute("aria-description", "Arrow keys move it");
+    else el.removeAttribute("aria-description");
+  };
+
+  return {
+    turn(next) {
+      letGo();
+      isOn = next;
+      grid.classList.toggle("arranging", isOn);
+      for (const id of widgetsNow()) dress(id, isOn);
+    },
+    swap(ids) {
+      letGo();
+      for (const id of widgetsNow()) if (!ids.includes(id)) dress(id, false);
+      reorder(ids);
+      for (const id of widgetsNow()) dress(id, true);
+    },
   };
 }

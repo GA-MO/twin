@@ -4031,7 +4031,9 @@
   "ago",
   "ask",
   "broke",
+  "character",
   "clock",
+  "come",
   "count",
   "dayOf",
   "dayText",
@@ -4060,6 +4062,7 @@
   "base.css",
   "kit.js",
   "order.js",
+  "pet.js",
   "shell.js"
  ],
  "classes": [

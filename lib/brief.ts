@@ -1,5 +1,6 @@
 import { tr } from "./lang.ts";
 import type { AttentionItem, Fragment } from "./collector.ts";
+import { isResting } from "./mod-off.ts";
 
 export type Viewer = { session: string | null; isOther(owner: string): boolean };
 
@@ -44,7 +45,7 @@ function spread(items: AttentionItem[]): AttentionItem[] {
 }
 
 function healthLine(fragments: Fragment[], now: Date): string | null {
-  const errors = fragments.filter((f) => f.status === "error").map((f) => `${f.name} ${tr("ล้ม", "failed, last worked")} ${age(f.okAt, now)}: ${f.why}`);
+  const errors = fragments.filter((f) => f.status === "error" && !isResting(f.name)).map((f) => `${f.name} ${tr("ล้ม", "failed, last worked")} ${age(f.okAt, now)}: ${f.why}`);
   const off = fragments.filter((f) => f.status === "off").map((f) => f.name);
   const parts = [...errors.map((e) => `⚠ ${e}`), ...(off.length ? [`${tr("ปิด", "off")}: ${off.join(", ")}`] : [])];
   return parts.length ? parts.join(" · ") : null;

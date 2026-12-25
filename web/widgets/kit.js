@@ -1,3 +1,5 @@
+import { faces } from "./character.js";
+
 const SAFE = Symbol("safe");
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const text = (v) => (Array.isArray(v) ? v.map(text).join("") : v?.[SAFE] !== undefined ? v[SAFE] : v === null || v === undefined || v === false ? "" : String(v).replace(/[&<>"']/g, (c) => ESC[c]));
@@ -26,11 +28,13 @@ export const ago = (ms) => {
 
 export const page = { data: null, kept: {}, redraw() {} };
 export async function keep(key, value) {
-  const saved = value === null ? await twin.store.remove(key) : await twin.store.set(key, value);
-  if (saved.state === "failed") return saved.why;
   page.kept[key] = value;
   page.redraw();
-  return null;
+  const saved = value === null ? await twin.store.remove(key) : await twin.store.set(key, value);
+  if (saved.state !== "failed") return null;
+  if (page.kept[key] === value) page.kept[key] = (await twin.store.get(key)) ?? null;
+  page.redraw();
+  return saved.why;
 }
 export const did = (kind, text, open = null) => document.dispatchEvent(new CustomEvent("did", { detail: { kind, text, open } }));
 
@@ -72,6 +76,12 @@ export function from(w, source, inputs, draw) {
   part(w, [source.value, source.value === null ? source.failed : null, inputs], () => (source.value === null ? sorry(w, `Could not look: ${source.failed.why}`) : draw(source.value)));
   w.name.textContent = source.value !== null && source.failed ? `${w.title}, from ${ago(source.looked ?? source.at)} ago` : w.title;
 }
+
+export function character(mood = "look", { who = "twin", size = 96 } = {}) {
+  const { kind, vars, inside } = faces[who]?.[mood] ?? faces.twin.look;
+  return html`<span class="${kind}" style="--s:${Number(size)}px;${vars}" aria-hidden="true">${{ [SAFE]: inside }}</span>`;
+}
+export const come = (w, mood = "ask") => document.dispatchEvent(new CustomEvent("come", { detail: { id: w.id, mood } }));
 
 const TURN_MS = 520;
 export function form(w, { title, fields, note, save }) {

@@ -8,8 +8,10 @@ import "./notes/notes.css";
 import "./growth/growth.css";
 import "./growth/sky.css";
 import "./my/my.css";
+import "./add/add.css";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { AddPage } from "./add/AddPage.tsx";
 import type { Me } from "../lib/web/types.ts";
 import { lookAct, onMe, useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
@@ -73,7 +75,7 @@ function App() {
   const page = "page" in place ? place.page : null;
   const mine = "my" in place ? (now?.mods.tabs.find((t) => t.name === place.my) ?? null) : null;
   const name = now?.name ?? "";
-  const title = page ? TITLES[page] : (mine?.title ?? "Page");
+  const title = page ? TITLES[page] : "add" in place ? "Add a widget" : (mine?.title ?? "Page");
 
   useEffect(() => {
     onMe((next) => {
@@ -124,6 +126,7 @@ function App() {
               <ProfilePage read={query.get("read")} />
             </ChooseLookContext>
           )}
+          {isReady && "add" in place && <AddPage to={query.get("to")} />}
           {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} pointing={pointing} />}
           <ClosedAsks />
         </MeContext>

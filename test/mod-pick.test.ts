@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
-const { moved, movedGroup, ordered } = await import(join(import.meta.dir, "../web/widgets/order.js"));
+const { moved, movedGroup, ordered, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
 
 const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
 export const title = "Roll";
@@ -37,6 +37,33 @@ async function desk(work: (s: Sandbox, page: (...args: string[]) => { code: numb
     s.remove();
   }
 }
+
+test("what only a widget off the page shows is not looked up until it is back, unless the owner asks", () =>
+  desk((s, page) => {
+    const sync = (...args: string[]) => s.twin(["sync", ...args], "", { TWIN_LANG: "en" }).out;
+    const order = (off: string[]) => s.write("profile/pages/desk/store/order.json", JSON.stringify({ base: ["roll", "list"], order: ["roll", "list"], off, at: 1 }));
+    const file = join(s.repo, "state/brief/desk.rate.json");
+    s.write("profile/pages/desk/widgets/list.js", `export const title = "List";\nexport const size = "s";\nexport const draw = () => {};\n`);
+    s.write("profile/pages/desk/layout.js", `export const layout = ["roll", "list"];\nexport const options = {};\n`);
+    rmSync(file, { force: true });
+    order(["roll", "gone"]);
+    sync();
+    expect(existsSync(file)).toBe(false);
+    expect(page().out).toContain("taken off the page by the owner: roll");
+    s.write("state/brief/desk.rate.json", JSON.stringify({ name: "desk.rate", title: "Rate", order: 950, ranAt: "2026-01-01T00:00:00.000Z", dir: "state/desk.rate/", inBrief: false, status: "error", why: "closed", body: "", owned: [], items: [] }));
+    const brief = () => s.twin(["brief"], "", { TWIN_LANG: "en" }).out;
+    expect(brief()).not.toContain("desk.rate");
+    order([]);
+    expect(brief()).toContain("desk.rate failed");
+    rmSync(file);
+    order(["list"]);
+    sync();
+    expect(existsSync(file)).toBe(true);
+    rmSync(file);
+    order(["roll"]);
+    sync("desk.rate");
+    expect(existsSync(file)).toBe(true);
+  }), 60_000);
 
 test("a list of widgets that cannot be read is never used, and says why", () =>
   desk((s, page) => {
@@ -75,6 +102,13 @@ test("a drawing is picked, cannot be used until it works, and is noted as the ow
     expect(page("keep", "desk").err).toBe("");
     expect(readFileSync(join(s.repo, "profile/pages/desk/layout.js"), "utf8")).toContain(`["big","roll"]`);
   }), 60_000);
+
+test("a widget off the page keeps its place among the others", () => {
+  expect(woven(["d", "c", "b", "a"], ["d", "b", "a"])).toEqual(["d", "c", "b", "a"]);
+  expect(woven(["a", "# X", "b", "# Y", "c"], ["a", "# Y", "c", "# X"])).toEqual(["a", "# Y", "c", "# X", "b"]);
+  expect(woven(["a", "b"], ["b"])).toEqual(["a", "b"]);
+  expect(woven(["a", "b"], [])).toEqual(["a", "b"]);
+});
 
 test("an arranged page keeps the owner's order, takes in what is new, and gives way to a new layout", () => {
   const saved = { base: ["a", "b", "c"], order: ["c", "a", "b"] };

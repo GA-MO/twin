@@ -8,6 +8,7 @@ import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
 import { ASK_LIST_HEAD } from "../lib/marks.ts";
 import { openAskIn } from "../lib/web/asks.ts";
+import { ideasFrom, type Seen } from "../lib/web/ideas.ts";
 import { readBrief, sentWords, spoken, titleOf, withoutChecks } from "../lib/web/brief.ts";
 import { repoName } from "../lib/web/git.ts";
 import { ownerWords, type Tag } from "../lib/misses.ts";
@@ -956,4 +957,27 @@ test("no class in the styles of the owner's pages is styled by another page too,
   const own = [...classes("my/my.css")].filter((c) => !shared.has(c));
   const others = ["notes/notes.css", "growth/growth.css", "growth/sky.css", "live/live.css"].flatMap((f) => [...classes(f)]);
   expect(own.filter((c) => others.includes(c))).toEqual([]);
+});
+
+const NOTHING: Seen = { projects: [], notes: [], meetings: [], packages: [] };
+const CHRISTMAS = new Date(2026, 11, 25, 12).getTime();
+const project = (name: string, unpushed: number): Seen["projects"][number] => ({ name, unpushed, branch: "main", changed: 0, lastCommitDays: 1, isOpen: false, next: null, work: [] });
+const noted = (title: string, more: Partial<Seen["notes"][number]> = {}): Seen["notes"][number] => ({ file: `${title}.md`, title, kind: "todo", status: "open", project: null, due: null, waiting: null, next: null, steps: [], changedAt: 0, ...more });
+
+test("ideas for a widget are made of what the owner has, one of each kind first, and nothing is made up", () => {
+  expect(ideasFrom(NOTHING, new Set(), CHRISTMAS)).toEqual([]);
+  expect(ideasFrom({ ...NOTHING, projects: [project("shop", 0), project("blog", 1)] }, new Set(), CHRISTMAS)).toEqual([{ text: "The commit that is only on this computer", detail: "blog" }]);
+  const seen: Seen = {
+    projects: [project("maps", 1), project("shop", 5)],
+    notes: [noted("Late", { due: "2026-12-20" }), noted("Tokyo", { due: "2027-02-14" }), noted("Old", { due: "2026-01-01", status: "done" }), noted("Logo", { waiting: { who: "Ana", since: "2026-12-16" } }), noted("Mine", { waiting: { who: "owner", since: "2026-01-01" } })],
+    meetings: [],
+    packages: [{ project: "shop", advisories: [{ package: "next", severity: "high" }], behind: [] }],
+  };
+  expect(ideasFrom(seen, new Set(), CHRISTMAS)).toEqual([
+    { text: "The 6 commits that are only on this computer", detail: "shop and 1 more" },
+    { text: "What I still wait for from Ana", detail: "for 9 days" },
+    { text: "Which of my projects need a security update", detail: "shop" },
+  ]);
+  expect(ideasFrom(seen, new Set(["projects", "packages"]), CHRISTMAS).map((i) => i.text)).toEqual(["What I still wait for from Ana", "The one thing that is past its day", "Days left until: Tokyo"]);
+  expect(ideasFrom({ ...NOTHING, notes: [noted("ก".repeat(300), { due: "2026-12-25" })] }, new Set(), CHRISTMAS)[0]).toEqual({ text: `Days left until: ${"ก".repeat(59)}…`, detail: "today" });
 });

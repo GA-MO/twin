@@ -6,21 +6,14 @@ export const keeps = ["water"];
 
 const GLASSES = 8;
 const sign = (plus) => html`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="${plus ? "M8 1.500v13M1.500 8h13" : "M2.500 8h11"}" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></svg>`;
-let saving = Promise.resolve(), why = null;
+let why = null;
 
 const cupsOf = (water) => (water?.day === dayOf() ? water.cups : 0);
 
-function drink(by) {
-  const before = page.kept.water ?? null;
-  const wanted = { day: dayOf(), cups: Math.min(99, Math.max(0, cupsOf(before) + by)) };
-  page.kept.water = wanted;
-  page.redraw();
-  saving = saving.then(async () => {
-    why = await keep("water", wanted);
-    if (!why) return;
-    if (page.kept.water === wanted) page.kept.water = before;
-    page.redraw();
-  });
+async function drink(by) {
+  why = null;
+  why = await keep("water", { day: dayOf(), cups: Math.min(99, Math.max(0, cupsOf(page.kept.water) + by)) });
+  if (why) page.redraw();
 }
 
 export function draw(w, { kept }) {

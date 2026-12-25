@@ -47,9 +47,13 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `from(w, source, inputs, draw)` waits for a source, says why when it has never worked, and draws again only when its value or `inputs` changed. Without a source it is `part(w, inputs, draw)`: put in `inputs` everything the drawing shows.
 - `html` escapes every value. `fill(w.front, …)` puts it in. `press(w, ".name", act)` listens. A field keeps its caret when it has a `data-key`.
 - `run(w, action, input)` does an action and keeps why it failed in `w.trouble`; `whyIn(w)` shows it. `ask(w, words)` opens Claude with the words.
-- `keep(key, value)` saves and draws again (`order` is taken by the shell); `null` removes. It answers why when it could not.
+- `keep(key, value)` draws at once and saves, and puts the old value back when it could not (`order` is taken by the shell); `null` removes. It answers why when it could not.
 - `form(w, { title, fields, note, save })` turns the widget over for one to two fields.
-- `start(w)`, when there is one, runs once, for `twin.when`.
+- `${character("look", { who, size })}` inside `html` draws the character the owner chose, with its eyes and how it moves, so never draw one from `about.look`. The moods are `look`, `work`, `ask`, `stuck`, `listen`, `quiet` and `done` (asleep); `who` is `twin` or `worker`. It changes when they choose another.
+- `come(w)` calls the one that walks on the page over to this widget with a "!", `come(w, "look")` only to look, `come(w, "glad")` for a short hop, and `come(w, null)` lets it go. Call it when the thing the widget watches needs the owner, not to decorate. It goes by itself to the widget that reads `jobs` when a job needs them.
+- `export const isNest = true` makes the widget the place where the character rests; leave room for it and place it with `>.companion{…}` in the CSS (`home` `twin`).
+- `start(w)`, when there is one, runs once, when the widget is first on the page, for `twin.when`.
+- Name each source a widget shows in its own `.js`, not only in a helper file: the owner can take a widget off the page, and a source that no widget on the page names is not looked up.
 - `about: { says, reads, looks, hears, keeps, does }`, when there is one, is on the back of the widget.
 - The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `col`, `split`, `mt` (pushed down), `num`, `sub`, `strong`, `mid`, `white`, `clip1` to `clip3`, `pill`, `round`.
 - A widget that throws says so in its own place and the others go on. `page look` and `page try` name it.
@@ -88,7 +92,7 @@ Take out each widget that shows the owner nothing of theirs: its name in `layout
 | `home` `air` | the air now and the best hour to run | a `run` source | |
 | `home` `today` | the date and the next two meetings | `meetings` | |
 | `home` `water` | glasses drunk today, as a level | memory | |
-| `home` `twin` | the owner's character and how much waits for them | `about`, `jobs` | `open` |
+| `home` `twin` | where the owner's character rests, and how much waits for them | `about`, `jobs` | `open` |
 | `home` `gigs` | something Claude looks for once a day, as a poster | an `ask` source | `link.open` |
 | `home` `npm` | a number for each of 30 days | a `run` source | |
 | `home` `trip` | days left until a day the owner typed | memory | |

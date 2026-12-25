@@ -1,11 +1,12 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { z } from "zod";
+import { characterScript } from "../../web/my/character.tsx";
 import type { Outcome } from "../actions.ts";
 import { readButtons } from "../buttons.ts";
 import { tr } from "../lang.ts";
 import { LOOKS_DIR, ownLooks } from "../look-file.ts";
-import { LOOK_ID } from "../looks.ts";
+import { DEFAULT_LOOK, faceOf, LOOK_ID } from "../looks.ts";
 import { PAGE_NAME, pageNamed, refreshPages } from "../mods.ts";
 import { CODE_ROOT, loadProfile, READ_ROOT, ROOT } from "../profile.ts";
 import { Answer, answer, changeFix, changeLesson, changeLook, changeNotes, changeStep, CollectorAct, FixAct, LessonAct, LookAct, NotesAct, push, PushAct, runCollectorAct, StepAct, stopCollectors, tracked, UpdateAct } from "./act.ts";
@@ -14,9 +15,10 @@ import { selfParts } from "./self.ts";
 import { jobDetail, stillFile } from "./detail.ts";
 import { engineNow, updateEngine } from "./engine.ts";
 import { createFeed, type Feed } from "./feed.ts";
-import { createFrames, frameStyle } from "./frame.ts";
+import { createFrames, faceStyle, frameStyle } from "./frame.ts";
 import { growthData } from "./growth.ts";
 import { ACT_HEADER, isOwnHost, refuse, SECURITY_HEADERS } from "./guard.ts";
+import { ideasNow } from "./ideas.ts";
 import { liveData } from "./live.ts";
 import { mediaResponse, sheetOf } from "./media.ts";
 import { ModDraft, ModDropDraft, throwAway, useDraft } from "./drafts.ts";
@@ -43,6 +45,7 @@ const WHEN_MAX = 100;
 const CLIENT = join(CODE_ROOT, "web");
 
 const TOKENS = readFileSync(join(CLIENT, "tokens.css"), "utf8");
+const FACE = readFileSync(join(CLIENT, "live/face.css"), "utf8");
 const INDEX = readFileSync(join(CLIENT, "index.html"), "utf8");
 
 type Asset = { body: Blob; type: string };
@@ -67,6 +70,7 @@ export async function bundle(): Promise<{ assets: Map<string, Asset>; build: str
     ...out.outputs.map((o): [string, Asset] => [`/${basename(o.path)}`, { body: o, type: o.type }]),
     ...folder("fonts", "fonts", ".woff2", "font/woff2"),
     ...folder("live/faces", "faces", ".webp", "image/webp"),
+    ...folder("add/pictures", "add", ".webp", "image/webp"),
     ["/icon.svg", { body: Bun.file(join(CLIENT, "icon.svg")), type: "image/svg+xml" }],
   ]);
   return { assets, build: Bun.hash(code.join("\n")).toString(36), style: code[out.outputs.findIndex((o) => basename(o.path) === "app.css")] ?? "" };
@@ -83,6 +87,14 @@ async function bundleShim(): Promise<string> {
   const [code] = out.outputs;
   if (!out.success || !code) throw new Error(out.logs.map(String).join("\n"));
   return code.text();
+}
+
+function characterNow(): string {
+  const { look, name } = loadProfile();
+  const own = ownLooks().looks;
+  const character = faceOf(look, own) ?? faceOf(DEFAULT_LOOK, own);
+  if (!character) throw new Error(`no character ${look}`);
+  return characterScript(character, name);
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: SECURITY_HEADERS });
@@ -151,7 +163,12 @@ export type Web = { url: string; port: number; done: Promise<"stop" | "restart">
 
 export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, trial: Trial | null = null): Promise<Web | { already: string }> {
   const [{ assets, build, style }, shim] = await Promise.all([bundle(), bundleShim()]);
-  const frames = createFrames(shim, () => frameStyle(painted(TOKENS), readTheme().theme?.isLight ?? false));
+  const frames = createFrames({
+    "twin.js": () => shim,
+    "twin.css": () => frameStyle(painted(TOKENS), readTheme().theme?.isLight ?? false),
+    "face.css": () => faceStyle(painted(FACE), painted(TOKENS)),
+    "character.js": characterNow,
+  });
   const fixed: Omit<Me, "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
@@ -245,7 +262,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       const asset = assets.get(path);
       if (path === "/app.css") return new Response(painted(style), { headers: { ...SECURITY_HEADERS, "content-type": "text/css; charset=utf-8" } });
       if (asset) return new Response(asset.body, { headers: { ...SECURITY_HEADERS, "content-type": asset.type } });
-      const isPage = path === "/" || PAGES.some((p) => path === `/${p}`) || (parts[1] === "my" && PAGE_NAME.test(parts[2] ?? ""));
+      const isPage = path === "/" || path === "/add" || PAGES.some((p) => path === `/${p}`) || (parts[1] === "my" && PAGE_NAME.test(parts[2] ?? ""));
       const headers = { ...SECURITY_HEADERS, "content-security-policy": `${SECURITY_HEADERS["content-security-policy"]}; ${frames.hostPolicy(host)}` };
       return isPage ? new Response(pageHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } }) : notFound();
     }
@@ -327,6 +344,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "decided") return json(decidedData(new Date()));
     if (kind === "engine") return json(await engineNow());
     if (kind === "self") return json(selfParts());
+    if (kind === "ideas") return json(await ideasNow({ now: new Date(), reader: () => reader }, new Set(modTabs().flatMap((t) => t.uses))));
     if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {
       const open = reader.one(rest[0] ?? "", Date.now());

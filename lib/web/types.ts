@@ -15,6 +15,8 @@ export type Page = (typeof PAGES)[number];
 
 export type Me = { name: string; version: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[]; buttons: OwnButton[] } };
 
+export type Idea = { text: string; detail: string };
+
 export type ModAsking = { id: string; title: string; wants: string; at: number };
 
 export type AskThen = { kind: "reply"; body: AnswerBody; label: string } | { kind: "push"; head: string } | { kind: "update" } | { kind: "chat"; text: string } | { kind: "link"; url: string } | { kind: "own"; page: string; action: string; input?: unknown } | ({ kind: "draft" } & DraftBody) | { kind: "drop-draft"; page: string };
@@ -29,7 +31,7 @@ export type DoResult = { kind: "done"; outcome: Outcome; undo: { id: string; act
 
 export type DoBody = { page: string; action: string; input: unknown; isPressed: boolean; isConfirmed: boolean };
 
-export type ModTab = { name: string; title: string; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null; draft: { page: { name: string; title: string | null }; letters: string[]; drawn: Record<string, string>; first: string | null; state: "drawing" | "ready" | "own" } | null };
+export type ModTab = { name: string; title: string; hasWidgets: boolean; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null; draft: { page: { name: string; title: string | null }; letters: string[]; drawn: Record<string, string>; first: string | null; state: "drawing" | "ready" | "own" } | null };
 
 
 export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string } | ({ kind: "store" } & Kept);

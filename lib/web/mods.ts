@@ -30,7 +30,7 @@ export function modTabs(): ModTab[] {
   const titled = (name: string, title: string) => (isDraft(name) ? `${title}, draft` : title);
   const own = (name: string) => (isDraft(name) ? name.slice(DRAFT.length) : name);
   const at = (name: string) => (order.includes(own(name)) ? order.indexOf(own(name)) : order.length);
-  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: titled(name, manifest.title), stamp: sign, ...asksFor(manifest), paused: null, draft: draftOf(name, manifest) })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title: titled(name, title), stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked }, draft: draftOf(name, manifest) }))].sort((a, b) => at(a.name) - at(b.name) || own(a.name).localeCompare(own(b.name)) || Number(isDraft(a.name)) - Number(isDraft(b.name)));
+  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: titled(name, manifest.title), hasWidgets: manifest.widgets !== null, stamp: sign, ...asksFor(manifest), paused: null, draft: draftOf(name, manifest) })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title: titled(name, title), hasWidgets: manifest?.widgets != null, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked }, draft: draftOf(name, manifest) }))].sort((a, b) => at(a.name) - at(b.name) || own(a.name).localeCompare(own(b.name)) || Number(isDraft(a.name)) - Number(isDraft(b.name)));
 }
 
 const NEVER_WORKED: SourceValue = { value: null, at: null, looked: null, failed: { why: "It has never worked yet.", since: Date.now() } };
