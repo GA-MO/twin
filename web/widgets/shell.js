@@ -117,7 +117,7 @@ function entitle({ root, bar }, heading) {
   root.setAttribute("aria-label", name);
   bar.dataset.heading = heading;
   bar.querySelector("h2").textContent = name;
-  bar.querySelector("input").value = name;
+  Object.assign(bar.querySelector("input"), { value: name, defaultValue: name });
   up.setAttribute("aria-label", `Move ${name} up`);
   down.setAttribute("aria-label", `Move ${name} down`);
   ungroup.setAttribute("aria-label", `Remove the group ${name}, keep its widgets`);
@@ -301,7 +301,7 @@ function startArranging() {
     renamed = next.renamed;
     pet.hide(false);
     const isSame = next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
-    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, at: Date.now() });
+    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: before.whole, at: Date.now() });
     placed = null;
     place();
     if (why) dock.say(why);
@@ -333,6 +333,14 @@ grid.addEventListener("click", ({ target }) => {
   if (gone) ungroup(gone.closest("[data-heading]").dataset.heading);
 });
 grid.addEventListener("change", ({ target }) => isArranging && target.closest("[data-heading]") && nameGroup(target));
+let named = null;
+grid.addEventListener("click", ({ target }) => {
+  if (!isArranging || target === named || !target.matches("[data-heading] input")) return;
+  named = target;
+  setTimeout(() => target.select());
+});
+grid.addEventListener("input", ({ target }) => { named = target; });
+grid.addEventListener("focusout", ({ target }) => target === named && (named = null));
 grid.addEventListener("keydown", (e) => {
   const input = isArranging && e.target.closest("[data-heading] input");
   if (!input || e.isComposing || !["Enter", "Escape"].includes(e.key)) return;
@@ -392,12 +400,12 @@ function fit() {
   const across = Math.max(0, ...groups.map((g) => g.across));
   const most = isGallery() || across > 4 ? 6 : across > 2 ? 4 : 2;
   const isWide = wide >= WIDE;
-  const columns = Math.min(most, wide < PHONE ? 2 : isWide ? 6 : 4);
+  const columns = Math.min(most, wide < ACROSS[4] * NEARLY ? 2 : isWide ? 6 : 4);
   const hasPet = !letters.length && shown.length > 0;
   grid.classList.toggle("perched", hasPet);
   const high = AROUND + (hasPet ? PERCH : 0) + (foot.hidden ? 0 : FOOT) + ROW * Math.max(2, groups.reduce((rows, g) => rows + Math.ceil(g.cells / columns), 0)) + HEADING * groups.filter((g) => g.heading !== null).length;
   grid.style.setProperty("--n", columns);
-  const inHeight = innerHeight / high, inWidth = wide / ACROSS[wide < PHONE ? 2 : isWide ? 6 : 4];
+  const inHeight = innerHeight / high, inWidth = wide / ACROSS[isWide ? 6 : columns];
   grid.style.zoom = !isWide ? Math.min(wide < PHONE ? 1.25 : SCROLLED, inWidth) : inHeight < NEARLY ? Math.min(SCROLLED, inWidth) : Math.min(1.7, inWidth, inHeight);
 }
 

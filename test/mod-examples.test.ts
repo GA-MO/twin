@@ -121,10 +121,24 @@ test("a draft is a copy that hears nothing, and using it keeps what the page had
     s.write("profile/pages/draft-home/store/slices.json", "1");
     const kept = ok("page", "keep", "home");
     expect(kept).toContain("added: widgets/cake.");
+    expect(kept).toContain("only for trying: store/slices.json");
     expect(kept).toContain("changed: layout.js");
     expect([read("store/cups.json"), read("store/slices.json"), read("layout.js").includes("cake")]).toEqual(["3", "1", true]);
     expect(existsSync(join(s.repo, "profile/pages/draft-home"))).toBe(false);
     expect(ok("mod", "log", "home")).toContain(`before "add cake"`);
+
+    const order = "profile/pages/home/store/twin.order.json", arranged = (ids: string[]) => s.write(order, JSON.stringify({ twin: 1, at: 1, value: { base: ["tea", "cake"], order: ids, renamed: {}, off: [], at: 1 } }));
+    arranged(["# Food", "cake", "# Drink", "tea"]);
+    ok("page", "draft", "home");
+    widget("draft-home", "milk");
+    layout("draft-home", ["# Food", "cake", "# Drink", "tea", "milk"]);
+    arranged(["# Drink", "tea", "# Mine", "cake"]);
+    ok("page", "keep", "home");
+    expect(JSON.parse(read("store/twin.order.json")).value.order).toEqual(["# Drink", "tea", "milk", "# Mine", "cake"]);
+    ok("page", "draft", "home");
+    layout("draft-home", ["cake", "tea", "milk"]);
+    ok("page", "keep", "home");
+    expect(JSON.parse(read("store/twin.order.json")).value.base).toEqual(["# Food", "cake", "# Drink", "tea", "milk"]);
 
     ok("page", "draft", "home");
     s.write("profile/pages/home/page.css", "html{background:#fff}");

@@ -4,7 +4,8 @@ import { type Lang, tr } from "./lang.ts";
 import { type Entry, MACHINE_REL, type Machine, newMachine, readMachine, writeMachine } from "./machine.ts";
 import { readProfile, ROOT } from "./profile.ts";
 import { z } from "zod";
-import { Kept } from "./store.ts";
+import { DRAFT } from "./mods.ts";
+import { bothKept } from "./store-merge.ts";
 
 export const BACKUP_REF = "refs/twin/backup";
 export const BACKUP_REMOTE = "backup";
@@ -198,6 +199,8 @@ function isJson(bytes: Uint8Array): boolean {
 const bytesOf = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
 const latin = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
 
+const addBlob = async (stdin: Uint8Array<ArrayBuffer>) => (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin })).text.trim();
+
 async function mergeText(path: string, base: Entry | undefined, ours: Entry, theirs: Entry): Promise<Entry | null> {
   const mode = base && base.mode === theirs.mode ? ours.mode : theirs.mode;
   if (!isRegular(ours) || !isRegular(theirs)) return null;
@@ -211,26 +214,29 @@ async function mergeText(path: string, base: Entry | undefined, ours: Entry, the
     const merged = await git(["merge-file", "-p", ...(path === TASTE ? ["--union"] : []), ...files]);
     if (!merged.ok || (path.endsWith(".json") && !isJson(merged.bytes))) return null;
     const stdin = isMixed && isWindowsText ? bytesOf(latin(merged.bytes).replaceAll("\n", "\r\n")) : merged.bytes;
-    return { mode, blob: (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin })).text.trim() };
+    return { mode, blob: await addBlob(stdin) };
   } finally {
     for (const file of files) rmSync(file, { force: true });
   }
 }
 
-const REMEMBERED = /^profile\/pages\/[^/]+\/store\/[^/]+\.json$/;
-async function newerOf(path: string, ours: Entry, theirs: Entry): Promise<Entry | null> {
-  if (!REMEMBERED.test(path) || !isRegular(ours) || !isRegular(theirs)) return null;
-  const at = async (e: Entry) => {
-    try {
-      return Kept.safeParse(JSON.parse(new TextDecoder().decode(await blobOf(e)))).data?.at ?? null;
-    } catch {
-      return null;
-    }
-  };
-  const [mine, other] = [await at(ours), await at(theirs)];
-  if (mine === null || other === null) return null;
-  if (mine === other) return ours.blob > theirs.blob ? ours : theirs;
-  return mine > other ? ours : theirs;
+const REMEMBERED = /^profile\/pages\/([^/]+)\/store\/([^/]+)\.json$/;
+async function mergeKept(path: string, base: Entry | undefined, ours: Entry, theirs: Entry): Promise<Entry | null> {
+  const key = REMEMBERED.exec(path)?.[2];
+  if (!key || !isRegular(ours) || !isRegular(theirs)) return null;
+  const textOf = async (e: Entry) => new TextDecoder().decode(await blobOf(e));
+  const [mine, other] = [await textOf(ours), await textOf(theirs)];
+  const text = bothKept(key, base && isRegular(base) ? await textOf(base) : null, mine, other);
+  if (text === null) return null;
+  if (text === mine || text === other) return text === mine ? ours : theirs;
+  return { mode: ours.mode, blob: await addBlob(new TextEncoder().encode(text)) };
+}
+
+function dropFromDrafts(base: Tree, tree: Tree) {
+  for (const path of base.keys()) {
+    const [, page, key] = REMEMBERED.exec(path) ?? [];
+    if (page && !tree.has(path)) tree.delete(`profile/pages/${DRAFT}${page}/store/${key}.json`);
+  }
 }
 
 type Merged = { tree: Tree; conflicts: string[] };
@@ -249,7 +255,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
     if (same(o, b)) return t;
     if (!o || !t) return o ?? t;
     if (joining && !m.isMain && /^journal\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return t;
-    const both = (await newerOf(path, o, t)) ?? (await mergeText(path, b, o, t));
+    const both = (await mergeKept(path, b, o, t)) ?? (await mergeText(path, b, o, t));
     if (both) return both;
     if (joining?.isBlank && path.startsWith("profile/")) return t;
     const [kept, aside] = joining?.profileWinner === "ours" ? [o, t] : [t, o];
@@ -283,6 +289,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
       setAside(path, e);
     }
   for (const [path, e] of conflicts) tree.set(path, e);
+  dropFromDrafts(base, tree);
   return { tree, conflicts: [...conflicts.keys()] };
 }
 

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
+const { carried } = await import("../lib/arranged.ts");
 const { headingFrom, moved, movedGroup, ordered, renamedNow, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
 
 const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
@@ -124,6 +125,18 @@ test("a widget off the page keeps its place among the others", () => {
   expect(woven(["a", "# X", "b", "# Y", "c"], ["a", "# Y", "c", "# X"])).toEqual(["a", "# Y", "c", "# X", "b"]);
   expect(woven(["a", "b"], ["b"])).toEqual(["a", "b"]);
   expect(woven(["a", "b"], [])).toEqual(["a", "b"]);
+});
+
+test("what the owner arranged while the page was changed is carried onto the new layout, and otherwise the layout is as it was written", () => {
+  const before = ["# Court", "dates", "# Office", "hours"], layout = ["# Court", "soon", "later", "# Office", "hours"];
+  const saved = (order: string[], renamed = {}) => ({ base: ["dates", "hours"], order, renamed, off: ["hours"], at: 1 });
+  expect(carried(layout, before, saved(["# Court", "dates", "# Office", "# Costs", "hours"]))).toEqual({ base: layout, order: ["# Court", "soon", "later", "# Office", "# Costs", "hours"], renamed: {}, off: ["hours"], at: 1 });
+  expect(carried(layout, before, saved(["# Desk", "hours", "# Court", "dates"], { "# Desk": "# Office" }))).toMatchObject({ order: ["# Desk", "hours", "# Court", "soon", "later"], renamed: { "# Desk": "# Office" } });
+  const kept = saved(["# Court", "dates", "hours"]);
+  expect(carried(["dates", "new", "hours"], before, kept)).toBe(kept);
+  expect(carried(["# Court", "hours", "# Office", "dates"], before, kept)).toBe(kept);
+  const named = { base: ["# Work", "a"], order: ["# Office", "a", "# Fun"], renamed: { "# Office": "# Work" }, off: [], at: 1 };
+  expect(carried(["# Office", "a", "b"], ["# Office", "a"], named)).toMatchObject({ order: ["# Office", "a", "b", "# Fun"], renamed: {} });
 });
 
 test("groups the owner made, named again or removed stay so when the layout grows", () => {

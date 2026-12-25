@@ -488,6 +488,27 @@ test("what a page remembers reaches the other computer, and different keys chang
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
   }), 120_000);
 
+test("one bill paid on one computer and corrected on the other keeps both, and a bill taken off does not come back from a draft", () =>
+  pair((x, y) => {
+    const bill = (name: string) => `profile/pages/home/store/bill.${name}.json`, draft = "profile/pages/draft-home/store/bill.bin.json";
+    const saved = (value: object, at: number) => JSON.stringify({ twin: 1, at, value });
+    const paper = { name: "Paper", amount: 655, paid: null };
+    x.write(bill("paper"), saved(paper, 1));
+    x.write(bill("bin"), saved({ name: "Bin", amount: 300 }, 1));
+    x.write("notes/2026-12-26-one.md", "one\n");
+    settles(x, y);
+    x.write(draft, saved({ name: "Bin", amount: 300 }, 1));
+    x.write(bill("paper"), saved({ ...paper, paid: "2026-12-26" }, 2));
+    y.write(bill("paper"), saved({ ...paper, amount: 680 }, 3));
+    rmSync(join(y.repo, bill("bin")));
+    settles(x, y);
+    for (const s of [x, y]) {
+      expect(JSON.parse(read(s, bill("paper")))).toEqual({ twin: 1, at: 3, value: { ...paper, amount: 680, paid: "2026-12-26" } });
+      expect([bill("bin"), draft].filter((file) => existsSync(join(s.repo, file)))).toEqual([]);
+    }
+    expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
+  }), 120_000);
+
 test("widgets arranged on two computers keep the newest order, and what was picked on each is kept", () =>
   pair((x, y) => {
     const order = "profile/pages/home/store/twin.order.json", taste = "profile/pages/taste.md";

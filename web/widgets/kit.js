@@ -79,7 +79,7 @@ export function character(mood = "look", { who = "twin", size = 96 } = {}) {
 }
 export const come = (w, mood = "ask") => document.dispatchEvent(new CustomEvent("come", { detail: { id: w.id, mood } }));
 
-const SAVED_MS = 1_800;
+const SAVED_MS = 1_800, SLOW_MS = 1_000;
 const TURN_MS = 520;
 export function form(w, { title, fields, note, save }) {
   const opener = document.activeElement;
@@ -102,7 +102,20 @@ export function form(w, { title, fields, note, save }) {
   w.closeForm = close;
   const input = (name) => back.querySelector(`[name=${name}]`);
   const say = (why) => { back.querySelector("[role=status]").textContent = why; };
+  let fresh = null;
+  const selectAll = (field) => {
+    fresh = field;
+    field.select();
+    setTimeout(() => field === fresh && field.select());
+  };
+  const goTo = (name) => {
+    input(name).focus({ preventScroll: true });
+    selectAll(input(name));
+  };
+  const button = back.querySelector(".tw-done");
+  let isSaving = false;
   const done = async () => {
+    if (isSaving) return;
     const values = {};
     for (const f of fields) {
       const typed = input(f.name).value.trim();
@@ -110,11 +123,17 @@ export function form(w, { title, fields, note, save }) {
       if (!f.type && typed && !(Number.isFinite(n) && (f.min === undefined ? n > 0 : n >= f.min) && n <= (f.max ?? Infinity))) {
         const least = f.min === undefined ? "more than 0" : `${f.min.toLocaleString("en")} or more`, most = f.max === undefined ? "" : `, up to ${f.max.toLocaleString("en")}`;
         say(`${f.label}: ${least}${most}`);
-        return input(f.name).focus();
+        return goTo(f.name);
       }
       values[f.name] = typed === "" ? null : f.type ? typed : n;
     }
-    const why = await save(values);
+    isSaving = true;
+    const slow = setTimeout(() => { button.textContent = "Saving…"; }, SLOW_MS);
+    const why = await Promise.resolve(save(values)).finally(() => {
+      clearTimeout(slow);
+      button.textContent = "Done";
+      isSaving = false;
+    });
     if (why) return say(why);
     close();
     if (!w.title) return;
@@ -127,16 +146,25 @@ export function form(w, { title, fields, note, save }) {
       page.redraw();
     }, SAVED_MS);
   };
-  back.querySelector(".tw-done").addEventListener("click", done);
-  let fresh = null;
-  back.addEventListener("focusin", ({ target }) => { fresh = target.matches("input") ? target : null; setTimeout(() => fresh?.select()); });
-  back.addEventListener("click", ({ target }) => { if (target === fresh) target.select(); fresh = null; });
+  button.addEventListener("click", done);
+  back.addEventListener("focusin", ({ target }) => {
+    if (target.matches("input")) selectAll(target);
+    else fresh = null;
+  });
+  back.addEventListener("click", ({ target }) => {
+    if (target !== fresh) return;
+    fresh = null;
+    setTimeout(() => target.select());
+  });
+  back.addEventListener("input", ({ target }) => {
+    fresh = null;
+    if (target.type === "date") say(target.value ? new Date(`${target.value}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : (note ?? ""));
+  });
   back.addEventListener("keydown", (e) => {
     if (e.key === "Escape") close();
     if (e.key === "Enter" && e.target.matches("input")) void done();
   });
   void back.offsetWidth;
   w.root.classList.add("turned", "asks");
-  input(fields[0].name).focus({ preventScroll: true });
-  input(fields[0].name).select();
+  goTo(fields[0].name);
 }

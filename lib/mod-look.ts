@@ -120,6 +120,13 @@ export async function lookAtPage(name: string, given: string[] = []): Promise<st
 
 const SAID = `[...document.querySelectorAll("dialog[open] h2, .notices .bar-line span, .problem span")].map((e) => e.textContent.trim()).filter(Boolean).join(" · ")`;
 const PRESSED_MS = 1_200;
+const typing = (words: string) => `(() => {
+  const el = document.activeElement, words = ${JSON.stringify(words)};
+  if (!["date", "time", "month", "week", "datetime-local"].includes(el?.type)) return document.execCommand("insertText", false, words);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, words);
+  for (const type of ["input", "change"]) el.dispatchEvent(new Event(type, { bubbles: true }));
+  return el.value !== "";
+})()`;
 
 export async function pressPage(name: string, given: string[]): Promise<string[]> {
   const { at, size, rest: picks } = askedIn(given);
@@ -135,13 +142,14 @@ export async function pressPage(name: string, given: string[]): Promise<string[]
         const typed = /^(type|key):(.+)$/s.exec(pick);
         if (typed) {
           const [, how = "", what = ""] = typed;
-          await tab.runInside(how === "type" ? `document.execCommand("insertText", false, ${JSON.stringify(what)})` : `(() => { for (const type of ["keydown", "keyup"]) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: ${JSON.stringify(what)}, bubbles: true, cancelable: true })); })()`);
+          if (how === "key") await tab.key(what);
+          else if (!(await tab.runInside(typing(what)))) throw new Error(tr(`ช่องนี้ไม่รับ ${what} · ช่องวันที่ใช้ 2027-01-13 ช่องเวลาใช้ 09:30`, `this field does not take ${what} · a date is written 2027-01-13 and a time 09:30`));
           lines.push(pick);
           await Bun.sleep(PRESSED_MS);
           continue;
         }
         const spot = Spot.nullable().parse(await tab.runInside(`(() => { const el = document.querySelector(${JSON.stringify(pick)}); if (!el) return null; el.scrollIntoView({ block: "center" }); const { x, y, width, height } = el.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`));
-        if (!spot) throw new Error(tr(`ไม่มี ${pick} ในหน้า`, `there is no ${pick} on the page`));
+        if (!spot) throw new Error(tr(`ไม่มี ${pick} ในหน้า หลังกด ${picks.slice(0, i).join(" ") || "-"}`, `there is no ${pick} on the page after ${picks.slice(0, i).join(" ") || "-"}`));
         const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
         await tab.press(spot[0], spot[1] + top);
         await Bun.sleep(PRESSED_MS);

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Outcome } from "./actions.ts";
 import { writeJson } from "./mod-state.ts";
-import { pageDir, pageFile } from "./mods.ts";
+import { DRAFT, pageDir, pageFile } from "./mods.ts";
 import { keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
 
 export type Changes = { set: Record<string, unknown>; gone: string[] };
@@ -57,7 +57,7 @@ function put(page: string, key: string, value: unknown): string | null {
 
 function remove(page: string, key: string): string | null {
   const problem = keyProblem(key);
-  if (problem === null) rmSync(fileOf(page, key), { force: true });
+  if (problem === null) for (const place of [page, `${DRAFT}${page}`]) rmSync(fileOf(place, key), { force: true });
   return problem;
 }
 

@@ -1,12 +1,14 @@
 import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { Arranged, arrangedOn, carried } from "./arranged.ts";
 import { fragmentFile } from "./collector.ts";
 import { tr } from "./lang.ts";
 import { OPEN_DIR, readJson, writeJson } from "./mod-state.ts";
 import { DRAFT, isHeading, type Layout, type Manifest, PAGE_NAME, pageDir, pageFile, PAGES_DIR, readPages, refreshPages, type Widgets } from "./mods.ts";
 import { modSave } from "./mod-versions.ts";
 import { ROOT } from "./profile.ts";
+import { getStored, setStored } from "./store.ts";
 import { ARRANGED } from "./store-value.ts";
 
 const SKILL = join(ROOT, ".claude/skills/mod");
@@ -209,6 +211,13 @@ function powersOf({ reads, can, asks, unconfirmed, hears }: Plan["gains"]): stri
   ];
 }
 
+function carryArrangement(name: string, draft: string, { now, next }: Plan["ids"]) {
+  const [before, saved] = [draft, name].map((page) => Arranged.safeParse(getStored(page, ARRANGED)).data);
+  if (!saved || !next.length || saved.order.join() === before?.order.join()) return;
+  const moved = carried(next, arrangedOn(now, before), saved);
+  if (moved !== saved) setStored(name, ARRANGED, moved);
+}
+
 export async function keepDraft(name: string, letter: string | null, allowed: string[]): Promise<string[]> {
   const plan = await planDraft(name, letter);
   const { draft, hasPage, next, now, from, added, changed, gone, lost, ids } = plan;
@@ -222,7 +231,9 @@ export async function keepDraft(name: string, letter: string | null, allowed: st
   const isLast = (file: string) => file === "page.ts";
   const isWanted = (file: string) => isCode(file) || (!now.has(file) && !from?.keys.includes(file));
   const written = [...next].filter(([f]) => isWanted(f)).sort(([a], [b]) => Number(isLast(a)) - Number(isLast(b)));
+  const brought = hasPage ? written.map(([f]) => f).filter((f) => !isCode(f)) : [];
   for (const [file, text] of written) writeInto(pageDir(name), file, text);
+  if (hasPage) carryArrangement(name, draft, ids);
   await refreshPages();
   carrySources(draft, name, changed.includes("page.ts") ? from?.at : undefined);
   forget(draft);
@@ -233,6 +244,7 @@ export async function keepDraft(name: string, letter: string | null, allowed: st
   return [
     ...(saved ? [saved.line] : [tr(`หน้า ${name} ขึ้นแล้ว มีแท็บของตัวเอง`, `the page ${name} is up, with a tab of its own`)]),
     ...(memory.length ? [tr(`ความจำที่ไม่ได้เอามา: ${memory.join(", ")} · หน้าเก็บค่าที่เจ้าของใส่ไว้ ถ้าเจ้าของขอให้เปลี่ยนค่านั้นเอง ให้เขียนไฟล์ในหน้าจริง`, `memory that was not taken: ${memory.join(", ")} · the page keeps what the owner put in; when they asked you to change that value, write the file on the page itself`)] : []),
+    ...list(tr("ความจำใหม่ที่มากับร่าง ลบออกถ้าใส่ไว้แค่ลอง", "new memory that came with the draft, to be taken out if it was only for trying"), brought),
     ...list(tr("เพิ่ม", "added"), hasPage ? added : widgetsIn(ids.next).map((id) => `widgets/${id}.js`)), ...list(tr("เปลี่ยน", "changed"), changed), ...list(tr("เอาออก", "taken out"), [...new Set([...gone, ...off, ...lost])]),
     ...powersOf(plan.gains),
   ];

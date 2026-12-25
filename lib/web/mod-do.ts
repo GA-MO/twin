@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "../actions.ts";
+import { Arranged, carried } from "../arranged.ts";
 import { modChild } from "../child.ts";
 import { judgedAsks } from "../dispatch.ts";
 import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
-import { type PageMod, pageNamed, pausePage, resumePage } from "../mods.ts";
+import { type PageMod, pageNamed, pausePage, refreshPages, resumePage } from "../mods.ts";
 import { changeStore } from "../store.ts";
+import { ARRANGED } from "../store-value.ts";
 import { redact } from "../transcript.ts";
 import { verdictRows } from "../verify.ts";
 import { changeLook, syncNow } from "./act.ts";
@@ -243,10 +245,21 @@ export async function resumeByOwner({ id }: { id: string }): Promise<Outcome> {
   return { state: "done" };
 }
 
-export const keepForPage = (body: StoreBody, isTrial: boolean): Record<string, Outcome> => {
+const Moved = Arranged.extend({ from: z.array(z.string()) });
+async function arrangementFor(page: string, value: unknown): Promise<unknown> {
+  const moved = Moved.safeParse(value).data;
+  if (!moved) return value;
+  const { from, ...saved } = moved;
+  await refreshPages();
+  return carried((pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new"), from, saved);
+}
+
+export const keepForPage = async (body: StoreBody, isTrial: boolean): Promise<Record<string, Outcome>> => {
   const every = (outcome: Outcome) => Object.fromEntries([...Object.keys(body.set), ...body.gone].map((key) => [key, outcome]));
   if (!pageNamed(body.page)) return every({ state: "failed", why: "This page is paused." });
-  return isTrial ? every({ state: "done" }) : changeStore(body.page, body);
+  if (isTrial) return every({ state: "done" });
+  const set = ARRANGED in body.set ? { ...body.set, [ARRANGED]: await arrangementFor(body.page, body.set[ARRANGED]) } : body.set;
+  return changeStore(body.page, { ...body, set });
 };
 
 export async function closeAsk({ id }: { id: string }): Promise<Outcome> {

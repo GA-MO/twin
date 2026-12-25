@@ -139,7 +139,23 @@ await twin.store.remove("cups");
 twin.store.on(({ key, value }) => draw());
 ```
 
-It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. The page writes `{ "twin": 1, "at": <ms>, "value": … }` in it, and a file with the bare value is read too; another page's `run` can read it that way (`value` when there is one). To put a first value in yourself (the shifts they typed in the chat), write the bare value to that file on the draft: a key the page does not have yet comes along with `page keep`, so take out what you set while trying. A key it has keeps what the owner put in, and `page keep` names it: when they asked you to change that very thing ("one more wedding"), `mod save` the page, then change `value` in the file on the page itself, after the keep; an open page shows it by itself. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. Use one key for each thing that changes alone: when two computers changed the same key while apart, the later write is kept, whole.
+It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. The page writes `{ "twin": 1, "at": <ms>, "value": … }` in it, and a file with the bare value is read too; another page's `run` can read it that way (`value` when there is one). To put a first value in yourself (the shifts they typed in the chat), write the bare value to that file on the draft: a key the page does not have yet comes along with `page keep`, so take out what you set while trying. A key it has keeps what the owner put in, and `page keep` names it: when they asked you to change that very thing ("one more wedding"), `mod save` the page, then change `value` in the file on the page itself, after the keep; an open page shows it by itself. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. 
+
+**A list the owner adds to** (bills, clients, dates) is one key that holds a list, and each item has an `id` that never changes. The widget names the key in `keeps`, so it is there at once after a reload, without a source that reads `store/`:
+
+```js
+import { dayOf, keep, page } from "../_twin/kit.js";
+
+export const keeps = ["bills"];
+const change = (id, part) => keep("bills", (page.kept.bills ?? []).map((b) => (b.id === id ? { ...b, ...part } : b)));
+await keep("bills", [...(page.kept.bills ?? []), { id: crypto.randomUUID(), name, amount, paid: null }]);
+await change(id, { paid: dayOf() });
+await keep("bills", page.kept.bills.filter((b) => b.id !== id));
+```
+
+One key holds about 200 such items. Never drop old ones by yourself: say that it is nearly full and ask.
+
+**Two computers** take in each other's changes about every hour, so the owner can change the same thing on both. Both changes are kept when they are in different keys, in different parts of a plain object, or in different items of a list whose items have an `id` (or are texts, each once): an amount corrected on one and a tick on the other both hold. Where both changed the same part, or the middle of a list of numbers, the later one is kept. An item taken out on one and changed on the other stays. Work totals out while drawing and never keep one beside the things it adds up.
 
 ## Data
 
@@ -212,7 +228,8 @@ export default definePage({
 - The widget sets the limit (`form` and `keep("gold.limit", …)`), shows it beside the number, and calls the character while the line is crossed (`come(w, isOver ? "ask" : null)`).
 - It works with the page closed, and goes on when the owner takes the widget off the page. To stop it they remove the limit, so give the form a way to do that.
 - A draft hears no events. After `page keep`, run `bun twin.ts sync` once, which only notes where things stand. Then set the limit on the other side of today's number, run `bun twin.ts sync <page>.<source>` and `bun twin.ts sync`, see the notification, and put the limit back.
-- Tell the owner in plain words how fast it is: within about 10 minutes while the computer is on. Asleep or off, twin cannot look, and it warns after it wakes. When `schedule` is false in `bun twin.ts profile`, it looks only while the web page is open: say that too.
+- Tell the owner in plain words how fast it is: within about 10 minutes while the computer is on. Asleep or off, twin cannot look, and it warns after it wakes. When `schedule` is false in `bun twin.ts profile`, it looks only while the web page is open: say that too, and in the widget itself.
+- A warning nobody sees is worse than none. Send one while the owner is there and ask whether it came up on their screen; when it did not, their computer is not letting it through (on a Mac: System Settings, Notifications, Script Editor). In the widget, say when it last looked and what it last warned about.
 
 ## Actions
 

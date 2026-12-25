@@ -58,6 +58,9 @@ export type Tab = {
   drag(from: readonly [number, number], ...rests: (readonly [number, number])[]): Promise<void>;
   picture(file: string): Promise<void>;
 };
+export type KeyTab = Tab & { key(name: string): Promise<void> };
+
+const KEYS = new Map(Object.entries({ Enter: 13, Tab: 9, Backspace: 8, Escape: 27, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 }));
 
 async function answerOf(url: string): Promise<string> {
   for (const end = Date.now() + START_MS; Date.now() < end; await Bun.sleep(100)) {
@@ -68,7 +71,7 @@ async function answerOf(url: string): Promise<string> {
   throw new Error("Chrome did not start");
 }
 
-export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Promise<T> {
+export async function withTab<T>(size: Size, work: (tab: KeyTab) => Promise<T>): Promise<T> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
   const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LIMIT_MS, killSignal: "SIGKILL" });
@@ -114,7 +117,7 @@ export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Pr
       return result.value;
     };
     await send("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-    const tab: Tab = {
+    const tab: KeyTab = {
       go: async (url) => void (await send("Page.navigate", { url })),
       resize: async ({ width, height }) => void (await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })),
       run: (code) => evaluate(code),
@@ -139,6 +142,14 @@ export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Pr
       },
       async press(x, y) {
         for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });
+      },
+      async key(name) {
+        const code = KEYS.get(name);
+        if (code === undefined && [...name].length !== 1) throw new Error(tr(`ไม่รู้จักปุ่ม ${name} · ใช้ได้: ตัวอักษรตัวเดียว หรือ ${[...KEYS.keys()].join(", ")}`, `there is no key ${name} · there are: one letter, or ${[...KEYS.keys()].join(", ")}`));
+        const text = name === "Enter" ? "\r" : code === undefined ? name : undefined;
+        const pressed = { key: name, ...(code === undefined ? {} : { code: name, windowsVirtualKeyCode: code }) };
+        await send("Input.dispatchKeyEvent", { type: text === undefined ? "rawKeyDown" : "keyDown", ...pressed, ...(text === undefined ? {} : { text }) });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", ...pressed });
       },
       async picture(file) {
         const { data } = z.object({ data: z.string() }).parse(await send("Page.captureScreenshot", { format: "png" }));

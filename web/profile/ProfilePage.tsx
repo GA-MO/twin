@@ -191,7 +191,7 @@ function Pages() {
               <p className="late">Paused. {t.paused.why}</p>
             ) : (
               <p>
-                {t.uses.length ? `Reads ${listed(t.uses.map(readWords))}.` : "Reads nothing."} {t.can.length ? `May ${listed([...new Set(t.can.map(doWords))])}.` : "It can only show, and remember what you put in."}
+                {t.uses.length ? `Reads ${listed(t.uses.map(readWords))}.` : "Reads nothing."} {t.can.length ? `May ${listed([...new Set(t.can.map(doWords))])}, and remembers what you put in.` : "It can only show, and remember what you put in."}
               </p>
             )}
           </li>

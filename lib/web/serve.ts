@@ -233,7 +233,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     return json(result, result.ok ? 200 : 409);
   };
 
-  const modAct = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<DoResult | Outcome> | Outcome | Record<string, Outcome>, max?: number): Promise<Response> => {
+  const modAct = async <T>(req: Request, shape: z.ZodType<T>, run: (body: T) => Promise<DoResult | Outcome | Record<string, Outcome>> | Outcome | Record<string, Outcome>, max?: number): Promise<Response> => {
     const no = (why: string, status: number) => json({ state: "failed", why } satisfies Outcome, status);
     if (!fixed.canAct) return no(READ_ONLY.why, 403);
     const body = await readBody(req, shape, max);

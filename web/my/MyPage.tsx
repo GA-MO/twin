@@ -135,7 +135,7 @@ function Frame({ tab, path, pointing, arranging, onBroken, onAgain, onWriting }:
   const change = (picked: Picked | null) => {
     endPointing();
     location.href = claudeLink(folder, changeText(tab, picked));
-    sayBar({ text: "Claude has your words. Write what you want there, and press send." });
+    sayBar({ text: `Claude has your words${picked ? ", with what you pointed at" : ""}. Write what you want there, and press send.` });
   };
   const outbox = outboxOf(tab.name);
   const isUnsaved = useSyncExternalStore(onOutbox, outbox.isLost);
@@ -386,7 +386,8 @@ export function MyPage({ name, tab: newest, path, pointing, arranging }: { name:
   const [held, setHeld] = useState({ tab: newest, at: atNow });
   useEffect(() => () => clearTimeout(again.current.timer ?? undefined), []);
   if (!newest) return <Missing />;
-  const isHeld = (isWriting || arranging.isOn === true) && held.tab?.name === newest.name;
+  const isArranging = arranging.isOn === true;
+  const isHeld = (isWriting || isArranging) && held.tab?.name === newest.name;
   if (!isHeld && (held.tab !== newest || held.at !== atNow)) setHeld({ tab: newest, at: atNow });
   const { tab, at } = isHeld && held.tab ? { tab: held.tab, at: held.at } : { tab: newest, at: atNow };
   const stopped = (why: string, isLost: boolean) => {
@@ -420,15 +421,15 @@ export function MyPage({ name, tab: newest, path, pointing, arranging }: { name:
       ) : (
         <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onAgain={() => setRound((n) => n + 1)} onWriting={setWriting} />
       )}
-      <div className="notices">
+      <div className={isArranging ? "notices over-dock" : "notices"}>
         {tab.stamp !== newest.stamp && (
           <div className="bar-line" role="status">
             <span>
-              {twinName} changed this page. {isWriting ? "What you are writing is still here." : "You see it when you are done."}
+              {twinName} changed this page. {isArranging ? "What you arrange is kept, and the new page comes when you are done." : "What you are writing is still here."}
             </span>
-            {isWriting && (
+            {!isArranging && (
               <button className="link" onClick={() => setWriting(false)}>
-                Show the new one
+                Discard it, show the new page
               </button>
             )}
           </div>

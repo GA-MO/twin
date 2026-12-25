@@ -311,7 +311,10 @@ document.querySelector("button").onclick = () => twin.do("drink");
     expect(await tab.until(`heard.includes("cups=6")`, true, 8_000)).toBe(true);
     f.write("profile/pages/water/store/cups.json", "9");
     expect(await tab.until(`heard.includes("cups=9")`, true, 8_000)).toBe(true);
+    f.write("profile/pages/draft-water/store/last.json", `"word"`);
     expect(await tab.runInside(`twin.store.remove("last")`)).toEqual({ state: "done" });
+    expect(existsSync(join(f.repo, "profile/pages/draft-water/store/last.json"))).toBe(false);
+    rmSync(join(f.repo, "profile/pages/draft-water"), { recursive: true });
     expect(readdirSync(join(f.repo, "profile/pages/water/store")).sort()).toEqual(["cups.json", "tea.2026-12-25.json"]);
 
     if (process.platform !== "win32") {
@@ -480,6 +483,13 @@ inBrowser("taking a picture of a page never sends Claude to search, and leaves i
   expect(width && height && width / height).toBe(480 / 800);
   expect(f.twin(["page", "press", "reader", "size:320x480", "h1"]).code).toBe(0);
   expect(f.twin(["page", "look", "reader", "size:small"]).err).toContain("size:480x800");
+  page("typed", `{ title: "Typed" }`, `<!doctype html><input id="words"><input id="day" type="date"><p></p><script>const [words, day] = document.querySelectorAll("input"); oninput = () => { document.querySelector("p").id = [words.value, day.value].join("-"); };</script>`);
+  const typed = f.twin(["page", "press", "typed", "#words", "type:abc", "key:Backspace", "#day", "type:2027-01-13", "#ab-2027-01-13"]);
+  expect([typed.code, typed.err]).toEqual([0, ""]);
+  const wrong = (...steps: string[]) => f.twin(["page", "press", "typed", ...steps], "", { TWIN_LANG: "en" }).err;
+  expect(wrong("#day", "type:01/13/2027")).toContain("does not take 01/13/2027");
+  expect(wrong("#words", "key:Foo")).toContain("there is no key Foo");
+  expect(wrong("#words", "#nowhere")).toContain("there is no #nowhere on the page after #words");
   rmSync(join(f.repo, "profile/pages/reader"), { recursive: true });
 
   const own = f.twin(["page", "look", "live", "notes"]);
@@ -612,6 +622,13 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await click("New group");
     expect(await tab.until(`(() => { const all = document.querySelectorAll(".heading input"), last = all[all.length - 1], box = last.getBoundingClientRect(); return box.width > 60 && box.height > 20 && document.activeElement === last; })()`, true)).toBe(true);
     expect(await tab.runInside(`[...document.querySelectorAll(".heading input")].map((i) => i.value).join()`)).toBe("<b>Home</b>,Work,New group");
+    const typed = () => tab.runInside(`document.activeElement.value`);
+    await tab.press(...(await middleOf(tab, "document.activeElement")));
+    await Bun.sleep(100);
+    await tab.runInside(`document.execCommand("insertText", false, "Office")`);
+    expect(await typed()).toBe("Office");
+    await tab.runInside(`document.execCommand("undo")`);
+    expect(await typed()).toBe("New group");
     await name("New group", "Work");
     expect(await said()).toBe("There is already a group named Work.");
     await name("New group", " Fun  <i>things</i> ");
@@ -633,8 +650,55 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await tab.go(`${web.url}/my/grouped`);
     expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 4`, true, 15_000)).toBe(true);
     expect(await now()).toBe("two three Job one four");
+
+    await arrange(tab);
+    await click("New group");
+    await tab.press(...(await middleOf(tab, "document.activeElement")));
+    await Bun.sleep(100);
+    await tab.runInside(`document.execCommand("insertText", false, "Costs")`);
+    f.write("profile/pages/grouped/widgets/five.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "five";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>five</p>\`);\n`);
+    f.write("profile/pages/grouped/layout.js", `export const layout = ["# Work", "one", "two", "four", "five", "# <b>Home</b>", "three"];\nexport const options = {};\n`);
+    expect(await tab.until(`document.querySelector(".bar-line")?.textContent === "nova changed this page. What you arrange is kept, and the new page comes when you are done."`, false, 15_000)).toBe(true);
+    expect(await tab.run(`document.querySelector(".bar-line button") === null && document.querySelector(".bar-line").getBoundingClientRect().bottom < innerHeight / 3`)).toBe(true);
+    await tab.runInside(`(() => { const w = document.querySelector(".w-four"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
+    expect(await now()).toBe("two three Job one Costs four");
+    await click("Done");
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 5`, true, 15_000)).toBe(true);
+    expect(await now()).toBe("two three Job one five Costs four");
+    expect(await tab.until(`!document.querySelector(".bar-line")`)).toBe(true);
   });
-}, 60_000);
+}, 90_000);
+
+inBrowser("a group made while twin turned one widget into two stays, with its widget", async () => {
+  page("court", `{ title: "Court" }`);
+  rmSync(join(f.repo, "profile/pages/court/index.html"));
+  const widget = (id: string) => f.write(`profile/pages/court/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  const layout = (ids: string[]) => f.write("profile/pages/court/layout.js", `export const layout = ${JSON.stringify(ids)};\nexport const options = {};\n`);
+  ["dates", "hours"].forEach(widget);
+  layout(["dates", "hours"]);
+  const order = "profile/pages/court/store/twin.order.json";
+  f.write(order, JSON.stringify({ twin: 1, at: 1, value: { base: ["dates", "hours"], order: ["# Court", "dates", "# Office", "hours"], renamed: {}, off: [], at: 1 } }));
+  await withTab(WIDE, async (tab) => {
+    const now = () => tab.runInside(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ")`);
+    const click = (words: string) => tab.runInside(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(words)}).click()`);
+    await tab.go(`${web.url}/my/court`);
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 2`, true, 15_000)).toBe(true);
+    await arrange(tab);
+    await click("New group");
+    await tab.runInside(`(() => { const w = document.querySelector(".w-hours"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
+    expect(await now()).toBe("Court dates Office New group hours");
+    ["soon", "later"].forEach(widget);
+    rmSync(join(f.repo, "profile/pages/court/widgets/dates.js"));
+    layout(["# Court", "soon", "later", "# Office", "hours"]);
+    expect(await tab.until(`document.querySelector(".bar-line")?.textContent.includes("What you arrange is kept") === true`, false, 15_000)).toBe(true);
+    await click("Done");
+    expect(await tab.until(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ") === "Court soon later Office New group hours"`, true, 15_000)).toBe(true);
+    await tab.go(`${web.url}/my/court`);
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 3`, true, 15_000)).toBe(true);
+    expect(await now()).toBe("Court soon later Office New group hours");
+    expect(Object.keys(JSON.parse(readFileSync(join(f.repo, order), "utf8")).value).sort()).toEqual(["at", "base", "off", "order", "renamed"]);
+  });
+}, 90_000);
 
 inBrowser("old numbers say so and why, a form takes what was typed instead of adding to it, and a second press on Done opens nothing", async () => {
   const beans = join(f.work, "beans.json");
@@ -655,10 +719,13 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     expect(await tab.until(`document.activeElement.name === "kg"`, true)).toBe(true);
     await type("60");
     expect(await tab.runInside(`document.activeElement.value`)).toBe("60");
-    await done();
+    await Bun.sleep(900);
+    await tab.press(...(await middleOf(tab, `document.querySelector(".tw-form .tw-done")`)));
     expect(await tab.until(`document.querySelector(".tw-form [role=status]").textContent === "Kilos: 0 or more, up to 50"`, true)).toBe(true);
-    await tab.runInside(`document.activeElement.select()`);
+    await tab.press(...(await middleOf(tab, "document.activeElement")));
+    await Bun.sleep(100);
     await type("0");
+    expect(await tab.runInside(`document.activeElement.value`)).toBe("0");
     await done();
     expect(await tab.until(`document.querySelector(".kg").textContent === "0" && document.querySelector(".w-beans .tw-name").textContent === "✓ Beans"`, true)).toBe(true);
     expect(await tab.runInside(`document.querySelector(".w-beans .front").inert`)).toBe(true);
@@ -677,6 +744,42 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     writeFileSync(beans, "3");
     f.twin(["sync", "stock.beans"]);
     expect(await tab.until(`document.querySelector(".w-beans .tw-name").textContent === "Beans"`, true, 15_000)).toBe(true);
+  });
+}, 90_000);
+
+inBrowser("a form says the day it understood in words, saves once however often Done is pressed, and letters stay large in half a window", async () => {
+  page("days", `{ title: "Days" }`);
+  rmSync(join(f.repo, "profile/pages/days/index.html"));
+  f.write("profile/pages/days/layout.js", `export const layout = ["day", "more"];\nexport const options = {};\n`);
+  f.write("profile/pages/days/widgets/day.js", `import { fill, form, html, press } from "../_twin/kit.js";\nexport const title = "Day";\nexport const size = "l";\nexport const draw = (w) => { if (w.isDrawn) return; w.isDrawn = true; fill(w.front, html\`<button class="open">open</button>\`); press(w, ".open", () => form(w, { title: "Day", note: "Any day", fields: [{ name: "day", label: "Day", type: "date", hint: "" }], save: () => new Promise((answer) => { window.saves = (window.saves ?? 0) + 1; window.answer = answer; }) })); };\n`);
+  f.write("profile/pages/days/widgets/more.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "More";\nexport const size = "l";\nexport const draw = (w) => fill(w.front, html\`<p>more</p>\`);\n`);
+  await withTab(WIDE, async (tab) => {
+    const said = () => tab.runInside(`document.querySelector(".tw-form [role=status]").textContent`);
+    const day = (value: string) => tab.runInside(`(() => { const i = document.querySelector(".tw-form input"); i.value = "${value}"; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+    const done = () => tab.runInside(`document.querySelector(".tw-form .tw-done").click()`);
+    const label = (words: string) => tab.until(`document.querySelector(".tw-form .tw-done")?.textContent === "${words}"`, true);
+    await tab.go(`${web.url}/my/days`);
+    expect(await tab.until(`!!document.querySelector(".open")`, true, 15_000)).toBe(true);
+    await tab.runInside(`document.querySelector(".open").click()`);
+    expect(await said()).toBe("Any day");
+    await day("2027-12-01");
+    expect(await said()).toMatch(/^Wednesday,? 1 December 2027$/);
+    await day("");
+    expect(await said()).toBe("Any day");
+    await day("2027-01-13");
+    await done();
+    await done();
+    expect(await label("Saving…")).toBe(true);
+    expect(await tab.runInside("window.saves")).toBe(1);
+    await tab.runInside(`window.answer("It is full.")`);
+    expect(await label("Done")).toBe(true);
+    expect(await said()).toBe("It is full.");
+    const grid = async (width: number) => {
+      await tab.resize({ width, height: 800 });
+      await Bun.sleep(400);
+      return tab.runInside(`(() => { const { style } = document.querySelector("#grid"); return [style.getPropertyValue("--n"), Number(style.zoom) >= 0.9].join(); })()`);
+    };
+    expect([await grid(1280), await grid(768), await grid(720), await grid(375)]).toEqual(["4,true", "4,true", "2,true", "2,true"]);
   });
 }, 90_000);
 
@@ -976,7 +1079,7 @@ inBrowser("what is half typed stays when the twin changes the page, and the new 
     expect(await tab.until(`!document.querySelector(".bar-line")`)).toBe(true);
     await type("0.75");
     write("Three");
-    expect(await says("Show the new one")).toBe(true);
+    expect(await says("Discard it, show the new page")).toBe(true);
     await tab.run(`document.querySelector(".bar-line .link").click()`);
     expect(await has("Three")).toBe(true);
     expect(await typed()).toBe("Three");
