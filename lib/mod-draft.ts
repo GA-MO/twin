@@ -4,7 +4,7 @@ import { z } from "zod";
 import { fragmentFile } from "./collector.ts";
 import { tr } from "./lang.ts";
 import { OPEN_DIR, readJson, writeJson } from "./mod-state.ts";
-import { DRAFT, type Layout, type Manifest, PAGE_NAME, pageDir, PAGES_DIR, readPages, refreshPages } from "./mods.ts";
+import { DRAFT, isHeading, type Layout, type Manifest, PAGE_NAME, pageDir, PAGES_DIR, readPages, refreshPages } from "./mods.ts";
 import { modRestore, modSave } from "./mod-versions.ts";
 import { ROOT } from "./profile.ts";
 
@@ -113,6 +113,7 @@ const lostFrom = (was: Manifest, next: Manifest): string[] => {
   return [...(was.title === next.title ? [] : ["title"]), ...namesOf(was).filter((n) => !namesOf(next).includes(n))].map((n) => `page.ts:${n}`);
 };
 const textOf = (text: string) => Buffer.from(text).toString("base64");
+const widgetsIn = (items: string[]) => items.filter((item) => !isHeading(item));
 const widgetFiles = (id: string) => [`widgets/${id}.js`, `widgets/${id}.css`];
 
 type Files = Map<string, string>;
@@ -144,7 +145,7 @@ export async function planDraft(name: string, letter: string | null): Promise<Pl
   const { files: next, ids } = letter !== null && widgets ? picked(drawn, widgets, letter, now) : { files: drawn, ids: widgets?.layout ?? [] };
   const drawings = ids.filter((id) => widgets?.drawings.includes(id));
   if (drawings.length) throw new DraftProblem(tr(`${drawings.join(", ")} ยังเป็นแค่ภาพวาด: ทำให้ใช้ได้จริงก่อน แล้วเอาบรรทัด isDrawing ออก`, `${drawings.join(", ")} is only a drawing: make it work first, then take out its isDrawing line`), "This is only a drawing. Your twin has to make it work first.");
-  const empty = will?.widgets ? ids.filter((id) => !next.has(`widgets/${id}.js`) && !was?.widgets?.layout.includes(id)) : [];
+  const empty = will?.widgets ? widgetsIn(ids).filter((id) => !next.has(`widgets/${id}.js`) && !was?.widgets?.layout.includes(id)) : [];
   if (empty.length) throw new DraftProblem(tr(`ยังไม่มีไฟล์ของ ${empty.join(", ")} ใน widgets/`, `there is no file for ${empty.join(", ")} in widgets/`), "This draft is not finished yet.");
   const from = readJson(join(pageDir(draft), FROM), From);
   const isHalfDone = from?.page === null && [...now].every(([file, text]) => next.get(file) === text);
@@ -154,7 +155,7 @@ export async function planDraft(name: string, letter: string | null): Promise<Pl
   const changed = code(next).filter((f) => now.has(f) && now.get(f) !== next.get(f));
   const gone = code(now).filter((f) => !next.has(f));
   const idsNow = (was?.widgets?.layout ?? []).filter((id) => id !== NEW);
-  const offPage = idsNow.filter((id) => !ids.includes(id)).map((id) => `widgets/${id}.js`);
+  const offPage = widgetsIn(idsNow).filter((id) => !ids.includes(id)).map((id) => `widgets/${id}.js`);
   const lost = was && will ? lostFrom(was, will) : [];
   const isReplaced = Boolean(was && will && was.widgets && !will.widgets);
   const gains = {
@@ -223,10 +224,10 @@ export async function keepDraft(name: string, letter: string | null, allowed: st
   await refreshPages();
   const used = contentOf(filesIn(pageDir(name)));
   const list = (label: string, files: string[]) => (files.length ? [`${label}: ${files.join(", ")}`] : []);
-  const off = ids.now.filter((id) => !ids.next.includes(id)).map((id) => `widgets/${id}.js`);
+  const off = widgetsIn(ids.now).filter((id) => !ids.next.includes(id)).map((id) => `widgets/${id}.js`);
   return {
     isFirst: !hasPage,
-    lines: [...(saved ? [saved.line] : []), ...list(tr("เพิ่ม", "added"), hasPage ? added : ids.next.map((id) => `widgets/${id}.js`)), ...list(tr("เปลี่ยน", "changed"), changed), ...list(tr("เอาออก", "taken out"), [...new Set([...gone, ...off, ...lost])])],
+    lines: [...(saved ? [saved.line] : []), ...list(tr("เพิ่ม", "added"), hasPage ? added : widgetsIn(ids.next).map((id) => `widgets/${id}.js`)), ...list(tr("เปลี่ยน", "changed"), changed), ...list(tr("เอาออก", "taken out"), [...new Set([...gone, ...off, ...lost])])],
     undo: async () => {
       if (existsSync(pageDir(draft)) || contentOf(filesIn(pageDir(name))) !== used) throw new Error("the page changed");
       carrySources(name, draft);

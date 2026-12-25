@@ -67,23 +67,24 @@ function same<T>(file: string, shape: z.ZodType<T>, now: unknown) {
 }
 
 const Places = z.record(z.string(), z.record(z.string(), z.array(z.number())));
-const RECTS = `Object.fromEntries([...document.querySelectorAll(".w")].map((w) => { const { x, y, width, height } = w.querySelector(".turn").getBoundingClientRect(); return [w.getAttribute("aria-label"), [x + scrollX, y + scrollY, width, height].map(Math.round)]; }))`;
+const RECTS = `Object.fromEntries([...document.querySelectorAll(".w .turn, .heading h2")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.matches("h2") ? "# " + el.textContent : el.parentElement.getAttribute("aria-label"), [x + scrollX, y + scrollY, width, height].map(Math.round)]; }))`;
 
 for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/shelf"))))
   test.skipIf(findChrome() === null)(`the widgets of ${version} have the size and the place they had, at three widths, and still work`, async () => {
     const f = webFixture("twin-mods-places-");
-    cpSync(join(KEPT, version, "pages/shelf"), join(f.repo, "profile/pages/shelf"), { recursive: true });
+    for (const page of ["groups", "shelf"]) cpSync(join(KEPT, version, "pages", page), join(f.repo, "profile/pages", page), { recursive: true });
     f.twin(["sync", "shelf.rate"]);
     const web = await f.serve();
     try {
       await withTab({ width: 1280, height: 800 }, async (tab) => {
         const now: Record<string, unknown> = {};
-        for (const width of [375, 768, 1280]) {
-          await tab.resize({ width, height: 800 });
-          await tab.go(`${web.url}/my/shelf`);
-          expect(await tab.until(`document.querySelectorAll(".w .front:not(.wait):not(.sorry)").length === 4`, true, 20_000)).toBe(true);
-          now[width] = await tab.runInside(RECTS);
-        }
+        for (const page of ["groups", "shelf"])
+          for (const width of [375, 768, 1280]) {
+            await tab.resize({ width, height: 800 });
+            await tab.go(`${web.url}/my/${page}`);
+            expect(await tab.until(`document.querySelectorAll(".w .front:not(.wait):not(.sorry)").length === 4`, true, 20_000)).toBe(true);
+            now[`${page} ${width}`] = await tab.runInside(RECTS);
+          }
         same(join(KEPT, version, "places.json"), Places, now);
         same(join(KEPT, version, "styles.json"), Styles, await tab.runInside(STYLES));
         expect(await tab.runInside(`[document.querySelector(".w-list").dataset.started, document.querySelector(".w-own .front").innerText.includes("<b>as written</b>")]`)).toEqual(["yes", true]);

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
-const { moved, ordered } = await import(join(import.meta.dir, "../web/widgets/order.js"));
+const { moved, movedGroup, ordered } = await import(join(import.meta.dir, "../web/widgets/order.js"));
 
 const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
 export const title = "Roll";
@@ -50,6 +50,8 @@ test("a list of widgets that cannot be read is never used, and says why", () =>
     expect(page("keep", "desk", "a").err).toContain("name the widget itself");
     s.write("profile/pages/draft-desk/layout.js", `export const layout = ["roll", "ghost"];\nexport const options = {};\n`);
     expect(page("keep", "desk").err).toContain("ghost");
+    s.write("profile/pages/draft-desk/layout.js", `export const layout = ["# Work", "roll", "# Work"];\nexport const options = {};\n`);
+    expect(page("keep", "desk").err).toContain("two groups have the same name");
     layout("ok", `import { x } from "./other.js";\n`);
     expect(page("keep", "desk", "a").err).toContain("it may import nothing");
   }), 60_000);
@@ -87,4 +89,18 @@ test("an arranged page keeps the owner's order, takes in what is new, and gives 
   expect(ordered(["a", "b", "x"], saved)).toEqual(["x", "a", "b"]);
   expect(moved(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
   expect(moved(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
+});
+
+test("groups are kept when the owner arranged them, and a new widget lands in the group it was made for", () => {
+  const base = ["a", "# Work", "b", "c", "# Home", "d"];
+  const saved = { base, order: ["a", "# Home", "d", "c", "# Work", "b"] };
+  expect(ordered(base, saved)).toEqual(saved.order);
+  expect(ordered([...base, "e"], saved)).toEqual(["a", "# Home", "d", "c", "e", "# Work", "b"]);
+  expect(ordered([...base, "# Fun", "e"], saved)).toEqual([...saved.order, "# Fun", "e"]);
+  expect(ordered(["a", "# Office", "b", "c", "# Home", "d"], saved)).toEqual(["a", "# Home", "d", "c", "# Office", "b"]);
+  for (const regrouped of [["a", "b", "c", "d"], ["# Work", "a", "b", "c", "# Home", "d"], ["a", "# Work", "b", "# Fun", "c", "# Home", "d"]]) expect(ordered(regrouped, saved)).toEqual(regrouped);
+  expect(ordered(["# Now", "a", "b", "# Later", "c"], { base: ["a", "b", "c"], order: ["c", "b", "a"] })).toEqual(["# Now", "a", "b", "# Later", "c"]);
+  expect(movedGroup(base, "# Home", -1)).toEqual(["a", "# Home", "d", "# Work", "b", "c"]);
+  expect(movedGroup(base, "# Work", -1)).toEqual(base);
+  expect(movedGroup(base, "# Home", 1)).toEqual(base);
 });

@@ -1,16 +1,17 @@
 import { layout, options } from "../layout.js";
 import { createArranging } from "./arrange.js";
 import { broke, fill, html, keep, page } from "./kit.js";
-import { ordered } from "./order.js";
+import { groupsOf, headingText, isHeading, ordered } from "./order.js";
 
 const CELLS = { s: 1, m: 2, l: 4 }, ACROSS_OF = { s: 1, m: 2, l: 2 };
 const BEHIND = ["reads", "looks", "hears", "keeps", "does"];
 const letters = Object.keys(options);
 const grid = document.getElementById("grid"), foot = document.getElementById("foot");
-const widgets = new Map();
+const widgets = new Map(), sections = new Map();
 const ORDER = "order";
 const isDraft = /\/draft-[^/]+\/$/.test(location.pathname);
 let shown = [];
+const widgetsShown = () => shown.filter((id) => !isHeading(id)).map((id) => widgets.get(id));
 
 const styled = (href) => new Promise((ready) => {
   const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href, onload: ready, onerror: ready });
@@ -57,17 +58,45 @@ function draw(w) {
     broke(w, e);
   }
 }
-page.redraw = () => { if (page.data) shown.forEach((id) => draw(widgets.get(id))); };
+page.redraw = () => { if (page.data) widgetsShown().forEach(draw); };
 
 const layoutOf = (letter) => {
   const { widget, layout: own } = options[letter] ?? {};
   return ordered(own ?? layout, page.kept[ORDER]).flatMap((id) => (id !== "new" ? [id] : widget ? [widget] : []));
 };
+function sectionOf(heading) {
+  if (sections.has(heading)) return sections.get(heading);
+  const root = document.createElement("section");
+  root.className = "group";
+  fill(root, html`${heading !== null && html`<header class="heading"><h2>${headingText(heading)}</h2><span class="move"><button data-by="-1" data-heading="${heading}" aria-label="Move ${headingText(heading)} up"></button><button data-by="1" data-heading="${heading}" aria-label="Move ${headingText(heading)} down"></button></span></header>`}<div class="cells"></div>`);
+  if (heading !== null) root.setAttribute("aria-label", headingText(heading));
+  const section = { root, bar: root.querySelector(".heading"), cells: root.querySelector(".cells") };
+  sections.set(heading, section);
+  return section;
+}
+function mount() {
+  const groups = groupsOf(shown), headed = groups.filter((g) => g.heading !== null);
+  const rootsOf = (ids) => ids.map((id) => widgets.get(id).root);
+  grid.classList.toggle("grouped", headed.length > 0);
+  if (!headed.length) return grid.append(...rootsOf(shown));
+  grid.append(...groups.map(({ heading, ids }) => {
+    const { root, bar, cells } = sectionOf(heading);
+    cells.append(...rootsOf(ids));
+    root.classList.toggle("empty", !ids.length);
+    const [up, down] = bar?.querySelectorAll("button") ?? [];
+    if (up) up.disabled = heading === headed[0].heading;
+    if (down) down.disabled = heading === headed.at(-1).heading;
+    return root;
+  }));
+  const { color } = getComputedStyle(widgetsShown()[0]?.name ?? grid);
+  for (const { root } of sections.values()) root.style.color = color;
+}
+
 const isGallery = () => letters.length > 0 && !options[twin.path] && letters.every((l) => options[l].widget);
 
 function footer(letter) {
-  const behind = shown.map((id) => widgets.get(id)).filter((w) => w.back);
-  const canArrange = !letters.length && !isDraft && shown.length > 1;
+  const behind = widgetsShown().filter((w) => w.back);
+  const canArrange = !letters.length && !isDraft && widgetsShown().length > 1;
   foot.hidden = !letters.length && !behind.length && !canArrange;
   foot.classList.toggle("picks", letters.length > 0);
   if (letters.length) {
@@ -93,18 +122,23 @@ const sayInFoot = (words) => { foot.querySelector("p").textContent = words; };
 const arrange = createArranging({
   grid,
   idsNow: () => shown,
-  rootOf: (id) => widgets.get(id).root,
+  rootOf: (id) => (isHeading(id) ? sectionOf(id).bar : widgets.get(id).root),
+  areaOf(id) {
+    if (!isHeading(id)) return widgets.get(id).root;
+    const { root, bar } = sectionOf(id);
+    return root.classList.contains("empty") ? root : bar;
+  },
   titleOf: (id) => widgets.get(id).title || widgets.get(id).name.textContent,
   say: sayInFoot,
   change(ids) {
     shown = ids;
-    grid.append(...ids.map((id) => widgets.get(id).root));
+    mount();
   },
 });
 let isArranging = false;
 const isTouch = matchMedia("(hover:none)");
 function startArranging() {
-  shown.forEach((id) => { widgets.get(id).closeForm?.(); turn(widgets.get(id), false); });
+  widgetsShown().forEach((w) => { w.closeForm?.(); turn(w, false); });
   isArranging = true;
   const before = shown;
   fill(foot, html`<div class="pick"><button data-undo>Cancel</button><button class="yes" data-done>Done</button></div><p role="status">${isTouch.matches ? "Hold a widget, then drag it." : "Drag a widget to move it, or use the arrow keys."}</p>`);
@@ -133,18 +167,18 @@ function place() {
   placed = now;
   shown = isGallery() ? letters.map((l) => options[l].widget) : layoutOf(letter);
   grid.classList.toggle("gallery", isGallery());
-  grid.replaceChildren(...shown.map((id, i) => {
-    const { root, name, title } = widgets.get(id);
-    const isNew = letter !== null && id === options[letter].widget;
-    root.classList.toggle("new", isNew);
-    if (!isGallery()) name.textContent = title;
-    if (!isGallery()) return root;
-    const card = document.createElement("figure");
-    const words = document.createElement("figcaption");
-    fill(words, html`<b>${letters[i].toUpperCase()}</b>${options[letters[i]].says}`);
-    card.append(root, words);
+  for (const w of widgetsShown()) {
+    w.root.classList.toggle("new", letter !== null && w.id === options[letter].widget);
+    if (!isGallery()) w.name.textContent = w.title;
+  }
+  grid.replaceChildren();
+  if (isGallery()) grid.append(...letters.map((l) => {
+    const card = document.createElement("figure"), words = document.createElement("figcaption");
+    fill(words, html`<b>${l.toUpperCase()}</b>${options[l].says}`);
+    card.append(widgets.get(options[l].widget).root, words);
     return card;
   }));
+  else mount();
   if (!shown.length) fill(grid, html`<p class="none">Nothing is here yet. Ask for a widget.</p>`);
   footer(letter);
   fit();
@@ -155,15 +189,19 @@ function place() {
 const ACROSS = { 2: 410, 4: 834, 6: 1_280 };
 const PHONE = 600, WIDE = 1_180;
 const NEARLY = 0.9, SCROLLED = 1.15;
-const ROW = 214, AROUND = 60, FOOT = 74;
+const ROW = 214, AROUND = 60, FOOT = 74, HEADING = 54;
 function fit() {
   const wide = document.documentElement.clientWidth;
-  const cells = shown.reduce((sum, id) => sum + CELLS[widgets.get(id).size], 0);
-  const across = shown.reduce((sum, id) => sum + ACROSS_OF[widgets.get(id).size], 0);
+  const groups = groupsOf(shown).map(({ heading, ids }) => {
+    const sizes = ids.map((id) => widgets.get(id).size);
+    const sum = (of) => sizes.reduce((all, size) => all + of[size], 0);
+    return { heading, cells: sum(CELLS), across: sum(ACROSS_OF) };
+  });
+  const across = Math.max(0, ...groups.map((g) => g.across));
   const most = isGallery() || across > 4 ? 6 : across > 2 ? 4 : 2;
   const isWide = wide >= WIDE;
   const columns = Math.min(most, wide < PHONE ? 2 : isWide ? 6 : 4);
-  const high = AROUND + (foot.hidden ? 0 : FOOT) + ROW * Math.max(2, Math.ceil(cells / columns));
+  const high = AROUND + (foot.hidden ? 0 : FOOT) + ROW * Math.max(2, groups.reduce((rows, g) => rows + Math.ceil(g.cells / columns), 0)) + HEADING * groups.filter((g) => g.heading !== null).length;
   grid.style.setProperty("--n", columns);
   const inHeight = innerHeight / high, inWidth = wide / ACROSS[wide < PHONE ? 2 : isWide ? 6 : 4];
   grid.style.zoom = !isWide ? Math.min(wide < PHONE ? 1.25 : SCROLLED, inWidth) : inHeight < NEARLY ? Math.min(SCROLLED, inWidth) : Math.min(1.7, inWidth, inHeight);
@@ -171,7 +209,7 @@ function fit() {
 
 async function start() {
   const wanted = letters.length ? letters.flatMap(layoutOf) : layoutOf(null);
-  await Promise.all([...new Set(wanted)].map(load));
+  await Promise.all([...new Set(wanted)].filter((id) => !isHeading(id)).map(load));
   twin.store.on(({ key, value }) => { page.kept[key] = value ?? null; if (key === ORDER) place(); page.redraw(); });
   for (const key of new Set([ORDER, ...[...widgets.values()].flatMap((w) => w.keeps ?? [])])) page.kept[key] = (await twin.store.get(key)) ?? null;
   twin.on((data) => { page.data = structuredClone(data); place(); page.redraw(); });

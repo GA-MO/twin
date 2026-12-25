@@ -8,7 +8,7 @@ import { importOwner, shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
 import { act, askOwner, countAct, refusal } from "./mod-act.ts";
 import { changeState, modOf, readState } from "./mod-state.ts";
-import { isWidgetPage, Layout, type Widgets, type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
+import { isHeading, isWidgetPage, Layout, type Widgets, type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
 import { isOpenName, OPEN } from "./open/index.ts";
 import type { ModContext, Page, Store } from "./page.ts";
 import { getStored, removeStored, setStored } from "./store.ts";
@@ -64,7 +64,7 @@ async function widgetsOf(name: string): Promise<Widgets | null> {
     const js = join(pageDir(name), "widgets", `${id}.js`);
     return existsSync(js) && DRAWING.test(readFileSync(js, "utf8"));
   };
-  return { ...layout, drawings: ids.filter(isDrawing) };
+  return { ...layout, drawings: ids.filter((id) => !isHeading(id) && isDrawing(id)) };
 }
 
 async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {

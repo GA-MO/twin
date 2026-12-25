@@ -1,20 +1,22 @@
-import { moved } from "./order.js";
+import { groupsOf, headingOver, headingText, isHeading, moved, movedGroup } from "./order.js";
 
 const HOLD_MS = 180, STILL_PX = 8, STEP_PX = 14, SLIDE_MS = 260, EDGE_PX = 70, SCROLL_PX = 14;
 const KEYS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 
-export function createArranging({ grid, idsNow, rootOf, titleOf, say, change }) {
+export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, change }) {
   let isOn = false, held = null, waiting = null, slots = new Map(), lowest = 0;
 
   const rectOf = (id) => rootOf(id).getBoundingClientRect();
   const measure = () => {
     slots = new Map(idsNow().map((id) => {
-      const { left, top, width, height } = rectOf(id);
+      const { left, top, width, height } = areaOf(id).getBoundingClientRect();
       return [id, { left: left + scrollX, top: top + scrollY, width, height }];
     }));
     lowest = Math.max(0, document.documentElement.scrollHeight - innerHeight);
   };
+  const widgetsNow = () => idsNow().filter((id) => !isHeading(id));
+  const firstPlace = () => (isHeading(idsNow()[0]) ? 1 : 0);
   const scaleOf = (el) => el.getBoundingClientRect().width / el.offsetWidth;
 
   function reorder(ids) {
@@ -45,9 +47,13 @@ export function createArranging({ grid, idsNow, rootOf, titleOf, say, change }) 
     if (Math.hypot(x - held.lastX, y - held.lastY) < STEP_PX) return;
     const over = [...slots].find(([, s]) => x >= s.left && x <= s.left + s.width && y >= s.top && y <= s.top + s.height)?.[0];
     if (!over || over === held.id) return;
+    const ids = idsNow(), at = ids.indexOf(over);
+    const isEmpty = isHeading(over) && !groupsOf(ids).find((g) => g.heading === over).ids.length;
+    const to = isEmpty && ids.indexOf(held.id) > at ? at + 1 : at;
+    if (to < firstPlace()) return;
     held.lastX = x;
     held.lastY = y;
-    reorder(moved(idsNow(), held.id, idsNow().indexOf(over)));
+    reorder(moved(ids, held.id, to));
   }
 
   function roll() {
@@ -95,9 +101,12 @@ export function createArranging({ grid, idsNow, rootOf, titleOf, say, change }) 
     if (from && !isCalm.matches) el.animate([{ translate: from }, { translate: "0 0" }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
   }
 
-  const idAt = (e) => idsNow().find((id) => rootOf(id).contains(e.target));
-  const place = (id) => `${titleOf(id) || "Widget"}, ${idsNow().indexOf(id) + 1} of ${idsNow().length}`;
-  const label = () => idsNow().forEach((id) => rootOf(id).setAttribute("aria-label", place(id)));
+  const idAt = (e) => widgetsNow().find((id) => rootOf(id).contains(e.target));
+  const place = (id) => {
+    const heading = headingOver(idsNow(), id), { ids } = groupsOf(idsNow()).find((g) => g.ids.includes(id));
+    return `${titleOf(id) || "Widget"}, ${ids.indexOf(id) + 1} of ${ids.length}${heading === null ? "" : ` in ${headingText(heading)}`}`;
+  };
+  const label = () => widgetsNow().forEach((id) => rootOf(id).setAttribute("aria-label", place(id)));
 
   grid.addEventListener("pointerdown", (e) => {
     const id = isOn && !held && !waiting && e.button === 0 ? idAt(e) : null;
@@ -123,18 +132,29 @@ export function createArranging({ grid, idsNow, rootOf, titleOf, say, change }) 
     if (!id || !KEYS[e.key]) return;
     e.preventDefault();
     const ids = idsNow(), to = ids.indexOf(id) + KEYS[e.key];
-    if (to < 0 || to >= ids.length) return;
+    if (to < firstPlace() || to >= ids.length) return;
     reorder(moved(ids, id, to));
     label();
     say(place(id));
     rootOf(id).scrollIntoView({ block: "nearest" });
   });
 
+  grid.addEventListener("click", (e) => {
+    const button = isOn ? e.target.closest("[data-by]") : null;
+    if (!button) return;
+    const { heading, by } = button.dataset, was = button.getBoundingClientRect().top;
+    reorder(movedGroup(idsNow(), heading, Number(by)));
+    label();
+    scrollBy(0, button.getBoundingClientRect().top - was);
+    const groups = groupsOf(idsNow()).filter((g) => g.heading !== null);
+    say(`${headingText(heading)}, group ${groups.findIndex((g) => g.heading === heading) + 1} of ${groups.length}`);
+  });
+
   return (next) => {
     letGo();
     isOn = next;
     grid.classList.toggle("arranging", isOn);
-    for (const id of idsNow()) {
+    for (const id of widgetsNow()) {
       const el = rootOf(id);
       el.querySelector(".front").inert = isOn;
       if (isOn) el.tabIndex = 0;

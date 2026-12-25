@@ -13,6 +13,14 @@ There is no `index.html`: with a `layout.js`, twin makes it. A page that has an 
 
 The grid fills itself from the list: 6 columns on a wide screen, 4 on a tablet, 2 on a phone. `s` is 178 × 178, `m` 378 × 178 and `l` 378 × 392. A few widgets grow to fill the window. Many keep these sizes and the page scrolls, so draw for these sizes and put what matters first in the list. A medium one reads best for most wishes; large is for the one thing they open the page for.
 
+A long page can have groups. A line that starts with `# ` in `layout` is a heading, and what follows belongs to it:
+
+```js
+export const layout = ["jobs", "# Work", "work", "push", "log", "# Money", "gold"];
+```
+
+Each group has a grid of its own under its heading. Widgets before the first heading stand on top without one. A heading is one or two words, up to 40 characters, and no two are the same. Groups earn their place from about ten widgets, and one that fills whole rows (6 columns: `s` takes 1, `m` and `l` take 2, `l` is two rows high) looks best.
+
 ## One widget
 
 ```js

@@ -20,10 +20,16 @@ const FILES_MAX = 2_000;
 const MANIFEST_FORMAT = 2;
 
 const Name = z.string().regex(/^[\w-]{1,60}$/);
+const HEADING = "# ";
+export const isHeading = (item: string) => item.startsWith(HEADING);
+const Items = z
+  .array(z.union([Name, z.string().regex(/^# \S.{0,39}$/)]))
+  .max(100)
+  .refine((items) => new Set(items.filter(isHeading)).size === items.filter(isHeading).length, { error: () => tr("มีหัวข้อกลุ่มชื่อซ้ำกัน", "two groups have the same name") });
 const Says = z.string().max(200);
 export const Layout = z.object({
-  layout: z.array(Name).max(100),
-  options: z.record(Name, z.union([z.object({ widget: Name, says: Says }), z.object({ layout: z.array(Name).max(100), says: Says })])).default({}),
+  layout: Items,
+  options: z.record(Name, z.union([z.object({ widget: Name, says: Says }), z.object({ layout: Items, says: Says })])).default({}),
 });
 export type Layout = z.infer<typeof Layout>;
 const Widgets = Layout.extend({ drawings: z.array(Name) });

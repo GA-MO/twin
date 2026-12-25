@@ -5,7 +5,12 @@ button{font:inherit;color:inherit;text-align:inherit;border:0;padding:0;backgrou
 button:focus-visible,input:focus-visible{outline:3px solid #2f7cf6;outline-offset:2px}
 button:disabled{opacity:.6;cursor:default}
 
-#grid{--n:6;display:grid;grid-template-columns:repeat(var(--n),178px);grid-auto-rows:178px;grid-auto-flow:dense;gap:36px 22px;padding:20px 0 40px}
+#grid{--n:6;padding:20px 0 40px}
+#grid,.cells{display:grid;grid-template-columns:repeat(var(--n),178px);grid-auto-rows:178px;grid-auto-flow:dense;gap:36px 22px}
+#grid.grouped{display:block}.group+.group{margin-top:52px}.group.empty{display:none}
+.heading{display:flex;align-items:center;gap:10px;height:28px;margin:0 6px 14px}.heading h2{margin:0;font-size:20px;line-height:28px;letter-spacing:-.3px;-webkit-line-clamp:1}
+.move{display:none;gap:4px}.move button{width:32px;height:32px;border-radius:50%;background:#80808033;display:grid;place-items:center}.move button:disabled{opacity:.35}
+.move button::before{content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 0 0 2px;rotate:45deg;translate:0 2px}.move button+button::before{rotate:225deg;translate:0 -2px}
 .w{position:relative;perspective:1100px;width:178px;height:178px}
 .w.m,.w.l{width:378px;grid-column:span 2}.w.l{height:392px;grid-row:span 2}
 .turn{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.3,.7,.2,1);border-radius:26px;box-shadow:0 8px 24px rgb(50 45 80/.16)}
@@ -61,6 +66,7 @@ figcaption{display:flex;align-items:baseline;justify-content:center;gap:9px;widt
 .arranging .turn{pointer-events:none;animation:jiggle .34s ease-in-out infinite alternate}
 .arranging .w:nth-child(2n) .turn{animation-delay:-.13s;animation-duration:.3s}.arranging .w:nth-child(3n) .turn{animation-delay:-.21s;animation-duration:.38s}
 .arranging .name{pointer-events:none}
+.arranging .move{display:flex}.arranging .group.empty{display:block}.arranging .empty .cells{grid-template-rows:90px;border-radius:26px;outline:2px dashed #80808080;outline-offset:-2px}
 .arranging .held{z-index:2;cursor:grabbing}.arranging .held .turn{animation:none;scale:1.05;box-shadow:0 22px 44px rgb(30 30 60/.32);transition:scale .16s ease-out,box-shadow .16s ease-out}
 .flip{height:36px;padding:0 20px;border-radius:18px;background:#80808033;font-weight:600;transition:background .16s,transform .16s}
 .pick{display:flex;gap:3px}

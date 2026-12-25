@@ -438,7 +438,35 @@ test("the window over a draft names every power the draft gains, and a draft cha
   expect(await press("undo", { id: used.undo?.id })).toEqual({ state: "done" });
   expect(existsSync(page("store/cups.json"))).toBe(false);
 
+  write("layout.js", `export const layout = ["# Drinks", "tea"];\nexport const options = {};\n`);
+  expect((await window()).body).toContain("“Drinks” is a new group.");
   write("index.html", "<!doctype html><h1>all new</h1>");
   expect((await window()).body).toStartWith("The whole page is replaced by a new one.");
   expect(f.twin(["page", "keep", "powers"]).err).toContain("index.html");
 }, 120_000);
+
+inChrome("groups have a heading each, a widget is moved between them and a whole group past another, and it stays so", async () => {
+  page("grouped", `{ title: "Grouped" }`);
+  rmSync(join(f.repo, "profile/pages/grouped/index.html"));
+  f.write("profile/pages/grouped/layout.js", `export const layout = ["# Work", "one", "two", "# <b>Home</b>", "three"];\nexport const options = {};\n`);
+  for (const id of ["one", "two", "three"]) f.write(`profile/pages/grouped/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  await withTab(WIDE, async (tab) => {
+    const now = () => tab.runInside(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ")`);
+    const click = (words: string) => tab.runInside(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(words)} || b.getAttribute("aria-label") === ${JSON.stringify(words)}).click()`);
+    const isReady = () => tab.until(`document.querySelectorAll(".front:not(.wait)").length === 3`, true, 15_000);
+    await tab.go(`${web.url}/my/grouped`);
+    expect(await isReady()).toBe(true);
+    expect(await now()).toBe("Work one two <b>Home</b> three");
+    await click("Arrange");
+    await tab.runInside(`(() => { const w = document.querySelector(".w-two"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
+    expect(await now()).toBe("Work one <b>Home</b> two three");
+    expect(await tab.runInside(`document.querySelector(".w-two").getAttribute("aria-label")`)).toBe("two, 1 of 2 in <b>Home</b>");
+    await click("Move Work down");
+    expect(await now()).toBe("<b>Home</b> two three Work one");
+    await click("Done");
+    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    await tab.go(`${web.url}/my/grouped`);
+    expect(await isReady()).toBe(true);
+    expect(await now()).toBe("<b>Home</b> two three Work one");
+  });
+}, 60_000);

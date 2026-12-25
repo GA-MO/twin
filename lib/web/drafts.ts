@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DraftProblem, dropDraft, keepDraft, type Plan, planDraft } from "../mod-draft.ts";
-import { DRAFT, isDraft, type Manifest, PAGE_NAME, pageNamed, readPages } from "../mods.ts";
+import { DRAFT, isDraft, isHeading, type Manifest, PAGE_NAME, pageNamed, readPages } from "../mods.ts";
 import { doWords, readWords } from "./does.ts";
 import { redact } from "../transcript.ts";
 import { keepUndo } from "./mod-do.ts";
@@ -47,7 +47,10 @@ export function changesOf(plan: Plan, title: string, isPicked: boolean): string 
   const { ids, unasked, hasPage, isReplaced } = plan;
   if (!hasPage) return [`${title} becomes a page of your own, with a tab.`, ...gainsOf(plan)].join(" ");
   if (isReplaced) return ["The whole page is replaced by a new one.", ...gainsOf(plan)].join(" ");
-  const added = ids.next.filter((id) => !ids.now.includes(id)), off = ids.now.filter((id) => !ids.next.includes(id));
+  const fresh = ids.next.filter((id) => !ids.now.includes(id)), left = ids.now.filter((id) => !ids.next.includes(id));
+  const isWidget = (id: string) => !isHeading(id);
+  const added = fresh.filter(isWidget), off = left.filter(isWidget);
+  const groups = (all: string[]) => all.filter(isHeading).map((heading) => `“${heading.slice(2)}”`);
   const kept = (from: string[], to: string[]) => from.filter((id) => to.includes(id)).join();
   const offFiles = off.map((id) => `widgets/${id}.js`);
   const others = unasked.filter((f) => !offFiles.includes(f));
@@ -57,6 +60,8 @@ export function changesOf(plan: Plan, title: string, isPicked: boolean): string 
     ...(isPicked && added.length === 1 ? ["It is added to the page."] : say(added.map(words), "is added", "are added")),
     ...say(off.map(words), "is taken off", "are taken off"),
     ...say(widgets, "changes", "change"),
+    ...say(groups(fresh), "is a new group", "are new groups"),
+    ...say(groups(left), "is no longer a group", "are no longer groups"),
     ...(kept(ids.now, ids.next) === kept(ids.next, ids.now) ? [] : ["The widgets get a new order."]),
     ...say(others.filter((f) => !named(f)).map((f) => (f.startsWith("page.ts:") ? f.slice("page.ts:".length) : f)), "changes or goes", "change or go"),
     ...gainsOf(plan),
