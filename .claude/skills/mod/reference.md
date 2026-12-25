@@ -34,7 +34,7 @@ Only `title` is required, up to 60 characters.
 |---|---|
 | `uses` | names under Data |
 | `can` | names under Actions; anything else is refused |
-| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (60), `run`; or a wish that Claude looks for, see Sources that look. Each one runs and fails alone. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes. With `everySeconds` (1 to 59) in place of `everyMinutes` it is live, see Live sources |
+| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (60), `run`; or a wish that Claude looks for, see Sources that look. Each one runs and fails alone. `run` has no browser and none of the owner's logins: for a site behind a login, ask for a file they can save from it, or a key. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes. With `everySeconds` (1 to 59) in place of `everyMinutes` it is live, see Live sources |
 | `on` | handlers for Events, run with the page closed too |
 | `actions` | its own actions, run after a press; `confirm: true` asks first |
 
@@ -169,6 +169,39 @@ Each has `name`, `id`, `at` and the field in brackets.
 `job.started` `job.asks` `job.stuck` `job.done` `job.closed` (`job`) · `note.added` `note.changed` `note.due` (`note`) · `todo.added` `todo.cleared` (`todo`) · `meeting.soon` (`meeting`, 10 to 20 minutes before) · `project.pushed` `project.idle` (`project`) · `lesson.again` `lesson.held` (`lesson`) · `collector.ok` `collector.failed` (`collector`) · `update.ready` (`version`) · `mod.paused` (`mod`) · `look.changed` (`look`) · `day.started` (`date`) · `my:<name>` (`from`, `data`)
 
 An open page hears them within seconds, `on` in `page.ts` at the next `sync` when no page is open. Each reaches a handler once. A handler that throws is tried again after a minute and after five more, then the page pauses. A page does not hear what it did itself.
+
+### A warning when a number crosses a line
+
+"Tell me when gold passes 52,000" is a source, the owner's limit in the page's memory, and a handler that speaks once each time the line is crossed:
+
+```ts
+import { z } from "zod";
+import { readOpen } from "../../../lib/open/index.ts";
+import { definePage } from "../../../lib/page.ts";
+
+const Gold = z.object({ price: z.number() });
+
+export default definePage({
+  title: "Home",
+  can: ["toast"],
+  sources: { gold: { everyMinutes: 10, run: async () => ({ price: 52_100 }) } },
+  on: {
+    "collector.ok": async ({ collector }, { twin }) => {
+      if (collector.name !== "home.gold") return;
+      const limit = z.number().safeParse(await twin.store.get("gold.limit")).data;
+      const { price } = Gold.parse((await readOpen("collector:home.gold"))?.data);
+      const isOver = limit !== undefined && price >= limit;
+      if (isOver && (await twin.store.get("gold.told")) !== true) await twin.do("toast", { text: `Gold is ${price.toLocaleString("en")}, over your ${limit.toLocaleString("en")}` });
+      await twin.store.set("gold.told", isOver);
+    },
+  },
+});
+```
+
+- The widget sets the limit (`form` and `keep("gold.limit", …)`), shows it beside the number, and calls the character while the line is crossed (`come(w, isOver ? "ask" : null)`).
+- It works with the page closed, and goes on when the owner takes the widget off the page. To stop it they remove the limit, so give the form a way to do that.
+- A draft hears no events. After `page keep`, run `bun twin.ts sync` once, which only notes where things stand. Then set the limit on the other side of today's number, run `bun twin.ts sync <page>.<source>` and `bun twin.ts sync`, see the notification, and put the limit back.
+- Tell the owner in plain words how fast it is: within about 10 minutes while the computer is on. Asleep or off, twin cannot look, and it warns after it wakes. When `schedule` is false in `bun twin.ts profile`, it looks only while the web page is open: say that too.
 
 ## Actions
 

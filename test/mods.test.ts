@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
-import { stub } from "./system.ts";
+import { isWindows, stub } from "./system.ts";
+import { notify } from "../lib/os.ts";
 
 const NAMES = ["todo", "jobs", "projects", "notes", "meetings", "growth", "decisions", "days", "news", "packages", "disk", "repeats", "inbox", "about", "update"];
 let s: Sandbox;
@@ -71,6 +72,8 @@ const later = () => {
   for (const mod of Object.values<{ queue: { triedAt: number }[] }>(now.mods)) for (const w of mod.queue) w.triedAt = 0;
   s.write("state/open/state.json", JSON.stringify(now));
 };
+
+test.if(isWindows)("a warning is shown on Windows too", async () => expect(await notify("nova", `52,100 "ทอง" $(x) 'y'`)).toBe(true), 60_000);
 
 test("an event reaches a closed page once at the next sync, a failing handler is tried three times and then pauses only its own page", () => {
   const log = JSON.stringify(join(s.work, "heard"));
@@ -345,3 +348,24 @@ test("pages are read again after going back from a later version", () => {
   ok(s.twin(["sync", "notes"]));
   expect(ok(s.twin(["page"], "", { TWIN_LANG: "en" }))).toContain("Fresh");
 }, 60_000);
+
+test("the warning in the guide speaks once each time the number crosses the owner's line", () => {
+  const guide = readFileSync(join(import.meta.dir, "../.claude/skills/mod/reference.md"), "utf8");
+  const recipe = /### A warning when a number crosses a line[\s\S]*?```ts\n([\s\S]*?)```/.exec(guide)?.[1] ?? "";
+  stub(s.bin, "osascript", `for last; do :; done\necho "$last" >> '${join(s.work, "said")}'`);
+  const at = (price: number) => {
+    s.write("profile/pages/home/page.ts", recipe.replace("price: 52_100", `price: ${price}`));
+    ok(s.twin(["sync", "home.gold"]));
+    ok(s.twin(["sync"]));
+    return JSON.parse(readFileSync(join(s.repo, "profile/pages/home/store/gold.told.json"), "utf8")).value;
+  };
+  s.write("profile/pages/home/index.html", "<!doctype html><p>hi</p>");
+  s.write("profile/pages/home/page.ts", recipe);
+  ok(s.twin(["sync"]));
+  expect(at(52_100)).toBe(false);
+  s.write("profile/pages/home/store/gold.limit.json", "52000");
+  expect([51_900, 52_100, 52_300, 51_000, 52_050].map(at)).toEqual([false, true, true, false, true]);
+  if (process.platform === "darwin") expect(heard("said")).toEqual(["Gold is 52,100, over your 52,000", "Gold is 52,050, over your 52,000"]);
+  stub(s.bin, "osascript", "");
+  rmSync(join(s.repo, "profile/pages/home"), { recursive: true });
+}, 120_000);

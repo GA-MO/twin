@@ -234,7 +234,7 @@ export async function keepDraft(name: string, letter: string | null, allowed: st
     ...(saved ? [saved.line] : [tr(`หน้า ${name} ขึ้นแล้ว มีแท็บของตัวเอง`, `the page ${name} is up, with a tab of its own`)]),
     ...(memory.length ? [tr(`ความจำที่ไม่ได้เอามา: ${memory.join(", ")} · หน้าเก็บค่าที่เจ้าของใส่ไว้ ถ้าเจ้าของขอให้เปลี่ยนค่านั้นเอง ให้เขียนไฟล์ในหน้าจริง`, `memory that was not taken: ${memory.join(", ")} · the page keeps what the owner put in; when they asked you to change that value, write the file on the page itself`)] : []),
     ...list(tr("เพิ่ม", "added"), hasPage ? added : widgetsIn(ids.next).map((id) => `widgets/${id}.js`)), ...list(tr("เปลี่ยน", "changed"), changed), ...list(tr("เอาออก", "taken out"), [...new Set([...gone, ...off, ...lost])]),
-    ...(hasPage ? powersOf(plan.gains) : []),
+    ...powersOf(plan.gains),
   ];
 }
 

@@ -7,6 +7,7 @@ import { tr } from "./lang.ts";
 import { readPages, refreshPages } from "./mods.ts";
 import { ROOT } from "./profile.ts";
 import type { Trial } from "./web/mods.ts";
+import { type Page, PAGES } from "./web/types.ts";
 
 const Spot = z.tuple([z.number(), z.number()]);
 const OUT = join(ROOT, "state/pages");
@@ -52,10 +53,31 @@ async function open(tab: Tab, url: string, at: string): Promise<string | null> {
   return typeof said === "string" ? said : isDrawn ? null : tr("โหลดไม่จบ", "it never finished loading");
 }
 
+const lookAtTwin = (names: Page[]) =>
+  withPages("now", (url) =>
+    withTab({ width: 1280, height: HEIGHT }, async (tab) => {
+      const files: string[] = [];
+      for (const name of names) {
+        await tab.go(`${url}/${name}`);
+        await tab.until(`document.querySelector(".nav") !== null && document.querySelector("[aria-label=Loading]") === null`, false, LOAD_MS);
+        await Bun.sleep(SETTLE_MS);
+        const file = join(OUT, `twin-${name}-1280.png`);
+        await tab.picture(file);
+        files.push(shown(file));
+      }
+      return files;
+    }),
+  );
+
 export async function lookAtPage(name: string, given: string[] = []): Promise<string[]> {
   const { at, name: when, rest: places } = timeIn(given);
   await refreshPages();
   const { pages, paused } = readPages();
+  const twinPages = PAGES.filter((p) => [name, ...given].includes(p));
+  if (twinPages.length === given.length + 1 && ![...pages, ...paused].some((p) => p.name === name)) {
+    mkdirSync(OUT, { recursive: true });
+    return lookAtTwin(twinPages);
+  }
   const stopped = paused.find((p) => p.name === name);
   if (stopped) throw new Error(`${stopped.title}: ${stopped.why}`);
   if (!pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name}`, `there is no page ${name}`));

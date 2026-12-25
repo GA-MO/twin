@@ -8,6 +8,7 @@ const CARD = ".w,.tw-turn,.tw-box,.in";
 const KINDS = [["svg,img,canvas,video", "picture"], ["button,[role=button]", "button"], ["a", "link"], ["input,textarea,select", "field"]] as const;
 
 const wordsOf = (el: Element): string => ((el instanceof HTMLElement && el.innerText.trim()) || el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || el.textContent?.trim() || "").slice(0, 1_000);
+const isUnder = (el: Element) => el.closest(".tw-name") !== null;
 const kindOf = (el: Element): Picked["kind"] => KINDS.find(([pick]) => el.matches(pick))?.[1] ?? "part";
 
 function pickedOf(at: Element): Picked {
@@ -17,7 +18,7 @@ function pickedOf(at: Element): Picked {
   const whole: Picked = { kind: "all", words: "", near: "", nth: 1, of: 1, widget: name, title: isTitleShared ? "" : title };
   if (el === scope || el === document.documentElement || (widget && el.matches(CARD))) return whole;
   const words = wordsOf(el), kind = words ? "words" : kindOf(el);
-  const alike = [...scope.querySelectorAll(words ? el.localName : "*")].slice(0, LOOKED_AT).filter((e) => (words ? wordsOf(e) === words : !wordsOf(e) && kindOf(e) === kind));
+  const alike = [...scope.querySelectorAll(words ? el.localName : "*")].slice(0, LOOKED_AT).filter((e) => isUnder(e) === isUnder(el) && (words ? wordsOf(e) === words : !wordsOf(e) && kindOf(e) === kind));
   let near = "";
   for (let up = el.parentElement; up && up !== scope && !words && !near; up = up.parentElement) near = wordsOf(up);
   return { ...whole, kind, words, near, nth: Math.max(1, alike.indexOf(el) + 1), of: Math.max(1, alike.length) };

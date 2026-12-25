@@ -469,6 +469,11 @@ inBrowser("taking a picture of a page never sends Claude to search, and leaves i
   expect([r.code, r.err]).toEqual([0, ""]);
   expect(existsSync(join(f.repo, "state/brief/reader.news.json"))).toBe(false);
   rmSync(join(f.repo, "profile/pages/reader"), { recursive: true });
+
+  const own = f.twin(["page", "look", "live", "notes"]);
+  expect([own.code, own.err]).toEqual([0, ""]);
+  for (const name of ["live", "notes"]) expect(readFileSync(join(f.repo, `state/pages/twin-${name}-1280.png`)).length).toBeGreaterThan(5_000);
+  expect(f.twin(["page", "look", "live", "nowhere"]).code).toBe(1);
 }, 90_000);
 
 inBrowser("the copy a twin draws on is never on the owner's web page, and what comes of it is on their open page by itself", async () => {
@@ -508,8 +513,8 @@ inBrowser("the copy a twin draws on is never on the owner's web page, and what c
       expect(await tab.until(`document.querySelector(".bar-line.point") === null`)).toBe(true);
       return new URL(String(await tab.run("opened.at(-1)"))).searchParams.get("q");
     };
-    expect(await point(".w-cake .front", 90, 120)).toBe("Change the widget cake on my page Shelf.\nThe whole widget.\n\nWhat I want: ");
-    expect(await point(".w-cake .front p", 120, 10)).toBe("Change the widget cake on my page Shelf.\nWhere it says \"cake\" (p).\n\nWhat I want: ");
+    expect(await point(".w-cake .front", 90, 120)).toBe('Change the widget "cake" on my page Shelf.\nThe whole widget.\n\nWhat I want: ');
+    expect(await point(".w-cake .front p", 120, 10)).toBe('Change the widget "cake" on my page Shelf.\nWhere it says "cake".\n\nWhat I want: ');
     ok("page", "draft", "shelf");
     await tab.go(`${web.url}/my/draft-shelf`);
     expect(await tab.until(`document.querySelector(".state h2")?.textContent === "This page is not here any more."`, false, 15_000)).toBe(true);
@@ -776,6 +781,7 @@ inBrowser("a widget is taken off the page and put back, and the character comes 
 }, 60_000);
 
 inBrowser("the character goes to what asked last, a job or a widget, and stays until it is answered", async () => {
+  for (const { id } of z.array(z.object({ id: z.string() })).parse(JSON.parse(f.twin(["page", "data", "jobs"]).out))) expect(f.twin(["close", id, "--take", "--discard"]).code).toBe(0);
   const project = f.project("bakery");
   page("oven", `{ title: "Oven", uses: ["jobs"] }`);
   rmSync(join(f.repo, "profile/pages/oven/index.html"));

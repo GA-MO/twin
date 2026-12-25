@@ -35,10 +35,26 @@ export async function stopGroup(pid: number): Promise<void> {
   }
 }
 
-export async function notify(title: string, text: string) {
-  const clean = (s: string) => s.replaceAll('"', "'");
-  if (process.platform === "darwin") await $`osascript -e ${`display notification "${clean(text)}" with title "${clean(title)}"`}`.quiet().nothrow();
-  else if (process.platform === "linux" && Bun.which("notify-send")) await $`notify-send ${title} ${text}`.quiet().nothrow();
+const POWERSHELL_ID = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
+const WINDOWS_NOTICE = `$ErrorActionPreference = 'Stop'
+$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$toast = $manager::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$lines = $toast.GetElementsByTagName('text')
+[void]$lines.Item(0).AppendChild($toast.CreateTextNode($env:TWIN_NOTICE_TITLE))
+[void]$lines.Item(1).AppendChild($toast.CreateTextNode($env:TWIN_NOTICE_TEXT))
+$manager::CreateToastNotifier('${POWERSHELL_ID}').Show([Windows.UI.Notifications.ToastNotification]::new($toast))`;
+
+function noticeCommand(title: string, text: string): [string, ...string[]] {
+  if (process.platform === "darwin") return ["osascript", "-e", "on run words", "-e", "display notification (item 2 of words) with title (item 1 of words)", "-e", "end run", "--", title, text];
+  if (process.platform === "win32") return ["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_NOTICE];
+  return ["notify-send", "--", title, text];
+}
+
+export async function notify(title: string, text: string): Promise<boolean> {
+  const command = noticeCommand(title, text);
+  if (!Bun.which(command[0])) return false;
+  const env = { ...process.env, TWIN_NOTICE_TITLE: title, TWIN_NOTICE_TEXT: text };
+  return (await Bun.spawn(command, { env, stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true }).exited) === 0;
 }
 
 type Job = { command: "sync" | "daily"; minutes?: number; at?: { hour: number; minute: number } };
