@@ -144,7 +144,7 @@ function useStore(page: string, answer: (id: number, outcome: Outcome) => void):
 export type Pointing = { isOn: boolean; end(): void };
 export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void };
 
-function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void }) {
+function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onUnready(): void }) {
   const { mods, folder } = useMe();
   const go = useGo();
   const goMy = useGoMy();
@@ -237,6 +237,7 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
       if (pointing.isOn) change(message);
     } else if (message?.twin === "unpointed") endPointing();
     else if (message?.twin === "arranging") arranging.set(message.isOn);
+    else if (message?.twin === "unready") onUnready();
     else if (message?.twin === "add") {
       if (!pointing.isOn && frame.current && isPressedIn(frame.current)) {
         calmPresses();
@@ -376,8 +377,33 @@ function Notice({ tab, why, close }: { tab: ModTab; why: string; close(): void }
   );
 }
 
+const DRAFT = "draft-";
+const USED_MS = 1_200;
+
 function Missing({ name }: { name: string }) {
+  const { tabs } = useMe().mods;
+  const goMy = useGoMy();
+  const page = name.startsWith(DRAFT) ? tabs.find((t) => t.name === name.slice(DRAFT.length)) : undefined;
   useNews();
+  useEffect(() => {
+    if (!page) return;
+    const go = () => {
+      leaveWord(page.name, { text: "The draft is finished. This is your page." });
+      goMy(page.name);
+    };
+    const t = setTimeout(go, USED_MS);
+    return () => clearTimeout(t);
+  }, [page?.name]);
+  if (page) return null;
+  if (name.startsWith(DRAFT))
+    return (
+      <main className="my">
+        <div className="state">
+          <h2>This draft is gone.</h2>
+          <p>It was thrown away, or it was used on a page that is no longer there.</p>
+        </div>
+      </main>
+    );
   return (
     <main className="my">
       <div className="state">
@@ -391,6 +417,7 @@ function Missing({ name }: { name: string }) {
 const AGAIN_MS = 800;
 
 export function MyPage({ name, tab, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
+  const [unready, setUnready] = useState<string | null>(null);
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
   const again = useRef<{ stamp: string; timer: ReturnType<typeof setTimeout> | null }>({ stamp: "", timer: null });
@@ -436,11 +463,11 @@ export function MyPage({ name, tab, path, pointing, arranging }: { name: string;
   const stop: Broken | null = tab.paused ? { why: tab.paused.why, since: tab.paused.since } : here && { why: here.why, since: null };
   return (
     <main className="my">
-      {tab.draft && <DraftBar tab={tab} draft={tab.draft} path={path} ask={ask} say={say} />}
+      {tab.draft && <DraftBar tab={tab} draft={tab.draft} path={path} isUnready={unready === tab.stamp} ask={ask} say={say} />}
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} />
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onUnready={() => setUnready(tab.stamp)} />
       )}
       <div className="notices">{bars}</div>
       {dialog}

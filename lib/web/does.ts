@@ -2,6 +2,7 @@ const DOES: Partial<Record<string, string>> = { open: "open other pages", toast:
 
 export const doWords = (action: string) => DOES[action] ?? `run “${action}”`;
 
-const READS: Partial<Record<string, string>> = { todo: "what is pending", about: "who your twin is", days: "what you did each day", repeats: "work ordered again and again", inbox: "ideas from your phone", update: "new versions", growth: "how your twin grows", decisions: "what it decided", packages: "package warnings", disk: "disk space" };
+export const [OWN_SOURCES, ASKS_CLAUDE] = ["own sources", "asks Claude"];
+const READS: Partial<Record<string, string>> = { [OWN_SOURCES]: "sources of its own", [ASKS_CLAUDE]: "what Claude finds on the internet for it", todo: "what is pending", about: "who your twin is", days: "what you did each day", repeats: "work ordered again and again", inbox: "ideas from your phone", update: "new versions", growth: "how your twin grows", decisions: "what it decided", packages: "package warnings", disk: "disk space" };
 
 export const readWords = (name: string) => READS[name] ?? name.replace(/^collector:/, "");

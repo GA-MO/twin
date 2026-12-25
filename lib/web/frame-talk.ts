@@ -11,6 +11,7 @@ export type FromFrame =
   | { twin: "picked"; words: string; place: string }
   | { twin: "unpointed" }
   | { twin: "add" }
+  | { twin: "unready" }
   | { twin: "arranging"; isOn: boolean | null }
   | ({ twin: "error" } & FrameError);
 
@@ -39,6 +40,8 @@ export function heardFrom(raw: unknown): FromFrame | null {
       return { twin: "picked", words: text(m["words"], 1_000), place: text(m["place"], 300) };
     case "unpointed":
       return { twin: "unpointed" };
+    case "unready":
+      return { twin: "unready" };
     case "add":
       return { twin: "add" };
     case "arranging":

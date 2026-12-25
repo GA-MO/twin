@@ -9,6 +9,7 @@ import type { Connection, Failure, MayColumn, ProfileData, SkillRow } from "./ty
 import { isResting } from "../mod-off.ts";
 import { isSource } from "../mods.ts";
 import type { Service, Usage } from "./usage.ts";
+import { type Lang, lang, langOf } from "../lang.ts";
 
 const SERVICES: { id: Service; name: string; what: string }[] = [
   { id: "chrome", name: "Chrome", what: "Opens and tests web pages" },
@@ -58,16 +59,17 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
   return [...services, ...sources].sort((a, b) => rank(a) - rank(b) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0));
 }
 
-export function triggerOf(description: string, name: string): string | null {
+export function triggerOf(description: string, name: string, lang: Lang): string | null {
   const quoted = [...description.matchAll(/["“]([^"“”]{2,60})["”]/g)].map((m) => m[1]!.trim());
-  return quoted.find((q) => q.toLowerCase() !== name.replaceAll("-", " ")) ?? quoted[0] ?? null;
+  const told = quoted.filter((q) => q.toLowerCase() !== name.replaceAll("-", " "));
+  return told.find((q) => langOf(q) === lang) ?? told[0] ?? quoted[0] ?? null;
 }
 
 export function skillRows(skills: { skill: Skill; isOwn: boolean }[], uses: ((name: string) => number) | null, failures: Failure[]): SkillRow[] {
   return skills
     .map(({ skill, isOwn }): SkillRow => {
       const name = skill.name || skill.folder;
-      return { name, title: titleOf(name), trigger: triggerOf(skill.description, name), uses: uses?.(name) ?? null, isOwn, failed: failures.find((f) => f.collector === name) ?? null };
+      return { name, title: titleOf(name), trigger: triggerOf(skill.description, name, lang()), uses: uses?.(name) ?? null, isOwn, failed: failures.find((f) => f.collector === name) ?? null };
     })
     .sort((a, b) => Number(b.isOwn) - Number(a.isOwn) || (b.uses ?? 0) - (a.uses ?? 0) || a.name.localeCompare(b.name));
 }

@@ -279,7 +279,8 @@ document.querySelector("button").onclick = () => twin.do("drink");
     const open = async () => {
       await tab.go(`${web.url}/my/water`);
       expect(await tab.until("window.heard !== undefined", true)).toBe(true);
-      expect(await tab.until(`document.querySelector(".my .cover.gone") !== null`)).toBe(true);
+      expect(await tab.until(`getComputedStyle(document.querySelector(".my .cover")).display === "none"`)).toBe(true);
+      await Bun.sleep(300);
     };
     await open();
     expect(await tab.runInside(`twin.store.get("cups")`)).toBeUndefined();
@@ -314,6 +315,7 @@ document.querySelector("button").onclick = () => twin.do("drink");
     expect(await tab.runInside(`Promise.all([twin.store.set("small", 1), twin.store.set("huge", "x".repeat(9_000_000))])`)).toEqual([{ state: "done" }, { state: "failed", why: "huge is 8790 KB, and one key holds up to 32 KB." }]);
     expect(await tab.runInside(`(() => { const round = {}; round.round = round; return twin.store.set("round", round); })()`)).toMatchObject({ state: "failed" });
     await tab.runInside(`void ["a", "b", "c"].map((k) => twin.store.set(k, "ก".repeat(10_000)))`);
+    await Bun.sleep(50);
     await tab.run(`[...document.querySelectorAll(".nav a")].find((a) => a.textContent === "Projects").click()`);
     for (let i = 0; i < 40 && !existsSync(file("c")); i++) await Bun.sleep(100);
     expect(["a", "b", "c"].map((k) => JSON.parse(readFileSync(file(k), "utf8")).value.length)).toEqual([10_000, 10_000, 10_000]);
@@ -462,6 +464,49 @@ inBrowser("a draft is picked, taken back and thrown away on the web page itself,
     expect(await says("The draft is gone.")).toBe(true);
     expect(existsSync(join(f.repo, "profile/pages/draft-shelf"))).toBe(false);
     expect(readFileSync(real("page.css"), "utf8")).toBe("body{color:red}");
+  });
+}, 120_000);
+
+inBrowser("a draft left open says where it stands, and goes to the page once the twin has used it", async () => {
+  const file = (name: string, text: string) => f.write(`profile/pages/draft-nook/${name}`, text);
+  const widget = (id: string, body: string) => {
+    file(`widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\n${body}`);
+    file(`widgets/${id}.css`, "");
+  };
+  const layout = (names: string[], options = "{}") => file("layout.js", `export const layout = ${JSON.stringify(names)};\nexport const options = ${options};\n`);
+  const ok = (...args: string[]) => {
+    const r = f.twin(args);
+    if (r.code) throw new Error(`${args.join(" ")}: ${r.err || r.out}`);
+  };
+  const draw = (id: string) => `export const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`;
+  ok("page", "draft", "nook");
+  await withTab(WIDE, async (tab) => {
+    const bar = (words: string) => tab.until(`document.querySelector(".draft-bar")?.innerText.includes(${JSON.stringify(words)})`, false, 15_000);
+    await tab.go(`${web.url}/my/draft-nook`);
+    expect(await bar("Nothing is drawn yet. The drawings show up here by themselves.")).toBe(true);
+    expect(await tab.until(`document.body.innerText.includes("The drawings show up here.")`, true)).toBe(true);
+    for (const id of ["tea", "cake", "pie"]) widget(id, `export const isDrawing = true;\n${draw(id)}`);
+    layout(["new"], `{ a: { widget: "tea", says: "ถ้วยชา" }, b: { widget: "cake", says: "A slice" }, c: { widget: "pie", says: "A pie" } }`);
+    expect(await bar("Press A, B or C to see it on the page.")).toBe(true);
+    await tab.go(`${web.url}/my/draft-nook/a`);
+    expect(await tab.until(`document.querySelector(".draft-bar a.main")?.textContent === "Pick A"`, false, 15_000)).toBe(true);
+    const words = new URL(String(await tab.run(`document.querySelector(".draft-bar a.main").href`))).searchParams.get("q");
+    expect(words).toStartWith(`เลือก A "ถ้วยชา"`);
+    expect(words).not.toMatch(/profile\/|skill/);
+    await tab.run(`(() => { const link = document.querySelector(".draft-bar a.main"); link.href = "#"; link.click(); })()`);
+    expect(await tab.until(`document.body.innerText.includes("Claude has your words. Press send there.")`)).toBe(true);
+    ok("page", "pick", "nook", "a");
+    widget("tea", "export const draw = () => { throw new Error('half written'); };\n");
+    expect(await bar("Your twin has not finished it yet.")).toBe(true);
+    expect(await tab.until(`document.querySelector(".sorry p").textContent === "This one is not ready yet."`, true)).toBe(true);
+    expect(await tab.run(`[...document.querySelectorAll(".draft-bar button")].map((b) => b.textContent)`)).toEqual(["Throw away"]);
+    widget("tea", draw("tea"));
+    expect(await tab.until(`[...document.querySelectorAll(".draft-bar button")].some((b) => b.textContent === "Use it")`, false, 15_000)).toBe(true);
+    ok("page", "keep", "nook");
+    expect(await tab.until(`location.pathname === "/my/nook"`, false, 15_000)).toBe(true);
+    expect(await tab.until(`document.body.innerText.includes("The draft is finished. This is your page.")`)).toBe(true);
+    await tab.go(`${web.url}/my/draft-nobody`);
+    expect(await tab.until(`document.querySelector(".state h2")?.textContent === "This draft is gone."`)).toBe(true);
   });
 }, 120_000);
 
@@ -708,6 +753,13 @@ inBrowser("a widget is dragged into the bar at the foot and out again, and the b
     const Point = z.tuple([z.number(), z.number()]);
     const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
     const at = async (pick: string) => {
+      const spot = `JSON.stringify(document.querySelector(${JSON.stringify(pick)}).getBoundingClientRect())`;
+      for (let was: unknown = null, tries = 0; tries < 20; tries++) {
+        const now = await tab.runInside(spot);
+        if (now === was) break;
+        was = now;
+        await Bun.sleep(150);
+      }
       const [x, y] = Point.parse(await tab.runInside(`(() => { const r = document.querySelector(${JSON.stringify(pick)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
       return [x, y + top] as const;
     };

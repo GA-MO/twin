@@ -32,7 +32,7 @@ export async function drawFaces(bodies: Bodies | null, shape: string | null): Pr
     const file = join(dir, "faces.html");
     const given = JSON.stringify({ bodies, shape }).replaceAll("<", "\\u003c");
     writeFileSync(file, readFileSync(PAGE, "utf8").replace("<body>", () => `<body><script>window.DRAW=${given};addEventListener("error",e=>{const p=document.createElement("pre");p.id="wrong";p.textContent=e.message;document.body.append(p)})</script>`));
-    const page = await chrome(["--enable-gpu", "--virtual-time-budget=300000", "--dump-dom", pathToFileURL(file).href]);
+    const page = await chrome(["--enable-gpu", "--enable-unsafe-swiftshader", "--virtual-time-budget=300000", "--dump-dom", pathToFileURL(file).href]);
     const found = /<pre id="faces">(.*?)<\/pre>/s.exec(page)?.[1];
     if (!found) throw new Error(tr(`วาดไม่ได้: ${/<pre id="wrong">(.*?)<\/pre>/s.exec(page)?.[1] ?? "Chrome ไม่บอกสาเหตุ"}`, `nothing was drawn: ${/<pre id="wrong">(.*?)<\/pre>/s.exec(page)?.[1] ?? "Chrome did not say why"}`));
     const { pictures, places } = Faces.parse(JSON.parse(found));

@@ -1,7 +1,7 @@
 import { layout, options } from "../layout.js";
 import { createArranging } from "./arrange.js";
 import { createDock } from "./dock.js";
-import { character, fill, html } from "./kit.js";
+import { character, fill, html, some } from "./kit.js";
 import { broke, page, save } from "./page.js";
 import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
 import { labelOn } from "./label.js";
@@ -161,7 +161,8 @@ function footer(letter) {
       flip.setAttribute("aria-pressed", isBack);
       flip.textContent = isBack ? "Back to the widgets" : "See what each one uses";
       const looks = every("looks"), wishes = looks.filter((s) => s.startsWith("ask")).length;
-      sum.textContent = isBack ? `${every("reads").length} kinds of twin's data, ${looks.length} sources with ${wishes} searched by Claude, ${every("hears").length} events, ${every("does").length} actions` : "";
+      const counts = [[every("reads").length, "kind of twin's data", "kinds of twin's data"], [looks.length - wishes, "source of its own", "sources of its own"], [wishes, "search by Claude", "searches by Claude"], [every("hears").length, "event it hears", "events it hears"], [every("does").length, "thing it can do", "things it can do"]];
+      sum.textContent = isBack ? counts.flatMap(([n, one, many]) => (n ? [some(n, one, many)] : [])).join(", ") : "";
       behind.forEach((w, i) => setTimeout(() => turn(w, isBack), i * 45));
     });
   }
@@ -357,7 +358,7 @@ function place() {
     return card;
   }));
   else mount();
-  if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : "Nothing is here yet."}${!off.length && !isDraft && html`<button class="pill" data-add>Add a widget</button>`}</p>`);
+  if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : isDraft ? "The drawings show up here." : "Nothing is here yet."}${!off.length && !isDraft && html`<button class="pill" data-add>Add a widget</button>`}</p>`);
   grid.querySelector("[data-add]")?.addEventListener("click", () => parent.postMessage({ twin: "add" }, "*"));
   footer(letter);
   paintLabels();

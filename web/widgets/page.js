@@ -10,12 +10,15 @@ export async function save(key, value) {
   return saved.why;
 }
 
+const isDraft = /\/draft-[^/]+\/$/.test(location.pathname);
 export function broke(w, e) {
   console.error(w.id, e);
+  if (isDraft) parent.postMessage({ twin: "unready" }, "*");
   w.drawn = null;
   w.front.classList.remove("wait");
   w.front.classList.add("sorry");
-  w.front.innerHTML = `<div class="in col"><h3></h3><p class="sub mt clip3">This widget broke. The others still work.</p></div>`;
+  w.front.innerHTML = `<div class="in col"><h3></h3><p class="sub mt clip3"></p></div>`;
   w.front.querySelector("h3").textContent = w.title;
+  w.front.querySelector("p").textContent = isDraft ? "This one is not ready yet." : `This widget broke.${document.querySelectorAll("#grid .w").length > 1 ? " The others still work." : ""}`;
   w.front.dataset.broke = `${w.title}: ${e instanceof Error ? e.message : e}`;
 }

@@ -271,6 +271,7 @@ const BODIES = DRAW.bodies ? Object.fromEntries(Object.entries(DRAW.bodies).map(
 const canvas = (size) => Object.assign(document.createElement("canvas"), { width: size, height: size });
 const stage = canvas(N);
 const gl = stage.getContext("webgl2", { premultipliedAlpha: true, preserveDrawingBuffer: true });
+if (!gl) throw new Error("Chrome cannot draw in 3D on this computer (no WebGL)");
 const program = gl.createProgram();
 const VERTEX = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;

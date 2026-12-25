@@ -26,7 +26,7 @@ export function draftOf(name: string, manifest: Manifest | null): ModTab["draft"
   const { layout, options, drawings } = manifest?.widgets ?? { layout: [], options: {}, drawings: [] };
   const letters = Object.keys(options);
   const isGallery = letters.length > 0 && Object.values(options).every((o) => "widget" in o);
-  return { page, letters, first: isGallery ? null : (letters[0] ?? null), drawn: Object.fromEntries(Object.entries(options).flatMap(([letter, o]) => ("widget" in o && drawings.includes(o.widget) ? [[letter, redact(o.says)]] : []))), state: !manifest?.widgets || !layout.length || (!letters.length && layout.includes("new")) ? "own" : layout.some((id) => drawings.includes(id)) ? "drawing" : "ready" };
+  return { page, letters, first: isGallery ? null : (letters[0] ?? null), drawn: Object.fromEntries(Object.entries(options).flatMap(([letter, o]) => ("widget" in o && drawings.includes(o.widget) ? [[letter, redact(o.says)]] : []))), state: !manifest?.widgets ? "own" : !letters.length && (!layout.length || layout.includes("new")) ? "empty" : layout.some((id) => drawings.includes(id)) ? "drawing" : "ready" };
 }
 
 const words = (id: string) => id.replace(/[-_]+/g, " ");

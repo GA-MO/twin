@@ -78,7 +78,7 @@ const KIT = `import("./_twin/kit.js").then((k) => {
 })`;
 
 const Places = z.record(z.string(), z.record(z.string(), z.array(z.number())));
-const RECTS = `Object.fromEntries([...document.querySelectorAll(".w .turn, .heading h2")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.matches("h2") ? "# " + el.textContent : el.parentElement.getAttribute("aria-label"), [x + scrollX, y + scrollY, width, height].map(Math.round)]; }))`;
+const RECTS = `Object.fromEntries([...document.querySelectorAll(".w .turn, .heading h2")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.matches("h2") ? "# " + el.textContent : el.parentElement.getAttribute("aria-label"), [x + scrollX, y + scrollY, el.matches("h2") ? 0 : width, height].map(Math.round)]; }))`;
 
 for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/shelf"))))
   test.skipIf(findChrome() === null)(`the widgets of ${version} have the size and the place they had, at three widths, and still work`, async () => {

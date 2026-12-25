@@ -4,7 +4,7 @@ import { z } from "zod";
 import { characterScript } from "../../web/my/character.tsx";
 import type { Outcome } from "../actions.ts";
 import { readButtons } from "../buttons.ts";
-import { tr } from "../lang.ts";
+import { lang, tr } from "../lang.ts";
 import { LOOKS_DIR, ownLooks } from "../look-file.ts";
 import { DEFAULT_LOOK, faceOf, LOOK_ID } from "../looks.ts";
 import { PAGE_NAME, pageNamed, refreshPages } from "../mods.ts";
@@ -169,7 +169,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     "face.css": () => faceStyle(painted(FACE), painted(TOKENS)),
     "character.js": characterNow,
   });
-  const fixed: Omit<Me, "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
+  const fixed: Omit<Me, "lang" | "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const stages = createStages(() => feeds.notes.poke());
@@ -199,7 +199,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = idleMs === null || openPages ? null : setTimeout(() => done.resolve("stop"), idleMs);
   };
-  const meNow = (): Me => ({ ...fixed, build: `${build}${readTheme().theme?.sign ?? ""}`, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings(), buttons: readButtons().buttons } });
+  const meNow = (): Me => ({ ...fixed, lang: lang(), build: `${build}${readTheme().theme?.sign ?? ""}`, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings(), buttons: readButtons().buttons } });
   const news = createFeed(async () => {
     await refreshPages();
     return meNow();

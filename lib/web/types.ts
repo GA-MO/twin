@@ -9,11 +9,12 @@ import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.t
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
 import type { FrameEvent, Kept } from "./frame-talk.ts";
+import type { Lang } from "../lang.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; version: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[]; buttons: OwnButton[] } };
+export type Me = { name: string; lang: Lang; version: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[]; buttons: OwnButton[] } };
 
 export type Idea = { text: string; detail: string };
 
@@ -31,7 +32,7 @@ export type DoResult = { kind: "done"; outcome: Outcome; undo: { id: string; act
 
 export type DoBody = { page: string; action: string; input: unknown; isPressed: boolean; isConfirmed: boolean };
 
-export type ModTab = { name: string; title: string; hasWidgets: boolean; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null; draft: { page: { name: string; title: string | null }; letters: string[]; drawn: Record<string, string>; first: string | null; state: "drawing" | "ready" | "own" } | null };
+export type ModTab = { name: string; title: string; hasWidgets: boolean; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null; draft: { page: { name: string; title: string | null }; letters: string[]; drawn: Record<string, string>; first: string | null; state: "empty" | "drawing" | "ready" | "own" } | null };
 
 
 export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string } | ({ kind: "store" } & Kept);

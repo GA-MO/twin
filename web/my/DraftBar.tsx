@@ -3,12 +3,15 @@ import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
 import { leaveWord, draftAct } from "./doing.ts";
 import type { useAsks } from "./useAsks.tsx";
+import { pageWords, pickText } from "./words.ts";
+
+const WORDS: Partial<Record<string, string>> = { empty: "Nothing is drawn yet. The drawings show up here by themselves.", drawing: "It is only a drawing until your twin has made it work.", unready: "Your twin has not finished it yet." };
 
 type Draft = NonNullable<ModTab["draft"]>;
-type Props = { tab: ModTab; draft: Draft; path: string } & Pick<ReturnType<typeof useAsks>, "ask" | "say">;
+type Props = { tab: ModTab; draft: Draft; path: string; isUnready: boolean } & Pick<ReturnType<typeof useAsks>, "ask" | "say">;
 
-export function DraftBar({ tab, draft, path, ask, say }: Props) {
-  const { canAct, folder } = useMe();
+export function DraftBar({ tab, draft, path, isUnready, ask, say }: Props) {
+  const { canAct, folder, lang } = useMe();
   const go = useGo();
   const goMy = useGoMy();
   const { page, letters, drawn, first, state } = draft;
@@ -16,8 +19,7 @@ export function DraftBar({ tab, draft, path, ask, say }: Props) {
   const title = page.title ?? tab.title.replace(/, draft$/, "");
   const picture = letter === null ? undefined : drawn[letter];
   const isPictures = Object.keys(drawn).length > 0;
-  const canUse = state === "ready" && !tab.paused && picture === undefined && (letter !== null || !letters.length);
-  const wish = `I pick ${letter?.toUpperCase()}, "${picture?.replaceAll('"', "'")}", for my page ${title}. Make it work and show me.\n\n(From the draft in twin's web page, profile/pages/${tab.name}/. Use the mod skill.)`;
+  const canUse = state === "ready" && !tab.paused && !isUnready && picture === undefined && (letter !== null || !letters.length);
 
   const use = async () => {
     const result = await draftAct({ page: tab.name, letter, agreed: null });
@@ -36,7 +38,7 @@ export function DraftBar({ tab, draft, path, ask, say }: Props) {
   return (
     <div className="draft-bar">
       <p>
-        <b>{isPictures ? "Drawings to pick from." : "A draft."}</b> {state === "drawing" ? "It is only a drawing until your twin has made it work." : page.title === null ? "Nothing is on your pages yet." : `${title} has not changed.`}
+        <b>{isPictures ? "Drawings to pick from." : "A draft."}</b> {WORDS[isUnready && state === "ready" ? "unready" : state] ?? (page.title === null ? "Nothing is on your pages yet." : `${title} has not changed.`)}
         {letters.length > 0 && letter === null && ` Press ${letters.map((l) => l.toUpperCase()).join(", ").replace(/, (?=[^,]*$)/, " or ")} to see it on the page.`}
       </p>
       {canAct && (
@@ -45,7 +47,7 @@ export function DraftBar({ tab, draft, path, ask, say }: Props) {
             Throw away
           </button>
           {picture !== undefined && (
-            <a className="btn main" href={claudeLink(folder, wish)}>
+            <a className="btn main" href={claudeLink(folder, pickText(lang, (letter ?? "").toUpperCase(), picture, pageWords({ name: page.name, title })))} onClick={() => say({ text: "Claude has your words. Press send there." })}>
               Pick {letter?.toUpperCase()}
             </a>
           )}

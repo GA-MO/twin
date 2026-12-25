@@ -3,6 +3,7 @@ import type { Idea, ModTab } from "../../lib/web/types.ts";
 import { useGet, useNews } from "../feed.ts";
 import { Face } from "../live/Face.tsx";
 import { claudeLink, useMe } from "../me.ts";
+import { ideasText, wishText } from "../my/words.ts";
 import { Bone } from "../ui/States.tsx";
 
 const WISH_MAX = 600;
@@ -15,12 +16,8 @@ const EXAMPLES = [
 ] as const;
 const NEW = "";
 
-const placeWords = (page: ModTab | undefined, hasPages: boolean) => (page ? `on my page "${page.title.replaceAll('"', "'")}" (profile/pages/${page.name}/)` : hasPages ? "on a new page of my own" : "in the web page");
-const wishText = (wish: string, where: string) => `${wish}\n\n(From + in twin's web page: I want to see this ${where}. Use the mod skill, and draw three widgets for me to pick from first.)`;
-const ideasText = (where: string) => `I want a widget ${where} and do not know which. Look at what I have and show me three ideas.\n\n(From + in twin's web page. Use the mod skill.)`;
-
 export function AddPage({ to }: { to: string | null }) {
-  const { name, folder, mods } = useMe();
+  const { name, folder, lang, mods } = useMe();
   const pages = mods.tabs.filter((t) => !t.draft && (t.hasWidgets || t.name === to));
   const [picked, setPicked] = useState(to);
   const [wish, setWish] = useState("");
@@ -30,7 +27,7 @@ export function AddPage({ to }: { to: string | null }) {
   const got = useGet<Idea[]>("/api/ideas");
   useNews();
   const page = picked === NEW ? undefined : (pages.find((p) => p.name === picked) ?? pages[0]);
-  const where = placeWords(page, pages.length > 0);
+  const hasPages = pages.length > 0;
   const ideas = got.state === "ready" ? got.data : [];
 
   const take = (words: string) => {
@@ -47,7 +44,7 @@ export function AddPage({ to }: { to: string | null }) {
     }
     if (performance.now() - sentAt.current < TWICE_MS) return;
     sentAt.current = performance.now();
-    location.href = claudeLink(folder, wishText(wish.trim(), where));
+    location.href = claudeLink(folder, wishText(lang, wish.trim(), page, hasPages));
     setSaid("sent");
   };
   const enter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -95,7 +92,7 @@ export function AddPage({ to }: { to: string | null }) {
             <small>{detail}</small>
           </button>
         ))}
-        <a className="link" href={claudeLink(folder, ideasText(where))}>
+        <a className="link" href={claudeLink(folder, ideasText(lang, page, hasPages))}>
           {ideas.length ? `None of these? Let ${name} think of three` : `Let ${name} think of three`}
         </a>
       </section>

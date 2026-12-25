@@ -781,8 +781,9 @@ test("the profile names what failed, and a failed skill is never cut from the sh
   expect(firstSkills(rows)).toHaveLength(10);
   expect(trouble(brokenConnections(connectionsOf([collector("calendar"), collector("radar", { isOn: true, row: failedRow("radar", "ENOTFOUND") })], () => null, false, new Set())), NOON)).toBe("Radar could not connect today");
   expect(trouble([], NOON)).toBeNull();
-  expect(triggerOf('News. Use for "radar", "ข่าว AI".', "radar")).toBe("ข่าว AI");
-  expect(triggerOf("No quotes here", "radar")).toBeNull();
+  expect(triggerOf('News. Use for "radar", "ข่าว AI", "what is new".', "radar", "th")).toBe("ข่าว AI");
+  expect(triggerOf('News. Use for "radar", "ข่าว AI", "what is new".', "radar", "en")).toBe("what is new");
+  expect(triggerOf("No quotes here", "radar", "en")).toBeNull();
 });
 
 test("the profile counts the subjects the twin is sure of and names the least known first", () => {

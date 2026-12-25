@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { type Character, DEFAULT_LOOK, faceOf, type OwnLook } from "../lib/looks.ts";
 import type { Me } from "../lib/web/types.ts";
 
-export const NOBODY: Me = { name: "twin", version: "", folder: "", canAct: false, build: "", look: DEFAULT_LOOK, looks: [], mods: { at: "", tabs: [], asks: [], buttons: [] } };
+export const NOBODY: Me = { name: "twin", lang: "en", version: "", folder: "", canAct: false, build: "", look: DEFAULT_LOOK, looks: [], mods: { at: "", tabs: [], asks: [], buttons: [] } };
 export const MeContext = createContext<Me>(NOBODY);
 export const useMe = () => useContext(MeContext);
 

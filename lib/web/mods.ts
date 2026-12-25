@@ -15,13 +15,14 @@ import { createFeed, type Feed } from "./feed.ts";
 import type { SourceValue } from "../page.ts";
 import { readStore, storeSign } from "../store.ts";
 import type { ModMessage, ModTab } from "./types.ts";
+import { ASKS_CLAUDE, OWN_SOURCES } from "./does.ts";
 
 const SOURCE_MS = 5_000;
 const EVENTS_MS = 2_000;
 const EARLY_MS = 500;
 const isLive = READ_ROOT === null;
 
-const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...m.sources.map((s) => s.name)] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
+const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...(m.sources.some((s) => !s.isAsk) ? [OWN_SOURCES] : []), ...(m.sources.some((s) => s.isAsk) ? [ASKS_CLAUDE] : [])] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
 
 export function modTabs(): ModTab[] {
   const { pages, paused } = readPages();
