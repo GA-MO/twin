@@ -468,8 +468,68 @@ inChrome("groups have a heading each, a widget is moved between them and a whole
     await tab.go(`${web.url}/my/grouped`);
     expect(await isReady()).toBe(true);
     expect(await now()).toBe("<b>Home</b> two three Work one");
+
+    const name = (was: string, words: string) => tab.runInside(`(() => { const i = [...document.querySelectorAll(".heading input")].find((e) => e.value === ${JSON.stringify(was)}); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+    const said = () => tab.runInside(`document.querySelector("#foot p").textContent`);
+    await click("Arrange");
+    await click("New group");
+    expect(await tab.runInside(`[...document.querySelectorAll(".heading input")].map((i) => i.value).join()`)).toBe("<b>Home</b>,Work,New group");
+    await name("New group", "Work");
+    expect(await said()).toBe("There is already a group named Work.");
+    await name("New group", " Fun  <i>things</i> ");
+    await name("Work", "Job");
+    await tab.runInside(`(() => { const w = document.querySelector(".w-one"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
+    await click("Remove the group <b>Home</b>, keep its widgets");
+    expect(await now()).toBe("two three Job Fun <i>things</i> one");
+    await click("Cancel");
+    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    expect(await now()).toBe("<b>Home</b> two three Work one");
+
+    await click("Arrange");
+    await name("Work", "Job");
+    await click("Remove the group <b>Home</b>, keep its widgets");
+    await click("Done");
+    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    f.write("profile/pages/grouped/widgets/four.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "four";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>four</p>\`);\n`);
+    f.write("profile/pages/grouped/layout.js", `export const layout = ["# Work", "one", "two", "four", "# <b>Home</b>", "three"];\nexport const options = {};\n`);
+    await tab.go(`${web.url}/my/grouped`);
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 4`, true, 15_000)).toBe(true);
+    expect(await now()).toBe("two three Job one four");
   });
 }, 60_000);
+
+inChrome("the names of widgets and groups can be read on any background, and a widget keeps its own colours", async () => {
+  page("shade", `{ title: "Shade" }`);
+  rmSync(join(f.repo, "profile/pages/shade/index.html"));
+  const at = "profile/pages/shade/";
+  f.write(`${at}layout.js`, `export const layout = ["# Work", "one"];\nexport const options = {};\n`);
+  f.write(`${at}widgets/one.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "one";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>one</p>\`);\n`);
+  f.write(`${at}widgets/one.css`, ".w-one{}\n");
+  const LIGHT = "rgb(255, 255, 255)", DARK = "rgb(22, 24, 29)";
+  const seen: [string, string][] = [
+    ["", LIGHT],
+    ["body{background:#07080c}", LIGHT],
+    ["html{background:linear-gradient(160deg,#101935,#2b0f3f)}.name{color:#223}", LIGHT],
+    ["body::before{content:'';position:fixed;inset:0;z-index:-1;background:oklch(20% .05 280)}", LIGHT],
+    ["body{background:#fff}", DARK],
+    ["body{background:#fff}.name{color:#fff}", DARK],
+    ["body{background:#fff}.name{color:#a01050}", "rgb(160, 16, 80)"],
+    ["body{background:url(sky.webp)}", LIGHT],
+    ["body{background:url(sky.webp)}.name{color:#223}", "rgb(34, 34, 51)"],
+    [".name{color:#223}", LIGHT],
+    ["html{background:#fff}body{background:#101020}", LIGHT],
+  ];
+  f.write(`${at}sky.webp`, "");
+  await withTab(WIDE, async (tab) => {
+    for (const [css, colour] of seen) {
+      f.write(`${at}page.css`, css);
+      await tab.go(`${web.url}/my/shade`);
+      expect(await tab.until(`!!document.querySelector(".tools")`, true, 15_000)).toBe(true);
+      const colours = await tab.runInside(`[".name", ".heading h2", ".front p"].map((pick) => getComputedStyle(document.querySelector(pick)).color)`);
+      expect([css, colours]).toEqual([css, [colour, colour, DARK]]);
+    }
+  });
+}, 120_000);
 
 inChrome("a widget is taken off the page and put back, and the character goes where it is called", async () => {
   page("shelf", `{ title: "Shelf" }`);
@@ -489,7 +549,7 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
       expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === document.querySelectorAll(".w").length && !!document.querySelector(".tools")`, true, 15_000)).toBe(true);
     };
     const shown = () => tab.runInside(`[...document.querySelectorAll(".w")].map((w) => w.className.match(/w-(\\w+)/)[1]).join(" ")`);
-    const isAt = (pick: string) => tab.until(`document.querySelector(".companion:not(.flying)")?.parentElement?.matches(${JSON.stringify(pick)}) ?? false`, true);
+    const isAt = (pick: string) => tab.until(`document.querySelector(".companion")?.parentElement?.matches(${JSON.stringify(pick)}) ?? false`, true);
 
     await open();
     expect(await tab.until(`document.querySelector(".w-cake .tw-worker img").naturalWidth > 0`, true)).toBe(true);
@@ -500,11 +560,14 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
     expect(await tab.until(`!!document.querySelector(".companion .tw-face.tw-ask")`, true)).toBe(true);
     await tab.runInside(`ring(null)`);
     expect(await tab.until(`!document.querySelector(".companion .tw-face.tw-ask")`, true)).toBe(true);
+    await tab.runInside(`ring("glad")`);
+    expect(await tab.until(`!!document.querySelector(".companion.glad")`, true)).toBe(true);
+    expect(await tab.until(`!document.querySelector(".companion.glad")`, true)).toBe(true);
     await tab.runInside(`for (let i = 0; i < 5; i++) document.querySelector(".cup").click()`);
     expect(await tab.until(`document.querySelector(".cup").textContent === "5"`, true)).toBe(true);
 
     await press("[data-arrange]");
-    expect(await isAt(".seat")).toBe(true);
+    expect(await tab.until(`!document.querySelector(".companion")`, true)).toBe(true);
     await press(".w-cake .take");
     await press(".w-bell .take");
     expect(await shown()).toBe("tea");
@@ -517,18 +580,16 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
 
     await press("[data-arrange]");
     await press(".w-cake .take");
-    await press("[data-take]");
     await press("[data-done]");
     expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
     await open();
-    expect([await shown(), await tab.runInside(`!!document.querySelector(".companion")`)]).toEqual(["tea bell", false]);
+    expect(await shown()).toBe("tea bell");
     expect(await tab.runInside(`document.querySelector(".cup").textContent`)).toBe("5");
     await press("[data-arrange]");
     for (const id of ["tea", "bell"]) await press(`.w-${id} .take`);
     expect(await tab.runInside(`document.querySelector(".none").textContent`)).toContain("Every widget is off the page");
-    for (const id of ["bell", "cake", "tea", "@character"]) await press(`[data-back="${id}"]`);
+    for (const id of ["bell", "cake", "tea"]) await press(`[data-back="${id}"]`);
     expect(await shown()).toBe("tea cake bell");
-    expect(await isAt(".seat")).toBe(true);
     await press("[data-done]");
     expect(await isAt(".w-tea")).toBe(true);
 
@@ -538,7 +599,7 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
     await open();
     expect(await isAt(".w-tea")).toBe(true);
     expect(await tab.until(`document.querySelector(".companion img").getBoundingClientRect().width < 80`, true)).toBe(true);
-    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="bar"></div><div class="shelf"></div><div class="take"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e).display); })()`)).toEqual(["block", "block", "block"]);
+    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="bar"></div><div class="shelf"></div><div class="take"></div><div class="heading"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e).display); })()`)).toEqual(["block", "block", "block", "block"]);
   });
 }, 60_000);
 

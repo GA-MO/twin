@@ -50,7 +50,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     const x = held.x + scrollX, y = held.y + scrollY;
     if (Math.hypot(x - held.lastX, y - held.lastY) < STEP_PX) return;
     const over = [...slots].find(([, s]) => x >= s.left && x <= s.left + s.width && y >= s.top && y <= s.top + s.height)?.[0];
-    if (!over || over === held.id) return;
+    if (!over || over === held.id || over === headingOver(idsNow(), held.id)) return;
     const ids = idsNow(), at = ids.indexOf(over);
     const isEmpty = isHeading(over) && !groupsOf(ids).find((g) => g.heading === over).ids.length;
     const to = isEmpty && ids.indexOf(held.id) > at ? at + 1 : at;
@@ -130,7 +130,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
   });
   addEventListener("touchmove", (e) => held && e.cancelable && e.preventDefault(), { passive: false });
   for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => (held ?? waiting)?.pointer === e.pointerId && letGo());
-  grid.addEventListener("contextmenu", (e) => isOn && e.preventDefault());
+  grid.addEventListener("contextmenu", (e) => isOn && !e.target.closest("input") && e.preventDefault());
   grid.addEventListener("keydown", (e) => {
     const id = isOn && !held ? idAt(e) : null;
     if (!id || !KEYS[e.key]) return;
@@ -146,7 +146,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
   grid.addEventListener("click", (e) => {
     const button = isOn ? e.target.closest("[data-by]") : null;
     if (!button) return;
-    const { heading, by } = button.dataset, was = button.getBoundingClientRect().top;
+    const { by } = button.dataset, { heading } = button.closest("[data-heading]").dataset, was = button.getBoundingClientRect().top;
     reorder(movedGroup(idsNow(), heading, Number(by)));
     label();
     scrollBy(0, button.getBoundingClientRect().top - was);
@@ -177,5 +177,6 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
       reorder(ids);
       for (const id of widgetsNow()) dress(id, true);
     },
+    label,
   };
 }

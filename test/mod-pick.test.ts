@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
-const { moved, movedGroup, ordered, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
+const { headingFrom, moved, movedGroup, ordered, renamedNow, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
 
 const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
 export const title = "Roll";
@@ -108,6 +108,28 @@ test("a widget off the page keeps its place among the others", () => {
   expect(woven(["a", "# X", "b", "# Y", "c"], ["a", "# Y", "c", "# X"])).toEqual(["a", "# Y", "c", "# X", "b"]);
   expect(woven(["a", "b"], ["b"])).toEqual(["a", "b"]);
   expect(woven(["a", "b"], [])).toEqual(["a", "b"]);
+});
+
+test("groups the owner made, named again or removed stay so when the layout grows", () => {
+  const base = ["# Work", "a", "b", "# Home", "c"];
+  const saved = { base, order: ["# Job", "a", "# Fun", "b", "c"], renamed: { "# Job": "# Work" } };
+  expect(ordered(base, saved)).toEqual(saved.order);
+  expect(ordered(["# Work", "a", "new", "b", "# Home", "c"], saved)).toEqual(["# Job", "a", "new", "# Fun", "b", "c"]);
+  expect(ordered([...base, "new"], saved)).toEqual([...saved.order, "new"]);
+  expect(ordered(["# Work", "a", "b", "new", "# Home", "c"], { ...saved, order: ["# Fun", "c", "# Job", "a", "b"] })).toEqual(["# Fun", "c", "# Job", "a", "b", "new"]);
+  expect(ordered(["a", "b", "new"], { base: ["a", "b"], order: ["# Fun", "a", "b"] })).toEqual(["# Fun", "a", "b", "new"]);
+  expect(ordered(["# Work", "a", "b", "# Mid", "new", "# Home", "c"], saved)).toEqual(["# Job", "a", "# Fun", "b", "c", "# Mid", "new"]);
+  expect(ordered(["# Work", "a", "b", "new", "# Home", "c"], { ...saved, order: ["# Job", "a", "# Fun", "c", "b"] })).toEqual(["# Job", "a", "new", "# Fun", "c", "b"]);
+  const twoWorks = { ...saved, order: ["# Job", "a", "# Work", "b", "c"] };
+  expect(ordered(["# Work", "a", "b", "# Home", "c", "new"], { ...twoWorks, base })).toEqual([...twoWorks.order, "new"]);
+  expect(ordered(["# Work", "a", "new", "b", "# Home", "c"], twoWorks)).toEqual(["# Job", "a", "new", "# Work", "b", "c"]);
+  expect(ordered(["# Office", "a", "b", "# Home", "c"], twoWorks)).toEqual(["# Office", "a", "# Work", "b", "c"]);
+  expect(ordered(base, { base: [1, ...base], order: ["a"] })).toEqual(base);
+  expect(ordered([...base, "# Fun", "new"], saved)).toEqual(["# Job", "a", "# Fun", "b", "c", "new"]);
+  expect(ordered(["# Office", "a", "b", "# Home", "c"], saved)).toEqual(["# Office", "a", "# Fun", "b", "c"]);
+  expect(ordered(["a", "b", "c"], { base: ["a", "b", "c"], order: ["a", "# Fun", "b", "c"], renamed: null })).toEqual(["a", "# Fun", "b", "c"]);
+  expect(renamedNow({ "# Job": "# Work", "# Fun": "# New group", "# Gone": "# Home" }, saved.order, base)).toEqual({ "# Job": "# Work" });
+  expect(["  My   work ", "", "   ", "x".repeat(60)].map(headingFrom)).toEqual(["# My work", "", "", `# ${"x".repeat(40)}`]);
 });
 
 test("an arranged page keeps the owner's order, takes in what is new, and gives way to a new layout", () => {

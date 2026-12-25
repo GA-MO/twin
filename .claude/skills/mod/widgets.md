@@ -7,7 +7,7 @@ A page of widgets holds only what is the owner's. The grid, the turning, the for
 | `layout.js` | `layout`, the names in order, and `options`, the ones to choose from in a draft |
 | `widgets/<name>.js` and `widgets/<name>.css` | one widget; both files must be there |
 | `page.ts` | the sources, `uses` and `can` |
-| `page.css` | the background of the page and the colour of the names |
+| `page.css` | the background of the page, on `html` or `body`, and `.name{color:…}`. Without the colour, or with one that cannot be read there, twin picks white or dark by the background |
 
 There is no `index.html`: with a `layout.js`, twin makes it. A page that has an `index.html` of its own is drawn by that file alone. It can still use `_twin/kit.js`, or show the grid somewhere in it with `<main id="grid"></main>`, `<footer id="foot"></footer>`, `_twin/base.css` and `<script type="module" src="_twin/shell.js"></script>`. To read what the kit does, open `web/widgets/kit.js`. Never copy those files into a page.
 
@@ -51,6 +51,7 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `form(w, { title, fields, note, save })` turns the widget over for one to two fields.
 - `${character("look", { who, size })}` inside `html` draws the character the owner chose, with its eyes and how it moves, so never draw one from `about.look`. The moods are `look`, `work`, `ask`, `stuck`, `listen`, `quiet` and `done` (asleep); `who` is `twin` or `worker`. It changes when they choose another.
 - `come(w)` calls the one that walks on the page over to this widget with a "!", `come(w, "look")` only to look, `come(w, "glad")` for a short hop, and `come(w, null)` lets it go. Call it when the thing the widget watches needs the owner, not to decorate. It goes by itself to the widget that reads `jobs` when a job needs them.
+- An owner who does not want the character on a page: `.companion{display:none}` in its `page.css`.
 - `export const isNest = true` makes the widget the place where the character rests; leave room for it and place it with `>.companion{…}` in the CSS (`home` `twin`).
 - `start(w)`, when there is one, runs once, when the widget is first on the page, for `twin.when`.
 - Name each source a widget shows in its own `.js`, not only in a helper file: the owner can take a widget off the page, and a source that no widget on the page names is not looked up.

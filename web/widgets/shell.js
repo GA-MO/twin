@@ -1,8 +1,8 @@
 import { layout, options } from "../layout.js";
 import { createArranging } from "./arrange.js";
-import { name as petName } from "./character.js";
 import { broke, character, fill, html, keep, page } from "./kit.js";
-import { groupsOf, headingText, isHeading, ordered, woven } from "./order.js";
+import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
+import { labelOn } from "./label.js";
 import { createPet } from "./pet.js";
 
 const CELLS = { s: 1, m: 2, l: 4 }, ACROSS_OF = { s: 1, m: 2, l: 2 };
@@ -10,9 +10,9 @@ const BEHIND = ["reads", "looks", "hears", "keeps", "does"];
 const letters = Object.keys(options);
 const grid = document.getElementById("grid"), foot = document.getElementById("foot");
 const widgets = new Map(), sections = new Map();
-const ORDER = "order", PET = "@character";
+const ORDER = "order";
 const isDraft = /\/draft-[^/]+\/$/.test(location.pathname);
-let shown = [], whole = [];
+let shown = [], whole = [], renamed = {};
 const widgetsShown = () => shown.filter((id) => !isHeading(id)).map((id) => widgets.get(id));
 
 const styled = (href) => new Promise((ready) => {
@@ -79,11 +79,20 @@ page.redraw = () => {
   pet.hear(widgetsShown().some((w) => w.readsJobs) ? page.data.jobs : []);
 };
 
+function paintLabels() {
+  const name = widgetsShown()[0]?.name, root = document.documentElement;
+  root.classList.remove("relabelled", "halo");
+  const { colour, isOver = false, hasHalo = false } = labelOn(grid, name ?? foot);
+  root.style.setProperty("--label", colour);
+  root.classList.toggle("relabelled", isOver);
+  root.classList.toggle("halo", hasHalo);
+}
+
 const pet = createPet({ rootOf: (id) => widgets.get(id).root });
 let off = [];
 const placePet = () => {
   const here = letters.length ? [] : widgetsShown(), nest = here.find((w) => w.isNest);
-  pet.place({ ids: here.map((w) => w.id), nest: nest?.id ?? null, jobsAt: (here.find((w) => w.readsJobs && w !== nest) ?? here.find((w) => w.readsJobs))?.id ?? null, isOff: off.includes(PET) });
+  pet.place({ ids: here.map((w) => w.id), nest: nest?.id ?? null, stage: (here.find((w) => w.size !== "s") ?? here[0])?.id ?? null, jobsAt: (here.find((w) => w.readsJobs && w !== nest) ?? here.find((w) => w.readsJobs))?.id ?? null });
 };
 
 const layoutOf = (letter) => wholeOf(letter).filter((id) => id === options[letter]?.widget || !off.includes(id));
@@ -95,14 +104,25 @@ function sectionOf(heading) {
   if (sections.has(heading)) return sections.get(heading);
   const root = document.createElement("section");
   root.className = "group";
-  fill(root, html`${heading !== null && html`<header class="heading"><h2>${headingText(heading)}</h2><span class="move"><button data-by="-1" data-heading="${heading}" aria-label="Move ${headingText(heading)} up"></button><button data-by="1" data-heading="${heading}" aria-label="Move ${headingText(heading)} down"></button></span></header>`}<div class="cells"></div>`);
-  if (heading !== null) root.setAttribute("aria-label", headingText(heading));
+  fill(root, html`${heading !== null && html`<header class="heading"><h2></h2><input maxlength="40" aria-label="Name of the group" autocomplete="off" spellcheck="false" enterkeyhint="done"><span class="move"><button data-by="-1"></button><button data-by="1"></button><button data-ungroup></button></span></header>`}<div class="cells"></div>`);
   const section = { root, bar: root.querySelector(".heading"), cells: root.querySelector(".cells") };
   sections.set(heading, section);
+  if (heading !== null) entitle(section, heading);
   return section;
+}
+function entitle({ root, bar }, heading) {
+  const name = headingText(heading), [up, down, ungroup] = bar.querySelectorAll("button");
+  root.setAttribute("aria-label", name);
+  bar.dataset.heading = heading;
+  bar.querySelector("h2").textContent = name;
+  bar.querySelector("input").value = name;
+  up.setAttribute("aria-label", `Move ${name} up`);
+  down.setAttribute("aria-label", `Move ${name} down`);
+  ungroup.setAttribute("aria-label", `Remove the group ${name}, keep its widgets`);
 }
 function mount() {
   const groups = groupsOf(shown), headed = groups.filter((g) => g.heading !== null);
+  for (const [heading, { root }] of sections) if (!headed.length || !groups.some((g) => g.heading === heading)) root.remove();
   const rootsOf = (ids) => ids.map((id) => widgets.get(id).root);
   grid.classList.toggle("grouped", headed.length > 0);
   if (!headed.length) return grid.append(...rootsOf(shown));
@@ -115,12 +135,10 @@ function mount() {
     if (down) down.disabled = heading === headed.at(-1).heading;
     return root;
   }));
-  const { color } = getComputedStyle(widgetsShown()[0]?.name ?? grid);
-  for (const { root } of sections.values()) root.style.color = color;
 }
 
 const widgetsHere = () => layout.filter((id) => widgets.has(id));
-const offNow = () => (Array.isArray(page.kept[ORDER]?.off) ? page.kept[ORDER].off.filter((id) => id === PET || widgetsHere().includes(id)) : []);
+const offNow = () => (Array.isArray(page.kept[ORDER]?.off) ? page.kept[ORDER].off.filter((id) => widgetsHere().includes(id)) : []);
 const isGallery = () => letters.length > 0 && !options[twin.path] && letters.every((l) => options[l].widget);
 
 function footer(letter) {
@@ -167,14 +185,15 @@ const arrange = createArranging({
     mount();
   },
 });
-let isArranging = false;
+let isArranging = false, cancel = null;
+document.addEventListener("keydown", (e) => e.key === "Escape" && !e.isComposing && isArranging && cancel());
 const isTouch = matchMedia("(hover:none)");
-const nameOf = (id) => (id === PET ? petName : widgets.get(id).title || id);
+const nameOf = (id) => widgets.get(id).title || id;
 
 function drawOff() {
   const bar = foot.querySelector(".bar"), shelf = foot.querySelector(".shelf");
-  bar.classList.toggle("alone", off.includes(PET));
   shelf.hidden = !off.length;
+  bar.querySelector("[data-group]").disabled = !widgetsShown().length;
   fill(shelf, html`<span>Off the page</span>${off.map((id) => html`<button data-back="${id}" aria-label="Put ${nameOf(id)} back">${nameOf(id)}</button>`)}`);
   if (!widgetsShown().length) fill(grid, html`<p class="none">Every widget is off the page.</p>`);
   placePet();
@@ -183,51 +202,101 @@ function drawOff() {
 
 function swap(id, isOff) {
   off = isOff ? [...off, id] : off.filter((other) => other !== id);
-  if (id !== PET) {
-    grid.querySelector(".none")?.remove();
-    arrange.swap(whole.filter((other) => !off.includes(other)));
-    if (!isOff) begin(widgets.get(id));
-  }
+  grid.querySelector(".none")?.remove();
+  arrange.swap(whole.filter((other) => !off.includes(other)));
+  if (!isOff) begin(widgets.get(id));
   drawOff();
   sayInFoot(`${nameOf(id)} is ${isOff ? "off" : "back on"} the page.`);
-  (isOff ? foot.querySelector(`[data-back="${id}"]`) : id === PET ? foot.querySelector("[data-take]") : widgets.get(id).root)?.focus({ preventScroll: true });
+  (isOff ? foot.querySelector(`[data-back="${id}"]`) : widgets.get(id).root)?.focus({ preventScroll: true });
+}
+
+function addGroup() {
+  const names = Array.from({ length: whole.length + 1 }, (_, i) => `# New group${i ? ` ${i + 1}` : ""}`);
+  const heading = names.find((name) => !whole.includes(name));
+  arrange.swap([...shown, heading]);
+  const { root, bar } = sectionOf(heading), input = bar.querySelector("input");
+  root.scrollIntoView({ block: "center" });
+  input.focus({ preventScroll: true });
+  input.select();
+  sayInFoot("Name the group, then drag widgets into it.");
+}
+
+function nameGroup(input) {
+  const { heading } = input.closest("[data-heading]").dataset, name = headingFrom(input.value), section = sectionOf(heading);
+  const isTaken = name !== heading && whole.includes(name);
+  if (!name || name === heading || isTaken) {
+    entitle(section, heading);
+    if (isTaken) sayInFoot(`There is already a group named ${headingText(name)}.`);
+    return;
+  }
+  const { [heading]: made = heading, ...others } = renamed, now = (ids) => ids.map((id) => (id === heading ? name : id));
+  renamed = { ...others, [name]: made };
+  whole = now(whole);
+  shown = now(shown);
+  sections.delete(heading);
+  sections.set(name, section);
+  entitle(section, name);
+  arrange.label();
+  sayInFoot(`The group is now named ${headingText(name)}.`);
+}
+
+function ungroup(heading) {
+  const { ids } = groupsOf(shown).find((g) => g.heading === heading);
+  whole = whole.filter((id) => id !== heading);
+  arrange.swap(shown.filter((id) => id !== heading));
+  sayInFoot(`${headingText(heading)} is not a group any more.${ids.length ? " Its widgets are still here." : ""}`);
+  foot.querySelector("[data-group]").focus({ preventScroll: true });
 }
 
 function startArranging() {
   widgetsShown().forEach((w) => { w.closeForm?.(); turn(w, false); });
   isArranging = true;
-  const before = { ids: shown, whole, off };
-  fill(foot, html`<div class="bar"><div class="seat"><button class="take" data-take aria-label="Take ${petName} off the page"></button></div><p role="status">${isTouch.matches ? "Hold a widget, then drag it." : "Drag a widget to move it."}</p><button data-undo>Cancel</button><button class="yes" data-done>Done</button></div><div class="shelf" hidden></div>`);
+  const before = { ids: shown, whole, off, renamed };
+  fill(foot, html`<div class="bar"><p role="status">${isTouch.matches ? "Hold a widget, then drag it." : "Drag a widget to move it."}</p><button data-group>New group</button><button data-undo>Cancel</button><button class="yes" data-done>Done</button></div><div class="shelf" hidden></div>`);
   foot.classList.add("picks");
   arrange.turn(true);
+  pet.hide(true);
   drawOff();
-  pet.sit(foot.querySelector(".seat"));
   const stop = async (next) => {
     arrange.turn(false);
     isArranging = false;
     off = next.off;
-    pet.leave();
+    renamed = next.renamed;
+    pet.hide(false);
     const isSame = next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
-    const why = isSame ? null : await keep(ORDER, { base: layout, order: next.whole, off: next.off, at: Date.now() });
+    const why = isSame ? null : await keep(ORDER, { base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, at: Date.now() });
     placed = null;
     place();
     if (why) sayInFoot(why);
     foot.querySelector("[data-arrange]")?.focus({ preventScroll: true });
   };
-  foot.querySelector("[data-done]").addEventListener("click", () => stop({ ids: shown, whole, off }));
+  foot.querySelector("[data-done]").addEventListener("click", () => {
+    if (document.activeElement.matches("[data-heading] input")) nameGroup(document.activeElement);
+    void stop({ ids: shown, whole, off, renamed });
+  });
   foot.querySelector("[data-undo]").addEventListener("click", () => stop(before));
   foot.onclick = ({ target }) => {
-    if (target.closest("[data-take]")) swap(PET, true);
+    if (target.closest("[data-group]")) addGroup();
     const back = target.closest("[data-back]");
     if (back) swap(back.dataset.back, false);
   };
-  foot.onkeydown = grid.onkeydown = (e) => { if (e.key === "Escape" && isArranging) void stop(before); };
+  cancel = () => void stop(before);
   (grid.querySelector(".w") ?? foot.querySelector("[data-back]")).focus({ preventScroll: true });
 }
 grid.addEventListener("click", ({ target }) => {
   const root = isArranging && target.closest(".take") ? target.closest(".w") : null;
   const w = widgetsShown().find((one) => one.root === root);
   if (w) swap(w.id, true);
+  const gone = isArranging && target.closest("[data-ungroup]");
+  if (gone) ungroup(gone.closest("[data-heading]").dataset.heading);
+});
+grid.addEventListener("change", ({ target }) => isArranging && target.closest("[data-heading]") && nameGroup(target));
+grid.addEventListener("keydown", (e) => {
+  const input = isArranging && e.target.closest("[data-heading] input");
+  if (!input || e.isComposing || !["Enter", "Escape"].includes(e.key)) return;
+  e.stopImmediatePropagation();
+  if (e.key === "Escape") entitle(sectionOf(input.closest("[data-heading]").dataset.heading), input.closest("[data-heading]").dataset.heading);
+  input.blur();
 });
 
 let placed = null;
@@ -238,6 +307,7 @@ function place() {
   placed = now;
   off = offNow();
   whole = isGallery() ? [] : wholeOf(letter);
+  renamed = renamedNow(page.kept[ORDER]?.renamed, whole, layout);
   shown = isGallery() ? letters.map((l) => options[l].widget) : layoutOf(letter);
   grid.classList.toggle("gallery", isGallery());
   for (const w of widgetsShown()) {
@@ -255,6 +325,7 @@ function place() {
   else mount();
   if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : "Nothing is here yet. Ask for a widget."}</p>`);
   footer(letter);
+  paintLabels();
   fit();
   page.redraw();
   grid.querySelector(".new")?.scrollIntoView({ block: "center" });
@@ -275,7 +346,7 @@ function fit() {
   const most = isGallery() || across > 4 ? 6 : across > 2 ? 4 : 2;
   const isWide = wide >= WIDE;
   const columns = Math.min(most, wide < PHONE ? 2 : isWide ? 6 : 4);
-  const hasPet = !letters.length && !off.includes(PET);
+  const hasPet = !letters.length && shown.length > 0;
   grid.classList.toggle("perched", hasPet);
   const high = AROUND + (hasPet ? PERCH : 0) + (foot.hidden ? 0 : FOOT) + ROW * Math.max(2, groups.reduce((rows, g) => rows + Math.ceil(g.cells / columns), 0)) + HEADING * groups.filter((g) => g.heading !== null).length;
   grid.style.setProperty("--n", columns);

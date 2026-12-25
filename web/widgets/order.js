@@ -1,6 +1,10 @@
 const HEADING = "# ";
 export const isHeading = (id) => id.startsWith(HEADING);
 export const headingText = (id) => id.slice(HEADING.length);
+export const headingFrom = (words) => {
+  const name = [...words.replace(/\s+/g, " ").trim()].slice(0, 40).join("").trim();
+  return name && HEADING + name;
+};
 
 export function groupsOf(ids) {
   const groups = [{ heading: null, ids: [] }];
@@ -22,7 +26,7 @@ function endOfGroup(ids, heading) {
 }
 
 export function ordered(layout, saved) {
-  if (!Array.isArray(saved?.base) || !Array.isArray(saved.order)) return layout;
+  if (!Array.isArray(saved?.base) || !Array.isArray(saved.order) || saved.base.some((id) => typeof id !== "string")) return layout;
   if (only(layout, saved.base).join() !== only(saved.base, layout).join()) return layout;
   const isSameLength = layout.length === saved.base.length;
   const heir = (id) => {
@@ -34,13 +38,34 @@ export function ordered(layout, saved) {
     return heading === null ? null : heir(heading);
   };
   if (only(layout, saved.base).some((id) => !isHeading(id) && headingOver(layout, id) !== headingNow(id))) return layout;
-  const order = saved.order.filter((id) => typeof id === "string").map(heir);
-  const now = [...new Set(only(order, layout))];
-  layout.forEach((id, i) => {
-    if (now.includes(id)) return;
-    const isNewAtTheEnd = layout.slice(i).every((later) => !order.includes(later));
-    const last = isHeading(id) ? now.length : endOfGroup(now, headingOver(layout, id));
-    now.splice(isNewAtTheEnd ? last : i === 0 ? 0 : now.indexOf(layout[i - 1]) + 1, 0, id);
+  const inBase = saved.base.map(heir), nameNow = new Map();
+  const claimed = saved.order.flatMap((id) => saved.renamed?.[id] ?? []);
+  const order = saved.order.filter((id) => typeof id === "string").flatMap((id) => {
+    const made = isHeading(id) ? (saved.renamed?.[id] ?? id) : id;
+    if (isHeading(id) && (!saved.base.includes(made) || (made === id && claimed.includes(id)))) return [id];
+    const next = heir(made);
+    if (!layout.includes(next)) return [];
+    const name = next === made ? id : next;
+    nameNow.set(next, name);
+    return [name];
+  });
+  const now = [...new Set(order)];
+  const called = layout.map((id) => nameNow.get(id) ?? id);
+  const placeOf = (id, earlier, heading, isLast) => {
+    const before = earlier.filter((other) => now.includes(other)), last = before.at(-1);
+    const groupOf = (other) => (isHeading(other) ? other : headingOver(now, other));
+    if (isHeading(id) && isLast) return now.length;
+    if (isHeading(id)) return last === undefined ? 0 : endOfGroup(now, groupOf(last));
+    if (heading !== null && !now.includes(heading)) return isLast ? now.length : now.indexOf(last) + 1;
+    const mate = isLast ? undefined : before.findLast((other) => groupOf(other) === heading);
+    if (mate !== undefined) return now.indexOf(mate) + 1;
+    if (heading === null && now.length > 0 && isHeading(now[0])) return now.length;
+    return heading === null && !isLast ? 0 : endOfGroup(now, heading);
+  };
+  called.forEach((id, i) => {
+    if (now.includes(id) || (isHeading(id) && inBase.includes(id))) return;
+    const isNewAtTheEnd = called.slice(i).every((later) => !order.includes(later));
+    now.splice(placeOf(id, called.slice(0, i), headingOver(called, id), isNewAtTheEnd), 0, id);
   });
   return now;
 }
@@ -51,6 +76,10 @@ export function woven(whole, shown) {
     if (!now.includes(id)) now.splice(i === 0 ? 0 : now.indexOf(whole[i - 1]) + 1, 0, id);
   });
   return now;
+}
+
+export function renamedNow(renamed, ids, layout) {
+  return Object.fromEntries(Object.entries(renamed ?? {}).filter(([now, made]) => now !== made && ids.includes(now) && layout.includes(made)));
 }
 
 export function moved(ids, id, to) {

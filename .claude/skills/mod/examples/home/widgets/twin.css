@@ -2,5 +2,5 @@
 .front:not(.sorry){background:radial-gradient(circle at 50% 35%,#fff3e4,#f3cdb7)}
 .me{align-items:center;color:#5b2f22}.me b{font-weight:600}
 .floor{width:66px;height:9px;border-radius:50%;background:#9b5b45;opacity:.25;margin-top:101px;flex:none}
->.companion{inset:16px auto auto 37px;width:104px;height:104px;color:#5b2f22}
+>.companion{inset:16px auto auto 37px;width:104px;height:104px;--dip:0px;color:#5b2f22}
 }

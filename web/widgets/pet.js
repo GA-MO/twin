@@ -1,9 +1,16 @@
 import { character, fill } from "./kit.js";
 
-const AWAKE_MS = 20_000, GLAD_MS = 2_600, REST_MS = 1_600, FAR_PX = 160;
-const HIGH_PX = 150, LOW_PX = 30, STEPS = 24;
+const AWAKE_MS = 20_000, GLAD_MS = 2_600, JOURNEY_MS = 3_000, REST_MS = 1_600, FAR_PX = 160;
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
-const SQUASH = [{ transform: "scale(1.16,.8)" }, { transform: "scale(.96,1.05)", offset: 0.6 }, { transform: "none" }];
+const CLIP = "inset(-200% -200% var(--dip,0px) -200%)";
+const DIVE = {
+  ms: 430, wait: 0, clip: [["none", 0], ["none", 0.52], [CLIP, 0.52], [CLIP, 1]],
+  path: [[0, "none", "ease-out"], [0.24, "scale(1.13,.83)", "cubic-bezier(.2,.7,.3,1)"], [0.52, "translateY(-34%) scale(.94,1.09)", "cubic-bezier(.6,0,.9,.55)"], [1, "translateY(130%) scale(.96,1.05)"]],
+};
+const RISE = {
+  ms: 880, wait: 90, clip: [[CLIP, 0], [CLIP, 0.7], ["none", 0.7], ["none", 1]],
+  path: [[0, "translateY(130%)", "cubic-bezier(.2,.8,.3,1)"], [0.25, "translateY(16%)", "linear"], [0.44, "translateY(16%)", "ease-in-out"], [0.54, "translateY(27%) scale(1.06,.94)", "cubic-bezier(.2,.7,.3,1)"], [0.7, "translateY(-40%) scale(.92,1.11)", "cubic-bezier(.6,0,.9,.6)"], [0.84, "scale(1.16,.8)", "ease-out"], [0.93, "scale(.97,1.05)", "ease-in-out"], [1, "none"]],
+};
 
 function lookAt(x, y) {
   for (const face of document.querySelectorAll(".tw-face")) {
@@ -17,22 +24,26 @@ const lookAway = () => document.querySelectorAll(".tw-face").forEach((face) => [
 export function createPet({ rootOf }) {
   const el = document.createElement("div");
   el.className = "companion";
+  const body = el.appendChild(document.createElement("div"));
   const calls = new Map();
-  let ids = [], nest = null, jobsAt = null, jobs = [], seat = null, isOff = false;
-  let glad = null, mood = null, left = null, flight = null, awakeUntil = Date.now() + AWAKE_MS, frame = 0, rest = 0;
+  let ids = [], isHidden = false, nest = null, stage = null, jobsAt = null, jobs = [];
+  let glad = null, mood = null, move = null, awakeUntil = Date.now() + AWAKE_MS, frame = 0, rest = 0;
 
   const wear = (next) => {
     if (mood === next) return;
     mood = next;
-    fill(el, character(next === "sleep" ? "done" : next === "glad" ? "look" : next));
+    fill(body, character(next === "sleep" ? "done" : next === "glad" ? "look" : next));
+    if (next === "glad") {
+      glad.until = Date.now() + GLAD_MS;
+      setTimeout(settle, GLAD_MS + 50);
+    }
     el.classList.toggle("glad", next === "glad");
     el.classList.toggle("asleep", next === "sleep");
   };
 
   function wanted() {
-    if (seat) return { slot: seat, mood: "look" };
     const caller = [...calls].findLast(([id, call]) => call === "ask" && ids.includes(id))?.[0];
-    const home = nest ?? ids.find((id) => rootOf(id) === el.parentElement) ?? ids[0];
+    const home = nest ?? ids.find((id) => rootOf(id) === el.parentElement) ?? stage;
     if (caller) return { slot: rootOf(caller), mood: "ask" };
     if (jobs.some((job) => job.needs)) return { slot: rootOf(jobsAt ?? home), mood: "ask" };
     if (glad && glad.until > Date.now() && ids.includes(glad.id)) return { slot: rootOf(glad.id), mood: "glad" };
@@ -41,50 +52,51 @@ export function createPet({ rootOf }) {
     return { slot: rootOf(looker ?? home), mood: isBusy ? "look" : "sleep" };
   }
 
-  function fly(from, to, then) {
-    const scale = to.width / el.offsetWidth, dx = (from.left - to.left) / scale, dy = (from.top - to.top) / scale, size = from.width / to.width;
-    const far = Math.hypot(dx, dy), high = Math.min(HIGH_PX, LOW_PX + far * 0.22, Math.max(LOW_PX, Math.min(from.top, to.top) - 8));
-    const path = Array.from({ length: STEPS + 1 }, (_, i) => {
-      const t = i / STEPS, back = 1 - t;
-      return { transform: `translate(${dx * back}px,${dy * back - high * 4 * t * back}px) scale(${1 + (size - 1) * back})` };
-    });
-    el.classList.add("flying");
-    flight = el.animate(path, { duration: Math.min(760, 380 + far * 0.35), easing: "linear" });
-    flight.onfinish = () => {
-      flight = null;
-      el.classList.remove("flying");
-      el.querySelector(".tw-bob")?.animate(SQUASH, { duration: 300, easing: "ease-out" });
+  function play({ ms, wait, clip, path }, then) {
+    const timing = { duration: ms, delay: wait, fill: "both" };
+    move = [
+      el.animate(clip.map(([clipPath, offset]) => ({ clipPath, offset })), timing),
+      body.animate(path.map(([offset, transform, easing = "linear"]) => ({ offset, transform, easing })), timing),
+    ];
+    move[1].onfinish = () => {
+      stop();
       then();
     };
   }
+  function stop() {
+    move?.forEach((animation) => animation.cancel());
+    move = null;
+  }
+
+  function rise() {
+    if (!ids.length || isHidden) return lift();
+    wanted().slot.append(el);
+    wear("look");
+    play(RISE, settle);
+  }
 
   function settle() {
-    if (isOff || (!seat && !ids.length)) return lift();
+    if (!ids.length) return lift();
+    if (move) return;
+    const isStill = isCalm.matches || document.hidden;
+    if (isHidden) return el.isConnected && !isStill ? play(DIVE, lift) : lift();
     const next = wanted();
-    if (el.parentElement === next.slot) {
-      if (!flight) wear(next.mood);
-      return;
+    if (el.parentElement === next.slot) return wear(next.mood);
+    if (isStill) {
+      next.slot.append(el);
+      return wear(next.mood);
     }
-    const from = el.isConnected ? el.getBoundingClientRect() : left;
-    flight?.cancel();
-    flight = left = null;
-    el.classList.remove("flying");
-    next.slot.append(el);
-    if (!from || isCalm.matches || document.hidden) return wear(next.mood);
-    wear("look");
-    fly(from, el.getBoundingClientRect(), settle);
+    if (el.isConnected) play(DIVE, rise);
+    else rise();
   }
 
   function lift() {
-    left = el.isConnected ? el.getBoundingClientRect() : null;
-    flight?.cancel();
-    flight = null;
+    stop();
     el.remove();
   }
 
   function cheer(id) {
-    glad = { id, until: Date.now() + GLAD_MS };
-    setTimeout(settle, GLAD_MS + 50);
+    glad = { id, until: Date.now() + GLAD_MS + JOURNEY_MS };
     settle();
   }
 
@@ -109,16 +121,12 @@ export function createPet({ rootOf }) {
   setInterval(settle, 5_000);
 
   return {
-    leave() {
-      seat = null;
-      lift();
-    },
-    place(next) {
-      ({ ids, nest, jobsAt, isOff } = next);
+    hide(next) {
+      isHidden = next;
       settle();
     },
-    sit(slot) {
-      seat = slot;
+    place(next) {
+      ({ ids, nest, stage, jobsAt } = next);
       settle();
     },
     hear(now) {
