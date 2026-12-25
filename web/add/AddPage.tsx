@@ -1,19 +1,14 @@
-import { type KeyboardEvent, type SubmitEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type SubmitEvent, useEffect, useRef, useState } from "react";
 import type { Idea, ModTab } from "../../lib/web/types.ts";
 import { useGet, useNews } from "../feed.ts";
 import { Face } from "../live/Face.tsx";
 import { claudeLink, useMe } from "../me.ts";
-import { ideasText, wishText } from "../my/words.ts";
+import { examplesIn, ideasText, wishLike, wishText } from "../my/words.ts";
+import { useGoMy } from "../route.ts";
 import { Bone } from "../ui/States.tsx";
 
 const WISH_MAX = 600;
 const TWICE_MS = 2_000;
-const EXAMPLES = [
-  { picture: "gold", wish: "The gold price, and what mine is worth" },
-  { picture: "air", wish: "When the air is good enough to run" },
-  { picture: "servers", wish: "Servers I forgot to stop" },
-  { picture: "water", wish: "Glasses of water today" },
-] as const;
 const NEW = "";
 
 export function AddPage({ to }: { to: string | null }) {
@@ -24,6 +19,12 @@ export function AddPage({ to }: { to: string | null }) {
   const [said, setSaid] = useState<"sent" | "empty" | null>(null);
   const sentAt = useRef(-Infinity);
   const field = useRef<HTMLTextAreaElement>(null);
+  const told = useRef<HTMLParagraphElement>(null);
+  const goMy = useGoMy();
+  const drawn = mods.tabs.find((t) => t.draft !== null && Object.keys(t.draft.drawn).length > 0);
+  useEffect(() => {
+    told.current?.scrollIntoView({ block: "nearest" });
+  }, [said]);
   const got = useGet<Idea[]>("/api/ideas");
   useNews();
   const page = picked === NEW ? undefined : (pages.find((p) => p.name === picked) ?? pages[0]);
@@ -59,15 +60,20 @@ export function AddPage({ to }: { to: string | null }) {
       <h1 id="wish">What do you want to see?</h1>
       <p>{name} draws three widgets for it. Nothing is added until you pick one.</p>
       <form onSubmit={send}>
-        <textarea ref={field} rows={1} maxLength={WISH_MAX} value={wish} autoFocus aria-labelledby="wish" placeholder="The dollar rate, my next trip" onKeyDown={enter} onChange={(e) => {
+        <textarea ref={field} rows={1} maxLength={WISH_MAX} value={wish} autoFocus aria-labelledby="wish" placeholder={wishLike(lang)} onKeyDown={enter} onChange={(e) => {
             setWish(e.target.value);
             setSaid(null);
           }} />
         <button className="btn main">Draw it</button>
       </form>
       {said && (
-        <p className="sent" role="status">
-          {said === "empty" ? "Write what you want to see first, or press one of the pictures below." : "Claude has your words. Press send there, and the drawings show up here in a tab of their own."}
+        <p className="sent" role="status" ref={told}>
+          {said === "empty" ? "Write what you want to see first, or press one of the pictures below." : drawn ? "The drawings are here. " : "Claude has your words. Press send there, and come back: the drawings show up here by themselves."}
+          {said === "sent" && drawn && (
+            <button className="link" onClick={() => goMy(drawn.name)}>
+              See them
+            </button>
+          )}
         </p>
       )}
       {pages.length > 0 && (
@@ -97,9 +103,9 @@ export function AddPage({ to }: { to: string | null }) {
         </a>
       </section>
       <section className="examples">
-        <h2>It can look like this. Press one to put its words in the box.</h2>
+        <h2>It can look like this. Press one to put its words in the box, or ask for a whole page in a style of your own.</h2>
         <div>
-          {EXAMPLES.map(({ picture, wish: words }) => (
+          {examplesIn(lang).map(({ picture, wish: words }) => (
             <button key={picture} onClick={() => take(words)}>
               <img src={`/add/${picture}.webp`} alt="" />
               <span>{words}</span>

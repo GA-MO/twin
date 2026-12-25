@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<style>
+html{background:#f4f1ec;color:#1c1a17}
+main{min-height:100vh;display:grid;place-content:center;text-align:center;padding:8vw 6vw 120px}
+h1{font-size:clamp(40px,9vw,140px);line-height:1.05;margin:0}
+nav{position:fixed;inset:auto 0 20px;display:flex;justify-content:center;gap:8px}
+nav button{min-width:48px;height:40px;border:0;border-radius:20px;background:#1c1a1714;cursor:pointer}
+nav [aria-current=true]{background:#1c1a17;color:#fff}
+</style>
+<main></main>
+<nav aria-label="The drawings"></nav>
+<script type="module">
+import { fill, html } from "./_twin/kit.js";
+
+const drawings = {
+  a: () => html`<h1>A</h1><p>One idea</p>`,
+  b: () => html`<h1>B</h1><p>Another one</p>`,
+  c: () => html`<h1>C</h1><p>A third</p>`,
+};
+const letters = Object.keys(drawings), main = document.querySelector("main"), nav = document.querySelector("nav");
+
+const show = () => {
+  const now = letters.includes(twin.path) ? twin.path : letters[0];
+  fill(main, drawings[now]());
+  fill(nav, letters.map((l) => html`<button data-to="${l}" aria-current="${l === now}">${l.toUpperCase()}</button>`));
+};
+nav.addEventListener("click", ({ target }) => { if (target.dataset.to) twin.path = target.dataset.to; });
+twin.on(show);
+</script>
+</html>

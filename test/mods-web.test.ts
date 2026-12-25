@@ -382,6 +382,34 @@ document.querySelector("button").onclick = () => { presses++; twin.do("note.add"
     });
 }, 90_000);
 
+const key = (tab: Tab, name: string) => tab.runInside(`(() => { const e = new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true }); (document.activeElement ?? document.body).dispatchEvent(e); return e.defaultPrevented; })()`);
+
+inBrowser("with a keyboard alone: a page that opens can be scrolled at once and presses nothing by itself, and Edit lets Tab through and takes what is outlined", async () => {
+  page("long", `{ title: "Long", can: ["note.add"] }`, `<!doctype html><p style="height:3000px">Long</p><button id="one">First</button><button id="two">Second</button><script>twin.do("note.add", { title: "by itself" }).then((o) => (window.said = o));</script>`);
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/notes`);
+    expect(await tab.until(`document.querySelector(".nav a[href='/my/long']") !== null`)).toBe(true);
+    await tab.run(`(() => { const a = document.querySelector(".nav a[href='/my/long']"); a.focus(); a.click(); })()`);
+    expect(await tab.until("window.said !== undefined", true)).toBe(true);
+    expect(await tab.runInside("window.said")).toEqual({ state: "failed", why: "It needs a press on the page." });
+    expect(await tab.until(`document.activeElement?.tagName === "IFRAME"`)).toBe(true);
+    expect(await tab.runInside(`twin.do("note.add", { title: "after it got the focus" })`)).toEqual({ state: "failed", why: "It needs a press on the page." });
+
+    await tab.press(600, 500);
+    await tab.run(`window.opened = []; ${BROWSER === "firefox"} || navigation.addEventListener("navigate", (e) => { opened.push(e.destination.url); e.preventDefault(); })`);
+    await tab.run(`[...document.querySelectorAll(".edit")].at(-1).click()`);
+    expect(await tab.until(`document.querySelector(".bar-line.point") !== null`)).toBe(true);
+    await Bun.sleep(300);
+    expect(await key(tab, "Tab")).toBe(false);
+    expect(await key(tab, "a")).toBe(true);
+    await tab.runInside(`(() => { const two = document.querySelector("#two"); two.focus(); if (!document.hasFocus()) two.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); })()`);
+    expect(await tab.until(`getComputedStyle(document.querySelector("twin-point")).display === "block"`, true)).toBe(true);
+    await key(tab, "Enter");
+    expect(await tab.until("opened.length === 1")).toBe(true);
+    expect(new URL(String(await tab.run("opened[0]"))).searchParams.get("q")).toContain(`I pointed at "Second" (button#two`);
+  });
+}, 60_000);
+
 inBrowser("taking a picture of a page never sends Claude to search, and leaves its source as it was", async () => {
   page("reader", `{ title: "Reader", sources: { news: { ask: "News about tea", shape: z.object({ items: z.array(z.object({ url: z.url(), date: z.iso.date() })) }) } } }`);
   const code = join(f.repo, "profile/pages/reader/page.ts");
@@ -427,6 +455,7 @@ inBrowser("a draft is picked, taken back and thrown away on the web page itself,
     };
     await tab.go(`${web.url}/my/draft-shelf`);
     expect(await says("Press A or B to see it on the page.")).toBe(true);
+    expect(await tab.until("true", true)).toBe(true);
     expect(await tab.runInside(`fetch("/api/mod/draft", { method: "POST" }).then(() => "reached", () => "refused")`)).toBe("refused");
     await tab.go(`${web.url}/my/draft-shelf/b`);
     await press("Use B");
@@ -487,8 +516,10 @@ inBrowser("a draft left open says where it stands, and goes to the page once the
     expect(await bar("Nothing is drawn yet. The drawings show up here by themselves.")).toBe(true);
     expect(await tab.until(`document.body.innerText.includes("The drawings show up here.")`, true)).toBe(true);
     for (const id of ["tea", "cake", "pie"]) widget(id, `export const isDrawing = true;\n${draw(id)}`);
-    layout(["new"], `{ a: { widget: "tea", says: "ถ้วยชา" }, b: { widget: "cake", says: "A slice" }, c: { widget: "pie", says: "A pie" } }`);
-    expect(await bar("Press A, B or C to see it on the page.")).toBe(true);
+    layout(["new"], `{ a: { widget: "tea", says: "ถ้วยชา" }, b: { widget: "cake", says: "A slice" }, c: { layout: ["pie", "cake"], says: "Both" } }`);
+    expect(await bar("Drawings to pick from.")).toBe(true);
+    await tab.go(`${web.url}/my/draft-nook/c`);
+    expect(await tab.until(`document.querySelector(".draft-bar a.main")?.textContent === "Pick C"`, false, 15_000)).toBe(true);
     await tab.go(`${web.url}/my/draft-nook/a`);
     expect(await tab.until(`document.querySelector(".draft-bar a.main")?.textContent === "Pick A"`, false, 15_000)).toBe(true);
     const words = new URL(String(await tab.run(`document.querySelector(".draft-bar a.main").href`))).searchParams.get("q");
@@ -524,7 +555,7 @@ inBrowser("a page with many widgets keeps them large enough to read, and scrolls
       await tab.resize({ width, height: 800 });
       await tab.go(`${web.url}/my/many`);
       expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 24`, true, 15_000)).toBe(true);
-      const [wide, below, beside] = z.array(z.number()).parse(await tab.runInside(`(() => { const d = document.documentElement; return [document.querySelector(".turn").getBoundingClientRect().width, d.scrollHeight - innerHeight, d.scrollWidth - d.clientWidth]; })()`));
+      const [wide, below, beside] = z.array(z.number()).parse(await tab.runInside(`(() => { const d = document.documentElement; return [document.querySelector(".tw-turn").getBoundingClientRect().width, d.scrollHeight - innerHeight, d.scrollWidth - d.clientWidth]; })()`));
       expect([width, (wide ?? 0) >= 320, (below ?? 0) > 400, beside]).toEqual([width, true, true, 0]);
     }
   });
@@ -595,6 +626,7 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await tab.go(`${web.url}/my/grouped`);
     expect(await isReady()).toBe(true);
     expect(await now()).toBe("Work one two <b>Home</b> three");
+    await tab.press(640, 790);
     await arrange(tab);
     await tab.runInside(`(() => { const w = document.querySelector(".w-two"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
     expect(await now()).toBe("Work one <b>Home</b> two three");
@@ -610,7 +642,7 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     const name = (was: string, words: string) => tab.runInside(`(() => { const i = [...document.querySelectorAll(".heading input")].find((e) => e.value === ${JSON.stringify(was)}); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     const said = () => tab.runInside(`document.querySelector(".dock [role=status]").textContent`);
     await arrange(tab);
-    await tab.runInside(`document.querySelector(".group .w .take").click()`);
+    await tab.runInside(`document.querySelector(".group .w .tw-take").click()`);
     await click("Done");
     const isDone = () => tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false"`);
     expect(await isDone()).toBe(true);
@@ -669,7 +701,7 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     await tab.go(`${web.url}/my/stock`);
     expect(await tab.until(`document.querySelector(".kg")?.textContent === "2.4"`, true, 15_000)).toBe(true);
     const type = (words: string) => tab.runInside(`document.execCommand("insertText", false, ${JSON.stringify(words)})`);
-    const done = () => tab.runInside(`document.querySelector(".form .done").click()`);
+    const done = () => tab.runInside(`document.querySelector(".tw-form .tw-done").click()`);
     expect(await tab.until(`getComputedStyle(document.querySelector(".my .cover")).display === "none"`)).toBe(true);
     await Bun.sleep(300);
     await tab.press(WIDE.width / 2, WIDE.height / 2);
@@ -677,20 +709,27 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     await type("60");
     expect(await tab.runInside(`document.activeElement.value`)).toBe("60");
     await done();
-    expect(await tab.until(`document.querySelector(".form [role=status]").textContent === "Kilos: 0 or more, up to 50"`, true)).toBe(true);
+    expect(await tab.until(`document.querySelector(".tw-form [role=status]").textContent === "Kilos: 0 or more, up to 50"`, true)).toBe(true);
     await tab.runInside(`document.activeElement.select()`);
     await type("0");
     await done();
-    expect(await tab.until(`document.querySelector(".kg").textContent === "0" && document.querySelector(".w-beans .name").textContent === "✓ Beans"`, true)).toBe(true);
+    expect(await tab.until(`document.querySelector(".kg").textContent === "0" && document.querySelector(".w-beans .tw-name").textContent === "✓ Beans"`, true)).toBe(true);
     expect(await tab.runInside(`document.querySelector(".w-beans .front").inert`)).toBe(true);
-    expect(await tab.until(`!document.querySelector(".w-beans .front").inert && !document.querySelector(".form")`, true)).toBe(true);
+    expect(await tab.until(`!document.querySelector(".w-beans .front").inert && !document.querySelector(".tw-form")`, true)).toBe(true);
+    if (process.platform !== "win32") {
+      chmodSync(join(f.repo, "profile/pages/stock/store"), 0o555);
+      expect(await tab.runInside(`import("./_twin/kit.js").then((kit) => kit.keep("left", 7))`)).toContain("could not be saved");
+      expect(await tab.until(`document.querySelector(".dock.alone [role=status]")?.textContent.includes("could not be saved")`, true)).toBe(true);
+      expect(await tab.until(`document.querySelector(".kg").textContent === "0"`, true)).toBe(true);
+      chmodSync(join(f.repo, "profile/pages/stock/store"), 0o755);
+    }
     writeFileSync(beans, "none");
     f.twin(["sync", "stock.beans"]);
-    expect(await tab.until(`document.querySelector(".w-beans .name.tw-old")?.textContent === "⚠ Not updated: line 1 has no weight"`, true, 15_000)).toBe(true);
+    expect(await tab.until(`document.querySelector(".w-beans .tw-name.tw-old")?.textContent === "⚠ Not updated: line 1 has no weight"`, true, 15_000)).toBe(true);
     expect(await tab.runInside(`document.querySelector(".kg").textContent`)).toBe("0");
     writeFileSync(beans, "3");
     f.twin(["sync", "stock.beans"]);
-    expect(await tab.until(`document.querySelector(".w-beans .name").textContent === "Beans"`, true, 15_000)).toBe(true);
+    expect(await tab.until(`document.querySelector(".w-beans .tw-name").textContent === "Beans"`, true, 15_000)).toBe(true);
   });
 }, 90_000);
 
@@ -705,14 +744,14 @@ inBrowser("the names of widgets and groups can be read on any background, and a 
   const seen: [string, string][] = [
     ["", LIGHT],
     ["body{background:#07080c}", LIGHT],
-    ["html{background:linear-gradient(160deg,#101935,#2b0f3f)}.name{color:#223}", LIGHT],
+    ["html{background:linear-gradient(160deg,#101935,#2b0f3f)}.tw-name{color:#223}", LIGHT],
     ["body::before{content:'';position:fixed;inset:0;z-index:-1;background:oklch(20% .05 280)}", LIGHT],
     ["body{background:#fff}", DARK],
-    ["body{background:#fff}.name{color:#fff}", DARK],
-    ["body{background:#fff}.name{color:#a01050}", "rgb(160, 16, 80)"],
+    ["body{background:#fff}.tw-name{color:#fff}", DARK],
+    ["body{background:#fff}.tw-name{color:#a01050}", "rgb(160, 16, 80)"],
     ["body{background:url(sky.webp)}", LIGHT],
-    ["body{background:url(sky.webp)}.name{color:#223}", "rgb(34, 34, 51)"],
-    [".name{color:#223}", LIGHT],
+    ["body{background:url(sky.webp)}.tw-name{color:#223}", "rgb(34, 34, 51)"],
+    [".tw-name{color:#223}", LIGHT],
     ["html{background:#fff}body{background:#101020}", LIGHT],
   ];
   f.write(`${at}sky.webp`, "");
@@ -721,7 +760,7 @@ inBrowser("the names of widgets and groups can be read on any background, and a 
       f.write(`${at}page.css`, css);
       await tab.go(`${web.url}/my/shade`);
       expect(await tab.until(`!!document.querySelector(".heading h2")`, true, 15_000)).toBe(true);
-      const colours = await tab.runInside(`[".name", ".heading h2", ".front p"].map((pick) => getComputedStyle(document.querySelector(pick)).color)`);
+      const colours = await tab.runInside(`[".tw-name", ".heading h2", ".front p"].map((pick) => getComputedStyle(document.querySelector(pick)).color)`);
       expect([css, colours]).toEqual([css, [colour, colour, DARK]]);
     }
   });
@@ -764,8 +803,8 @@ inBrowser("a widget is taken off the page and put back, and the character goes w
 
     await arrange(tab);
     expect(await tab.until(`!document.querySelector(".companion")`, true)).toBe(true);
-    await press(".w-cake .take");
-    await press(".w-bell .take");
+    await press(".w-cake .tw-take");
+    await press(".w-bell .tw-take");
     expect(await shown()).toBe("tea");
     await press(`[data-back="bell"]`);
     expect(await shown()).toBe("tea bell");
@@ -775,14 +814,14 @@ inBrowser("a widget is taken off the page and put back, and the character goes w
     expect(await tab.runInside(`[...document.querySelectorAll(".w")].some((w) => w.querySelector(".front").inert || w.hasAttribute("tabindex"))`)).toBe(false);
 
     await arrange(tab);
-    await press(".w-cake .take");
+    await press(".w-cake .tw-take");
     await press("[data-done]");
     expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
     await open();
     expect(await shown()).toBe("tea bell");
     expect(await tab.runInside(`document.querySelector(".cup").textContent`)).toBe("5");
     await arrange(tab);
-    for (const id of ["tea", "bell"]) await press(`.w-${id} .take`);
+    for (const id of ["tea", "bell"]) await press(`.w-${id} .tw-take`);
     expect(await tab.runInside(`document.querySelector(".none").textContent`)).toContain("Every widget is off the page");
     for (const id of ["bell", "cake", "tea"]) await press(`[data-back="${id}"]`);
     expect(await shown()).toBe("tea cake bell");
@@ -795,7 +834,7 @@ inBrowser("a widget is taken off the page and put back, and the character goes w
     await open();
     expect(await isAt(".w-tea")).toBe(true);
     expect(await tab.until(`document.querySelector(".companion img").getBoundingClientRect().width < 80`, true)).toBe(true);
-    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="tray"></div><div class="off"></div><div class="take"></div><div class="heading"></div><div class="mini"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e)).map((s) => s.display + " " + s.position); })()`)).toEqual(Array(5).fill("block static"));
+    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="tray"></div><div class="off"></div><div class="turn"></div><div class="box"></div><div class="back"></div><div class="form"></div><div class="done"></div><div class="name"></div><div class="take"></div><div class="heading"></div><div class="mini"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e)).map((s) => s.display + " " + s.position); })()`)).toEqual(Array(11).fill("block static"));
   });
 }, 60_000);
 

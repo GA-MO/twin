@@ -7,7 +7,7 @@ A page of widgets holds only what is the owner's. The grid, the turning, the for
 | `layout.js` | `layout`, the names in order, and `options`, the ones to choose from in a draft |
 | `widgets/<name>.js` and `widgets/<name>.css` | one widget; both files must be there |
 | `page.ts` | the sources, `uses` and `can` |
-| `page.css` | the background of the page, on `html` or `body`, and `.name{color:…}`. Without the colour, or with one that cannot be read there, twin picks white or dark by the background |
+| `page.css` | the background of the page, on `html` or `body`, and `.tw-name{color:…}` for the names under the widgets (`font-size` there makes them larger, 12px without it). Without the colour, or with one that cannot be read there, twin picks white or dark by the background |
 
 There is no `index.html`: with a `layout.js`, twin makes it. A page that has an `index.html` of its own is drawn by that file alone. It can still use `_twin/kit.js`, or show the grid somewhere in it with `<main id="grid"></main>`, `<footer id="foot"></footer>`, `_twin/base.css` and `<script type="module" src="_twin/shell.js"></script>`. To read what the kit does, open `web/widgets/kit.js`. Never copy those files into a page.
 
@@ -55,6 +55,7 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `export const isNest = true` makes the widget the place where the character rests; leave room for it and place it with `>.companion{…}` in the CSS (`home` `twin`).
 - `start(w)`, when there is one, runs once, when the widget is first on the page, for `twin.when`.
 - Name each source a widget shows in its own `.js`, not only in a helper file: the owner can take a widget off the page, and a source that no widget on the page names is not looked up.
+- For words and numbers: `count`, `short`, `signed`, `some`, `list`, `clock`, `hourText`, `dayOf`, `dayText`, `daysUntil`, `daysSince`, `ago`.
 - The kit's own words ("Done", "3 min", "Could not look") are in the owner's language.
 - `about: { says, reads, looks, hears, keeps, does }`, when there is one, is on the back of the widget.
 - The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `bg` (fills the widget), `col`, `split`, `end`, `mt` (pushed down), `right`, `grow` (may get narrower than its words), `num`, `sub`, `strong`, `mid`, `white`, `clip1`, `clip2` and `clip3` (cut after that many lines), `pill`, `round`. Classes that start with `tw-` are twin's, and so are `w`, `front`, `sorry` and `companion`; any other name is yours. Leave the `position` of `.front` as it is.

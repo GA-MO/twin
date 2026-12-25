@@ -49,7 +49,7 @@ export function frameStyle(tokens: string, isLight: boolean): string {
   const fonts = FONTS.map(([family, weight, file, range]) => `@font-face{font-family:"Twin ${family}";font-weight:${weight};font-display:swap;${range}src:url(fonts/${file}.woff2)}`);
   return `${fonts.join("\n")}
 :root{${own.join(";")};--twin-font:"Twin Geist","Twin PlexThai",system-ui,sans-serif}
-:where(:root){color-scheme:${isLight ? "light" : "dark"};background:var(--twin-ink);color:var(--twin-fore);font:400 14px/1.5 var(--twin-font);-webkit-font-smoothing:antialiased}
+:where(:root){color-scheme:${isLight ? "light" : "dark"};${isLight ? "background:var(--twin-ink);" : ""}color:var(--twin-fore);font:400 14px/1.5 var(--twin-font);-webkit-font-smoothing:antialiased}
 :where(body){margin:0}
 :where(button,input,textarea,select){font:inherit;color:inherit}`;
 }

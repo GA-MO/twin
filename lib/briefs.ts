@@ -176,7 +176,7 @@ const DESIGN_REF = /https?:\/\/[^\s,;()<>]+|(?:^|[\s(=])(~?\/[^\s,;()]+|[A-Za-z]
 const DESIGN_WORDS = /หน้าแบบ(?!เดียว)|ภาพจำลอง|ภาพแบบ(?!เต็ม|เดียว)|(?<!ข้อมูล\s?)\bmock(?:-?ups?\b|s?\b(?!\s+[a-z]))|(?:ใน|ตาม)ภาพนิ่ง|ภาพนิ่งที่.{0,12}อนุมัติ|\bapproved stills?\b|\b(?:in|from|per) the stills?\b(?!\s+[a-z])/i;
 const SCRATCH = /^(?:\/private)?\/(?:tmp|var\/folders)\/|\/\.claude\/worktrees\/|\/\.twin-scratch\//;
 const OWN_SCRATCH = /^\.twin-scratch(?:\/|$)/;
-const isScratch = (ref: string) => (isAbsolute(ref) && inside(ROOT, ref) ? OWN_SCRATCH.test(relative(ROOT, ref)) : SCRATCH.test(ref.replaceAll("\\", "/")));
+const isScratch = (ref: string) => (isAbsolute(ref) && inside(ROOT, ref) ? OWN_SCRATCH.test(relative(ROOT, ref).replaceAll("\\", "/")) : SCRATCH.test(ref.replaceAll("\\", "/")));
 const MUST_POINT: readonly string[] = ["ui-redo", "ui-figma"];
 
 let rootDirs: Set<string> | null = null;

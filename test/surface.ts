@@ -27,7 +27,7 @@ export type Surface = z.infer<typeof Surface>;
 const shapeOf = (schema: z.ZodType, io: "input" | "output") => z.json().parse(JSON.parse(JSON.stringify(z.toJSONSchema(schema, { io, unrepresentable: "any" }))));
 const named = (kind: string, all: Record<string, z.ZodType>, io: "input" | "output") => Object.entries(all).map(([name, schema]) => [`${kind} ${name}`, shapeOf(schema, io)] as const);
 
-export const READY = ["back", "bg", "clip1", "clip2", "clip3", "col", "end", "form", "front", "grow", "in", "mid", "mt", "name", "num", "pill", "right", "round", "sorry", "split", "strong", "sub", "white"];
+export const READY = ["bg", "clip1", "clip2", "clip3", "col", "end", "front", "grow", "in", "mid", "mt", "num", "pill", "right", "round", "sorry", "split", "strong", "sub", "tw-name", "white"];
 const WIDGETS = join(import.meta.dir, "../web/widgets");
 const TWINS = "tw-";
 const plainClasses = (css: string) => [...new Set([...css.matchAll(/([^{}]*)\{/g)].flatMap(([, selector = ""]) => (selector.includes("@") ? [] : [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name = ""]) => name))))].filter((name) => !name.startsWith(TWINS)).sort();

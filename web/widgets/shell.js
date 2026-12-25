@@ -30,8 +30,8 @@ async function load(id) {
   if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: Object.hasOwn(CELLS, module.value.size) ? module.value.size : "s", draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
   root.className = `w ${w.size} w-${id}`;
   root.setAttribute("aria-label", w.title);
-  fill(root, html`<div class="turn"><div class="box front wait"></div>${w.about && html`<div class="box back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${name}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="name"></button>` : html`<p class="name"></p>`}<button class="take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
-  [w.front, w.back, w.name] = [".front", ".back", ".name"].map((pick) => root.querySelector(pick));
+  fill(root, html`<div class="tw-turn"><div class="tw-box front wait"></div>${w.about && html`<div class="tw-box tw-back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${name}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="tw-name"></button>` : html`<p class="tw-name"></p>`}<button class="tw-take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
+  [w.front, w.back, w.name] = [".front", ".tw-back", ".tw-name"].map((pick) => root.querySelector(pick));
   w.name.textContent = w.title;
   if (w.about) w.name.addEventListener("click", () => turn(w, !root.classList.contains("turned")));
   widgets.set(id, w);
@@ -135,6 +135,7 @@ function mount() {
     root.classList.toggle("empty", !ids.length);
     const [up, down] = bar?.querySelectorAll("button") ?? [];
     if (up) up.disabled = heading === headed[0].heading;
+    if (up) up.title = up.disabled && groups[0].heading === null ? "Widgets in no group stay on top. Put them in a group to move this one above them." : "";
     if (down) down.disabled = heading === headed.at(-1).heading;
     return root;
   }));
@@ -150,8 +151,10 @@ function footer(letter) {
   foot.hidden = !letters.length && !behind.length;
   foot.classList.toggle("picks", letters.length > 0);
   if (letters.length) {
+    const held = foot.contains(document.activeElement) ? document.activeElement.dataset.letter : null;
     fill(foot, html`<nav class="pick">${isGallery() ? "" : html`<button data-letter="all">All</button>`}${letters.map((l) => html`<button data-letter="${l}" aria-current="${l === letter}">${l.toUpperCase()}</button>`)}</nav><p>${letter ? options[letter].says : ""}</p>`);
     foot.querySelectorAll("[data-letter]").forEach((b) => b.addEventListener("click", () => { twin.path = b.dataset.letter; place(); }));
+    if (held) foot.querySelector(`[data-letter="${held}"]`)?.focus({ preventScroll: true });
   } else if (!foot.hidden) {
     const every = (key) => [...new Set(behind.flatMap((w) => namesIn(w, key)))];
     fill(foot, html`<button class="flip" data-turn aria-pressed="false">See what each one uses</button><p role="status"></p>`);
@@ -321,7 +324,7 @@ document.addEventListener("arrange", ({ detail: { isOn } }) => {
   else finish();
 });
 grid.addEventListener("click", ({ target }) => {
-  const root = isArranging && target.closest(".take") ? target.closest(".w") : null;
+  const root = isArranging && target.closest(".tw-take") ? target.closest(".w") : null;
   const w = widgetsShown().find((one) => one.root === root);
   if (w) takeOff(w.id);
   const gone = isArranging && target.closest("[data-ungroup]");
@@ -335,6 +338,8 @@ grid.addEventListener("keydown", (e) => {
   if (e.key === "Escape") entitle(sectionOf(input.closest("[data-heading]").dataset.heading), input.closest("[data-heading]").dataset.heading);
   input.blur();
 });
+
+document.addEventListener("tw-unsaved", ({ detail }) => dock.say(detail));
 
 let placed = null;
 function place() {
@@ -367,7 +372,8 @@ function place() {
   paintLabels();
   fit();
   page.redraw();
-  grid.querySelector(".new")?.scrollIntoView({ block: "center" });
+  const fresh = grid.querySelector(".new");
+  fresh?.scrollIntoView({ block: fresh.getBoundingClientRect().height > innerHeight - 160 ? "start" : "center" });
 }
 
 const ACROSS = { 2: 410, 4: 834, 6: 1_280 };

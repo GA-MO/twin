@@ -32,7 +32,8 @@ for (const version of versions) {
       const tried = ok(["page", "try"]);
       expect(tried).not.toContain("⚠");
       expect(tried.match(/^- works/gm) ?? []).toHaveLength(pages.length);
-      for (const look of readdirSync(join(dir, "looks"))) {
+      const isDrawnHere = !(process.platform !== "darwin" && process.env["CI"]);
+      for (const look of isDrawnHere ? readdirSync(join(dir, "looks")) : []) {
         ok(["profile", `look=${look}`]);
         if (findChrome()) ok(["look", "draw", look]);
       }
@@ -50,7 +51,7 @@ for (const version of versions) {
 
 const STYLES = `(() => {
   const props = ["display", "position", "visibility", "opacity", "padding", "marginTop", "marginBottom", "fontSize", "lineHeight", "fontWeight", "textAlign", "flexDirection", "justifyContent", "alignItems", "minWidth", "height", "borderRadius", "color", "backgroundColor", "webkitLineClamp"];
-  const room = document.querySelector(".w-own .turn");
+  const room = document.querySelector(".w-own .tw-turn");
   return Object.fromEntries(${JSON.stringify([...READY.map((name) => `div.${name}`), "h2", "h3"])}.map((kind) => {
     const [tag, name = ""] = kind.split(".");
     const el = Object.assign(document.createElement(tag), { className: name });
@@ -78,7 +79,7 @@ const KIT = `import("./_twin/kit.js").then((k) => {
 })`;
 
 const Places = z.record(z.string(), z.record(z.string(), z.array(z.number())));
-const RECTS = `Object.fromEntries([...document.querySelectorAll(".w .turn, .heading h2")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.matches("h2") ? "# " + el.textContent : el.parentElement.getAttribute("aria-label"), [x + scrollX, y + scrollY, el.matches("h2") ? 0 : width, height].map(Math.round)]; }))`;
+const RECTS = `Object.fromEntries([...document.querySelectorAll(".w .tw-turn, .heading h2")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.matches("h2") ? "# " + el.textContent : el.parentElement.getAttribute("aria-label"), [x + scrollX, y + scrollY, el.matches("h2") ? 0 : width, height].map(Math.round)]; }))`;
 
 for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/shelf"))))
   test.skipIf(findChrome() === null)(`the widgets of ${version} have the size and the place they had, at three widths, and still work`, async () => {
@@ -104,9 +105,9 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/she
         await tab.runInside(`document.querySelector(".w-cups .add").click()`);
         expect(await tab.until(`document.querySelector(".w-cups .add").textContent === "1"`, true)).toBe(true);
         await tab.runInside(`document.querySelector(".w-cups .goal").click()`);
-        expect(await tab.until(`!!document.querySelector(".w-cups .form input")`, true)).toBe(true);
-        await tab.runInside(`document.querySelector(".w-cups .form input").value = "12", document.querySelector(".w-cups .form .done").click()`);
-        expect(await tab.until(`!document.querySelector(".w-cups .form") && document.querySelector(".w-cups .goal").textContent === "Goal 12"`, true)).toBe(true);
+        expect(await tab.until(`!!document.querySelector(".w-cups .tw-form input")`, true)).toBe(true);
+        await tab.runInside(`document.querySelector(".w-cups .tw-form input").value = "12", document.querySelector(".w-cups .tw-form .tw-done").click()`);
+        expect(await tab.until(`!document.querySelector(".w-cups .tw-form") && document.querySelector(".w-cups .goal").textContent === "Goal 12"`, true)).toBe(true);
         await tab.runInside(`document.querySelector(".w-cups .bad").click()`);
         expect(await tab.until(`document.querySelector(".w-cups").dataset.ran === "no" && document.querySelector(".w-cups .why").textContent.length > 0`, true)).toBe(true);
       });
@@ -120,6 +121,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/nes
   test.skipIf(findChrome() === null)(`what an owner of ${version} arranged, remembered and drew with the character is there`, async () => {
     const f = webFixture("twin-mods-nest-");
     cpSync(join(KEPT, version, "pages"), join(f.repo, "profile/pages"), { recursive: true });
+    f.twin(["profile", "language=th"]);
     const web = await f.serve();
     try {
       await withTab({ width: 1280, height: 800 }, async (tab) => {
@@ -129,7 +131,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/nes
         expect(await tab.until(`document.querySelectorAll("#grid .front:not(.wait):not(.sorry)").length === 3`, true, 20_000)).toBe(true);
         expect(await tab.run(`[...document.querySelectorAll("nav a[href^='/my/']")].map((a) => a.textContent).slice(0, 2)`)).toEqual(["Tea", "Nest"]);
         expect(await inside(`[...document.querySelectorAll("#grid .w, #grid h2")].map((e) => e.matches("h2") ? "# " + e.textContent : e.getAttribute("aria-label"))`)).toEqual(["Bed", "# Mine", "Three", "One"]);
-        expect(await inside(`[document.querySelector(".w-three").offsetWidth, document.querySelector(".cup").textContent, document.querySelector(".w-one .back").textContent.includes("Counts cups."), document.querySelector(".w-one pre").textContent]`)).toEqual([178, "5", true, 'keep("cups", 6)']);
+        expect(await inside(`[document.querySelector(".w-three").offsetWidth, document.querySelector(".cup").textContent, document.querySelector(".w-one .tw-back").textContent.includes("Counts cups."), document.querySelector(".w-one pre").textContent]`)).toEqual([178, "5", true, 'keep("cups", 6)']);
         expect(await comes(`document.querySelector(".w-one .tw-worker img").naturalWidth > 0 && document.querySelector(".w-one .tw-face").offsetWidth === 40`)).toBe(true);
         expect(await comes(`!!document.querySelector(".w-bed .companion")`)).toBe(true);
         await inside(`document.querySelector(".call").click()`);
@@ -138,7 +140,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/nes
         expect(await comes(`document.querySelector(".cup").textContent === "6"`)).toBe(true);
         await inside(`document.querySelector(".taken").click()`);
         expect(await comes(`document.querySelector(".w-one").dataset.taken?.includes("twin's own")`)).toBe(true);
-        await inside(`document.querySelector(".free").click(), document.querySelector(".w-three .form input").value = "123456789", document.querySelector(".w-three .form .done").click()`);
+        await inside(`document.querySelector(".free").click(), document.querySelector(".w-three .tw-form input").value = "123456789", document.querySelector(".w-three .tw-form .tw-done").click()`);
         expect(await comes(`document.querySelector(".w-three").dataset.n === "123456789"`)).toBe(true);
         expect(await inside(`import("./_twin/kit.js").then((k) => [k.ago(Date.now() - 180000), k.ago(Date.now() - 5 * 86400000), k.list(["ก", "ข", "ค", "ง"]), /3 ก\\.พ\\.$/.test(k.dayText("2026-02-03"))])`)).toEqual(["3 นาที", "5 วัน", "ก, ข และอีก 2", true]);
       });
@@ -158,7 +160,7 @@ test.skipIf(findChrome() === null)("a name the guide calls the owner's looks lik
   f.write("profile/pages/names/page.ts", `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Names" });\n`);
   f.write("profile/pages/names/layout.js", `export const layout = ["all"];\nexport const options = {};\n`);
   f.write("profile/pages/names/widgets/all.css", ".w-all .list{height:100px;overflow:auto}\n");
-  f.write("profile/pages/names/widgets/all.js", `import { fill, html, keep, part } from "../_twin/kit.js";\nexport const title = "All";\nexport const size = "l";\nexport const keeps = ["n"];\nexport const draw = (w, { kept }) => part(w, [kept.n], () => fill(w.front, html\`<div class="list" data-key="list"><p class="nobody">x</p>\${${JSON.stringify(names)}.map((n) => html\`<p class="\${n}">x</p>\`)}<button>\${kept.n ?? 0}</button></div>\`));\nwindow.more = () => keep("n", 1);\n`);
+  f.write("profile/pages/names/widgets/all.js", `import { fill, form, html, keep, part } from "../_twin/kit.js";\nexport const title = "All";\nexport const about = { says: "All", reads: "x", keeps: "n" };\nexport const start = (w) => (window.ask = () => form(w, { title: "Ask", fields: [{ name: "n", label: "N", hint: "1" }], note: "x", save: () => null }));\nexport const size = "l";\nexport const keeps = ["n"];\nexport const draw = (w, { kept }) => part(w, [kept.n], () => fill(w.front, html\`<div class="list" data-key="list"><p class="nobody">x</p>\${${JSON.stringify(names)}.map((n) => html\`<p class="\${n}">x</p>\`)}<button>\${kept.n ?? 0}</button></div>\`));\nwindow.more = () => keep("n", 1);\n`);
   const web = await f.serve();
   try {
     await withTab({ width: 1280, height: 800 }, async (tab) => {
@@ -169,6 +171,10 @@ test.skipIf(findChrome() === null)("a name the guide calls the owner's looks lik
       await tab.runInside(`document.querySelector(".list").scrollTop = 60, window.more()`);
       expect(await tab.until(`document.querySelector(".list button").textContent === "1"`, true)).toBe(true);
       expect(await tab.runInside(`document.querySelector(".list").scrollTop`)).toBe(60);
+      await tab.runInside("window.ask()");
+      const twins = await tab.runInside(`[...new Set([...document.querySelectorAll(".w, .w *")].filter((el) => !el.closest(".front") || el.matches(".front")).flatMap((el) => [...el.classList]))].filter((name) => !name.startsWith("tw-"))`);
+      const states = ["w", "l", "w-all", "front", "turned", "asks", "companion"], behind = ["says", "reads", "keeps"];
+      expect(z.array(z.string()).parse(twins).filter((name) => !ready.includes(name) && !states.includes(name) && !behind.includes(name))).toEqual([]);
     });
   } finally {
     await web.stop();

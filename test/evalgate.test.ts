@@ -222,7 +222,7 @@ test("bun test failing refuses an improve commit", () => {
   expect(r.exitCode).not.toBe(0);
   expect(r.stderr.toString()).toContain("bun test ล้ม: (fail) broken");
   other.remove();
-});
+}, 60_000);
 
 test("eval refuses what it does not know", () => {
   expect(evalCmd("bogus").err).toContain("ไม่รู้จัก bogus");

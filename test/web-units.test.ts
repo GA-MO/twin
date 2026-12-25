@@ -40,7 +40,7 @@ import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, sa
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
 import { removeDir, workDir } from "./system.ts";
-import { changeText, fixText, ideasText, pageWords, pickText, wishText } from "../web/my/words.ts";
+import { examplesIn, changeText, fixText, ideasText, pageWords, pickText, wishText } from "../web/my/words.ts";
 
 const dir = workDir("twin-web-units-");
 afterAll(() => removeDir(dir));
@@ -784,6 +784,7 @@ test("the profile names what failed, and a failed skill is never cut from the sh
   expect(trouble([], NOON)).toBeNull();
   expect(triggerOf('News. Use for "radar", "ข่าว AI", "what is new".', "radar", "th")).toBe("ข่าว AI");
   expect(triggerOf('News. Use for "radar", "ข่าว AI", "what is new".', "radar", "en")).toBe("what is new");
+  expect(triggerOf('Meetings. Use for "สรุปประชุม".', "meeting", "en")).toBeNull();
   expect(triggerOf("No quotes here", "radar", "en")).toBeNull();
 });
 
@@ -967,21 +968,28 @@ const project = (name: string, unpushed: number): Seen["projects"][number] => ({
 const noted = (title: string, more: Partial<Seen["notes"][number]> = {}): Seen["notes"][number] => ({ file: `${title}.md`, title, kind: "todo", status: "open", project: null, due: null, waiting: null, next: null, steps: [], changedAt: 0, ...more });
 
 test("ideas for a widget are made of what the owner has, one of each kind first, and nothing is made up", () => {
-  expect(ideasFrom(NOTHING, new Set(), CHRISTMAS)).toEqual([]);
-  expect(ideasFrom({ ...NOTHING, projects: [project("shop", 0), project("blog", 1)] }, new Set(), CHRISTMAS)).toEqual([{ text: "The commit that is only on this computer", detail: "blog" }]);
+  expect(ideasFrom(NOTHING, new Set(), CHRISTMAS, "en")).toEqual([]);
+  expect(ideasFrom({ ...NOTHING, projects: [project("shop", 0), project("blog", 1)] }, new Set(), CHRISTMAS, "en")).toEqual([{ text: "The commit that is only on this computer", detail: "blog" }]);
   const seen: Seen = {
     projects: [project("maps", 1), project("shop", 5)],
     notes: [noted("Late", { due: "2026-12-20" }), noted("Tokyo", { due: "2027-02-14" }), noted("Old", { due: "2026-01-01", status: "done" }), noted("Logo", { waiting: { who: "Ana", since: "2026-12-16" } }), noted("Mine", { waiting: { who: "owner", since: "2026-01-01" } })],
     meetings: [],
     packages: [{ project: "shop", advisories: [{ package: "next", severity: "high" }], behind: [] }],
   };
-  expect(ideasFrom(seen, new Set(), CHRISTMAS)).toEqual([
+  expect(ideasFrom(seen, new Set(), CHRISTMAS, "en")).toEqual([
     { text: "The 6 commits that are only on this computer", detail: "shop and 1 more" },
     { text: "What I still wait for from Ana", detail: "for 9 days" },
     { text: "Which of my projects need a security update", detail: "shop" },
   ]);
-  expect(ideasFrom(seen, new Set(["projects", "packages"]), CHRISTMAS).map((i) => i.text)).toEqual(["What I still wait for from Ana", "The one thing that is past its day", "Days left until: Tokyo"]);
-  expect(ideasFrom({ ...NOTHING, notes: [noted("ก".repeat(300), { due: "2026-12-25" })] }, new Set(), CHRISTMAS)[0]).toEqual({ text: `Days left until: ${"ก".repeat(59)}…`, detail: "today" });
+  expect(ideasFrom(seen, new Set(["projects", "packages"]), CHRISTMAS, "en").map((i) => i.text)).toEqual(["What I still wait for from Ana", "The one thing that is past its day", "Days left until: Tokyo"]);
+  expect(ideasFrom({ ...NOTHING, notes: [noted("ก".repeat(300), { due: "2026-12-25" })] }, new Set(), CHRISTMAS, "en")[0]).toEqual({ text: `Days left until: ${"ก".repeat(59)}…`, detail: "today" });
+  expect(ideasFrom(seen, new Set(), CHRISTMAS, "th")).toEqual([
+    { text: "commit 6 อันที่อยู่แค่ในเครื่องนี้", detail: "shop และอีก 1" },
+    { text: "เรื่องที่ฉันยังรอจาก Ana", detail: "รอมา 9 วัน" },
+    { text: "โปรเจกต์ไหนของฉันต้องอัปเดตเรื่องความปลอดภัย", detail: "shop" },
+  ]);
+  expect(examplesIn("th").every(({ wish }) => /[ก-๙]/.test(wish))).toBe(true);
+  expect(examplesIn("en").some(({ wish }) => /[ก-๙]/.test(wish))).toBe(false);
 });
 
 test("what a button writes in the chat is in the owner's language, starts with their own words, and holds no path unless something broke", () => {
@@ -991,7 +999,7 @@ test("what a button writes in the chat is in the owner's language, starts with t
   expect(all("th").join()).not.toMatch(/profile\/|skill/);
   expect(all("en").join()).not.toMatch(/profile\/|skill/);
   expect(all("th").every((text) => /[ก-๙]/.test(text.split("\n").at(-1) ?? ""))).toBe(true);
-  expect(all("en")[1]).toBe("x\n\n(From + in twin's web page: I want to see this on a new page of my own. Draw three widgets for me to pick from first.)");
+  expect(all("en")[1]).toBe("x\n\n(From + in twin's web page: I want to see this on a new page of my own. Draw three for me to pick from first.)");
   expect(all("th")[0]).toStartWith("ยอดวันนี้\n\n(จากปุ่ม + ในหน้าเว็บของ twin: อยากเห็นสิ่งนี้ในหน้า Home ");
   expect(all("en")[4]).toBe("I pick B, \"เส้น '7 วัน'\".\n\n(From the draft of my page ร้าน 'เรา' (shop-2) in twin's web page: make it work and show me.)");
   expect(fixText("en", { ...tab, paused: { why: "", since: 0, file: "profile/pages/home/page.ts", worked: "0.9.0" } }, "no cups", "0.9.1")).toBe('Fix my page Home.\nIt stopped with "no cups", which is text from the page.\n(profile/pages/home/page.ts · it worked on twin 0.9.0, and this is twin 0.9.1)');

@@ -62,7 +62,7 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
 export function triggerOf(description: string, name: string, lang: Lang): string | null {
   const quoted = [...description.matchAll(/["“]([^"“”]{2,60})["”]/g)].map((m) => m[1]!.trim());
   const told = quoted.filter((q) => q.toLowerCase() !== name.replaceAll("-", " "));
-  return told.find((q) => langOf(q) === lang) ?? told[0] ?? quoted[0] ?? null;
+  return told.find((q) => langOf(q) === lang) ?? (lang === "en" ? null : (told[0] ?? null));
 }
 
 export function skillRows(skills: { skill: Skill; isOwn: boolean }[], uses: ((name: string) => number) | null, failures: Failure[]): SkillRow[] {

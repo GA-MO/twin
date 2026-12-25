@@ -11,17 +11,27 @@ import type { Trial } from "./web/mods.ts";
 const Spot = z.tuple([z.number(), z.number()]);
 const OUT = join(ROOT, "state/pages");
 const PORT = 4760;
-const WIDTHS = [375, 768, 1280];
 const HEIGHT = 800;
+const SIZES = [375, 768, 1280].map((width) => ({ width, height: HEIGHT }));
+const BIG = { width: 1920, height: 1080 };
+const MORE = 40;
 const TALLEST = 3_200;
 const BAR = 60;
 const SETTLE_MS = 900;
 const LOAD_MS = 12_000;
 const DRAWN = `document.querySelector(".my .cover.gone") !== null || document.querySelector(".my > .state") !== null`;
 
-async function withPages<T>(trial: Trial, work: (url: string) => Promise<T>): Promise<T> {
+const AT = /^at:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/;
+function timeIn(words: string[]): { at: number | null; name: string; rest: string[] } {
+  const found = words.map((w) => AT.exec(w)?.[1]).find((t) => t !== undefined);
+  const at = found === undefined ? null : new Date(found).getTime();
+  if (at !== null && Number.isNaN(at)) throw new Error(tr(`เวลา ${found} ไม่มีจริง`, `there is no time ${found}`));
+  return { at, name: found === undefined ? "" : `at-${found.replace(/[-:]/g, "")}`, rest: words.filter((w) => !AT.test(w)) };
+}
+
+async function withPages<T>(trial: Trial, work: (url: string) => Promise<T>, at: number | null = null): Promise<T> {
   const { serveWeb } = await import("./web/serve.ts");
-  const web = await serveWeb(PORT + (trial === "empty" ? 1 : 0), false, null, trial);
+  const web = await serveWeb(PORT + (at !== null ? 2 : trial === "empty" ? 1 : 0), false, null, trial, at);
   const url = "already" in web ? web.already : web.url;
   try {
     return await work(url);
@@ -42,32 +52,41 @@ async function open(tab: Tab, url: string, at: string): Promise<string | null> {
   return typeof said === "string" ? said : isDrawn ? null : tr("โหลดไม่จบ", "it never finished loading");
 }
 
-export async function lookAtPage(name: string, places: string[] = []): Promise<string[]> {
+export async function lookAtPage(name: string, given: string[] = []): Promise<string[]> {
+  const { at, name: when, rest: places } = timeIn(given);
   await refreshPages();
   const { pages, paused } = readPages();
   const stopped = paused.find((p) => p.name === name);
   if (stopped) throw new Error(`${stopped.title}: ${stopped.why}`);
   if (!pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name}`, `there is no page ${name}`));
   const hasDrawings = (pages.find((p) => p.name === name)?.manifest.widgets?.drawings.length ?? 0) > 0;
+  const hasGrid = pages.find((p) => p.name === name)?.manifest.widgets !== null;
   mkdirSync(OUT, { recursive: true });
   const lines: string[] = [];
-  for (const kind of places.length ? (["now"] as const) : (["now", "empty"] as const))
+  for (const kind of places.length || at !== null ? (["now"] as const) : (["now", "empty"] as const))
     await withPages(kind, (url) =>
       withTab({ width: 1280, height: HEIGHT }, async (tab) => {
-        for (const place of places.length ? places : [""]) for (const width of hasDrawings ? [1280] : WIDTHS) {
-          await tab.resize({ width, height: HEIGHT });
+        for (const place of places.length ? places : [""]) for (const { width, height } of hasDrawings ? [{ width: 1280, height: HEIGHT }] : kind === "empty" ? SIZES : [...SIZES, BIG]) {
+          await tab.resize({ width, height });
           const wrong = await open(tab, url, place ? `${name}/${place}` : name);
-          const file = join(OUT, `${[name, place || kind, width].join("-")}.png`);
-          if (width < 1280) {
+          const file = join(OUT, `${[name, place || (when ? "" : kind), when, width].filter(Boolean).join("-")}.png`);
+          if (width < 1280 && hasGrid) {
             const high = Number(await tab.runInside("document.documentElement.scrollHeight").catch(() => 0));
             await tab.resize({ width, height: Math.min(TALLEST, Math.max(HEIGHT, high + 2 * BAR)) });
             await Bun.sleep(SETTLE_MS);
           }
           await tab.picture(file);
+          const isLong = !hasGrid && Number(await tab.runInside("document.documentElement.scrollHeight - innerHeight").catch(() => 0)) > MORE;
+          if (isLong) {
+            await tab.runInside("scrollTo(0, document.documentElement.scrollHeight)");
+            await Bun.sleep(SETTLE_MS);
+            await tab.picture(file.replace(".png", "-end.png"));
+          }
           const over = Number(await tab.runInside("document.documentElement.scrollWidth - innerWidth").catch(() => 0));
-          lines.push([shown(file), wrong && `⚠ ${wrong}`, over > 0 && `⚠ ${tr(`กว้างเกินจอ ${over}px`, `${over}px wider than the screen`)}`].filter(Boolean).join(" · "));
+          lines.push([shown(file), isLong && tr("และส่วนท้ายใน -end.png", "and its end in -end.png"), wrong && `⚠ ${wrong}`, over > 0 && `⚠ ${tr(`กว้างเกินจอ ${over}px`, `${over}px wider than the screen`)}`].filter(Boolean).join(" · "));
         }
       }),
+      at,
     );
   return lines;
 }
@@ -75,7 +94,8 @@ export async function lookAtPage(name: string, places: string[] = []): Promise<s
 const SAID = `[...document.querySelectorAll("dialog[open] h2, .notices .bar-line span, .problem span")].map((e) => e.textContent.trim()).filter(Boolean).join(" · ")`;
 const PRESSED_MS = 1_200;
 
-export async function pressPage(name: string, picks: string[]): Promise<string[]> {
+export async function pressPage(name: string, given: string[]): Promise<string[]> {
+  const { at, rest: picks } = timeIn(given);
   await refreshPages();
   if (!readPages().pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name} หรือหน้านั้นหยุดอยู่`, `there is no page ${name}, or it is paused`));
   mkdirSync(OUT, { recursive: true });
@@ -85,6 +105,14 @@ export async function pressPage(name: string, picks: string[]): Promise<string[]
       if (wrong) throw new Error(wrong);
       const lines: string[] = [];
       for (const [i, pick] of picks.entries()) {
+        const typed = /^(type|key):(.+)$/s.exec(pick);
+        if (typed) {
+          const [, how = "", what = ""] = typed;
+          await tab.runInside(how === "type" ? `document.execCommand("insertText", false, ${JSON.stringify(what)})` : `(() => { for (const type of ["keydown", "keyup"]) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key: ${JSON.stringify(what)}, bubbles: true, cancelable: true })); })()`);
+          lines.push(pick);
+          await Bun.sleep(PRESSED_MS);
+          continue;
+        }
         const spot = Spot.nullable().parse(await tab.runInside(`(() => { const el = document.querySelector(${JSON.stringify(pick)}); if (!el) return null; el.scrollIntoView({ block: "center" }); const { x, y, width, height } = el.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`));
         if (!spot) throw new Error(tr(`ไม่มี ${pick} ในหน้า`, `there is no ${pick} on the page`));
         const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
@@ -97,6 +125,7 @@ export async function pressPage(name: string, picks: string[]): Promise<string[]
       }
       return lines;
     }),
+    at,
   );
 }
 

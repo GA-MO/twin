@@ -50,16 +50,23 @@ export function createPointing(post: (message: FromFrame) => void): (isOn: boole
     },
     true,
   );
+  const pick = (el: Element) => {
+    const place = placeOf(el);
+    post({ twin: "picked", words: place ? wordsOf(el).slice(0, 1_000) : "", place });
+  };
   const act = (e: Event) => {
-    if (e instanceof KeyboardEvent && e.type === "keydown" && e.key === "Escape") post({ twin: "unpointed" });
+    if (e instanceof KeyboardEvent && e.type === "keydown") {
+      const el = document.activeElement;
+      if (e.key === "Escape") post({ twin: "unpointed" });
+      else if ((e.key === "Enter" || e.key === " ") && el && el !== document.body) pick(el);
+    }
     if (!(e instanceof PointerEvent)) return;
     if (e.type === "pointerdown") downAt = { x: e.clientX, y: e.clientY };
     if (e.type !== "pointerup" || !downAt || Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > STILL_PX) return;
     const el = under(e);
     if (!el) return;
     if (e.pointerType === "touch" && el !== outlined) return outline(el);
-    const place = placeOf(el);
-    post({ twin: "picked", words: place ? wordsOf(el).slice(0, 1_000) : "", place });
+    pick(el);
   };
   for (const type of SWALLOWED)
     addEventListener(
@@ -67,11 +74,12 @@ export function createPointing(post: (message: FromFrame) => void): (isOn: boole
       (e) => {
         if (!isOn) return;
         e.stopImmediatePropagation();
-        if (!KEEPS_SCROLLING.has(type)) e.preventDefault();
+        if (!KEEPS_SCROLLING.has(type) && !(e instanceof KeyboardEvent && e.key === "Tab")) e.preventDefault();
         act(e);
       },
       { capture: true, passive: false },
     );
+  addEventListener("focusin", () => isOn && outline(document.activeElement), true);
   addEventListener("scroll", () => isOn && draw(), { capture: true, passive: true });
   addEventListener("resize", () => isOn && draw());
 

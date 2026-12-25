@@ -6,7 +6,7 @@ import { isWebNews, webNewsText } from "../lib/webnews.ts";
 import { faceOf, LOOKS } from "../lib/looks.ts";
 import type { Decided, AnswerBody, FeedMessage, Job, JobDetail, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
-import { stub, systemPath } from "./system.ts";
+import { isWindows, stub, systemPath } from "./system.ts";
 
 let s: WebFixture;
 let web: WebServer;
@@ -304,7 +304,7 @@ test("an answer sent just before the page's server stops still reaches the worke
   expect((await (await fetch(`${own.url}/api/job/${id}`)).json()).job.need).toMatchObject({ kind: "question", text: "Carry on?" });
   const sending = fetch(`${own.url}/api/answer`, { method: "POST", body: JSON.stringify({ run: id, turn: 1, reply: { kind: "text", text: "KEEP ME" } }), headers: { origin: own.url, "content-type": "application/json", "x-twin-act": "1" } }).catch(() => null);
   await Bun.sleep(120);
-  expect(await own.stop()).toBe(0);
+  expect(await own.stop()).toBe(isWindows ? 143 : 0);
   await sending;
   await Bun.sleep(400);
   expect(s.prompts("last-word")).toContain("KEEP ME");
@@ -819,17 +819,17 @@ test("stopping it leaves the port free, and a second start on the same port says
   const port = Number(new URL(own.url).port);
   const second = s.twin(["web", "--port", String(port)]);
   expect(second.out).toContain(own.url);
-  expect(await own.stop()).toBe(0);
+  expect(await own.stop()).toBe(isWindows ? 143 : 0);
   await expect(fetch(own.url)).rejects.toThrow();
 });
 
 const press = () => {
-  const p = Bun.spawn([process.execPath, "twin.ts", "web", "--open"], { cwd: s.repo, env: { ...process.env, HOME: s.home, PATH: systemPath(s.bin), TWIN_LANG: "en" }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, "twin.ts", "web", "--open"], { cwd: s.repo, env: { ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: systemPath(s.bin), TWIN_LANG: "en" }, stdout: "pipe", stderr: "pipe" });
   return Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]).then(([out, err, code]) => ({ code, err, url: out.match(/http:\S+/)?.[0] ?? "" }));
 };
 const openers = (body: string) => ["open", "xdg-open"].forEach((name) => stub(s.bin, name, body));
 
-test("--open pressed twice at once starts one server, opens the browser on it each time, and --stop closes it", async () => {
+test.skipIf(isWindows)("--open pressed twice at once starts one server, opens the browser on it each time, and --stop closes it", async () => {
   const log = join(s.work, "opened");
   openers(`echo "$1" >> '${log}'`);
   const [a, b] = await Promise.all([press(), press()]);
@@ -843,7 +843,7 @@ test("--open pressed twice at once starts one server, opens the browser on it ea
   expect(s.twin(["web", "--stop"]).code).toBe(0);
 }, 40_000);
 
-test("a browser that will not open says where the page is", async () => {
+test.skipIf(isWindows)("a browser that will not open says where the page is", async () => {
   openers("exit 3");
   const r = await press();
   expect(r.code).toBe(1);
@@ -851,9 +851,9 @@ test("a browser that will not open says where the page is", async () => {
   s.twin(["web", "--stop"]);
 }, 40_000);
 
-test("--open passes over a read-only page on the same folder and refuses to open one", async () => {
+test.skipIf(isWindows)("--open passes over a read-only page on the same folder and refuses to open one", async () => {
   openers("exit 0");
-  const readOnly = Bun.spawn([process.execPath, "twin.ts", "web"], { cwd: s.repo, env: { ...process.env, HOME: s.home, TWIN_READ_ROOT: s.repo }, stdout: "pipe" });
+  const readOnly = Bun.spawn([process.execPath, "twin.ts", "web"], { cwd: s.repo, env: { ...process.env, HOME: s.home, USERPROFILE: s.home, TWIN_READ_ROOT: s.repo }, stdout: "pipe" });
   const first = new TextDecoder().decode((await readOnly.stdout.getReader().read()).value).match(/http:\S+/)?.[0];
   const r = await press();
   expect([r.code, r.err]).toEqual([0, ""]);

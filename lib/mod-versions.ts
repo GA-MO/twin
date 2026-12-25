@@ -122,7 +122,8 @@ export async function modLog(given: string): Promise<string> {
     return all;
   }, []);
   const lines = states.map(({ version: v, names }, i) => [whenOf(v.at), shortHash(v.hash), ...names, changeWords(v.files, states[i - 1]?.version.files), ...(i === states.length - 1 && v.sign === now ? [tr("ที่ใช้อยู่ตอนนี้", "in use now")] : [])].join(" · "));
-  if (states.at(-1)?.version.sign !== now) lines.push(tr("ที่ใช้อยู่ตอนนี้ยังไม่ได้เก็บเป็นรุ่น: รอบสำรองรายชั่วโมงจะเก็บให้", "what is in use now is not kept as a version yet: the hourly backup will keep it"));
+  if (now === "") lines.push(tr("ตอนนี้ถูกลบอยู่: mod restore เอากลับมาได้ พร้อมสิ่งที่จำไว้", "it is deleted now: mod restore brings it back, with what it remembered"));
+  else if (states.at(-1)?.version.sign !== now) lines.push(tr("ที่ใช้อยู่ตอนนี้ยังไม่ได้เก็บเป็นรุ่น: รอบสำรองรายชั่วโมงจะเก็บให้", "what is in use now is not kept as a version yet: the hourly backup will keep it"));
   return [mod.label, ...lines.reverse()].join("\n");
 }
 

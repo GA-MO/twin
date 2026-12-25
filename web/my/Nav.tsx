@@ -30,7 +30,7 @@ function Link({ item, children }: { item: Item; children?: ReactNode }) {
   );
 }
 
-function useFits(count: number, titles: string): [React.RefObject<HTMLElement | null>, number] {
+function useFits(count: number, titles: string, here: number): [React.RefObject<HTMLElement | null>, number] {
   const nav = useRef<HTMLElement>(null);
   const [fits, setFits] = useState(count);
   const isPhone = useIsPhone();
@@ -42,14 +42,14 @@ function useFits(count: number, titles: string): [React.RefObject<HTMLElement | 
       const room = el.clientWidth - PLUS_WIDTH;
       const sums = widths.map((_, i) => widths.slice(0, i + 1).reduce((a, b) => a + b, 0));
       const isAll = (sums.at(-1) ?? 0) <= room;
-      setFits(isAll ? count : sums.filter((s) => s + MORE_WIDTH <= room).length);
+      setFits(isAll ? count : sums.filter((s, i) => s + (here > i ? Math.max(MORE_WIDTH, widths[here] ?? 0) : MORE_WIDTH) <= room).length);
     };
     measure();
     const watcher = new ResizeObserver(measure);
     watcher.observe(el);
     void document.fonts.ready.then(measure);
     return () => watcher.disconnect();
-  }, [count, titles, isPhone]);
+  }, [count, titles, isPhone, here]);
   if (count <= PAGES.length) return [nav, count];
   return [nav, isPhone ? PHONE_FITS : fits];
 }
@@ -63,7 +63,7 @@ export function Nav({ place }: { place: Place }) {
     ...PAGES.map((p): Item => ({ key: p, href: `/${p}`, title: TITLES[p], isHere: "page" in place && place.page === p, isPaused: false, open: () => go(p) })),
     ...tabs.map((t): Item => ({ key: `my:${t.name}`, href: myPath(t.name), title: t.title, isHere: "my" in place && place.my === t.name, isPaused: t.paused !== null, open: () => goMy(t.name) })),
   ];
-  const [nav, fits] = useFits(items.length, items.map((i) => i.title).join("\n"));
+  const [nav, fits] = useFits(items.length, items.map((i) => i.title).join("\n"), items.findIndex((i) => i.isHere));
   const rest = items.slice(fits);
 
   const isPhone = useIsPhone();
@@ -84,10 +84,10 @@ export function Nav({ place }: { place: Place }) {
       {rest.length > 0 && (
         <>
           <button className={rest.some((i) => i.isHere) || (isPhone && isAdding) ? "here" : undefined} popoverTarget={MENU} onClick={(e) => pin(e.currentTarget)}>
-            More
+            <span>{rest.find((i) => i.isHere)?.title ?? "More"}</span>
             {rest.some((i) => i.isPaused) && <i aria-label="something is paused" />}
           </button>
-          <div id={MENU} ref={menu} popover="auto" className="more-tabs" onClick={() => menu.current?.hidePopover()}>
+          <div id={MENU} ref={menu} popover="auto" className="more-tabs" onClick={() => menu.current?.hidePopover()} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && e.relatedTarget && menu.current?.hidePopover()}>
             {rest.map((i) => (
               <Link key={i.key} item={i} />
             ))}

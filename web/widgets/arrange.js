@@ -16,6 +16,10 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     }));
     lowest = Math.max(0, document.documentElement.scrollHeight - innerHeight);
   };
+  const reveal = (id) => {
+    const { top, height } = slots.get(id), over = top - EDGE_PX / 2, under = top + height + EDGE_PX / 2 - dock.top();
+    if (scrollY > over || scrollY < under) scrollTo(scrollX, scrollY > over ? over : Math.min(over, under));
+  };
   const widgetsNow = () => idsNow().filter((id) => !isHeading(id));
   const firstPlace = () => (isHeading(idsNow()[0]) ? 1 : 0);
   const scaleOf = (el) => el.getBoundingClientRect().width / el.offsetWidth;
@@ -112,7 +116,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (waiting) clearTimeout(waiting.timer);
     waiting = null;
     if (!held) return;
-    const { el, frame, id, isOver } = held, rect = el.querySelector(".turn").getBoundingClientRect();
+    const { el, frame, id, isOver } = held, rect = el.querySelector(".tw-turn").getBoundingClientRect();
     cancelAnimationFrame(frame);
     const from = el.style.translate;
     el.style.translate = "";
@@ -124,7 +128,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (from && !isCalm.matches) el.animate([{ translate: from }, { translate: "0 0" }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
   }
 
-  const idAt = (e) => (e.target.closest(".take") ? undefined : widgetsNow().find((id) => rootOf(id).contains(e.target)));
+  const idAt = (e) => (e.target.closest(".tw-take") ? undefined : widgetsNow().find((id) => rootOf(id).contains(e.target)));
   const place = (id) => {
     const heading = headingOver(idsNow(), id), { ids } = groupsOf(idsNow()).find((g) => g.ids.includes(id));
     return `${titleOf(id) || "Widget"}, ${ids.indexOf(id) + 1} of ${ids.length}${heading === null ? "" : ` in ${headingText(heading)}`}`;
@@ -164,7 +168,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     reorder(moved(ids, id, to));
     label();
     say(place(id));
-    rootOf(id).scrollIntoView({ block: "nearest" });
+    reveal(id);
   });
 
   grid.addEventListener("click", (e) => {
@@ -180,7 +184,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
 
   const dress = (id, isOn) => {
     const el = rootOf(id);
-    for (const part of el.querySelectorAll(".front, .name")) part.inert = isOn;
+    for (const part of el.querySelectorAll(".front, .tw-name")) part.inert = isOn;
     if (isOn) el.tabIndex = 0;
     else el.removeAttribute("tabindex");
     el.setAttribute("aria-label", isOn ? place(id) : titleOf(id));

@@ -7,7 +7,7 @@ import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, L
 import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_PENDING, VERIFY_PID, verdictLines, type StoredVerdict, type Verdict } from "./verify.ts";
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
-import { notify, shell } from "./os.ts";
+import { commandOf, notify, shell, stopGroup, stopWithChildren } from "./os.ts";
 import { approvedLine, CHECK_END, TASK_NONE, TASK_OPEN } from "./marks.ts";
 import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, VERIFY_SKILL } from "./steps.ts";
 import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
@@ -1068,11 +1068,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
 
 async function stopTurn(view: RunView): Promise<void> {
   if (view.status !== "running") return;
-  const pid = Number(readFileSync(join(turnDir(view.id, view.turn), "pid"), "utf8"));
-  await $`pkill -P ${pid}`.quiet().nothrow();
-  try {
-    process.kill(pid);
-  } catch {}
+  await stopWithChildren(Number(readFileSync(join(turnDir(view.id, view.turn), "pid"), "utf8")));
 }
 
 export async function waitProbe(id: string, ms: number): Promise<{ view: RunView; timedOut: boolean }> {
@@ -1088,14 +1084,7 @@ export async function discardProbe(id: string): Promise<void> {
   if (!view.probe) throw new Error(`${id} is not a doctor probe`);
   const pidFile = join(turnDir(id, view.turn), "pid");
   const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-  const ours = Number.isInteger(pid) && pid > 1 && Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]).stdout.toString().includes(view.worktree);
-  if (ours) {
-    try {
-      process.kill(-pid, "SIGTERM");
-    } catch {
-      await stopTurn({ ...view, status: "running" });
-    }
-  }
+  if (Number.isInteger(pid) && pid > 1 && commandOf(pid).includes(view.worktree)) await stopGroup(pid);
   rmSync(runDir(id), { recursive: true, force: true });
   rmSync(join(HOME, ".claude/tasks", view.session), { recursive: true, force: true });
 }

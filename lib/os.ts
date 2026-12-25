@@ -13,6 +13,28 @@ export function shell(): string {
   return beside;
 }
 
+export const commandOf = (pid: number): string =>
+  Bun.spawnSync(process.platform === "win32" ? ["powershell", "-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`] : ["ps", "-ww", "-o", "command=", "-p", String(pid)]).stdout.toString();
+
+const stopTreeOnWindows = (pid: number) => Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" });
+
+export async function stopWithChildren(pid: number): Promise<void> {
+  if (process.platform === "win32") return void stopTreeOnWindows(pid);
+  await $`pkill -P ${pid}`.quiet().nothrow();
+  try {
+    process.kill(pid);
+  } catch {}
+}
+
+export async function stopGroup(pid: number): Promise<void> {
+  if (process.platform === "win32") return void stopTreeOnWindows(pid);
+  try {
+    process.kill(-pid, "SIGTERM");
+  } catch {
+    await stopWithChildren(pid);
+  }
+}
+
 export async function notify(title: string, text: string) {
   const clean = (s: string) => s.replaceAll('"', "'");
   if (process.platform === "darwin") await $`osascript -e ${`display notification "${clean(text)}" with title "${clean(title)}"`}`.quiet().nothrow();

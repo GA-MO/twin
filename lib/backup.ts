@@ -146,7 +146,7 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
       if (isWatched && mode === "160000" && had.some((path) => path.startsWith(`${file}/`))) throw new Error(tr(`${file} กลายเป็น git repo ซ้อนอยู่ข้างใน จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ลบโฟลเดอร์ .git ในนั้นออก`, `${file} has become a git repo of its own, so nothing was synced and the other computers keep theirs · delete the .git folder inside it`));
       const spelled = parent.has(file) ? file : spell(file);
       const path = OWN.includes(file) ? ownPath(file, m) : spelled !== file && isPresent(spelled) ? spelled : file;
-      tree.set(path, { mode: process.platform === "win32" ? (isLink(join(ROOT, file)) ? LINK : (parent.get(path)?.mode ?? mode)) : mode, blob });
+      tree.set(path, { mode: process.platform === "win32" ? modeOnWindows(file, mode, blob, parent.get(path)) : mode, blob });
     }
   }
   for (const [path, { over, ...e }] of Object.entries(m.unwritable)) if ((tree.get(path)?.blob ?? null) === over) tree.set(path, e);
@@ -155,6 +155,10 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
 
 const LINK = "120000";
 const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+function modeOnWindows(file: string, mode: string, blob: string, was: Entry | undefined): string {
+  if (isLink(join(ROOT, file))) return LINK;
+  return was && (was.mode !== LINK || was.blob === blob) ? was.mode : mode;
+}
 
 const READERS = 8;
 let reading = 0;

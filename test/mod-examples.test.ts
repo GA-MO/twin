@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { findChrome } from "../lib/chrome.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
 
 const SKILL = join(import.meta.dir, "../.claude/skills/mod");
@@ -191,3 +192,19 @@ test("a look that finds one new thing keeps the ones found before, once each, un
   expect(kept.map((i) => [i.url, i.title])).toEqual([["c", ""], ["a", "new words"]]);
   expect(remembered([], [], "2026-12-25", 90)).toEqual([]);
 });
+
+test("a whole page starts with room for three drawings and its own name, and what the owner put in stays, which is said", () =>
+  inSandbox((s, ok) => {
+    ok("page", "draft", "my-weddings", "whole");
+    const at = (file: string) => join(s.repo, "profile/pages", file);
+    expect(existsSync(at("draft-my-weddings/layout.js"))).toBe(false);
+    expect(readFileSync(at("draft-my-weddings/page.ts"), "utf8")).toContain('title: "My weddings"');
+    if (findChrome()) expect(ok("page", "press", "draft-my-weddings", "[data-to=b]", "key:Tab")).toContain("draft-my-weddings-press-1.png");
+    expect(ok("page", "keep", "my-weddings")).toContain("with a tab of its own");
+    s.write("profile/pages/my-weddings/store/list.json", "5");
+    ok("page", "draft", "my-weddings");
+    s.write("profile/pages/draft-my-weddings/store/list.json", "9");
+    s.write("profile/pages/draft-my-weddings/index.html", "<!doctype html><h1>New</h1>");
+    expect(ok("page", "keep", "my-weddings", "index.html")).toContain("memory that was not taken: store/list.json");
+    expect(readFileSync(at("my-weddings/store/list.json"), "utf8")).toBe("5");
+  }), 120_000);

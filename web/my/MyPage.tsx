@@ -15,6 +15,7 @@ import { changeText, fixText } from "./words.ts";
 
 const SLOW_MS = 10_000;
 const UNHEARD_MS = 1_500;
+const UNPRESSED_MS = 250;
 const WHY_MAX = 500;
 const GATHER_MS = 500;
 const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
@@ -143,6 +144,8 @@ function useStore(page: string, answer: (id: number, outcome: Outcome) => void):
 export type Pointing = { isOn: boolean; end(): void };
 export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void };
 
+const isUnclaimed = () => document.activeElement === null || document.activeElement === document.body || document.activeElement.closest(".nav") !== null;
+
 function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onUnready(): void }) {
   const { mods, folder, lang } = useMe();
   const go = useGo();
@@ -168,6 +171,7 @@ function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: M
   const change = (picked: { words: string; place: string } | null) => {
     endPointing();
     location.href = claudeLink(folder, changeText(lang, tab, pointedAt(picked)));
+    sayBar({ text: "Claude has your words. Write what you want there, and press send." });
   };
   const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
   const wrong = ({ why, where, isFatal, isLost = false }: FrameError) => {
@@ -262,6 +266,18 @@ function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: M
       clearTimeout(t);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    const take = () => {
+      if (!isUnclaimed()) return clearInterval(t);
+      if (navigator.userActivation.isActive) return;
+      clearInterval(t);
+      frame.current?.focus({ preventScroll: true });
+    };
+    const t = setInterval(take, UNPRESSED_MS);
+    return () => clearInterval(t);
+  }, [isLoaded]);
 
   useEffect(() => {
     if (events !== null) return;
@@ -408,8 +424,8 @@ function Missing({ name }: { name: string }) {
   return (
     <main className="my">
       <div className="state">
-        <h2>There is no page named {name}.</h2>
-        <p>Its folder is gone, or it was given another name.</p>
+        <h2>This page is not here any more.</h2>
+        <p>It was deleted, or given another name. Say so in the chat, and your twin can bring it back.</p>
       </div>
     </main>
   );

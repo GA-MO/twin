@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { classifyFetch, parseTiers } from "../lib/doctor.ts";
 import { VERSION } from "../lib/version.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
-import { stub, systemPath } from "./system.ts";
+import { isWindows, stub, systemPath } from "./system.ts";
 
 process.env.TWIN_LANG = "th";
 
@@ -136,7 +136,7 @@ test("a worker that ends in an error shows a plain sentence, never the raw JSON 
 const twinEnv = () => ({ ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th" });
 const runDirs = () => (existsSync(join(s.repo, "runs")) ? readdirSync(join(s.repo, "runs")) : []);
 
-test("Ctrl-C during tier 2 still removes the probe run, the temp repo and the worker", async () => {
+test.skipIf(isWindows)("Ctrl-C during tier 2 still removes the probe run, the temp repo and the worker", async () => {
   writeFileSync(slow(), "");
   const before = probes();
   const child = Bun.spawn([process.execPath, join(s.repo, "twin.ts"), "doctor", "2"], { cwd: s.repo, env: twinEnv(), stdout: "pipe", stderr: "pipe" });

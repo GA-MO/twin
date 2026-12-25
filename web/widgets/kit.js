@@ -29,7 +29,11 @@ export const ago = (ms) => {
 };
 
 export { page };
-export const keep = async (key, value) => (key.startsWith("twin.") ? `Keys that start with twin. are twin's own, so pick another name for ${key}.` : save(key, value));
+export const keep = async (key, value) => {
+  const why = key.startsWith("twin.") ? `Keys that start with twin. are twin's own, so pick another name for ${key}.` : await save(key, value);
+  if (why) document.dispatchEvent(new CustomEvent("tw-unsaved", { detail: why }));
+  return why;
+};
 export const did = (kind, text, open = null) => document.dispatchEvent(new CustomEvent("did", { detail: { kind, text, open } }));
 
 export async function run(w, action, input) {
@@ -80,9 +84,9 @@ const TURN_MS = 520;
 export function form(w, { title, fields, note, save }) {
   const opener = document.activeElement;
   const back = document.createElement("div");
-  back.className = "box back form in col";
-  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt foot"><p class="sub" role="status">${note}</p><button class="done">${inLang("Done", "เสร็จ")}</button></div>`);
-  w.root.querySelector(".turn").append(back);
+  back.className = "tw-box tw-back tw-form in col";
+  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt tw-foot"><p class="sub" role="status">${note}</p><button class="tw-done">${inLang("Done", "เสร็จ")}</button></div>`);
+  w.root.querySelector(".tw-turn").append(back);
   w.front.inert = true;
   const close = () => {
     w.closeForm = null;
@@ -123,8 +127,10 @@ export function form(w, { title, fields, note, save }) {
       page.redraw();
     }, SAVED_MS);
   };
-  back.querySelector(".done").addEventListener("click", done);
-  back.addEventListener("focusin", ({ target }) => target.matches("input") && target.select());
+  back.querySelector(".tw-done").addEventListener("click", done);
+  let fresh = null;
+  back.addEventListener("focusin", ({ target }) => { fresh = target.matches("input") ? target : null; setTimeout(() => fresh?.select()); });
+  back.addEventListener("click", ({ target }) => { if (target === fresh) target.select(); fresh = null; });
   back.addEventListener("keydown", (e) => {
     if (e.key === "Escape") close();
     if (e.key === "Enter" && e.target.matches("input")) void done();
@@ -132,4 +138,5 @@ export function form(w, { title, fields, note, save }) {
   void back.offsetWidth;
   w.root.classList.add("turned", "asks");
   input(fields[0].name).focus({ preventScroll: true });
+  input(fields[0].name).select();
 }

@@ -161,10 +161,12 @@ const PAGES_WAIT_MS = 700;
 
 export type Web = { url: string; port: number; done: Promise<"stop" | "restart">; stop(): Promise<void> };
 
-export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, trial: Trial | null = null): Promise<Web | { already: string }> {
+const clockAt = (at: number) => `{const Real=Date,ahead=${at - Date.now()};globalThis.Date=class extends Real{constructor(...given){if(given.length)super(...given);else super(Real.now()+ahead)}static now(){return Real.now()+ahead}}}\n`;
+
+export async function serveWeb(port: number, isFixed: boolean, idleMs: number | null = null, trial: Trial | null = null, at: number | null = null): Promise<Web | { already: string }> {
   const [{ assets, build, style }, shim] = await Promise.all([bundle(), bundleShim()]);
   const frames = createFrames({
-    "twin.js": () => shim,
+    "twin.js": () => (at === null ? shim : `${clockAt(at)}${shim}`),
     "twin.css": () => frameStyle(painted(TOKENS), readTheme().theme?.isLight ?? false),
     "face.css": () => faceStyle(painted(FACE), painted(TOKENS)),
     "character.js": characterNow,
@@ -344,7 +346,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "decided") return json(decidedData(new Date()));
     if (kind === "engine") return json(await engineNow());
     if (kind === "self") return json(selfParts());
-    if (kind === "ideas") return json(await ideasNow({ now: new Date(), reader: () => reader }, new Set(modTabs().flatMap((t) => t.uses))));
+    if (kind === "ideas") return json(await ideasNow({ now: new Date(), reader: () => reader }, new Set(modTabs().flatMap((t) => t.uses)), lang()));
     if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {
       const open = reader.one(rest[0] ?? "", Date.now());

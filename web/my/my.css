@@ -1,7 +1,7 @@
 .nav.own{flex:1;min-width:0;position:relative}
 .nav.own>a,.nav.own>button,.more-tabs a,.sizes a{display:flex;align-items:center;gap:7px;min-width:0}
 .nav.own>a,.nav.own>button,.sizes a{flex:none;max-width:200px;white-space:nowrap}
-.nav.own a span{overflow:hidden;text-overflow:ellipsis}
+.nav.own :is(a,button) span{overflow:hidden;text-overflow:ellipsis}
 .nav.own>button{padding:10px 13px;border-radius:10px;transition:color .15s}
 .nav.own>button.here,.nav.own>button:has(+:popover-open){color:var(--fore);font-weight:500}
 .nav i{flex:none;width:6px;height:6px;border-radius:50%;background:var(--late)}

@@ -10,12 +10,21 @@ const place = (lang: Lang, page: ModTab | undefined, hasPages: boolean) => {
 };
 
 export const wishText = (lang: Lang, wish: string, page: ModTab | undefined, hasPages: boolean) =>
-  `${wish}\n\n${lang === "th" ? `(จากปุ่ม + ในหน้าเว็บของ twin: อยากเห็นสิ่งนี้${place(lang, page, hasPages)} ช่วยวาด widget มาให้เลือก 3 แบบก่อน)` : `(From + in twin's web page: I want to see this ${place(lang, page, hasPages)}. Draw three widgets for me to pick from first.)`}`;
+  `${wish}\n\n${lang === "th" ? `(จากปุ่ม + ในหน้าเว็บของ twin: อยากเห็นสิ่งนี้${place(lang, page, hasPages)} ช่วยวาดมาให้เลือก 3 แบบก่อน)` : `(From + in twin's web page: I want to see this ${place(lang, page, hasPages)}. Draw three for me to pick from first.)`}`;
 
 export const ideasText = (lang: Lang, page: ModTab | undefined, hasPages: boolean) =>
   lang === "th"
     ? `ยังไม่รู้ว่าอยากเห็นอะไร ช่วยดูจากสิ่งที่มี แล้วเสนอมา 3 อย่าง\n\n(จากปุ่ม + ในหน้าเว็บของ twin: อยากได้ widget ${place(lang, page, hasPages)})`
     : `I do not know what I want to see. Look at what I have and show me three ideas.\n\n(From + in twin's web page: I want a widget ${place(lang, page, hasPages)}.)`;
+
+const EXAMPLES = [
+  { picture: "gold", en: "The gold price, and what mine is worth", th: "ราคาทองวันนี้ และทองที่ฉันมีเป็นเงินเท่าไร" },
+  { picture: "air", en: "When the air is good enough to run", th: "วันนี้อากาศดีพอให้ออกไปวิ่งตอนไหน" },
+  { picture: "servers", en: "Servers I forgot to stop", th: "server ที่ฉันเปิดทิ้งไว้" },
+  { picture: "water", en: "Glasses of water today", th: "วันนี้ดื่มน้ำไปกี่แก้ว" },
+] as const;
+export const examplesIn = (lang: Lang) => EXAMPLES.map((e) => ({ picture: e.picture, wish: e[lang] }));
+export const wishLike = (lang: Lang) => (lang === "th" ? "ค่าเงินดอลลาร์ หรือทริปหน้าอีกกี่วัน" : "The dollar rate, my next trip");
 
 type Pointed = { words: string; place: string };
 export function changeText(lang: Lang, page: ModTab, { words, place: at }: Pointed): string {
