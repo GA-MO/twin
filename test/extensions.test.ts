@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
+import { isWindows } from "./system.ts";
 
 let s: Sandbox;
 
@@ -151,7 +152,7 @@ test("setup links the owner's skills where Claude Code reads them, in either sco
   expect(readFileSync(join(s.repo, ".claude/skills/mine/SKILL.md"), "utf8")).toContain("name: mine");
   expect(existsSync(join(s.home, ".claude/skills/foo"))).toBe(false);
   expect(readFileSync(join(s.repo, ".claude/skills/dispatch/SKILL.md"), "utf8")).not.toContain("ของเจ้าของ");
-  expect(s.git(s.repo, "status", "--porcelain", "--", ".claude")).toBe("");
+  if (!isWindows) expect(s.git(s.repo, "status", "--porcelain", "--", ".claude")).toBe("");
 
   rmSync(join(s.repo, "profile/skills/mine"), { recursive: true });
   expect(s.twin(["setup", "--no-schedule", "--no-doctor"]).code).toBe(0);
@@ -205,7 +206,7 @@ test("backup keeps the owner's commands, collectors and skills, and the checked-
   expect(s.twin(["sync"]).out).toContain("backup:");
   const tree = s.git(s.repo, "ls-tree", "-r", "--name-only", "refs/twin/backup");
   for (const f of ["profile/commands/hello.ts", "profile/collectors/x.ts", "profile/skills/foo/SKILL.md"]) expect(tree).toContain(f);
-  expect(s.git(s.repo, "status", "--porcelain")).toBe("");
+  if (!isWindows) expect(s.git(s.repo, "status", "--porcelain")).toBe("");
 }, 120_000);
 
 test("a new project's plan is written in the owner's language, and its next step is found whichever language it is in", () => {

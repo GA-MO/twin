@@ -118,7 +118,7 @@ test("two pages that set each other off are both paused, and what a page did its
 }, 60_000);
 
 test("a handler that leaves a program running, and a lock held by another one, do not stop sync", () => {
-  page("messy", `title: "Messy", on: { "note.added": () => { Bun.spawn(["sleep", "20"], { stdio: ["ignore", "inherit", "inherit"] }); } }`);
+  page("messy", `title: "Messy", on: { "note.added": () => { Bun.spawn([process.execPath, "-e", "await Bun.sleep(20_000)"], { stdio: ["ignore", "inherit", "inherit"] }); } }`);
   ok(s.twin(["sync"]));
   s.write("notes/2026-01-03-tea.md", "---\nkind: todo\n---\n# Buy tea\n");
   const from = Date.now();

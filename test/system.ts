@@ -4,8 +4,9 @@ import { delimiter, dirname, join } from "node:path";
 
 export const isWindows = process.platform === "win32";
 const WINDOWS = process.env["SystemRoot"] ?? "C:\\Windows";
-const gitDir = () => dirname(Bun.which("git") ?? "C:\\Program Files\\Git\\cmd\\git.exe");
-const shell = () => join(gitDir(), "..", "bin", "sh.exe");
+const gitRoot = () => dirname(Bun.which("git") ?? "C:\\Program Files\\Git\\cmd\\git.exe").replace(/\\(?:cmd|bin|mingw64\\bin)$/i, "");
+const gitDir = () => join(gitRoot(), "cmd");
+const shell = () => join(gitRoot(), "bin", "sh.exe");
 
 const systemDirs = () => (isWindows ? [gitDir(), join(WINDOWS, "System32"), WINDOWS, join(WINDOWS, "System32\\WindowsPowerShell\\v1.0")] : ["/usr/bin", "/bin"]);
 export const systemPath = (...first: string[]) => [...first, ...systemDirs()].join(delimiter);

@@ -7,7 +7,7 @@ import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, L
 import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_PENDING, VERIFY_PID, verdictLines, type StoredVerdict, type Verdict } from "./verify.ts";
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
-import { notify } from "./os.ts";
+import { notify, shell } from "./os.ts";
 import { approvedLine, CHECK_END, TASK_NONE, TASK_OPEN } from "./marks.ts";
 import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, VERIFY_SKILL } from "./steps.ts";
 import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
@@ -282,7 +282,7 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
   ].join("; ");
   const env = await workerEnv(run.secrets);
   const identity = await identityEnv(run.repo);
-  const worker = spawn("sh", ["-c", inner], { env: { ...withoutGitConfig(process.env), ...env, ...pushEnv, ...identity }, detached: true, stdio: "ignore" });
+  const worker = spawn(shell(), ["-c", inner], { env: { ...withoutGitConfig(process.env), ...env, ...pushEnv, ...identity }, detached: true, stdio: "ignore" });
   worker.unref();
   writeFileSync(join(dir, "pid"), String(worker.pid ?? ""));
 }
@@ -700,7 +700,7 @@ function pickLocks(id: string, picks: LockChoice[]): string[] {
       const i = options.findIndex((x) => x.name.trim().toLowerCase() === name);
       const o = options[i];
       if (!o) throw new Error(tr(`${lock.id} ไม่มีแบบ "${name}" ใน report (มี: ${options.map((x) => x.name).join(", ") || "ไม่มี"})`, `${lock.id} has no option "${name}" in the report (it has: ${options.map((x) => x.name).join(", ") || "none"})`));
-      if (!o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)) throw new Error(tr(`${lock.id} แบบ ${o.name} ชี้ไฟล์ที่ไม่มีอยู่: ${o.file}`, `${lock.id} option ${o.name} points to a file that does not exist: ${o.file}`));
+      if (!isAbsolute(o.file) || !LOCK_FILE.test(o.file) || !existsSync(o.file)) throw new Error(tr(`${lock.id} แบบ ${o.name} ชี้ไฟล์ที่ไม่มีอยู่: ${o.file}`, `${lock.id} option ${o.name} points to a file that does not exist: ${o.file}`));
       return { ...o, index: i + 1 };
     });
     return { lock, files };
@@ -824,7 +824,7 @@ export function lockProblems(locks: Lock[], report: Pick<Report, "outcome" | "lo
     const row = rows.get(l.id);
     if (!row) return [`${l.id} (${l.part}) has no options to pick from`];
     const names = new Set(row.options.map((o) => o.name.trim().toLowerCase()));
-    const files = row.options.filter((o) => !o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)).map((o) => o.file || "(empty)");
+    const files = row.options.filter((o) => !isAbsolute(o.file) || !LOCK_FILE.test(o.file) || !existsSync(o.file)).map((o) => o.file || "(empty)");
     return [
       ...(row.options.length < LOCK_MIN || row.options.length > LOCK_MAX ? [`${l.id} has ${row.options.length} options and needs ${LOCK_MIN}-${LOCK_MAX}`] : []),
       ...(names.size !== row.options.length || [...names].some((n) => !n) ? [`${l.id} option names must not be empty or repeated`] : []),
@@ -1146,7 +1146,7 @@ export function adoptAttachments(dry: boolean): string[] {
   const users = new Map<string, { run: Run; closed: boolean }[]>(orphans.map((o) => [o, []]));
   for (const id of readdirSync(RUNS)) {
     if (!existsSync(join(runDir(id), "run.json"))) continue;
-    const text = runText(id);
+    const text = runText(id).replaceAll("\\", "/");
     const named = orphans.filter((d) => text.includes(`notes/${d}/`));
     if (!named.length) continue;
     let run: Run;

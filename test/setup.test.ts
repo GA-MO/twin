@@ -22,7 +22,7 @@ beforeAll(() => {
   const files = Bun.spawnSync(["git", "-C", SOURCE, "ls-files", "--cached", "--others", "--exclude-standard"]).stdout.toString().split("\n").filter((f) => f && f !== "node_modules");
   for (const f of files) if (existsSync(join(SOURCE, f)) && !lstatSync(join(SOURCE, f)).isSymbolicLink()) cpSync(join(SOURCE, f), join(repo, f), { recursive: true });
   linkDir(join(SOURCE, "node_modules"), join(repo, "node_modules"));
-  mkdirSync(join(home, ".claude"), { recursive: true });
+  for (const dir of [".claude", "AppData/Local", "AppData/Roaming"]) mkdirSync(join(home, dir), { recursive: true });
   writeFileSync(join(home, ".claude/CLAUDE.md"), "my own rules\n");
   writeFileSync(
     join(home, ".claude/settings.json"),
@@ -46,7 +46,7 @@ test("setup names the agent, installs its mode skill and hook, and keeps the own
   const commands = settings.hooks.SessionStart.flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((h) => h.command));
   expect(commands).toContain("echo mine");
   expect(commands.filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
-  expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe(`my own rules\n\n@${join(realpathSync(repo), "state/mode.md")}\n`);
+  expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe(`my own rules\n\n@${join(realpathSync(repo), "state/mode.md").replaceAll("\\", "/")}\n`);
 }, 120_000);
 
 test("setup speaks English on a computer set to English, and Thai on one set to the Thai language or region", () => {
@@ -152,7 +152,7 @@ test("setup forgets only the twin marketplaces Claude registered for this checko
     { name: "other-mods", path: join(work, "gone/other") },
     { name: marketplace(), path: realpathSync(join(repo, "mods")) },
   ];
-  stub(bin, "claude", `if [ "$3" = list ]; then echo '${JSON.stringify(listed)}'; elif [ "$3" = remove ]; then echo "$4" >> ${removed}; fi`);
+  stub(bin, "claude", `if [ "$3" = list ]; then echo '${JSON.stringify(listed)}'; elif [ "$3" = remove ]; then echo "$4" >> '${removed}'; fi`);
   expect(twin(["setup", "--no-schedule", "--no-doctor"], "", { PATH: systemPath(bin) }).code).toBe(0);
   expect(readFileSync(removed, "utf8").trim().split("\n")).toEqual(["twin-mods", "twin-mods-deadbeef"]);
 }, 120_000);
@@ -340,7 +340,7 @@ test("the mode hooks send Explore and Plan to read the mode, remind a long sessi
   expect(commands("SessionStart").filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
   for (const event of ["UserPromptSubmit", "PreToolUse"]) expect(commands(event).filter((c: string) => c.endsWith('mode-hook.ts"'))).toHaveLength(1);
   expect(settings.hooks.PreToolUse.at(-1).matcher).toBe("Agent|Task");
-  expect(settings.permissions).toEqual({ defaultMode: "auto", allow: ["Bash(ls)", `Read(/${modeFile})`], deny: ["Bash(rm)"] });
+  expect(settings.permissions).toEqual({ defaultMode: "auto", allow: ["Bash(ls)", `Read(/${modeFile.replaceAll("\\", "/")})`], deny: ["Bash(rm)"] });
   expect(settings.hooks.PreToolUse[0]).toEqual({ matcher: "Bash", hooks: [{ type: "command", command: "echo guard" }] });
 
   const lent = JSON.parse(hook({ session_id: "s", hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: "Explore", description: "d", prompt: "find x" } })).hookSpecificOutput;

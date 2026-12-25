@@ -282,7 +282,7 @@ export async function runCollector(name: string, profile: Profile): Promise<Frag
         fragment = { ...base, status: "off", why: r.why, body: "", items: [] };
       } else {
         const outside = Object.keys(r.files).find((rel) => !inside(dir, join(dir, rel)));
-        if (outside) throw new Error(tr(`ไฟล์ ${outside} อยู่นอก ${dir.slice(ROOT.length + 1)}/`, `the file ${outside} is outside ${dir.slice(ROOT.length + 1)}/`));
+        if (outside) throw new Error(tr(`ไฟล์ ${outside} อยู่นอก ${dir.slice(ROOT.length + 1).replaceAll("\\", "/")}/`, `the file ${outside} is outside ${dir.slice(ROOT.length + 1).replaceAll("\\", "/")}/`));
         for (const [rel, content] of Object.entries(r.files)) writeAtomic(join(dir, rel), content);
         if (c.keep === "snapshot") mirror(dir, new Set([...Object.keys(r.files), ...(c.preserve ?? [])]));
         fragment = { ...base, status: "ok", okAt: now.toISOString(), body: r.brief, owned: r.owned ?? [], items: r.items, ...(r.data === undefined ? {} : { data: r.data }) };

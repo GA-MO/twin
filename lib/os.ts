@@ -4,6 +4,15 @@ import { dirname, join } from "node:path";
 import { HOME, ROOT } from "./profile.ts";
 import { tr } from "./lang.ts";
 
+export function shell(): string {
+  const found = Bun.which("sh");
+  if (found || process.platform !== "win32") return found ?? "sh";
+  const git = Bun.which("git");
+  const beside = git ? ["../bin/sh.exe", "../../bin/sh.exe"].map((at) => join(dirname(git), at)).find(existsSync) : undefined;
+  if (!beside) throw new Error(tr("ไม่พบ sh ในเครื่องนี้: ติดตั้ง Git for Windows จาก git-scm.com", "sh is not on this computer: install Git for Windows from git-scm.com"));
+  return beside;
+}
+
 export async function notify(title: string, text: string) {
   const clean = (s: string) => s.replaceAll('"', "'");
   if (process.platform === "darwin") await $`osascript -e ${`display notification "${clean(text)}" with title "${clean(title)}"`}`.quiet().nothrow();

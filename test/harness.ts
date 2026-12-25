@@ -30,7 +30,7 @@ export function sandbox(prefix: string, source = SOURCE): Sandbox {
   for (const f of files) if (existsSync(join(source, f)) && !lstatSync(join(source, f)).isSymbolicLink()) cpSync(join(source, f), join(repo, f), { recursive: true });
   mkdirSync(repo, { recursive: true });
   linkDir(join(SOURCE, "node_modules"), join(repo, "node_modules"));
-  mkdirSync(join(home, ".claude"), { recursive: true });
+  for (const dir of [".claude", "AppData/Local", "AppData/Roaming"]) mkdirSync(join(home, dir), { recursive: true });
   mkdirSync(bin, { recursive: true });
   stub(bin, "osascript", "");
   stub(bin, "getconf", `echo '${join(home, "T")}/'`);

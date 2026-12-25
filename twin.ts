@@ -12,7 +12,7 @@ import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue
 import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
 import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, markTold, markVerify, notifyDone, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
-import { ownerFiles } from "./lib/extensions.ts";
+import { ownerFiles, shown as shownFile } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
 import { isMainMachine, readMachine } from "./lib/machine.ts";
 import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoaded, outsideNotice, oversize, refreshMode, writeMode } from "./lib/mode.ts";
@@ -981,7 +981,7 @@ async function main(cmd: string | undefined, args: string[]) {
   try {
     await runOwnerCommand(loaded.command, args);
   } catch (e) {
-    throw new Error(tr(`คำสั่ง ${cmd} (${relative(ROOT, file)}) ล้ม: ${e instanceof Error ? e.message : String(e)}`, `the command ${cmd} (${relative(ROOT, file)}) failed: ${e instanceof Error ? e.message : String(e)}`));
+    throw new Error(tr(`คำสั่ง ${cmd} (${shownFile(file)}) ล้ม: ${e instanceof Error ? e.message : String(e)}`, `the command ${cmd} (${shownFile(file)}) failed: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 

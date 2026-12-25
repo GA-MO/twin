@@ -4,6 +4,7 @@ import { KINDS, designRefs, parseBrief } from "../lib/briefs.ts";
 import { ROOT } from "../lib/profile.ts";
 import { PLAYBOOK_NAMED, promptContext, skillAsks } from "../lib/steps.ts";
 import { FINDING_TAGS, RESOLUTIONS, REVIEW_ROUNDS, contract, tasteSection } from "../lib/contract.ts";
+import { isWindows } from "./system.ts";
 
 const BRIEF = `title: Fix the button
 ชนิด: bug
@@ -117,7 +118,7 @@ test("a design the brief only describes, keeps in a scratchpad, or cannot find i
   expect(() => parseBrief(ui('ทำตามหน้าแบบส่วน A–E ทุกข้อในคอลัมน์ "แก้เป็น" · A รายการ: ป้ายสถานะเดียวต่อแถว'), "nok", { kind: "lean" })).toThrow("mentions a mock or a still");
   expect(() => parseBrief(ui("ภาพจำลอง 4 ภาพข้างบน (จอ 1280 และมือถือ 393)"), "nok", { kind: "lean" })).toThrow("path or URL");
   expect(() => parseBrief(ui("/private/tmp/claude-501/x/scratchpad/mock/index.html ส่วน A–E"), "nok", { kind: "lean" })).toThrow("scratchpad");
-  expect(() => parseBrief(ui("/usr/nobody-here/mock.png"), "nok", { kind: "lean" })).toThrow("does not exist");
+  expect(() => parseBrief(ui(isWindows ? "C:\\nobody-here\\mock.png" : "/usr/nobody-here/mock.png"), "nok", { kind: "lean" })).toThrow("does not exist");
   expect(() => parseBrief(ui(`${ROOT}/.twin-scratch/mock.png`), "nok", { kind: "lean" })).toThrow("scratchpad");
   expect(() => parseBrief(ui("/Users/someone/proj/.claude/worktrees/gamo-x/mock.png"), "nok", { kind: "lean" })).toThrow("scratchpad");
   expect(() => parseBrief(ui("หน้าใหม่โล่งกว่าเดิม", "ui-redo").replace("คงไว้:", "ของเดิม: https://uat.x.test\nคงไว้:"), "nok", { kind: "lean" })).toThrow("path or URL of the approved design");

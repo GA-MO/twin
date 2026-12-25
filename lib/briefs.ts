@@ -171,12 +171,12 @@ function briefLines(task: string): Lines {
 
 const NONE = /^(?:ไม่มี|none)\s*[:：]\s*(\S.*)?$/i;
 const STARTS_NONE = /^(?:ไม่มี|none\b)/i;
-const QUOTED_REF = /["`'“]((?:~\/|\/|notes\/)[^"`'”\n]+)["`'”]/g;
-const DESIGN_REF = /https?:\/\/[^\s,;()<>]+|(?:^|[\s(=])(~?\/[^\s,;()]+|notes\/[\w./-]+|[\w.-]+\/[\w./-]*\.\w{2,5})(?=$|[\s,;)])/g;
+const QUOTED_REF = /["`'“]((?:~\/|\/|notes\/|[A-Za-z]:[\\/])[^"`'”\n]+)["`'”]/g;
+const DESIGN_REF = /https?:\/\/[^\s,;()<>]+|(?:^|[\s(=])(~?\/[^\s,;()]+|[A-Za-z]:[\\/][^\s,;()]+|notes\/[\w./-]+|[\w.-]+\/[\w./-]*\.\w{2,5})(?=$|[\s,;)])/g;
 const DESIGN_WORDS = /หน้าแบบ(?!เดียว)|ภาพจำลอง|ภาพแบบ(?!เต็ม|เดียว)|(?<!ข้อมูล\s?)\bmock(?:-?ups?\b|s?\b(?!\s+[a-z]))|(?:ใน|ตาม)ภาพนิ่ง|ภาพนิ่งที่.{0,12}อนุมัติ|\bapproved stills?\b|\b(?:in|from|per) the stills?\b(?!\s+[a-z])/i;
 const SCRATCH = /^(?:\/private)?\/(?:tmp|var\/folders)\/|\/\.claude\/worktrees\/|\/\.twin-scratch\//;
 const OWN_SCRATCH = /^\.twin-scratch(?:\/|$)/;
-const isScratch = (ref: string) => (isAbsolute(ref) && inside(ROOT, ref) ? OWN_SCRATCH.test(relative(ROOT, ref)) : SCRATCH.test(ref));
+const isScratch = (ref: string) => (isAbsolute(ref) && inside(ROOT, ref) ? OWN_SCRATCH.test(relative(ROOT, ref)) : SCRATCH.test(ref.replaceAll("\\", "/")));
 const MUST_POINT: readonly string[] = ["ui-redo", "ui-figma"];
 
 let rootDirs: Set<string> | null = null;
@@ -193,7 +193,7 @@ const fsRoots = () => {
 
 function resolveRef(raw: string): string | null {
   const ref = raw.replace(/^~(?=\/)/, process.env.HOME ?? "~").replace(/[.,)]+$/, "");
-  if (/^https?:/.test(ref)) return ref;
+  if (/^(?:https?:|[A-Za-z]:[\\/])/.test(ref)) return ref;
   if (!ref.startsWith("/")) return existsSync(join(ROOT, ref)) ? join(ROOT, ref) : ref;
   const parts = ref.split("/").filter(Boolean);
   return parts.length >= 2 && fsRoots().has(parts[0] ?? "") ? ref : null;
@@ -266,7 +266,7 @@ export function parseLocks(kind: string, line: string): Lock[] {
       if (!name) throw new Error("lock has a part with no name: write <part> · <part> = <path of the approved still>");
       const approved = designRefs(target);
       if (at >= 0 && !approved.length) throw new Error(`lock "${name}": what follows = must be the path or URL of the approved still`);
-      const missing = approved.find((r) => !/^https?:/.test(r) && (!r.startsWith("/") || !existsSync(r)));
+      const missing = approved.find((r) => !/^https?:/.test(r) && (!isAbsolute(r) || !existsSync(r)));
       if (missing) throw new Error(`lock "${name}" points at a file that does not exist: ${missing}`);
       return { id: `l${i + 1}`, part: name, approved: at < 0 ? [] : approved, waived: false };
     });
