@@ -1,5 +1,6 @@
 import { layout, options } from "../layout.js";
 import { createArranging } from "./arrange.js";
+import { createDock } from "./dock.js";
 import { broke, character, fill, html, keep, page } from "./kit.js";
 import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
 import { labelOn } from "./label.js";
@@ -28,7 +29,7 @@ async function load(id) {
   if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: module.value.size, draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
   root.className = `w ${w.size} w-${id}`;
   root.setAttribute("aria-label", w.title);
-  fill(root, html`<div class="turn"><div class="box front wait"></div>${w.about && html`<div class="box back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${name}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="name"></button>` : html`<p class="name"></p>`}<button class="take" aria-label="Take ${w.title || id} off the page"></button>`);
+  fill(root, html`<div class="turn"><div class="box front wait"></div>${w.about && html`<div class="box back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${name}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="name"></button>` : html`<p class="name"></p>`}<button class="take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
   [w.front, w.back, w.name] = [".front", ".back", ".name"].map((pick) => root.querySelector(pick));
   w.name.textContent = w.title;
   if (w.about) w.name.addEventListener("click", () => turn(w, !root.classList.contains("turned")));
@@ -64,10 +65,11 @@ function turn(w, isBack) {
   w.name.setAttribute("aria-expanded", isBack);
 }
 
+const dataFor = (w) => (page.data.jobs ? { ...page.data, kept: page.kept, get jobs() { w.readsJobs = true; return page.data.jobs; } } : { ...page.data, kept: page.kept });
 function draw(w) {
   if (!w.draw) return;
   try {
-    w.draw(w, page.data.jobs ? { ...page.data, kept: page.kept, get jobs() { w.readsJobs = true; return page.data.jobs; } } : { ...page.data, kept: page.kept });
+    w.draw(w, dataFor(w));
   } catch (e) {
     broke(w, e);
   }
@@ -104,7 +106,7 @@ function sectionOf(heading) {
   if (sections.has(heading)) return sections.get(heading);
   const root = document.createElement("section");
   root.className = "group";
-  fill(root, html`${heading !== null && html`<header class="heading"><h2></h2><input maxlength="40" aria-label="Name of the group" autocomplete="off" spellcheck="false" enterkeyhint="done"><span class="move"><button data-by="-1"></button><button data-by="1"></button><button data-ungroup></button></span></header>`}<div class="cells"></div>`);
+  fill(root, html`${heading !== null && html`<header class="heading"><h2></h2><input maxlength="40" aria-label="Name of the group" autocomplete="off" spellcheck="false" enterkeyhint="done"><span class="move"><button data-by="-1"></button><button data-by="1"></button><button data-ungroup>Ungroup</button></span></header>`}<div class="cells"></div>`);
   const section = { root, bar: root.querySelector(".heading"), cells: root.querySelector(".cells") };
   sections.set(heading, section);
   if (heading !== null) entitle(section, heading);
@@ -143,19 +145,17 @@ const isGallery = () => letters.length > 0 && !options[twin.path] && letters.eve
 
 function footer(letter) {
   const behind = widgetsShown().filter((w) => w.back);
-  const canAdd = !letters.length && !isDraft, canArrange = canAdd && widgetsHere().length > 0;
-  foot.hidden = !letters.length && !behind.length && !canAdd;
+  parent.postMessage({ twin: "arranging", isOn: letters.length || isDraft || !widgetsHere().length ? null : false }, "*");
+  foot.hidden = !letters.length && !behind.length;
   foot.classList.toggle("picks", letters.length > 0);
   if (letters.length) {
     fill(foot, html`<nav class="pick">${isGallery() ? "" : html`<button data-letter="all">All</button>`}${letters.map((l) => html`<button data-letter="${l}" aria-current="${l === letter}">${l.toUpperCase()}</button>`)}</nav><p>${letter ? options[letter].says : ""}</p>`);
     foot.querySelectorAll("[data-letter]").forEach((b) => b.addEventListener("click", () => { twin.path = b.dataset.letter; place(); }));
   } else if (!foot.hidden) {
     const every = (key) => [...new Set(behind.flatMap((w) => namesIn(w, key)))];
-    fill(foot, html`<div class="tools">${canAdd && html`<button class="flip" data-add>Add a widget</button>`}${canArrange && html`<button class="flip" data-arrange>Arrange</button>`}${behind.length > 0 && html`<button class="flip" data-turn aria-pressed="false">See what each one uses</button>`}</div><p role="status"></p>`);
-    foot.querySelector("[data-arrange]")?.addEventListener("click", startArranging);
-    foot.querySelector("[data-add]")?.addEventListener("click", () => parent.postMessage({ twin: "add" }, "*"));
+    fill(foot, html`<button class="flip" data-turn aria-pressed="false">See what each one uses</button><p role="status"></p>`);
     const flip = foot.querySelector("[data-turn]"), sum = foot.querySelector("p");
-    flip?.addEventListener("click", () => {
+    flip.addEventListener("click", () => {
       const isBack = flip.getAttribute("aria-pressed") !== "true";
       flip.setAttribute("aria-pressed", isBack);
       flip.textContent = isBack ? "Back to the widgets" : "See what each one uses";
@@ -166,7 +166,14 @@ function footer(letter) {
   }
 }
 
-const sayInFoot = (words) => { foot.querySelector("p").textContent = words; };
+const dock = createDock({
+  widgetOf: (id) => widgets.get(id),
+  press: (id, isKey) => putBack(id, { isKey }),
+  pull(id, press) {
+    dock.hole(id, true);
+    putBack(id, { press });
+  },
+});
 const arrange = createArranging({
   grid,
   idsNow: () => shown,
@@ -177,37 +184,59 @@ const arrange = createArranging({
     return root.classList.contains("empty") ? root : bar;
   },
   titleOf: (id) => widgets.get(id).title || widgets.get(id).name.textContent,
-  say: sayInFoot,
+  say: dock.say,
+  dock,
+  takeOff,
   change(ids) {
     shown = ids;
     whole = woven(whole, ids);
-    for (const [id, { root }] of widgets) if (!ids.includes(id)) root.remove();
+    for (const [id, { root }] of widgets) if (!ids.includes(id) && grid.contains(root)) root.remove();
     mount();
   },
 });
-let isArranging = false, cancel = null;
+let isArranging = false, cancel = null, finish = null;
 document.addEventListener("keydown", (e) => e.key === "Escape" && !e.isComposing && isArranging && cancel());
-const isTouch = matchMedia("(hover:none)");
 const nameOf = (id) => widgets.get(id).title || id;
 
-function drawOff() {
-  const bar = foot.querySelector(".bar"), shelf = foot.querySelector(".shelf");
-  shelf.hidden = !off.length;
-  bar.querySelector("[data-group]").disabled = !widgetsShown().length;
-  fill(shelf, html`<span>Off the page</span>${off.map((id) => html`<button data-back="${id}" aria-label="Put ${nameOf(id)} back">${nameOf(id)}</button>`)}`);
+function drawOff(dropped, isPulling = false) {
+  dock.el.querySelector("[data-group]").disabled = !widgetsShown().length;
+  if (!isPulling) dock.show(off, dropped);
   if (!widgetsShown().length) fill(grid, html`<p class="none">Every widget is off the page.</p>`);
   placePet();
   fit();
 }
+const onThePage = () => arrange.swap(whole.filter((id) => !off.includes(id)));
 
-function swap(id, isOff) {
-  off = isOff ? [...off, id] : off.filter((other) => other !== id);
+function takeOff(id, rect) {
+  off = [...off, id];
+  onThePage();
+  drawOff(rect && { id, rect });
+  dock.say(`${nameOf(id)} is off the page.`);
+  if (!rect) dock.el.querySelector(`[data-back="${id}"]`).focus({ preventScroll: true });
+}
+
+function putBack(id, { press = null, isKey = false }) {
+  const w = widgets.get(id);
+  off = off.filter((other) => other !== id);
+  w.root.inert = false;
   grid.querySelector(".none")?.remove();
-  arrange.swap(whole.filter((other) => !off.includes(other)));
-  if (!isOff) begin(widgets.get(id));
-  drawOff();
-  sayInFoot(`${nameOf(id)} is ${isOff ? "off" : "back on"} the page.`);
-  (isOff ? foot.querySelector(`[data-back="${id}"]`) : widgets.get(id).root)?.focus({ preventScroll: true });
+  onThePage();
+  begin(w);
+  draw(w);
+  drawOff(null, press !== null);
+  dock.say(`${nameOf(id)} is back on the page.`);
+  if (isKey) w.root.focus({ preventScroll: true });
+  if (press) arrange.pull(id, press);
+}
+
+function glimpse(w) {
+  if (!w.draw || !w.front.matches(".wait")) return;
+  try {
+    w.draw(w, dataFor(w));
+  } catch {
+    w.drawn = null;
+    w.front.classList.add("wait");
+  }
 }
 
 function addGroup() {
@@ -218,7 +247,7 @@ function addGroup() {
   root.scrollIntoView({ block: "center" });
   input.focus({ preventScroll: true });
   input.select();
-  sayInFoot("Name the group, then drag widgets into it.");
+  dock.say("Name the group, then drag widgets into it.");
 }
 
 function nameGroup(input) {
@@ -226,7 +255,7 @@ function nameGroup(input) {
   const isTaken = name !== heading && whole.includes(name);
   if (!name || name === heading || isTaken) {
     entitle(section, heading);
-    if (isTaken) sayInFoot(`There is already a group named ${headingText(name)}.`);
+    if (isTaken) dock.say(`There is already a group named ${headingText(name)}.`);
     return;
   }
   const { [heading]: made = heading, ...others } = renamed, now = (ids) => ids.map((id) => (id === heading ? name : id));
@@ -237,29 +266,33 @@ function nameGroup(input) {
   sections.set(name, section);
   entitle(section, name);
   arrange.label();
-  sayInFoot(`The group is now named ${headingText(name)}.`);
+  dock.say(`The group is now named ${headingText(name)}.`);
 }
 
 function ungroup(heading) {
   const { ids } = groupsOf(shown).find((g) => g.heading === heading);
   whole = whole.filter((id) => id !== heading);
   arrange.swap(shown.filter((id) => id !== heading));
-  sayInFoot(`${headingText(heading)} is not a group any more.${ids.length ? " Its widgets are still here." : ""}`);
-  foot.querySelector("[data-group]").focus({ preventScroll: true });
+  dock.say(`${headingText(heading)} is not a group any more.${ids.length ? " Its widgets are still here." : ""}`);
+  dock.el.querySelector("[data-group]").focus({ preventScroll: true });
 }
 
 function startArranging() {
   widgetsShown().forEach((w) => { w.closeForm?.(); turn(w, false); });
   isArranging = true;
   const before = { ids: shown, whole, off, renamed };
-  fill(foot, html`<div class="bar"><p role="status">${isTouch.matches ? "Hold a widget, then drag it." : "Drag a widget to move it."}</p><button data-group>New group</button><button data-undo>Cancel</button><button class="yes" data-done>Done</button></div><div class="shelf" hidden></div>`);
-  foot.classList.add("picks");
+  document.documentElement.classList.add("docked");
+  off.forEach((id) => glimpse(widgets.get(id)));
+  dock.open();
   arrange.turn(true);
   pet.hide(true);
   drawOff();
+  parent.postMessage({ twin: "arranging", isOn: true }, "*");
   const stop = async (next) => {
     arrange.turn(false);
     isArranging = false;
+    dock.close();
+    document.documentElement.classList.remove("docked");
     off = next.off;
     renamed = next.renamed;
     pet.hide(false);
@@ -267,26 +300,26 @@ function startArranging() {
     const why = isSame ? null : await keep(ORDER, { base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, at: Date.now() });
     placed = null;
     place();
-    if (why) sayInFoot(why);
-    foot.querySelector("[data-arrange]")?.focus({ preventScroll: true });
+    if (why) dock.say(why);
   };
-  foot.querySelector("[data-done]").addEventListener("click", () => {
+  finish = () => {
     if (document.activeElement.matches("[data-heading] input")) nameGroup(document.activeElement);
     void stop({ ids: shown, whole, off, renamed });
-  });
-  foot.querySelector("[data-undo]").addEventListener("click", () => stop(before));
-  foot.onclick = ({ target }) => {
-    if (target.closest("[data-group]")) addGroup();
-    const back = target.closest("[data-back]");
-    if (back) swap(back.dataset.back, false);
   };
   cancel = () => void stop(before);
-  (grid.querySelector(".w") ?? foot.querySelector("[data-back]")).focus({ preventScroll: true });
+  grid.tabIndex = -1;
+  grid.focus({ preventScroll: true });
 }
+for (const [pick, act] of [["group", () => addGroup()], ["undo", () => cancel()], ["done", () => finish()]]) dock.el.querySelector(`[data-${pick}]`).addEventListener("click", act);
+document.addEventListener("arrange", ({ detail: { isOn } }) => {
+  if (isOn === isArranging || !page.data) return;
+  if (isOn) startArranging();
+  else finish();
+});
 grid.addEventListener("click", ({ target }) => {
   const root = isArranging && target.closest(".take") ? target.closest(".w") : null;
   const w = widgetsShown().find((one) => one.root === root);
-  if (w) swap(w.id, true);
+  if (w) takeOff(w.id);
   const gone = isArranging && target.closest("[data-ungroup]");
   if (gone) ungroup(gone.closest("[data-heading]").dataset.heading);
 });
@@ -323,7 +356,8 @@ function place() {
     return card;
   }));
   else mount();
-  if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : "Nothing is here yet. Ask for a widget."}</p>`);
+  if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : "Nothing is here yet."}${!off.length && !isDraft && html`<button class="pill" data-add>Add a widget</button>`}</p>`);
+  grid.querySelector("[data-add]")?.addEventListener("click", () => parent.postMessage({ twin: "add" }, "*"));
   footer(letter);
   paintLabels();
   fit();

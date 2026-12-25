@@ -71,6 +71,7 @@ function App() {
   const now = got.state === "ready" ? { ...(fresh ?? got.data), ...(picked ? { look: picked } : {}) } : null;
   const me = got.state === "ready" && now ? { ...got, data: now } : got;
   const [pointedAt, setPointedAt] = useState<string | null>(null);
+  const [isArranging, setArranging] = useState<boolean | null>(null);
   const { place, query, go, goMy } = useRoute();
   const page = "page" in place ? place.page : null;
   const mine = "my" in place ? (now?.mods.tabs.find((t) => t.name === place.my) ?? null) : null;
@@ -102,6 +103,12 @@ function App() {
   };
 
   const isReady = me.state === "ready";
+  const arrangeButton = useRef<HTMLButtonElement>(null);
+  const setArrangingFromPage = (isOn: boolean | null) => {
+    if (isArranging && isOn === false && document.activeElement?.tagName === "IFRAME") arrangeButton.current?.focus();
+    setArranging(isOn);
+  };
+  const arranging = { isOn: isArranging, set: setArrangingFromPage };
   const pointing = { isOn: pointedAt !== null && pointedAt === mine?.name, end: () => setPointedAt(null) };
   return (
     <GoContext value={go}>
@@ -109,8 +116,21 @@ function App() {
         <MeContext value={isReady ? me.data : NOBODY}>
           <Header name={name} isReady={isReady}>
             <Nav place={place} />
+            {mine && !mine.paused && isArranging !== null && (
+              <button
+                ref={arrangeButton}
+                className="edit"
+                aria-pressed={isArranging}
+                onClick={() => {
+                  pointing.end();
+                  setArranging(!isArranging);
+                }}
+              >
+                Arrange
+              </button>
+            )}
             {mine && !mine.paused && (
-              <button className="edit" aria-pressed={pointing.isOn} onClick={() => setPointedAt(pointing.isOn ? null : mine.name)}>
+              <button className="edit" disabled={isArranging === true} aria-pressed={pointing.isOn} onClick={() => setPointedAt(pointing.isOn ? null : mine.name)}>
                 Edit
               </button>
             )}
@@ -127,7 +147,7 @@ function App() {
             </ChooseLookContext>
           )}
           {isReady && "add" in place && <AddPage to={query.get("to")} />}
-          {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} pointing={pointing} />}
+          {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} pointing={pointing} arranging={arranging} />}
           <ClosedAsks />
         </MeContext>
       </GoMyContext>

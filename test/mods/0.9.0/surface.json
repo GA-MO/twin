@@ -4060,6 +4060,7 @@
  "files": [
   "arrange.js",
   "base.css",
+  "dock.js",
   "kit.js",
   "label.js",
   "order.js",

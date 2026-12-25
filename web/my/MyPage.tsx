@@ -140,8 +140,9 @@ function useStore(page: string, answer: (id: number, outcome: Outcome) => void):
 }
 
 export type Pointing = { isOn: boolean; end(): void };
+export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void };
 
-function Frame({ tab, path, pointing, onBroken }: { tab: ModTab; path: string; pointing: Pointing; onBroken(why: string): void }) {
+function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string): void }) {
   const { mods, folder } = useMe();
   const go = useGo();
   const goMy = useGoMy();
@@ -232,6 +233,7 @@ function Frame({ tab, path, pointing, onBroken }: { tab: ModTab; path: string; p
     else if (message?.twin === "picked") {
       if (pointing.isOn) change(message);
     } else if (message?.twin === "unpointed") endPointing();
+    else if (message?.twin === "arranging") arranging.set(message.isOn);
     else if (message?.twin === "add") {
       if (!pointing.isOn && frame.current && isPressedIn(frame.current)) go("add", { to: tab.name });
     }
@@ -270,7 +272,19 @@ function Frame({ tab, path, pointing, onBroken }: { tab: ModTab; path: string; p
     return () => removeEventListener("keydown", stop);
   }, [pointing.isOn, isLoaded]);
 
-  useEffect(() => pointing.end, []);
+  useEffect(() => {
+    if (arranging.isOn === null) return;
+    if (arranging.isOn) frame.current?.focus();
+    say({ twin: "arrange", isOn: arranging.isOn });
+  }, [arranging.isOn]);
+
+  useEffect(
+    () => () => {
+      pointing.end();
+      arranging.set(null);
+    },
+    [],
+  );
 
   const isShown = isLoaded && (data !== null || problem !== null);
   return (
@@ -362,7 +376,7 @@ function Missing({ name }: { name: string }) {
   );
 }
 
-export function MyPage({ name, tab, path, pointing }: { name: string; tab: ModTab | null; path: string; pointing: Pointing }) {
+export function MyPage({ name, tab, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
   const { canAct, mods: { at } } = useMe();
@@ -401,7 +415,7 @@ export function MyPage({ name, tab, path, pointing }: { name: string; tab: ModTa
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} onBroken={stopped} />
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} />
       )}
       <div className="notices">{bars}</div>
       {dialog}

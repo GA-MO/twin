@@ -186,6 +186,8 @@ addEventListener("message", (e: MessageEvent<ToFrame>) => {
     tell();
   } else if (message.twin === "point") {
     point(message.isOn);
+  } else if (message.twin === "arrange") {
+    document.dispatchEvent(new CustomEvent("arrange", { detail: { isOn: message.isOn } }));
   } else if (message.twin === "store") {
     heardStore(message);
   } else if (message.twin === "event") {

@@ -43,7 +43,7 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 }
 ```
 
-- `draw(w, data)` runs at each change. `data` is what `twin.on` gives (the names in `uses`, `sources`) and `kept`, the values of the keys named in `keeps`.
+- `draw(w, data)` runs at each change. `data` is what `twin.on` gives (the names in `uses`, `sources`) and `kept`, the values of the keys named in `keeps`. It only draws: what it writes or asks for goes in `start` or behind a press, because a widget that is off the page is drawn too, small, while the owner arranges.
 - `from(w, source, inputs, draw)` waits for a source, says why when it has never worked, and draws again only when its value or `inputs` changed. Without a source it is `part(w, inputs, draw)`: put in `inputs` everything the drawing shows.
 - `html` escapes every value. `fill(w.front, …)` puts it in. `press(w, ".name", act)` listens. A field keeps its caret when it has a `data-key`.
 - `run(w, action, input)` does an action and keeps why it failed in `w.trouble`; `whyIn(w)` shows it. `ask(w, words)` opens Claude with the words.

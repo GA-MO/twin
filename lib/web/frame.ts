@@ -9,7 +9,7 @@ import { CODE_ROOT } from "../profile.ts";
 
 const WEB = join(CODE_ROOT, "web");
 const WIDGETS = join(WEB, "widgets");
-export const WIDGET_FILES = new Set(["shell.js", "kit.js", "pet.js", "arrange.js", "label.js", "order.js", "base.css"]);
+export const WIDGET_FILES = new Set(["shell.js", "kit.js", "pet.js", "arrange.js", "dock.js", "label.js", "order.js", "base.css"]);
 export const MADE_FILES = { "twin.js": "text/javascript", "twin.css": "text/css", "character.js": "text/javascript", "face.css": "text/css" } as const;
 type MadeFile = keyof typeof MADE_FILES;
 const isMade = (name: string): name is MadeFile => Object.hasOwn(MADE_FILES, name);

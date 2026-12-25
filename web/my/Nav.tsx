@@ -68,7 +68,8 @@ export function Nav({ place }: { place: Place }) {
 
   const isPhone = useIsPhone();
   const isAdding = "add" in place;
-  const add: Item = { key: ADD, href: `/${ADD}`, title: "Add a widget", isHere: isAdding, isPaused: false, open: () => go(ADD) };
+  const to = "my" in place ? { to: place.my.replace(/^draft-/, "") } : undefined;
+  const add: Item = { key: ADD, href: to ? `/${ADD}?${new URLSearchParams(to)}` : `/${ADD}`, title: "Add a widget", isHere: isAdding, isPaused: false, open: () => go(ADD, to) };
 
   const pin = (button: HTMLElement) => {
     const { left } = button.getBoundingClientRect();

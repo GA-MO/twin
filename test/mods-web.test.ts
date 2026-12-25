@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { findChrome, withTab } from "../lib/chrome.ts";
+import { findChrome, type Tab, withTab } from "../lib/chrome.ts";
 import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 const HERE = import.meta.dir;
@@ -445,6 +445,12 @@ test("the window over a draft names every power the draft gains, and a draft cha
   expect(f.twin(["page", "keep", "powers"]).err).toContain("index.html");
 }, 120_000);
 
+const arrange = async (tab: Tab) => {
+  expect(await tab.until(`document.querySelectorAll(".edit").length === 2`, false, 15_000)).toBe(true);
+  await tab.run(`document.querySelector(".edit").click()`);
+  expect(await tab.until(`!!document.querySelector(".arranging") && !!document.querySelector(".dock")`, true)).toBe(true);
+};
+
 inChrome("groups have a heading each, a widget is moved between them and a whole group past another, and it stays so", async () => {
   page("grouped", `{ title: "Grouped" }`);
   rmSync(join(f.repo, "profile/pages/grouped/index.html"));
@@ -457,7 +463,7 @@ inChrome("groups have a heading each, a widget is moved between them and a whole
     await tab.go(`${web.url}/my/grouped`);
     expect(await isReady()).toBe(true);
     expect(await now()).toBe("Work one two <b>Home</b> three");
-    await click("Arrange");
+    await arrange(tab);
     await tab.runInside(`(() => { const w = document.querySelector(".w-two"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
     expect(await now()).toBe("Work one <b>Home</b> two three");
     expect(await tab.runInside(`document.querySelector(".w-two").getAttribute("aria-label")`)).toBe("two, 1 of 2 in <b>Home</b>");
@@ -470,8 +476,8 @@ inChrome("groups have a heading each, a widget is moved between them and a whole
     expect(await now()).toBe("<b>Home</b> two three Work one");
 
     const name = (was: string, words: string) => tab.runInside(`(() => { const i = [...document.querySelectorAll(".heading input")].find((e) => e.value === ${JSON.stringify(was)}); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-    const said = () => tab.runInside(`document.querySelector("#foot p").textContent`);
-    await click("Arrange");
+    const said = () => tab.runInside(`document.querySelector(".dock [role=status]").textContent`);
+    await arrange(tab);
     await click("New group");
     expect(await tab.runInside(`[...document.querySelectorAll(".heading input")].map((i) => i.value).join()`)).toBe("<b>Home</b>,Work,New group");
     await name("New group", "Work");
@@ -485,7 +491,7 @@ inChrome("groups have a heading each, a widget is moved between them and a whole
     expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
     expect(await now()).toBe("<b>Home</b> two three Work one");
 
-    await click("Arrange");
+    await arrange(tab);
     await name("Work", "Job");
     await click("Remove the group <b>Home</b>, keep its widgets");
     await click("Done");
@@ -524,7 +530,7 @@ inChrome("the names of widgets and groups can be read on any background, and a w
     for (const [css, colour] of seen) {
       f.write(`${at}page.css`, css);
       await tab.go(`${web.url}/my/shade`);
-      expect(await tab.until(`!!document.querySelector(".tools")`, true, 15_000)).toBe(true);
+      expect(await tab.until(`!!document.querySelector(".heading h2")`, true, 15_000)).toBe(true);
       const colours = await tab.runInside(`[".name", ".heading h2", ".front p"].map((pick) => getComputedStyle(document.querySelector(pick)).color)`);
       expect([css, colours]).toEqual([css, [colour, colour, DARK]]);
     }
@@ -546,9 +552,9 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
     const press = (pick: string) => tab.runInside(`document.querySelector(${JSON.stringify(pick)}).click()`);
     const open = async () => {
       await tab.go(`${web.url}/my/shelf`);
-      expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === document.querySelectorAll(".w").length && !!document.querySelector(".tools")`, true, 15_000)).toBe(true);
+      expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === document.querySelectorAll(".w").length && !!document.querySelector(".companion")`, true, 15_000)).toBe(true);
     };
-    const shown = () => tab.runInside(`[...document.querySelectorAll(".w")].map((w) => w.className.match(/w-(\\w+)/)[1]).join(" ")`);
+    const shown = () => tab.runInside(`[...document.querySelectorAll("#grid .w")].map((w) => w.className.match(/w-(\\w+)/)[1]).join(" ")`);
     const isAt = (pick: string) => tab.until(`document.querySelector(".companion")?.parentElement?.matches(${JSON.stringify(pick)}) ?? false`, true);
 
     await open();
@@ -566,7 +572,7 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
     await tab.runInside(`for (let i = 0; i < 5; i++) document.querySelector(".cup").click()`);
     expect(await tab.until(`document.querySelector(".cup").textContent === "5"`, true)).toBe(true);
 
-    await press("[data-arrange]");
+    await arrange(tab);
     expect(await tab.until(`!document.querySelector(".companion")`, true)).toBe(true);
     await press(".w-cake .take");
     await press(".w-bell .take");
@@ -578,14 +584,14 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
     expect(await shown()).toBe("tea cake bell");
     expect(await tab.runInside(`[...document.querySelectorAll(".w")].some((w) => w.querySelector(".front").inert || w.hasAttribute("tabindex"))`)).toBe(false);
 
-    await press("[data-arrange]");
+    await arrange(tab);
     await press(".w-cake .take");
     await press("[data-done]");
     expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
     await open();
     expect(await shown()).toBe("tea bell");
     expect(await tab.runInside(`document.querySelector(".cup").textContent`)).toBe("5");
-    await press("[data-arrange]");
+    await arrange(tab);
     for (const id of ["tea", "bell"]) await press(`.w-${id} .take`);
     expect(await tab.runInside(`document.querySelector(".none").textContent`)).toContain("Every widget is off the page");
     for (const id of ["bell", "cake", "tea"]) await press(`[data-back="${id}"]`);
@@ -599,7 +605,51 @@ inChrome("a widget is taken off the page and put back, and the character goes wh
     await open();
     expect(await isAt(".w-tea")).toBe(true);
     expect(await tab.until(`document.querySelector(".companion img").getBoundingClientRect().width < 80`, true)).toBe(true);
-    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="bar"></div><div class="shelf"></div><div class="take"></div><div class="heading"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e).display); })()`)).toEqual(["block", "block", "block", "block"]);
+    expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="tray"></div><div class="off"></div><div class="take"></div><div class="heading"></div><div class="mini"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e)).map((s) => s.display + " " + s.position); })()`)).toEqual(Array(5).fill("block static"));
+  });
+}, 60_000);
+
+inChrome("a widget is dragged into the bar at the foot and out again, and the bar never hides Done", async () => {
+  page("drag", `{ title: "Drag" }`);
+  rmSync(join(f.repo, "profile/pages/drag/index.html"));
+  const ids = Array.from({ length: 14 }, (_, i) => `w${i}`);
+  f.write("profile/pages/drag/layout.js", `export const layout = ${JSON.stringify(ids)};\nexport const options = {};\n`);
+  for (const id of ids) f.write(`profile/pages/drag/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "m";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/my/drag`);
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 14`, true, 15_000)).toBe(true);
+    await arrange(tab);
+    const Point = z.tuple([z.number(), z.number()]);
+    const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
+    const at = async (pick: string) => {
+      const [x, y] = Point.parse(await tab.runInside(`(() => { const r = document.querySelector(${JSON.stringify(pick)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+      return [x, y + top] as const;
+    };
+    const off = () => tab.runInside(`[...document.querySelectorAll(".mini:not([hidden]) .front")].map((e) => e.textContent).join(" ")`);
+    const isStill = () => tab.until(`document.querySelector(".tray").getAnimations({ subtree: true }).length + document.querySelector(".dock").getAnimations().length === 0`, true);
+    expect(await isStill()).toBe(true);
+    await tab.drag(await at(".w-w1"), await at(".dock .off"));
+    expect(await tab.until(`!!document.querySelector(".mini .w-w1")`, true)).toBe(true);
+    expect(await off()).toBe("w1");
+    expect(await isStill()).toBe(true);
+    await tab.drag(await at(`[data-back="w1"]`), await at(".w-w3"));
+    expect(await tab.until(`!!document.querySelector("#grid .w-w1") && !document.querySelector(".held")`, true)).toBe(true);
+    expect(await off()).toBe("");
+    expect(await tab.runInside(`document.querySelectorAll(".mini:not([hidden])").length`)).toBe(0);
+    expect(await tab.runInside(`document.querySelector(".w-w1").inert`)).toBe(false);
+
+    await tab.runInside(`for (const id of ${JSON.stringify(ids.slice(0, 13))}) document.querySelector(".w-" + id).dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }))`);
+    expect(await off()).toBe(ids.slice(0, 13).join(" "));
+    for (const width of [375, 1280]) {
+      await tab.resize({ width, height: 800 });
+      expect(await tab.until(`innerWidth === ${width}`, true)).toBe(true);
+      const [left, right] = Point.parse(await tab.runInside(`["[data-group]", "[data-done]"].map((pick, i) => document.querySelector(pick).getBoundingClientRect()[i ? "right" : "left"])`));
+      expect([width, left >= 0, right <= width]).toEqual([width, true, true]);
+    }
+    await tab.run(`document.querySelector(".edit").click()`);
+    expect(await tab.until(`!document.querySelector(".arranging") && !document.querySelector(".dock")`, true)).toBe(true);
+    expect(await tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false"`)).toBe(true);
+    expect(await tab.runInside(`[...document.querySelectorAll("#grid .front")].map((e) => e.textContent).join(" ")`)).toBe("w13");
   });
 }, 60_000);
 

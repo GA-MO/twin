@@ -1,10 +1,11 @@
 import { groupsOf, headingOver, headingText, isHeading, moved, movedGroup } from "./order.js";
 
-const HOLD_MS = 180, STILL_PX = 8, STEP_PX = 14, SLIDE_MS = 260, EDGE_PX = 70, SCROLL_PX = 14;
+const HOLD_MS = 180, STILL_PX = 8, STEP_PX = 14, SLIDE_MS = 260, EDGE_PX = 70, SCROLL_PX = 14, DWELL_MS = 260;
 const KEYS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+const REMOVES = ["Delete", "Backspace"];
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 
-export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, change }) {
+export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, change, dock, takeOff }) {
   let isOn = false, held = null, waiting = null, slots = new Map(), lowest = 0;
 
   const rectOf = (id) => rootOf(id).getBoundingClientRect();
@@ -46,7 +47,16 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     held.el.style.translate = `${(held.x + scrollX - held.dx - slot.left) / held.scale}px ${(held.y + scrollY - held.dy - slot.top) / held.scale}px`;
   }
 
+  function cross() {
+    const isOver = dock.has(held.x, held.y);
+    if (isOver === held.isOver) return;
+    held.isOver = isOver;
+    held.el.classList.toggle("leaving", isOver);
+    dock.hole(held.id, isOver);
+  }
+
   function seek() {
+    if (held.isOver) return;
     const x = held.x + scrollX, y = held.y + scrollY;
     if (Math.hypot(x - held.lastX, y - held.lastY) < STEP_PX) return;
     const over = [...slots].find(([, s]) => x >= s.left && x <= s.left + s.width && y >= s.top && y <= s.top + s.height)?.[0];
@@ -62,9 +72,11 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
 
   function roll() {
     if (!held) return;
-    const by = held.y < EDGE_PX ? -SCROLL_PX : held.y > innerHeight - EDGE_PX ? SCROLL_PX : 0;
+    const by = held.isOver ? 0 : held.y < EDGE_PX ? -SCROLL_PX : held.y > dock.top() - EDGE_PX ? SCROLL_PX : 0;
+    if (!by) held.edgeAt = 0;
+    held.edgeAt ||= by && performance.now();
     const to = Math.min(lowest, Math.max(0, scrollY + by));
-    if (by && to !== scrollY) {
+    if (by && to !== scrollY && performance.now() - held.edgeAt > DWELL_MS) {
       scrollTo(scrollX, to);
       follow();
       seek();
@@ -81,26 +93,33 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     }
   }
 
-  function pickUp({ id, el, x, y, pointer }) {
+  function pickUp({ id, el, x, y, pointer, isPulled = false }) {
     waiting = null;
     if (!el.isConnected || !capture(el, pointer)) return;
     measure();
     const slot = slots.get(id);
-    held = { id, el, pointer, x, y, dx: x + scrollX - slot.left, dy: y + scrollY - slot.top, lastX: x + scrollX, lastY: y + scrollY, scale: scaleOf(el), frame: 0 };
+    const dx = isPulled ? slot.width / 2 : x + scrollX - slot.left, dy = isPulled ? slot.height / 2 : y + scrollY - slot.top;
+    held = { id, el, pointer, x, y, dx, dy, lastX: x + scrollX, lastY: y + scrollY, scale: scaleOf(el), frame: 0, edgeAt: 0, isOver: isPulled };
+    el.style.setProperty("--grip", `${dx / held.scale}px ${dy / held.scale}px`);
     el.classList.add("held");
+    el.classList.toggle("leaving", isPulled);
+    if (isPulled) follow();
+    cross();
     held.frame = requestAnimationFrame(roll);
   }
 
-  function letGo() {
+  function letGo(isDropped = false) {
     if (waiting) clearTimeout(waiting.timer);
     waiting = null;
     if (!held) return;
-    const { el, frame } = held;
+    const { el, frame, id, isOver } = held, rect = el.querySelector(".turn").getBoundingClientRect();
     cancelAnimationFrame(frame);
     const from = el.style.translate;
     el.style.translate = "";
-    el.classList.remove("held");
+    el.classList.remove("held", "leaving");
     held = null;
+    if (isOver && isDropped) return takeOff(id, rect);
+    if (isOver) dock.hole(id, false);
     label();
     if (from && !isCalm.matches) el.animate([{ translate: from }, { translate: "0 0" }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
   }
@@ -126,13 +145,18 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     held.x = e.clientX;
     held.y = e.clientY;
     follow();
+    cross();
     seek();
   });
   addEventListener("touchmove", (e) => held && e.cancelable && e.preventDefault(), { passive: false });
-  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => (held ?? waiting)?.pointer === e.pointerId && letGo());
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, (e) => (held ?? waiting)?.pointer === e.pointerId && letGo(type === "pointerup"));
   grid.addEventListener("contextmenu", (e) => isOn && !e.target.closest("input") && e.preventDefault());
   grid.addEventListener("keydown", (e) => {
     const id = isOn && !held ? idAt(e) : null;
+    if (id && REMOVES.includes(e.key)) {
+      e.preventDefault();
+      return takeOff(id);
+    }
     if (!id || !KEYS[e.key]) return;
     e.preventDefault();
     const ids = idsNow(), to = ids.indexOf(id) + KEYS[e.key];
@@ -160,7 +184,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (isOn) el.tabIndex = 0;
     else el.removeAttribute("tabindex");
     el.setAttribute("aria-label", isOn ? place(id) : titleOf(id));
-    if (isOn) el.setAttribute("aria-description", "Arrow keys move it");
+    if (isOn) el.setAttribute("aria-description", "Arrow keys move it, Delete takes it off the page");
     else el.removeAttribute("aria-description");
   };
 
@@ -176,6 +200,11 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
       for (const id of widgetsNow()) if (!ids.includes(id)) dress(id, false);
       reorder(ids);
       for (const id of widgetsNow()) dress(id, true);
+    },
+    pull(id, press) {
+      const el = rootOf(id);
+      el.getAnimations().forEach((a) => a.id === "slide" && a.cancel());
+      pickUp({ id, el, ...press, isPulled: true });
     },
     label,
   };
