@@ -44,7 +44,7 @@ export function sandbox(prefix: string, source = SOURCE): Sandbox {
     twin(args, stdin = "", extra = {}) {
       const began = Date.now();
       const r = Bun.spawnSync([process.execPath, join(repo, "twin.ts"), ...args], { cwd: repo, env: env(extra), stdin: new Blob([stdin]) });
-      if (Date.now() - began > SLOW_MS) console.warn(`twin ${args.join(" ")} took ${Date.now() - began} ms`);
+      if (Date.now() - began > SLOW_MS) console.warn(`twin ${args.join(" ")} took ${Date.now() - began} ms, and ended with:\n${r.stdout.toString().trim().split("\n").slice(-14).join("\n")}`);
       return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
     },
     git(dir, ...args) {
