@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { tr } from "./lang.ts";
 import { BUSY, withLock } from "./lock.ts";
 import { ROOT } from "./profile.ts";
 
@@ -64,6 +63,6 @@ export const tryState = <T>(waitMs: number, change: (state: State) => T | Promis
 
 export async function changeState<T>(change: (state: State) => T | Promise<T>): Promise<T> {
   const result = await tryState(WAIT_MS, change);
-  if (result === BUSY) throw new Error(tr("สถานะของ mods ถูกใช้อยู่ ลองใหม่อีกครั้ง", "the state of the mods is in use, try again"));
+  if (result === BUSY) throw new Error("the state of the mods is in use, try again");
   return result;
 }

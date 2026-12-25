@@ -1,6 +1,5 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { tr } from "../lang.ts";
 import type { SourceValue } from "../page.ts";
 import { ROOT } from "../profile.ts";
 
@@ -51,7 +50,7 @@ export function createLiveSources(onStart: (p: Bun.Subprocess) => void, onValue:
     running.delete(page);
     const at = Date.now();
     fellAt.set(page, at);
-    for (const source of sources) hear(page, { source, at, value: null, why: tr("หยุดไปเอง จะลองใหม่ให้", "it stopped by itself, and will be tried again") });
+    for (const source of sources) hear(page, { source, at, value: null, why: "it stopped by itself, and will be tried again" });
   };
 
   return {

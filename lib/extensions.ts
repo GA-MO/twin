@@ -46,13 +46,13 @@ export function ownerSkills(): string[] {
     .sort();
 }
 
-export async function importOwner(file: string): Promise<{ ok: true; value: unknown } | { ok: false; why: string }> {
+export async function importOwner(file: string): Promise<{ ok: true; value: unknown } | { ok: false; plain: string; why: string }> {
   try {
     return { ok: true, value: ((await import(file)) as { default?: unknown }).default };
   } catch (e) {
     const line = (e as { position?: { line?: number } } | null)?.position?.line;
     const message = e instanceof Error ? e.message.split("\n")[0]! : String(e);
     const at = `${shown(file)}${line ? `:${line}` : ""}`;
-    return { ok: false, why: tr(`${at} โหลดไม่ได้: ${message}`, `${at} cannot be loaded: ${message}`) };
+    return { ok: false, plain: `${at} cannot be loaded: ${message}`, why: tr(`${at} โหลดไม่ได้: ${message}`, `${at} cannot be loaded: ${message}`) };
   }
 }

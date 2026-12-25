@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { tr } from "./lang.ts";
 import { oneLine } from "./web/plain.ts";
 import { BUSY, withLock } from "./lock.ts";
 import { OPEN_DIR, readJson, writeJson } from "./mod-state.ts";
@@ -35,10 +34,10 @@ const jsonOf = (shape: z.ZodType) => {
 };
 
 export function shapeProblem(shape: z.ZodType): string | null {
-  const need = tr("shape ต้องมี items เป็นรายการที่ทุกชิ้นมี url และ date", "shape must have items, a list where each one has a url and a date");
+  const need = "shape must have items, a list where each one has a url and a date";
   try {
     const listed = Listed.safeParse(jsonOf(shape));
-    if (listed.success && listed.data.properties.items.minItems) return tr("shape.items ต้องว่างได้ เพราะบางรอบไม่เจออะไรเลย (เอา min หรือ nonempty ออก)", "shape.items must allow an empty list, since some rounds find nothing (take out min or nonempty)");
+    if (listed.success && listed.data.properties.items.minItems) return "shape.items must allow an empty list, since some rounds find nothing (take out min or nonempty)";
     return listed.success ? null : need;
   } catch (e) {
     return `${need} (${e instanceof Error ? e.message : String(e)})`;
@@ -68,7 +67,7 @@ function fitted<T>(shape: z.ZodType<T>, value: unknown): T {
   const { data, error } = shape.safeParse(value);
   if (!error) return data;
   const [issue] = error.issues;
-  throw new Error(tr(`สิ่งที่ Claude เจอไม่ตรงกับ shape: ${issue?.path.join(".")} ${issue?.message}`, `what Claude found does not fit the shape: ${issue?.path.join(".")} ${issue?.message}`));
+  throw new Error(`what Claude found does not fit the shape: ${issue?.path.join(".")} ${issue?.message}`);
 }
 
 const TRACKING = /^(utm_|fbclid$|gclid$|ref$)/;
@@ -107,10 +106,10 @@ async function search(wish: string, shape: z.ZodType, now: Date, seen: Seen[]): 
   try {
     const child = Bun.spawn([Bun.which("claude") ?? "claude", ...args], { cwd, stdin: new Blob([requestFor(wish, now, seen)]), stdout: "pipe", stderr: "pipe", timeout: SEARCH_MS, killSignal: "SIGKILL" });
     const [said, wrong, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-    if (child.signalCode) throw new Error(tr(`ค้นนานเกิน ${SEARCH_MS / 60_000} นาที`, `the search took longer than ${SEARCH_MS / 60_000} minutes`));
+    if (child.signalCode) throw new Error(`the search took longer than ${SEARCH_MS / 60_000} minutes`);
     const answer = saidIn(said);
     if (code !== 0 || answer?.is_error) throw new Error(`claude: ${firstLine(answer ? (answer.result ?? "") : "") || firstLine(wrong) || (answer ? "" : firstLine(said)) || `exit ${code}`}`);
-    if (answer?.structured_output === undefined) throw new Error(tr("claude ไม่ได้ตอบเป็นรายการ", "claude did not answer with a list"));
+    if (answer?.structured_output === undefined) throw new Error("claude did not answer with a list");
     return answer.structured_output;
   } finally {
     rmSync(cwd, { recursive: true, force: true, maxRetries: 5 });
@@ -137,6 +136,6 @@ export async function lookFor({ id, wish, shape, now, last }: { id: string; wish
     writeJson(fileOf(id), { about, at: now.getTime(), seen: [...seen, ...fresh.map(({ url, title = "" }) => ({ url, title, at: now.getTime() }))] });
     return value;
   });
-  if (found === BUSY) throw new Error(tr("มีการค้นอื่นอยู่ก่อน จึงไม่ถึงคิว", "other searches were still running, so its turn did not come"));
+  if (found === BUSY) throw new Error("other searches were still running, so its turn did not come");
   return found;
 }

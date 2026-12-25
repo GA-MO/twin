@@ -1,6 +1,4 @@
-import { lang } from "./character.js";
 
-export const inLang = (en, th) => (lang === "th" ? th : en);
 export const page = { data: null, kept: {}, redraw() {} };
 
 export async function save(key, value) {
@@ -20,6 +18,6 @@ export function broke(w, e) {
   w.front.classList.add("sorry");
   w.front.innerHTML = `<div class="in col"><h3></h3><p class="sub mt clip3"></p></div>`;
   w.front.querySelector("h3").textContent = w.title;
-  w.front.querySelector("p").textContent = document.querySelectorAll("#grid .w").length > 1 ? inLang("This widget broke. The others still work.", "ตัวนี้พัง ตัวอื่นยังใช้ได้") : inLang("This widget broke.", "ตัวนี้พัง");
+  w.front.querySelector("p").textContent = document.querySelectorAll("#grid .w").length > 1 ? "This widget broke. The others still work." : "This widget broke.";
   w.front.dataset.broke = `${w.title}: ${e instanceof Error ? e.message : e}`;
 }

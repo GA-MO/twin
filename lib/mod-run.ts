@@ -5,7 +5,6 @@ import { ACTIONS, isAction, type Outcome } from "./actions.ts";
 import { ASK_EVERY_MINUTES, ASK_LEAST_MINUTES, ASK_TIMEOUT_SECONDS, shapeProblem } from "./ask.ts";
 import { isEvent } from "./events.ts";
 import { importOwner, shown } from "./extensions.ts";
-import { tr } from "./lang.ts";
 import { act, askOwner, countAct, refusal } from "./mod-act.ts";
 import { changeState, modOf, readState } from "./mod-state.ts";
 import { isHeading, isWidgetPage, Layout, type Widgets, type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
@@ -21,36 +20,36 @@ const SOURCE_TIMEOUT_SECONDS = 60;
 const LIVE_TIMEOUT_SECONDS = 10;
 const ASK_MAX = 2_000;
 const NAME = /^[a-z][A-Za-z0-9-]{0,39}$/;
-const fn = () => z.custom<(...args: never[]) => unknown>((v) => typeof v === "function", { error: () => tr("ต้องเป็น function", "must be a function") });
+const fn = () => z.custom<(...args: never[]) => unknown>((v) => typeof v === "function", { error: () => "must be a function" });
 const names = (isKnown: (name: string) => boolean, say: (name: string) => string) => z.array(z.string().refine(isKnown, { error: (i) => say(String(i.input)) })).default([]);
-const named = <T extends z.ZodType>(value: T) => z.record(z.string().regex(NAME, { error: () => tr("ชื่อใช้ได้แค่ a-z A-Z 0-9 -", "a name may use only a-z A-Z 0-9 -") }), value).default({});
+const named = <T extends z.ZodType>(value: T) => z.record(z.string().regex(NAME, { error: () => "a name may use only a-z A-Z 0-9 -" }), value).default({});
 
 const Source = z
   .object({ everyMinutes: z.number().min(1).optional(), everySeconds: z.number().min(1).max(59).optional(), timeoutSeconds: z.number().min(1).max(600).optional(), run: fn().optional(), ask: z.string().trim().min(1).max(ASK_MAX).optional(), shape: z.custom<z.ZodType>((v) => v instanceof z.ZodType).optional() })
   .check(({ value: { run, ask, shape, everyMinutes, everySeconds }, issues }) => {
     const wrong = (path: string, message: string) => void issues.push({ code: "custom", input: null, path: [path], message });
-    if ((run === undefined) === (ask === undefined)) return wrong("run", tr("ต้องมี run หรือ ask อย่างใดอย่างหนึ่ง", "a source has either run or ask"));
-    if (run && (everyMinutes === undefined) === (everySeconds === undefined)) wrong("everyMinutes", tr("ต้องบอกว่าอ่านใหม่ทุกกี่นาที หรือ everySeconds สำหรับข้อมูลสดตอนเปิดหน้าดูอยู่ อย่างใดอย่างหนึ่ง", "say how many minutes between two rounds, or everySeconds for what is live while the page is looked at: one of the two"));
+    if ((run === undefined) === (ask === undefined)) return wrong("run", "a source has either run or ask");
+    if (run && (everyMinutes === undefined) === (everySeconds === undefined)) wrong("everyMinutes", "say how many minutes between two rounds, or everySeconds for what is live while the page is looked at: one of the two");
     if (ask === undefined) return;
-    if (everySeconds !== undefined) wrong("everySeconds", tr("ask ใช้ everySeconds ไม่ได้", "ask cannot look every few seconds"));
-    if ((everyMinutes ?? ASK_LEAST_MINUTES) < ASK_LEAST_MINUTES) wrong("everyMinutes", tr(`ask ค้นได้ไม่ถี่กว่าทุก ${ASK_LEAST_MINUTES} นาที`, `ask looks at most once every ${ASK_LEAST_MINUTES} minutes`));
-    const problem = shape ? shapeProblem(shape) : tr("ask ต้องมี shape เป็น zod object", "ask needs a shape, a zod object");
+    if (everySeconds !== undefined) wrong("everySeconds", "ask cannot look every few seconds");
+    if ((everyMinutes ?? ASK_LEAST_MINUTES) < ASK_LEAST_MINUTES) wrong("everyMinutes", `ask looks at most once every ${ASK_LEAST_MINUTES} minutes`);
+    const problem = shape ? shapeProblem(shape) : "ask needs a shape, a zod object";
     if (problem) wrong("shape", problem);
   });
 
 const Shape = z.object({
   title: z.string().trim().min(1).max(TITLE_MAX),
-  uses: names(isOpenName, (n) => tr(`ไม่มีข้อมูลชื่อ ${n} (มี: ${Object.keys(OPEN).join(", ")}, collector:<ชื่อ>)`, `there is no data named ${n} (there are: ${Object.keys(OPEN).join(", ")}, collector:<name>)`)),
-  can: names(isAction, (n) => tr(`ไม่มี action ชื่อ ${n} (มี: ${Object.keys(ACTIONS).join(", ")})`, `there is no action named ${n} (there are: ${Object.keys(ACTIONS).join(", ")})`)),
+  uses: names(isOpenName, (n) => `there is no data named ${n} (there are: ${Object.keys(OPEN).join(", ")}, collector:<name>)`),
+  can: names(isAction, (n) => `there is no action named ${n} (there are: ${Object.keys(ACTIONS).join(", ")})`),
   sources: named(Source),
-  on: z.record(z.string().refine(isEvent, { error: (i) => tr(`ไม่มี event ชื่อ ${String(i.input)}`, `there is no event named ${String(i.input)}`) }), fn()).default({}),
+  on: z.record(z.string().refine(isEvent, { error: (i) => `there is no event named ${String(i.input)}` }), fn()).default({}),
   actions: named(z.object({ label: z.string().trim().min(1).max(TITLE_MAX).optional(), confirm: z.boolean().default(false), run: fn() })),
 });
 
 const DRAWING = /^export const isDrawing = true\b/m;
 async function readLayout(file: string): Promise<{ layout: Layout; why: null } | { layout: null; why: string }> {
   try {
-    if (new Bun.Transpiler({ loader: "js" }).scanImports(readFileSync(file, "utf8")).length) return { layout: null, why: tr("import อะไรไม่ได้ มีได้แค่ layout กับ options", "it may import nothing, it holds only layout and options") };
+    if (new Bun.Transpiler({ loader: "js" }).scanImports(readFileSync(file, "utf8")).length) return { layout: null, why: "it may import nothing, it holds only layout and options" };
     const { data, error } = Layout.safeParse({ ...(await import(file)) });
     return data ? { layout: data, why: null } : { layout: null, why: error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ") };
   } catch (e) {
@@ -72,16 +71,16 @@ async function widgetsOf(name: string): Promise<Widgets | null> {
 
 async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {
   const file = pageFile(name);
-  if (!PAGE_NAME.test(name) || !existsSync(file)) throw new Error(tr(`ไม่มี ${shown(file)}`, `${shown(file)} is missing`));
+  if (!PAGE_NAME.test(name) || !existsSync(file)) throw new Error(`${shown(file)} is missing`);
   const loaded = await importOwner(file);
-  if (!loaded.ok) throw new Error(loaded.why);
+  if (!loaded.ok) throw new Error(loaded.plain);
   const parsed = Shape.safeParse(loaded.value);
   const wrong = (why: string) => new Error(`${shown(file)}: ${why}`);
   if (!parsed.success) throw wrong(parsed.error.issues.map((i) => `${i.path.join(".") || "export default definePage({...})"} ${i.message}`).join("; "));
-  if (!isWidgetPage(name) && !existsSync(join(pageDir(name), "index.html"))) throw new Error(tr(`ไม่มี layout.js หรือ index.html ใน ${shown(pageDir(name))}`, `${shown(pageDir(name))} has neither layout.js nor index.html`));
+  if (!isWidgetPage(name) && !existsSync(join(pageDir(name), "index.html"))) throw new Error(`${shown(pageDir(name))} has neither layout.js nor index.html`);
   const { title, uses, can, sources, on, actions } = parsed.data;
   const twice = Object.keys(actions).find((a) => can.includes(a));
-  if (twice) throw wrong(tr(`actions.${twice} ชื่อซ้ำกับที่อยู่ใน can`, `actions.${twice} has the same name as one in can`));
+  if (twice) throw wrong(`actions.${twice} has the same name as one in can`);
   return {
     page: loaded.value as Page,
     manifest: {
@@ -104,12 +103,12 @@ function contextFor(name: string, page: Page, chain: number, did: { has(n: numbe
     const n = calls++;
     if (did.has(n)) return { state: "done" };
     const mod = pageNamed(name);
-    if (!mod) throw new Error(tr("หน้านี้หยุดอยู่", "this page is paused"));
+    if (!mod) throw new Error("this page is paused");
     const why = refusal(mod, action);
     if (why) return { state: "failed", why };
     const over = await countAct(name);
     if (over) throw new Error(over);
-    if (action === "source.refresh") return { state: "failed", why: tr("ต้องให้เจ้าของกดเอง", "it needs the owner's press") };
+    if (action === "source.refresh") return { state: "failed", why: "it needs the owner's press" };
     const own = page.actions?.[action];
     const outcome: Outcome = own ? { state: "done", value: await own.run(input, ctx) } : isAction(action) ? (ACTIONS[action].level === "ask" ? await askOwner(name, action, input) : (await act(mod, action, input, chain, engine)).outcome) : { state: "failed", why: action };
     if (outcome.state === "done" || outcome.state === "asked") await did.add(n);
@@ -152,12 +151,12 @@ async function runAction(name: string, action: string) {
   const input: unknown = JSON.parse((await Bun.stdin.text()) || "null");
   const { page } = await load(name);
   const own = page.actions?.[action];
-  if (!own) throw new Error(tr(`หน้านี้ไม่มี action ${action}`, `this page has no action ${action}`));
+  if (!own) throw new Error(`this page has no action ${action}`);
   const value = await own.run(input, contextFor(name, page, 0, { has: () => false, add: async () => {} }));
   process.stdout.write(`\n${JSON.stringify({ value: value ?? null })}`);
 }
 
-const reasonOf = (e: unknown) => (e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e)) || tr("ไม่ได้บอกเหตุผล", "it did not say why");
+const reasonOf = (e: unknown) => (e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e)) || "it did not say why";
 
 async function runLive(name: string, wanted: string[]) {
   const { page, manifest } = await load(name);
@@ -171,7 +170,7 @@ async function runLive(name: string, wanted: string[]) {
       const say = (value: unknown, why: string | null) => void process.stdout.write(`\n${JSON.stringify({ source, at: Date.now(), value: value ?? null, why })}\n`);
       for (;;) {
         const started = performance.now();
-        const late = setTimeout(() => say(null, tr(`ใช้เวลาเกิน ${timeoutSeconds} วินาที`, `it took longer than ${timeoutSeconds} seconds`)), timeoutSeconds * 1000);
+        const late = setTimeout(() => say(null, `it took longer than ${timeoutSeconds} seconds`), timeoutSeconds * 1000);
         try {
           say(await run({ now: new Date(), secret: getSecret }), null);
         } catch (e) {

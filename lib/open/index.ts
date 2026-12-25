@@ -1,5 +1,4 @@
 import type { z } from "zod";
-import { tr } from "../lang.ts";
 import { redact } from "../transcript.ts";
 import { createReader, type Reader } from "../web/read.ts";
 import about from "./about.ts";
@@ -43,7 +42,7 @@ const contextNow = (): OpenContext => ({ now: new Date(), reader: () => (ownRead
 
 export async function readOpen<N extends OpenName>(name: N, ctx?: OpenContext): Promise<OpenData<N>>;
 export async function readOpen(name: OpenName, ctx: OpenContext = contextNow()): Promise<unknown> {
-  if (!isOpenName(name)) throw new Error(tr(`ไม่มีข้อมูลชื่อ ${name} (มี: ${Object.keys(OPEN).join(", ")}, collector:<ชื่อ>)`, `there is no data named ${name} (there are: ${Object.keys(OPEN).join(", ")}, collector:<name>)`));
+  if (!isOpenName(name)) throw new Error(`there is no data named ${name} (there are: ${Object.keys(OPEN).join(", ")}, collector:<name>)`);
   const source = sourceOf(name);
   return hidden(source.schema.parse(await source.read(ctx)));
 }

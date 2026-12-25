@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { tr } from "./lang.ts";
 import { CODE_ROOT, PROFILE_DIR } from "./profile.ts";
 
 export const THEME_FILE = join(PROFILE_DIR, "theme.json");
@@ -26,7 +25,7 @@ const RULE = /([^{}]*)\{([^{}]*)\}/g;
 const KEPT = /^\s*(--rain|(-webkit-)?mask(-image)?):/;
 const DRAWN_ON_FACES = ".face";
 
-const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => tr("ต้องเป็นสีแบบ #rrggbb", "must be a colour like #rrggbb") });
+const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => "must be a colour like #rrggbb" });
 export const ThemeFile = z.object({ ink: Colour, panel: Colour, raised: Colour, selected: Colour, asleep: Colour, mut: Colour, body: Colour, fore: Colour, live: Colour, late: Colour, wait: Colour, rain: z.array(Colour).min(2).max(12) }).partial();
 type ThemeFile = z.infer<typeof ThemeFile>;
 
@@ -132,8 +131,8 @@ function build(given: ThemeFile, text: string): Theme | string {
     for (const on of READ_ON[name] ?? []) {
       const ratio = contrast(colour(name), colour(on));
       const isOwn = [name, on].some((n) => n !== "ink" && n !== "fore" && given[n] !== undefined);
-      if (ratio < AA && !isOwn) return tr(`ink กับ fore ใกล้กันเกินไป (${contrast(colour("ink"), colour("fore")).toFixed(1)}) จนสีตัวหนังสือที่เหลืออ่านไม่ออก: เลือกให้ต่างกันมากขึ้น อย่างน้อยประมาณ ${APART}`, `ink and fore are too close (${contrast(colour("ink"), colour("fore")).toFixed(1)}) for the other text colours to be read: pick two that are further apart, about ${APART} or more`);
-      if (ratio < AA) return tr(`${name} บน ${on} อ่านไม่ออก: ${colour(name)} บน ${colour(on)} ได้ ${ratio.toFixed(1)} ต้องอย่างน้อย ${AA}`, `${name} cannot be read on ${on}: ${colour(name)} on ${colour(on)} is ${ratio.toFixed(1)}, and it has to be at least ${AA}`);
+      if (ratio < AA && !isOwn) return `ink and fore are too close (${contrast(colour("ink"), colour("fore")).toFixed(1)}) for the other text colours to be read: pick two that are further apart, about ${APART} or more`;
+      if (ratio < AA) return `${name} cannot be read on ${on}: ${colour(name)} on ${colour(on)} is ${ratio.toFixed(1)}, and it has to be at least ${AA}`;
     }
   const isLight = luminance(parsed(colour("ink"))) > luminance(parsed(colour("fore")));
   const literal = (found: string) => {
@@ -167,10 +166,10 @@ export function readTheme(): { theme: Theme | null; bad: string | null } {
       return null;
     }
   })();
-  if (!file) return { theme: null, bad: tr("ไม่ใช่ JSON", "is not JSON") };
+  if (!file) return { theme: null, bad: "is not JSON" };
   if (!file.success) return { theme: null, bad: file.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; ") };
   const theme = build(file.data, text);
   if (typeof theme === "string") return { theme: null, bad: theme };
   const unknown = Object.keys(z.record(z.string(), z.unknown()).parse(JSON.parse(text))).filter((name) => !Object.hasOwn(ThemeFile.shape, name));
-  return { theme, bad: unknown.length ? tr(`ไม่รู้จัก ${unknown.join(", ")} จึงข้ามไป สีอื่นใช้ตามปกติ`, `${unknown.join(", ")} is not a colour here, so it was left out; the others are used`) : null };
+  return { theme, bad: unknown.length ? `${unknown.join(", ")} is not a colour here, so it was left out; the others are used` : null };
 }

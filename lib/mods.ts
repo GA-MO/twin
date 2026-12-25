@@ -3,7 +3,6 @@ import { dirname, join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { modChild } from "./child.ts";
 import { shown } from "./extensions.ts";
-import { tr } from "./lang.ts";
 import { type BadLook, ownLooks } from "./look-file.ts";
 import { changeState, modOf, OPEN_DIR, type Pause, readJson, readState, writeJson } from "./mod-state.ts";
 import { inside } from "./paths.ts";
@@ -25,7 +24,7 @@ export const isHeading = (item: string) => item.startsWith(HEADING);
 const Items = z
   .array(z.union([Name, z.string().regex(/^# \S.{0,39}$/)]))
   .max(100)
-  .refine((items) => new Set(items.filter(isHeading)).size === items.filter(isHeading).length, { error: () => tr("มีหัวข้อกลุ่มชื่อซ้ำกัน", "two groups have the same name") });
+  .refine((items) => new Set(items.filter(isHeading)).size === items.filter(isHeading).length, { error: () => "two groups have the same name" });
 const Says = z.string().max(200);
 export const Layout = z.object({
   layout: Items,
@@ -82,11 +81,11 @@ function known(): Known {
 
 async function readManifest(name: string): Promise<{ manifest: Manifest | null; why: string | null }> {
   const { out, err, isLate } = await modChild(["read", name], READ_TIMEOUT_MS);
-  if (isLate) return { manifest: null, why: tr(`${shown(pageFile(name))} โหลดนานเกิน ${READ_TIMEOUT_MS / 1000} วินาที`, `${shown(pageFile(name))} took longer than ${READ_TIMEOUT_MS / 1000} seconds to load`) };
+  if (isLate) return { manifest: null, why: `${shown(pageFile(name))} took longer than ${READ_TIMEOUT_MS / 1000} seconds to load` };
   try {
     return { manifest: Manifest.parse(JSON.parse(out.split("\n").at(-1) ?? "")), why: null };
   } catch {
-    return { manifest: null, why: err.split("\n").at(-1) || tr(`${shown(pageFile(name))} โหลดไม่ได้`, `${shown(pageFile(name))} cannot be loaded`) };
+    return { manifest: null, why: err.split("\n").at(-1) || `${shown(pageFile(name))} cannot be loaded` };
   }
 }
 

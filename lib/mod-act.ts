@@ -3,7 +3,6 @@ import { type ActionName, ACTIONS, isAction, type Outcome } from "./actions.ts";
 import { isOwnEvent } from "./events.ts";
 import { isCollecting } from "./collector.ts";
 import { readRun } from "./dispatch.ts";
-import { tr } from "./lang.ts";
 import { ownLooks } from "./look-file.ts";
 import { faceOf } from "./looks.ts";
 import { changeState, type LoggedEvent, type ModAsk, modOf, type State } from "./mod-state.ts";
@@ -48,7 +47,7 @@ export function put(state: State, event: LoggedEvent) {
   for (const [page, mod] of Object.entries(state.mods)) {
     if (page === event.by || !mod.hears.includes(event.name)) continue;
     if (event.by === null || event.chain < CHAIN_MAX) mod.queue = [...mod.queue, { event, tries: 0, triedAt: 0, did: [] }].slice(-QUEUE_KEPT);
-    else for (const each of [event.by, page]) state.paused[each] ??= { why: tr(`${event.by} กับ ${page} สั่งงานกันไปมาไม่หยุด`, `${event.by} and ${page} kept setting each other off`), at: event.at, sign: signOf(each) };
+    else for (const each of [event.by, page]) state.paused[each] ??= { why: `${event.by} and ${page} kept setting each other off`, at: event.at, sign: signOf(each) };
   }
 }
 
@@ -156,7 +155,7 @@ export async function countAct(page: string): Promise<string | null> {
     const now = Date.now();
     mod.acts = [...mod.acts.filter((at) => now - at < HOUR), now];
     if (mod.acts.length <= ACTS_AN_HOUR) return null;
-    const why = tr(`ทำอะไรเองเกิน ${ACTS_AN_HOUR} ครั้งในหนึ่งชั่วโมง`, `it did more than ${ACTS_AN_HOUR} things by itself in an hour`);
+    const why = `it did more than ${ACTS_AN_HOUR} things by itself in an hour`;
     state.paused[page] ??= { why, at: now, sign: signOf(page) };
     return why;
   });
@@ -181,7 +180,7 @@ export async function askOwner(page: string, action: ActionName, input: unknown)
   const checked = ACTIONS[action].input.safeParse(input ?? {});
   if (!checked.success) return failed(checked.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; "));
   const turn = turnOf(checked.data);
-  if (turn === 0) return failed(tr("งานนี้ปิดไปแล้วหรือไม่มี", "that job is closed or does not exist"));
+  if (turn === 0) return failed("that job is closed or does not exist");
   await changeState((state) => {
     const same = JSON.stringify(checked.data);
     if (!state.asks.some((a) => a.page === page && a.action === action && JSON.stringify(a.input) === same)) state.asks.push({ id: crypto.randomUUID().slice(0, 8), page, action, input: checked.data, at: Date.now(), turn });

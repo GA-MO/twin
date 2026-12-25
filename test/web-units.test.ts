@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
 import type { Note } from "../lib/notes.ts";
@@ -983,6 +983,12 @@ test("ideas for a widget are made of what the owner has, one of each kind first,
   ]);
   expect(ideasFrom(seen, new Set(["projects", "packages"]), CHRISTMAS).map((i) => i.text)).toEqual(["What I still wait for from Ana", "The one thing that is past its day", "Days left until: Tokyo"]);
   expect(ideasFrom({ ...NOTHING, notes: [noted("ก".repeat(300), { due: "2026-12-25" })] }, new Set(), CHRISTMAS)[0]).toEqual({ text: `Days left until: ${"ก".repeat(59)}…`, detail: "today" });
+});
+
+test("what the engine says on an owner's page, a reason for a pause included, is English whatever the owner speaks", () => {
+  const root = join(import.meta.dir, "..");
+  const said = ["lib/mod-run.ts", "lib/mods.ts", "lib/ask.ts", "lib/mod-act.ts", "lib/mod-state.ts", "lib/mod-turn.ts", "lib/buttons.ts", "lib/theme.ts", "lib/look-file.ts", "lib/tabs.ts", "lib/open/index.ts", "lib/web/mods.ts", "lib/web/mod-do.ts", "lib/web/live-sources.ts", ...["web/widgets", "web/my", "web/add"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => /\.(tsx?|js|css)$/.test(f)).map((f) => `${dir}/${f}`))];
+  for (const file of said) expect([file, /[\u0e00-\u0e7f]/.test(readFileSync(join(root, file), "utf8"))]).toEqual([file, false]);
 });
 
 test("what a button writes in the chat is English, starts with the owner's own words, and holds no path unless something broke", () => {

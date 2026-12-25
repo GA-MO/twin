@@ -56,7 +56,7 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `start(w)`, when there is one, runs once, when the widget is first on the page, for `twin.when`.
 - Name each source a widget shows in its own `.js`, not only in a helper file: the owner can take a widget off the page, and a source that no widget on the page names is not looked up.
 - For words and numbers: `count`, `short`, `signed`, `some`, `list`, `clock`, `hourText`, `dayOf`, `dayText`, `daysUntil`, `daysSince`, `ago`.
-- The kit's own words ("Done", "3 min", "Could not look") are in the owner's language.
+- The kit's own words ("Done", "3 min", "Could not look") are English for everyone, like the rest of twin's web page.
 - `about: { says, reads, looks, hears, keeps, does }`, when there is one, is on the back of the widget.
 - The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `bg` (fills the widget), `col`, `split`, `end`, `mt` (pushed down), `right`, `grow` (may get narrower than its words), `num`, `sub`, `strong`, `mid`, `white`, `clip1`, `clip2` and `clip3` (cut after that many lines), `pill`, `round`. Classes that start with `tw-` are twin's, and so are `w`, `front`, `sorry` and `companion`; any other name is yours. Leave the `position` of `.front` as it is.
 - A widget that throws says so in its own place and the others go on. `page look` and `page try` name it.

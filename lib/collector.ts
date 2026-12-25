@@ -136,7 +136,7 @@ const SOURCE_ORDER = 950;
 
 function sourceCollector(name: string): Collector {
   const source = pageSources().find((s) => s.id === name);
-  if (!source) throw new Error(tr(`ไม่มี source ${name}`, `no source ${name}`));
+  if (!source) throw new Error(`no source ${name}`);
   return {
     title: source.title,
     order: SOURCE_ORDER,
@@ -261,7 +261,7 @@ export async function runIsolated(name: string, onStart?: (p: Bun.Subprocess) =>
   if (!child.signalCode) return out || `${name}: exit ${child.exitCode}`;
   if (Date.now() - startedAt.getTime() < timeout * 1000) return `${name}: stopped`;
   const prev = readFragment(name);
-  if (isSource(name) && (!prev || Date.parse(prev.ranAt) < startedAt.getTime())) writeAtomic(fragmentFile(name), JSON.stringify(failedFragment(baseOf(name, c, startedAt), prev, tr(`ใช้เวลาเกิน ${timeout} วินาที`, `it took longer than ${timeout} seconds`)), null, 2));
+  if (isSource(name) && (!prev || Date.parse(prev.ranAt) < startedAt.getTime())) writeAtomic(fragmentFile(name), JSON.stringify(failedFragment(baseOf(name, c, startedAt), prev, `it took longer than ${timeout} seconds`), null, 2));
   return `${name}: timeout ${timeout}s`;
 }
 

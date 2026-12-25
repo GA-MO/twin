@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { shown } from "./extensions.ts";
-import { tr } from "./lang.ts";
 import { LOOK_ID, type OwnLook, type Who } from "./looks.ts";
 import { PROFILE_DIR } from "./profile.ts";
 
@@ -10,7 +9,7 @@ export const LOOKS_DIR = join(PROFILE_DIR, "looks");
 export const FACE_SIZE = 384;
 const NAME_MAX = 24;
 
-const Color = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => tr("ต้องเป็นสีแบบ #rrggbb", "must be a colour like #rrggbb") });
+const Color = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => "must be a colour like #rrggbb" });
 const At = z.number().min(0).max(64);
 const Point = z.tuple([At, At]);
 const Percent = z.number().min(0).max(20).optional();
@@ -42,17 +41,17 @@ export function pictureSize(bytes: Uint8Array): { width: number; height: number 
 
 function pictureProblem(id: string, who: Who): string | null {
   const file = lookPicture(id, who);
-  if (!existsSync(file)) return tr(`ไม่มี ${shown(file)}`, `${shown(file)} is missing`);
+  if (!existsSync(file)) return `${shown(file)} is missing`;
   const size = pictureSize(readFileSync(file));
-  if (!size) return tr(`${shown(file)} ไม่ใช่ภาพ WebP`, `${shown(file)} is not a WebP picture`);
-  return size.width === FACE_SIZE && size.height === FACE_SIZE ? null : tr(`${shown(file)} ต้องเป็น ${FACE_SIZE} × ${FACE_SIZE} (ได้ ${size.width} × ${size.height})`, `${shown(file)} must be ${FACE_SIZE} × ${FACE_SIZE} (it is ${size.width} × ${size.height})`);
+  if (!size) return `${shown(file)} is not a WebP picture`;
+  return size.width === FACE_SIZE && size.height === FACE_SIZE ? null : `${shown(file)} must be ${FACE_SIZE} × ${FACE_SIZE} (it is ${size.width} × ${size.height})`;
 }
 
 export function readLook(id: string): { ok: true; look: OwnLook } | { ok: false; bad: BadLook } {
   const file = join(LOOKS_DIR, id, "look.json");
   const bad = (why: string) => ({ ok: false as const, bad: { id, file: shown(file), why } });
-  if (!LOOK_ID.test(id)) return bad(tr(`ชื่อโฟลเดอร์ ${id} ต้องเป็น a-z 0-9 -`, `the folder name ${id} may use only a-z 0-9 -`));
-  if (!existsSync(file)) return bad(tr(`ไม่มี ${shown(file)}`, `${shown(file)} is missing`));
+  if (!LOOK_ID.test(id)) return bad(`the folder name ${id} may use only a-z 0-9 -`);
+  if (!existsSync(file)) return bad(`${shown(file)} is missing`);
   let raw: unknown;
   try {
     raw = JSON.parse(readFileSync(file, "utf8"));

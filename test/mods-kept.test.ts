@@ -142,7 +142,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/nes
         expect(await comes(`document.querySelector(".w-one").dataset.taken?.includes("twin's own")`)).toBe(true);
         await inside(`document.querySelector(".free").click(), document.querySelector(".w-three .tw-form input").value = "123456789", document.querySelector(".w-three .tw-form .tw-done").click()`);
         expect(await comes(`document.querySelector(".w-three").dataset.n === "123456789"`)).toBe(true);
-        expect(await inside(`import("./_twin/kit.js").then((k) => [k.ago(Date.now() - 180000), k.ago(Date.now() - 5 * 86400000), k.list(["ก", "ข", "ค", "ง"]), /3 ก\\.พ\\.$/.test(k.dayText("2026-02-03"))])`)).toEqual(["3 นาที", "5 วัน", "ก, ข และอีก 2", true]);
+        expect(await inside(`import("./_twin/kit.js").then((k) => [k.ago(Date.now() - 180000), k.ago(Date.now() - 5 * 86400000), k.list(["ก", "ข", "ค", "ง"]), /3 Feb$/.test(k.dayText("2026-02-03"))])`)).toEqual(["3 min", "5 days", "ก, ข and 2 more", true]);
       });
     } finally {
       await web.stop();

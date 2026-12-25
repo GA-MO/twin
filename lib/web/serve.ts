@@ -4,7 +4,7 @@ import { z } from "zod";
 import { characterScript } from "../../web/my/character.tsx";
 import type { Outcome } from "../actions.ts";
 import { readButtons } from "../buttons.ts";
-import { lang, tr } from "../lang.ts";
+import { tr } from "../lang.ts";
 import { LOOKS_DIR, ownLooks } from "../look-file.ts";
 import { DEFAULT_LOOK, faceOf, LOOK_ID } from "../looks.ts";
 import { PAGE_NAME, pageNamed, refreshPages } from "../mods.ts";
@@ -93,7 +93,7 @@ function characterNow(): string {
   const own = ownLooks().looks;
   const character = faceOf(look, own) ?? faceOf(DEFAULT_LOOK, own);
   if (!character) throw new Error(`no character ${look}`);
-  return characterScript(character, lang());
+  return characterScript(character);
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: SECURITY_HEADERS });

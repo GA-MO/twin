@@ -1,6 +1,5 @@
 import { modChild } from "./child.ts";
 import { type Happened, WATCHES } from "./events.ts";
-import { tr } from "./lang.ts";
 import { BUSY, withLock } from "./lock.ts";
 import { liveAsks, put } from "./mod-act.ts";
 import { changeState, modOf, readState, type State, tryState } from "./mod-state.ts";
@@ -56,7 +55,7 @@ async function handle(page: string): Promise<boolean> {
   const result = await withLock(`mod-${page}`, 0, async () => {
     const { err, code, isLate } = await modChild(["on", page], HANDLER_MS);
     if (code === 0) return true;
-    const why = isLate ? tr(`ใช้เวลาเกิน ${HANDLER_MS / 1000} วินาที`, `it took longer than ${HANDLER_MS / 1000} seconds`) : err.split("\n").at(-1) || `exit ${code}`;
+    const why = isLate ? `it took longer than ${HANDLER_MS / 1000} seconds` : err.split("\n").at(-1) || `exit ${code}`;
     const event = await changeState((state) => {
       const first = modOf(state, page).queue[0];
       if (!first) return null;

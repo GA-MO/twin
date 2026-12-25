@@ -55,7 +55,7 @@ test("one source fails while the other goes on, the last good value stays with s
   }`);
   ok(s.twin(["sync"]));
   expect(kept("home.gold")).toMatchObject({ status: "ok", data: { price: 71250 } });
-  expect(kept("home.slow")).toMatchObject({ status: "error", why: "ใช้เวลาเกิน 1 วินาที" });
+  expect(kept("home.slow")).toMatchObject({ status: "error", why: "it took longer than 1 seconds" });
   s.write("../gold-is-down", "");
   ok(s.twin(["sync", "home.gold"]));
   ok(s.twin(["sync", "home.rain"]));
@@ -110,9 +110,9 @@ test("two pages that set each other off are both paused, and what a page did its
   const [brief, pages] = [ok(s.twin(["brief"])), ok(s.twin(["page"]))];
   for (const name of ["ping", "pong"]) {
     expect(brief).toContain(`หยุดอยู่: ${name} · profile/pages/${name}/page.ts`);
-    expect(pages).toMatch(new RegExp(`หยุดอยู่: ${name} · p.ng กับ p.ng สั่งงานกันไปมาไม่หยุด`));
+    expect(pages).toMatch(new RegExp(`หยุดอยู่: ${name} · p.ng and p.ng kept setting each other off`));
   }
-  expect(brief).not.toContain("สั่งงานกันไปมา");
+  expect(brief).not.toContain("kept setting each other off");
   rmSync(join(s.repo, "profile/pages/ping"), { recursive: true });
   rmSync(join(s.repo, "profile/pages/pong"), { recursive: true });
 }, 60_000);
@@ -251,7 +251,7 @@ test("a page changed three times goes back and forward byte for byte with its me
 
   rmSync(join(s.repo, dir), { recursive: true });
   ok(s.twin(["machines"]));
-  expect(mod("log", "diary").split("\n")[1]).toMatch(/deleted · in use now$/);
+  expect(mod("log", "diary").split("\n")[1]).toMatch(/deleted · it is not here now/);
   expect(mod("log")).toContain("pages/diary");
   expect(s.twin(["mod", "restore", "diary", hashes()[0]!], "", { TWIN_LANG: "en" }).err).toContain("was deleted in version");
   expect(mod("restore", "diary", hashes()[1]!)).toContain("as it was before it was deleted");
