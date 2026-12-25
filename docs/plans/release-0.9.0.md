@@ -10,7 +10,7 @@ No test proves that there are no bugs. This plan makes three things true instead
 
 | After release | Why | So before release |
 |---|---|---|
-| The names and shapes a page relies on: data, events, actions, `_twin/` files, class names, `layout.js`, `order.json` | pages are written against them from the first day | gate 1: read each name once more and rename now, not later |
+| The names and shapes a page relies on: data, events, actions, `_twin/` files, class names, `layout.js`, `tabs.json` | pages are written against them from the first day | gate 1: read each name once more and rename now, not later |
 | What twin writes in an owner's `profile/` | an update never rewrites it | gate 5: old files with new code, new files with old code |
 | A character of the owner's own, after going back to 0.8.1 | tried on 25 Dec: 0.8.1 leaves the pages, but the first `twin profile` command writes the character back to `glass` | say so in the notes; the folder of the character stays |
 | The trust of somebody whose page broke | | the ring in gate 7 |

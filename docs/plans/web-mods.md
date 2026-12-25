@@ -96,7 +96,7 @@ export default definePage({
 
 - A page that is not on screen is not loaded. Leaving it takes its frame away, so only `on` and `sources` go on.
 - Files beside `index.html` are served to the frame only, under `/mod/<key>/<name>/`. The key is random and new at each server start, because the frame has no origin of its own and those files must be readable without one; without the key any website could read them. `page.ts` is never served.
-- Tabs: the five of the engine, then the owner's pages in the order of `profile/pages/order.json`, which the twin changes on request. What does not fit goes under More, on a phone from the fifth on.
+- Tabs: the five of the engine, then the owner's pages in the order of `profile/pages/tabs.json`, which the twin changes on request. What does not fit goes under More, on a phone from the fifth on.
 - Asking for one more thing to watch ("add the gold price to Home") changes a page that is there. The skill looks for a page that fits before it makes a new one, so tabs do not pile up.
 
 #### A source that looks for it: `ask`
