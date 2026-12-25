@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { linkDir, removeDir, stub, systemPath, workDir } from "./system.ts";
 
 const SOURCE = dirname(import.meta.dir);
+const SLOW_MS = 20_000;
 
 export const STUB_NO_VERIFIER = 'case "$*" in *dontAsk*) exit 0;; esac';
 export const STUB_LEDGER = String.raw`prompt=$(cat); ledger=$(printf '%s\n' "$prompt" | sed -n 's/^- \([dsrkcm][0-9][0-9]*\): .*/{"ask":"\1","where":"stub","how":"stub","evidence":"measured","result":"pass"}/p' | paste -sd, -)`;
@@ -41,7 +42,9 @@ export function sandbox(prefix: string, source = SOURCE): Sandbox {
     home,
     bin,
     twin(args, stdin = "", extra = {}) {
+      const began = Date.now();
       const r = Bun.spawnSync([process.execPath, join(repo, "twin.ts"), ...args], { cwd: repo, env: env(extra), stdin: new Blob([stdin]) });
+      if (Date.now() - began > SLOW_MS) console.warn(`twin ${args.join(" ")} took ${Date.now() - began} ms`);
       return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
     },
     git(dir, ...args) {

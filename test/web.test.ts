@@ -188,11 +188,12 @@ test("a job counts the answers the twin gave it by itself apart from the owner's
 
 test("a job that ended with nobody to handle it, or with nothing to say, tells the owner what happened", async () => {
   const live = watch("live");
+  const hasSignals = !isWindows, silent = /finished without a report/;
   const ends = [
-    { slug: "stopped-early", chat: "chat-one", report: { stop: true }, state: "paused", says: /Stopped before it finished/ },
-    { slug: "stopped-alone", chat: "gone-chat", report: { stop: true }, state: "stuck", says: /Stopped before it finished/ },
-    { slug: "killed-early", chat: "chat-one", report: { kill: true }, state: "stuck", says: /The computer ended it/ },
-    { slug: "failed-silent", chat: "chat-one", report: { crash: true }, state: "stuck", says: /finished without a report/ },
+    { slug: "stopped-early", chat: "chat-one", report: { stop: true }, state: hasSignals ? "paused" : "stuck", says: hasSignals ? /Stopped before it finished/ : silent },
+    { slug: "stopped-alone", chat: "gone-chat", report: { stop: true }, state: "stuck", says: hasSignals ? /Stopped before it finished/ : silent },
+    { slug: "killed-early", chat: "chat-one", report: { kill: true }, state: "stuck", says: hasSignals ? /The computer ended it/ : silent },
+    { slug: "failed-silent", chat: "chat-one", report: { crash: true }, state: "stuck", says: silent },
     { slug: "done-alone", chat: "gone-chat", report: { commits: 1 }, state: "asking", says: /Finished, not in main yet\. No open chat/ },
   ];
   for (const { slug, chat, report, state, says } of ends) {

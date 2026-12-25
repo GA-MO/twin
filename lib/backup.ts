@@ -292,12 +292,14 @@ const cannotWrite = (path: string, e: Entry) => !isRegular(e) || (process.platfo
 const isBadName = (path: string, why: unknown) =>
   (why instanceof Error && "code" in why && ["ENAMETOOLONG", "EINVAL", "EILSEQ"].includes(String(why.code))) || (process.platform === "win32" && join(ROOT, path).length > WINDOWS_MAX_PATH);
 
+const linkText = (file: string) => (process.platform === "win32" ? readlinkSync(file).replaceAll("\\", "/") : readlinkSync(file));
+
 async function isUntouched(path: string, expected: string | null): Promise<boolean> {
   const file = join(ROOT, path);
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat || expected === null) return !stat && expected === null;
   if (stat.isDirectory()) return false;
-  const bytes = stat.isSymbolicLink() ? Buffer.from(readlinkSync(file)) : readFileSync(file);
+  const bytes = stat.isSymbolicLink() ? Buffer.from(linkText(file)) : readFileSync(file);
   const hash = new Bun.CryptoHasher(expected.length === 64 ? "sha256" : "sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
   return hash === expected || (!stat.isSymbolicLink() && (await git(["hash-object", "--", path])).text.trim() === expected);
 }
