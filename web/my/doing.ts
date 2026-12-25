@@ -1,7 +1,7 @@
 import type { Outcome } from "../../lib/actions.ts";
 import { ACT_HEADER } from "../../lib/web/guard.ts";
 import type { AskThen, DoBody, DoResult, StoreBody } from "../../lib/web/types.ts";
-import { LOST, pushAct, reply, settled, updateAct } from "../feed.ts";
+import { pushAct, reply, settled, updateAct } from "../feed.ts";
 import { claudeLink } from "../me.ts";
 
 const HOST_PRESS_MS = 5_000;
@@ -34,12 +34,13 @@ for (const type of ["pointerdown", "click", "keydown"] as const)
   );
 export const calmPresses = () => void (calmUntil = performance.now() + CALM_MS);
 
+const NO_ANSWER = "twin did not answer, so this may not have been done. Look first, then press it again.";
 async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke", body: DoBody | { page: string } | { id: string } | { id: string; stamp: string; why: string }): Promise<T | Outcome> {
   try {
     const r = await fetch(`/api/mod/${kind}`, { method: "POST", headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as T | Outcome;
   } catch {
-    return { state: "failed", why: LOST };
+    return { state: "failed", why: NO_ANSWER };
   }
 }
 

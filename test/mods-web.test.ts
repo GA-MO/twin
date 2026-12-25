@@ -1278,7 +1278,7 @@ inBrowser("what is arranged while twin is out of reach stays, can be arranged ag
 }, 90_000);
 
 inBrowser("what is saved while twin is out of reach waits on the page, says so, and is written when twin is back", async () => {
-  page("tally", `{ title: "Tally" }`, `<!doctype html><h1></h1><script>
+  page("tally", `{ title: "Tally", can: ["note.add"] }`, `<!doctype html><h1></h1><script>
 window.said = [];
 const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []), n]; const saving = twin.store.set("jobs", all); document.querySelector("h1").textContent = all.join(" "); said.push((await saving).state); };
 </script>`);
@@ -1302,6 +1302,7 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
     await becomes([35, 45]);
     expect(await tab.until(`said.join() === "done,done"`, true)).toBe(true);
     await line.cut();
+    expect(await tab.runInside(`twin.do("note.add", { kind: "idea", title: "Boat" }).then((o) => o.why)`)).toBe("twin did not answer, so this may not have been done. Look first, then press it again.");
     await tab.runInside("void add(60)");
     expect(await says("What you changed is kept here and saved when it is back, so leave this page open.")).toBe(true);
     await Bun.sleep(3_000);
