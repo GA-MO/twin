@@ -12,6 +12,7 @@ const args = process.argv.slice(2);
 const print = (x) => process.stdout.write(typeof x === "string" ? x : JSON.stringify(x));
 if (args[0] === "agents") print(existsSync(join(ctl, "agents.json")) ? readFileSync(join(ctl, "agents.json"), "utf8") : "[]");
 else if (args[0] === "auth") print({ loggedIn: true });
+else if (basename(process.cwd()) === "twin-reflect") print({ is_error: false, structured_output: { tags: [], proposals: [], names: [], changes: [] } });
 else if (args.includes("--json-schema") && !args.includes("dontAsk")) {
   const slug = basename(process.cwd()).replace(/^nova-/, "");
   const prompt = await Bun.stdin.text();

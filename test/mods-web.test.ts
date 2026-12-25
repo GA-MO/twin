@@ -193,6 +193,7 @@ inBrowser("a page asks to push, the engine's own window says what will happen, a
 
     await tab.press(340, 110);
     expect(await tab.until(`document.body.innerText.includes("The note is added.")`)).toBe(true);
+    for (const end = Date.now() + 15_000; Date.now() < end && (notes() || []).length < 2; ) await Bun.sleep(500);
     expect(notes()).toHaveLength(2);
     await tab.run(`[...document.querySelectorAll(".bar-line button")].find((b) => b.textContent === "Undo").click()`);
     await Bun.sleep(500);
@@ -808,6 +809,32 @@ inBrowser("the character goes to what asked last, a job or a widget, and stays u
     await f.reviewed(run);
   });
 }, 120_000);
+
+inBrowser("on a lower row the character stays between the cards, and the name above moves aside until it has gone", async () => {
+  page("rows", `{ title: "Rows" }`);
+  rmSync(join(f.repo, "profile/pages/rows/index.html"));
+  f.write("profile/pages/rows/layout.js", `export const layout = ["dust", "run", "late"];\nexport const options = {};\n`);
+  for (const [id, title, size] of [["dust", "Dust", "s"], ["run", "Good time to run", "s"], ["late", "Late", "m"]] as const) {
+    f.write(`profile/pages/rows/widgets/${id}.js`, `import { come, fill, html } from "../_twin/kit.js";\nexport const title = "${title}";\nexport const size = "${size}";\nexport const start = (w) => { window["ring_${id}"] = (mood) => come(w, mood); };\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+    f.write(`profile/pages/rows/widgets/${id}.css`, "");
+  }
+  await withTab({ width: 375, height: 900 }, async (tab) => {
+    const at = () => tab.runInside(`(() => {
+      const edge = (pick) => document.querySelector(pick).getBoundingClientRect(), name = document.querySelector(".w-run .tw-name"), words = document.createRange();
+      words.selectNodeContents(name);
+      return { isClear: words.getBoundingClientRect().right <= edge(".companion").left, isBetween: edge(".companion").top >= edge(".w-run .front").bottom - 1, isWhole: name.scrollWidth <= name.clientWidth };
+    })()`);
+    await tab.go(`${web.url}/my/rows`);
+    expect(await tab.until("window.ring_late !== undefined", true, 15_000)).toBe(true);
+    const before = await tab.runInside(`getComputedStyle(document.querySelector(".w-run .tw-name")).paddingRight`);
+    await tab.runInside(`ring_late("ask")`);
+    expect(await tab.until(`document.querySelector(".w-late .companion .tw-ask") !== null`, true, 15_000)).toBe(true);
+    await Bun.sleep(600);
+    expect(await at()).toEqual({ isClear: true, isBetween: true, isWhole: true });
+    await tab.runInside(`ring_late(null)`);
+    expect(await tab.until(`!document.querySelector(".companion") && getComputedStyle(document.querySelector(".w-run .tw-name")).paddingRight === ${JSON.stringify(before)}`, true, 15_000)).toBe(true);
+  });
+}, 60_000);
 
 inBrowser("a widget is dragged into the bar at the foot and out again, and the bar never hides Done", async () => {
   page("drag", `{ title: "Drag" }`);

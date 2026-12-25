@@ -22,6 +22,34 @@ function lookAt(x, y) {
 }
 const lookAway = () => document.querySelectorAll(".tw-face").forEach((face) => ["--gx", "--gy", "--own"].forEach((name) => face.style.removeProperty(name)));
 
+const EDGE = 16, TALL = 53, WIDE = 62, LOW = 44, APART = 2, CHEVRON = 18;
+const pen = document.createElement("canvas").getContext("2d");
+const crosses = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+function makeRoom(el, slot) {
+  const seat = slot?.getBoundingClientRect(), scale = seat ? seat.width / slot.offsetWidth : 1, names = [...document.querySelectorAll(".w>.tw-name,.heading>h2")];
+  const over = names.flatMap((name) => {
+    const box = name.getBoundingClientRect(), isTitle = name.matches("h2");
+    const isUnder = seat && name.parentElement !== slot && crosses(box, { left: seat.right - (EDGE + WIDE) * scale, right: seat.right - EDGE * scale, top: seat.top - TALL * scale, bottom: seat.top });
+    return isUnder ? [{ name, box, isTitle }] : [];
+  });
+  const isLow = over.some((o) => !o.isTitle);
+  el.classList.toggle("tw-low", isLow);
+  const gives = new Map(over.flatMap(({ name, box, isTitle }) => {
+    pen.font = getComputedStyle(name).font;
+    const from = seat.right - (EDGE + (isLow ? LOW : WIDE) + APART) * scale, to = seat.right - (EDGE - APART) * scale;
+    const width = Math.min(box.width, (pen.measureText(name.textContent).width + (isTitle ? 0 : CHEVRON)) * scale), left = isTitle ? box.left : box.left + (box.width - width) / 2;
+    if (left >= to || left + width <= from) return [];
+    const isRight = (from + to) / 2 > box.left + box.width / 2 || isTitle;
+    return [[name, isRight ? ["--give-end", box.right - from] : ["--give-start", to - box.left]]];
+  }));
+  for (const name of names) for (const side of ["--give-start", "--give-end"]) {
+    const [asked, px] = gives.get(name) ?? [];
+    if (asked === side) name.style.setProperty(side, `${Math.round(px / scale)}px`);
+    else name.style.removeProperty(side);
+  }
+}
+
 export function createPet({ rootOf }) {
   const el = document.createElement("div");
   el.className = "companion";
@@ -81,6 +109,7 @@ export function createPet({ rootOf }) {
     const next = seat();
     if (!next) return lift();
     next.slot.append(el);
+    makeRoom(el, next.slot);
     wear("look");
     play(RISE, settle);
   }
@@ -89,17 +118,22 @@ export function createPet({ rootOf }) {
     if (!ids.length) return lift();
     if (move) return;
     const next = seat(), isStill = isCalm.matches || document.hidden;
-    if (next && el.parentElement === next.slot) return wear(next.mood);
+    if (next && el.parentElement === next.slot) {
+      makeRoom(el, next.slot);
+      return wear(next.mood);
+    }
     if (el.isConnected && !isStill) return play(DIVE, rise);
     if (!next) return lift();
     if (!isStill) return rise();
     next.slot.append(el);
+    makeRoom(el, next.slot);
     wear(next.mood);
   }
 
   function lift() {
     stop();
     el.remove();
+    makeRoom(el, null);
   }
 
   function cheer(id) {
@@ -123,6 +157,7 @@ export function createPet({ rootOf }) {
     frame = requestAnimationFrame(() => lookAt(clientX, clientY));
   }, { passive: true });
   document.documentElement.addEventListener("pointerleave", lookAway);
+  addEventListener("resize", () => el.isConnected && makeRoom(el, el.parentElement));
   setInterval(settle, 5_000);
 
   return {
