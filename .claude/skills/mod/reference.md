@@ -162,6 +162,17 @@ It is there after a reload, on another day and on the owner's other computers. `
 
 `page.ts` and the owner's commands and collectors read the same data with `readOpen("todo")` from `lib/open/index.ts`.
 
+A job, field by field:
+
+- `needs` says whether it waits for the owner, and is `null` when it does not. `needs.kind`: `question` (`questions`, and ready `answers`), `approve` (`gates`, such as `push`), `pick` (`picks`), `stuck`, and `land`: finished, and no open chat is putting its work in. Count "needs you" from `needs`, not from `state`.
+- `state` `ship` is a job that is finished and whose work is not in the next branch yet; `done` is finished with nothing left. With `needs: null` neither waits for the owner: Live calls both finished, so say "finished" too.
+- `steps.done` of `steps.of` are behind it, and `steps.title` is the one it is on, or `null` between two. Live counts that one: "4 of 5" when 3 are done and the fourth is under way.
+- `startedAt` is the whole job's. How long it has waited counts from `finishedAt`. `activeAt` is its last sign of life. `now` is empty while it has said nothing yet.
+- After the owner says yes to a push the job works again, and nothing says it is pushed until its next report. Write "working", never "pushed".
+- Its branch, its target and its report are not here. Say so when they ask, and offer `open` with `{ job }`, which opens the job itself. Never read `runs/` or `state/` for more: an update can change what is in them.
+
+`projects`: commits not pushed are those of the branch that is checked out. A branch that was never pushed counts as 0.
+
 ## Events
 
 Each has `name`, `id`, `at` and the field in brackets.

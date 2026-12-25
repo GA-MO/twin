@@ -869,7 +869,7 @@ function proven(evidence: string): boolean {
   return [...text.matchAll(ABSOLUTE_MEDIA)].map((m) => m[1] ?? "").filter((f) => !/\.\.\.|…/.test(f)).every((f) => existsSync(f));
 }
 
-const judgedAsks = (run: Pick<Run, "asks">, report: Pick<Report, "ledger">) => ledgerRows(run, report).filter((r) => r.row?.result !== "waived").map((r) => r.ask);
+export const judgedAsks = (run: Pick<Run, "asks">, report: Pick<Report, "ledger">) => ledgerRows(run, report).filter((r) => r.row?.result !== "waived").map((r) => r.ask);
 const SETTLED: readonly Report["ledger"][number]["result"][] = ["pass", "waived"];
 
 export function ledgerRows(run: Pick<Run, "asks">, report: Pick<Report, "ledger">) {

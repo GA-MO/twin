@@ -222,11 +222,12 @@ function putBack(id, { press = null, isKey = false }) {
   const w = widgets.get(id);
   off = off.filter((other) => other !== id);
   w.root.inert = false;
-  grid.querySelector(".none")?.remove();
+  grid.querySelector(":scope>.none")?.remove();
   onThePage();
   begin(w);
   draw(w);
   drawOff(null, press !== null);
+  if (!press) arrange.reveal(id);
   dock.say(`${nameOf(id)} is back on the page.`);
   if (isKey) w.root.focus({ preventScroll: true });
   if (press) arrange.pull(id, press);
@@ -368,12 +369,12 @@ function place() {
   }));
   else mount();
   if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : "Nothing is here yet."}${!off.length && html`<button class="pill" data-add>Add a widget</button>`}</p>`);
-  grid.querySelector("[data-add]")?.addEventListener("click", () => parent.postMessage({ twin: "add" }, "*"));
+  grid.querySelector(":scope>.none>[data-add]")?.addEventListener("click", () => parent.postMessage({ twin: "add" }, "*"));
   footer(letter);
   paintLabels();
   fit();
   page.redraw();
-  const fresh = grid.querySelector(".new");
+  const fresh = widgetsShown().find((w) => w.root.classList.contains("new"))?.root;
   fresh?.scrollIntoView({ block: fresh.getBoundingClientRect().height > innerHeight - 160 ? "start" : "center" });
 }
 

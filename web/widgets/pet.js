@@ -27,7 +27,7 @@ const pen = document.createElement("canvas").getContext("2d");
 const crosses = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 function makeRoom(el, slot) {
-  const seat = slot?.getBoundingClientRect(), scale = seat ? seat.width / slot.offsetWidth : 1, names = [...document.querySelectorAll(".w>.tw-name,.heading>h2")];
+  const seat = slot?.getBoundingClientRect(), scale = seat ? seat.width / slot.offsetWidth : 1, names = [...document.querySelectorAll(".w>.tw-name,#grid>.group>.heading>h2")];
   const over = names.flatMap((name) => {
     const box = name.getBoundingClientRect(), isTitle = name.matches("h2");
     const isUnder = seat && name.parentElement !== slot && crosses(box, { left: seat.right - (EDGE + WIDE) * scale, right: seat.right - EDGE * scale, top: seat.top - TALL * scale, bottom: seat.top });

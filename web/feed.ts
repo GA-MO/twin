@@ -6,7 +6,7 @@ import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, Lesson
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
-export const LOST = "The page lost its connection to twin. Press Web on the band in Claude, or type /twin-web there, to start it again.";
+export const LOST = "The page lost its connection to twin. If it does not come back by itself, say “open the web page” in Claude.";
 const STILL_HERE_MS = 5 * 60_000;
 const RESTART_MS = 30_000;
 const RECHECK_MS = 3_000;
@@ -40,15 +40,22 @@ export function useNews() {
   }, []);
 }
 
-export async function reloadIfNew() {
+const busy: (() => boolean)[] = [() => [...document.querySelectorAll("textarea")].some((t) => t.value)];
+export const waitToReload = (isBusy: () => boolean) => void busy.push(isBusy);
+
+export async function reloadIfNew(): Promise<boolean> {
   const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
-  if (!me) return;
+  if (!me) return false;
   hearMe?.(me);
   build ??= me.build;
-  if (me.build === build && !isUpdated) return;
-  if (![...document.querySelectorAll("textarea")].some((t) => t.value)) return location.reload();
+  if (me.build === build && !isUpdated) return true;
+  if (!busy.some((isBusy) => isBusy())) {
+    location.reload();
+    return true;
+  }
   if (recheck) clearTimeout(recheck);
   recheck = setTimeout(() => void reloadIfNew(), RECHECK_MS);
+  return true;
 }
 
 setInterval(() => {

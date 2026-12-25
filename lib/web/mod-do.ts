@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "../actions.ts";
 import { modChild } from "../child.ts";
+import { judgedAsks } from "../dispatch.ts";
 import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
 import { type PageMod, pageNamed, pausePage, resumePage } from "../mods.ts";
 import { changeStore } from "../store.ts";
 import { redact } from "../transcript.ts";
+import { verdictRows } from "../verify.ts";
 import { changeLook, syncNow } from "./act.ts";
 import { engineNow } from "./engine.ts";
 import { approveLabel, gateWords } from "./gates.ts";
@@ -58,6 +60,20 @@ async function runOwn(page: string, action: string, input: unknown): Promise<Out
 
 type Window = Omit<AskWindow, "from"> | string;
 
+const COMMITS_SHOWN = 5;
+
+function unproven({ report, asks, verify }: OpenRun["view"]): string {
+  if (!report || !verify) return "";
+  const rows = verdictRows(judgedAsks({ asks }, report), verify);
+  const open = rows.filter((r) => r.row?.verdict !== "pass").length;
+  return open ? ` An independent check could not confirm ${open} of the ${rows.length} things you asked for.` : "";
+}
+
+function commitLines(commits: string[]): string {
+  const more = commits.length - COMMITS_SHOWN;
+  return [...commits.slice(0, COMMITS_SHOWN).map((line) => line.replace(/^[0-9a-f]{7,40} /, "")), ...(more > 0 ? [`and ${more} more`] : [])].join("\n");
+}
+
 function approveWindow({ view, job }: OpenRun): Window {
   const { need } = job;
   if (need?.kind !== "approve" || !need.gates.length) return "This job does not ask for approval now.";
@@ -67,8 +83,8 @@ function approveWindow({ view, job }: OpenRun): Window {
   return {
     face: job.project,
     title: isPush ? `Push ${job.title}?` : `Approve ${gateWords(gates)} for ${job.title}?`,
-    body: `The job in ${job.project} has ${length} ${length === 1 ? "commit" : "commits"} on the branch ${view.branch}.`,
-    quote: need.text,
+    body: `The job in ${job.project} has ${length} ${length === 1 ? "commit" : "commits"} on the branch ${view.branch}.${gates.includes("push") ? " With your yes it may push to any branch until it reports back." : ""}${unproven(view)}`,
+    quote: [need.text, commitLines(view.commits)].filter(Boolean).join("\n\n"),
     yes: isPush ? "Push" : gates.length === 1 ? "Approve" : gates.length === 2 ? "Approve both" : `Approve all ${gates.length}`,
     then: { kind: "reply", body: { run: job.id, turn: job.turn, reply: { kind: "approve" } }, label: approveLabel(gates) },
   };
@@ -154,12 +170,21 @@ async function ask(from: string, action: ActionName, input: unknown, reader: Rea
   }
 }
 
+const LABEL_MAX = 24;
+const said = (value: unknown) => (typeof value === "string" ? seenOnly(value) : JSON.stringify(value));
+
+function inputLines(input: unknown): string | null {
+  if (input === null || input === undefined) return null;
+  if (typeof input !== "object" || Array.isArray(input)) return said(input);
+  return Object.entries(input).map(([key, value]) => `${key}: ${said(value).replace(/\s*\n\s*/g, " ")}`).join("\n") || null;
+}
+
 async function own(mod: PageMod, { action, input, isPressed, isConfirmed }: ModDo): Promise<DoResult | null> {
   const found = mod.manifest.actions.find((a) => a.name === action);
   if (!found) return null;
   if (!isPressed && !isConfirmed) return failed(NEEDS_PRESS);
   if (found.confirm && isHiding(input)) return failed(HOLDS_SECRET);
-  if (found.confirm && !isConfirmed) return { kind: "ask", ask: { from: mod.manifest.title, face: null, title: `${found.label}?`, body: `This is an action of the page ${mod.manifest.title} itself.`, quote: input === null || input === undefined ? null : JSON.stringify(input, null, 2), yes: "Do it", then: { kind: "own", page: mod.name, action, input } } };
+  if (found.confirm && !isConfirmed) return { kind: "ask", ask: { from: mod.manifest.title, face: null, title: `${found.label}?`, body: "The page does it itself, on this computer.", quote: inputLines(input), yes: found.label.length > LABEL_MAX ? "Do it" : found.label, then: { kind: "own", page: mod.name, action, input } } };
   if (isBurst(mod.name)) return failed("That is too much at once.");
   return { kind: "done", outcome: await runOwn(mod.name, action, input), undo: null };
 }

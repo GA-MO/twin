@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { oneLine } from "../../lib/web/plain.ts";
 import { heardFrom, type FrameError, type FrameEvent, type Picked, type ToFrame } from "../../lib/web/frame-talk.ts";
 import type { Outcome } from "../../lib/actions.ts";
@@ -8,7 +8,8 @@ import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
-import { breakAct, calmPresses, doAct, forgetPress, isPressedIn, resumeAct, storeAct, undoAct } from "./doing.ts";
+import { breakAct, calmPresses, doAct, forgetPress, isPressedIn, resumeAct, undoAct } from "./doing.ts";
+import { onOutbox, outboxOf } from "./outbox.ts";
 import { useAsks } from "./useAsks.tsx";
 import { changeText, fixText } from "./words.ts";
 
@@ -16,7 +17,7 @@ const SLOW_MS = 10_000;
 const UNHEARD_MS = 1_500;
 const UNPRESSED_MS = 250;
 const WHY_MAX = 500;
-const GATHER_MS = 500;
+const KEPT_HERE = "What you changed is kept here and saved when it is back, so leave this page open.";
 const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
 
 type Broken = { why: string; since: number | null };
@@ -105,47 +106,12 @@ function useModFeed(name: string, events: string[] | null, hear: (message: ModMe
   return { problem, retry: () => setAttempt((n) => n + 1) };
 }
 
-type Write = { value: unknown; ids: number[] };
-
-function useStore(page: string, answer: (id: number, outcome: Outcome) => void): (id: number, key: string, value: unknown) => void {
-  const writes = useRef(new Map<string, Write>());
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const before = useRef<Promise<void>>(Promise.resolve());
-  const flush = useEffectEvent((isLeaving: boolean) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const batch = [...writes.current];
-    writes.current = new Map();
-    if (!batch.length) return;
-    const body = { page, set: Object.fromEntries(batch.flatMap(([key, w]) => (w.value === undefined ? [] : [[key, w.value]]))), gone: batch.flatMap(([key, w]) => (w.value === undefined ? [key] : [])) };
-    const send = async () => {
-      const said = await storeAct(body, isLeaving);
-      const lost: Outcome = "why" in said && typeof said.why === "string" ? { state: "failed", why: said.why } : { state: "failed", why: LOST };
-      const each: Record<string, Outcome> = "state" in said && typeof said.state === "string" ? {} : { ...said };
-      for (const [key, { ids }] of batch) for (const id of ids) answer(id, each[key] ?? lost);
-    };
-    before.current = isLeaving ? send() : before.current.then(send);
-  });
-  useEffect(() => {
-    const leave = () => flush(true);
-    addEventListener("pagehide", leave);
-    return () => {
-      removeEventListener("pagehide", leave);
-      flush(true);
-    };
-  }, []);
-  return (id, key, value) => {
-    writes.current.set(key, { value, ids: [...(writes.current.get(key)?.ids ?? []), id] });
-    timer.current ??= setTimeout(() => flush(false), GATHER_MS);
-  };
-}
-
 export type Pointing = { isOn: boolean; end(): void };
 export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void };
 
 const isUnclaimed = () => document.activeElement === null || document.activeElement === document.body || document.activeElement.closest(".nav") !== null;
 
-function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onWriting(isOn: boolean): void }) {
+function Frame({ tab, path, pointing, arranging, onBroken, onAgain, onWriting }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onAgain(): void; onWriting(isOn: boolean): void }) {
   const { mods, folder } = useMe();
   const go = useGo();
   const goMy = useGoMy();
@@ -171,7 +137,8 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
     location.href = claudeLink(folder, changeText(tab, picked));
     sayBar({ text: "Claude has your words. Write what you want there, and press send." });
   };
-  const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
+  const outbox = outboxOf(tab.name);
+  const isUnsaved = useSyncExternalStore(onOutbox, outbox.isLost);
   const wrong = ({ why, where, isFatal, isLost = false }: FrameError) => {
     const words = where ? `${why.slice(0, WHY_MAX - where.length - 3)} (${where})` : why;
     if (isFatal) onBroken(words, isLost);
@@ -191,9 +158,9 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
 
   const openPlace = (to: OpenTo): Outcome => {
     calmPresses();
-    if ("job" in to) go("live", { job: to.job });
+    if ("job" in to) go("live", { job: to.job, details: "" });
     else if ("note" in to) go("notes", { note: to.note });
-    else if ("project" in to) go("projects");
+    else if ("project" in to) go("projects", { project: to.project });
     else {
       const own = PAGES.find((p) => p === to.page);
       if (mods.tabs.some((t) => t.name === to.page)) goMy(to.page, to.path);
@@ -235,7 +202,8 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
       const { id, action, input } = message;
       void act(action, input).then((outcome) => say({ twin: "answer", id, outcome }));
     } else if (message?.twin === "keep") {
-      keep(message.id, message.key, message.value);
+      const { id, key, value } = message;
+      outbox.put(key, value, (outcome) => say({ twin: "answer", id, outcome }));
     } else if (message?.twin === "picked") {
       if (pointing.isOn) change(message);
     } else if (message?.twin === "unpointed") endPointing();
@@ -276,7 +244,13 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
 
   useEffect(() => {
     if (events !== null) return;
-    const t = setInterval(() => void reloadIfNew(), UNHEARD_MS);
+    let wasAway = false;
+    const look = async () => {
+      const isThere = await reloadIfNew();
+      if (isThere && wasAway) onAgain();
+      wasAway = !isThere;
+    };
+    const t = setInterval(() => void look(), UNHEARD_MS);
     return () => clearInterval(t);
   }, [events === null]);
 
@@ -313,6 +287,7 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
       pointing.end();
       arranging.set(null);
       onWriting(false);
+      outbox.flush();
     },
     [],
   );
@@ -324,12 +299,17 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
       <div className={isShown ? "cover gone" : "cover"} aria-hidden={isShown}>
         {isSlow && !isShown ? (
           <div className="state" role="alert">
-            <h2>{tab.title} is still loading.</h2>
-            <p>It did not finish in {plural(SLOW_MS / 1000, "second")}. Something in it may never end.</p>
+            <h2>{events === null ? `${tab.title} did not come.` : `${tab.title} is still loading.`}</h2>
+            <p>{events === null ? "The page lost its connection to twin. It comes back by itself when twin answers again." : `It did not finish in ${plural(SLOW_MS / 1000, "second")}. Something in it may never end.`}</p>
             <div className="row">
-              <Fix tab={tab} why="it never finished loading">
-                Fix in Claude
-              </Fix>
+              <button className="btn main" onClick={onAgain}>
+                Try again
+              </button>
+              {events !== null && (
+                <Fix tab={tab} why="it never finished loading" look="btn">
+                  Fix in Claude
+                </Fix>
+              )}
             </div>
           </div>
         ) : (
@@ -348,7 +328,7 @@ function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: M
         {bars}
       </div>
       {dialog}
-      {problem ? <Problem why={problem} retry={retry} /> : notice && <Notice tab={tab} why={notice} close={() => setNotice(null)} />}
+      {problem || (isUnsaved && !isRestarting()) ? <Problem why={isUnsaved ? `${LOST} ${KEPT_HERE}` : (problem ?? LOST)} retry={retry} /> : notice && <Notice tab={tab} why={notice} close={() => setNotice(null)} />}
     </>
   );
 }
@@ -438,7 +418,7 @@ export function MyPage({ name, tab: newest, path, pointing, arranging }: { name:
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onWriting={setWriting} />
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onAgain={() => setRound((n) => n + 1)} onWriting={setWriting} />
       )}
       <div className="notices">
         {tab.stamp !== newest.stamp && (

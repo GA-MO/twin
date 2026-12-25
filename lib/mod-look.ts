@@ -23,11 +23,16 @@ const LOAD_MS = 12_000;
 const DRAWN = `document.querySelector(".my .cover.gone") !== null || document.querySelector(".my > .state") !== null`;
 
 const AT = /^at:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/;
-function timeIn(words: string[]): { at: number | null; name: string; rest: string[] } {
+const SIZE = /^size:(\d{3,4})x(\d{3,4})$/;
+type Asked = { at: number | null; name: string; size: { width: number; height: number } | null; rest: string[] };
+function askedIn(words: string[]): Asked {
   const found = words.map((w) => AT.exec(w)?.[1]).find((t) => t !== undefined);
   const at = found === undefined ? null : new Date(found).getTime();
   if (at !== null && Number.isNaN(at)) throw new Error(tr(`เวลา ${found} ไม่มีจริง`, `there is no time ${found}`));
-  return { at, name: found === undefined ? "" : `at-${found.replace(/[-:]/g, "")}`, rest: words.filter((w) => !AT.test(w)) };
+  const [, width, height] = words.map((w) => SIZE.exec(w)).find((m) => m !== null) ?? [];
+  const odd = words.find((w) => /^size:/.test(w) && !SIZE.test(w));
+  if (odd) throw new Error(tr(`${odd} ต้องเป็นแบบ size:480x800`, `${odd} must look like size:480x800`));
+  return { at, name: found === undefined ? "" : `at-${found.replace(/[-:]/g, "")}`, size: width && height ? { width: Number(width), height: Number(height) } : null, rest: words.filter((w) => !AT.test(w) && !SIZE.test(w)) };
 }
 
 async function withPages<T>(trial: Trial, work: (url: string) => Promise<T>, at: number | null = null): Promise<T> {
@@ -70,7 +75,7 @@ const lookAtTwin = (names: Page[]) =>
   );
 
 export async function lookAtPage(name: string, given: string[] = []): Promise<string[]> {
-  const { at, name: when, rest: places } = timeIn(given);
+  const { at, name: when, size, rest: places } = askedIn(given);
   await refreshPages();
   const { pages, paused } = readPages();
   const twinPages = PAGES.filter((p) => [name, ...given].includes(p));
@@ -85,14 +90,14 @@ export async function lookAtPage(name: string, given: string[] = []): Promise<st
   const hasGrid = pages.find((p) => p.name === name)?.manifest.widgets !== null;
   mkdirSync(OUT, { recursive: true });
   const lines: string[] = [];
-  for (const kind of places.length || at !== null ? (["now"] as const) : (["now", "empty"] as const))
+  for (const kind of places.length || at !== null || size ? (["now"] as const) : (["now", "empty"] as const))
     await withPages(kind, (url) =>
       withTab({ width: 1280, height: HEIGHT }, async (tab) => {
-        for (const place of places.length ? places : [""]) for (const { width, height } of hasDrawings ? [{ width: 1280, height: HEIGHT }] : kind === "empty" ? SIZES : [...SIZES, BIG]) {
+        for (const place of places.length ? places : [""]) for (const { width, height } of size ? [size] : hasDrawings ? [{ width: 1280, height: HEIGHT }] : kind === "empty" ? SIZES : [...SIZES, BIG]) {
           await tab.resize({ width, height });
           const wrong = await open(tab, url, place ? `${name}/${place}` : name);
-          const file = join(OUT, `${[name, place || (when ? "" : kind), when, width].filter(Boolean).join("-")}.png`);
-          if (width < 1280 && hasGrid) {
+          const file = join(OUT, `${[name, place || (when ? "" : kind), when, size ? `${width}x${height}` : width].filter(Boolean).join("-")}.png`);
+          if (width < 1280 && hasGrid && !size) {
             const high = Number(await tab.runInside("document.documentElement.scrollHeight").catch(() => 0));
             await tab.resize({ width, height: Math.min(TALLEST, Math.max(HEIGHT, high + 2 * BAR)) });
             await Bun.sleep(SETTLE_MS);
@@ -117,12 +122,12 @@ const SAID = `[...document.querySelectorAll("dialog[open] h2, .notices .bar-line
 const PRESSED_MS = 1_200;
 
 export async function pressPage(name: string, given: string[]): Promise<string[]> {
-  const { at, rest: picks } = timeIn(given);
+  const { at, size, rest: picks } = askedIn(given);
   await refreshPages();
   if (!readPages().pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name} หรือหน้านั้นหยุดอยู่`, `there is no page ${name}, or it is paused`));
   mkdirSync(OUT, { recursive: true });
   return withPages("now", (url) =>
-    withTab({ width: 1280, height: HEIGHT }, async (tab) => {
+    withTab(size ?? { width: 1280, height: HEIGHT }, async (tab) => {
       const wrong = await open(tab, url, name);
       if (wrong) throw new Error(wrong);
       const lines: string[] = [];

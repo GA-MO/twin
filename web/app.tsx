@@ -138,8 +138,8 @@ function App() {
             {isReady && <Version />}
           </Header>
           {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
-          {isReady && page === "live" && <LivePage job={query.get("job")} />}
-          {isReady && page === "projects" && <ProjectsPage />}
+          {isReady && page === "live" && <LivePage job={query.get("job")} hasDetails={query.has("details")} />}
+          {isReady && page === "projects" && <ProjectsPage asked={query.get("project")} />}
           {isReady && page === "notes" && <NotesPage note={query.get("note")} />}
           {isReady && page === "growth" && <GrowthPage lesson={query.get("lesson")} isTeach={query.has("teach")} did={query.get("did")} at={query.get("at")} />}
           {isReady && page === "profile" && (

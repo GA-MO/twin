@@ -223,6 +223,10 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
       el.getAnimations().forEach((a) => a.id === "slide" && a.cancel());
       pickUp({ id, el, ...press, isPulled: true });
     },
+    reveal(id) {
+      measure();
+      reveal(id);
+    },
     label,
   };
 }

@@ -23,7 +23,7 @@ const EVENTS_MS = 2_000;
 const EARLY_MS = 500;
 const isLive = READ_ROOT === null;
 
-const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...(m.sources.some((s) => !s.isAsk) ? [`${OWN_SOURCES}:${m.sources.flatMap((s) => (s.isAsk ? [] : [s.name])).join()}`] : []), ...(m.sources.some((s) => s.isAsk) ? [ASKS_CLAUDE] : [])] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
+const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...(m.sources.some((s) => !s.isAsk) ? [`${OWN_SOURCES}:${m.sources.flatMap((s) => (s.isAsk ? [] : [s.name])).join()}`] : []), ...(m.sources.some((s) => s.isAsk) ? [ASKS_CLAUDE] : [])] : [], can: m ? [...m.can, ...m.actions.map((a) => a.label)] : [] });
 
 export function modTabs(hasDrafts = false): ModTab[] {
   const { pages, paused } = readPages();

@@ -331,14 +331,14 @@ function Loading() {
   );
 }
 
-export function LivePage({ job: asked }: { job: string | null }) {
+export function LivePage({ job: asked, hasDetails }: { job: string | null; hasDetails: boolean }) {
   const feed = useFeed("live");
   const { name } = useMe();
   const now = useNow(10_000);
   const sentOf = useSent();
   const isPhone = useIsPhone();
   const [opened, setOpened] = useState<string | null>(null);
-  const [details, setDetails] = useState<{ id: string; at: Tab | null } | null>(null);
+  const [details, setDetails] = useState<{ id: string; at: Tab | null } | null>(hasDetails && asked ? { id: asked, at: null } : null);
   const [choice, setChoice] = useState<boolean | null>(null);
 
   if (feed.state === "loading") return <Loading />;
