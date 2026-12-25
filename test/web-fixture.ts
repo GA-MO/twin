@@ -1,7 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
-import { stub, systemPath } from "./system.ts";
+import { stopWeb } from "../lib/web/serve.ts";
+import { isWindows, SLOW, stub, systemPath } from "./system.ts";
 
 const STUB = `
 import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
@@ -98,7 +99,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
     async reviewed(run) {
       const turns = join(s.repo, "runs", run);
       const exit = () => readdirSync(turns).filter((f) => f.startsWith("turn-")).sort().map((f) => join(turns, f, "exit")).at(-1)!;
-      for (const end = Date.now() + 10_000; !existsSync(exit()); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`${run} never finished`);
+      for (const end = Date.now() + 10_000 * SLOW; !existsSync(exit()); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`${run} never finished`);
       await Bun.sleep(300);
       const old = new Date(Date.now() - 3_600_000);
       utimesSync(exit(), old, old);
@@ -153,7 +154,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       return {
         url,
         async stop() {
-          p.kill("SIGTERM");
+          if (!isWindows || !(await stopWeb(url))) p.kill("SIGTERM");
           return p.exited;
         },
       };

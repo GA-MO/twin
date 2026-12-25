@@ -202,7 +202,10 @@ function pair(work: (x: Sandbox, y: Sandbox, url: string) => void) {
 }
 
 const settles = (x: Sandbox, y: Sandbox) => {
-  for (const s of [x, y, x, y]) expect(sync(s).code).toBe(0);
+  for (const s of [x, y, x, y]) {
+    const { code, out, err } = sync(s);
+    expect([code, code ? `${out}${err}` : ""]).toEqual([0, ""]);
+  }
   const at = head(x);
   for (const s of [y, x]) expect(sync(s).code).toBe(0);
   expect([head(x), head(y)]).toEqual([at, at]);

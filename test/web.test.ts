@@ -6,7 +6,7 @@ import { isWebNews, webNewsText } from "../lib/webnews.ts";
 import { faceOf, LOOKS } from "../lib/looks.ts";
 import type { Decided, AnswerBody, FeedMessage, Job, JobDetail, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
-import { isWindows, stub, systemPath } from "./system.ts";
+import { isWindows, SLOW, stub, systemPath } from "./system.ts";
 
 let s: WebFixture;
 let web: WebServer;
@@ -17,7 +17,7 @@ beforeAll(async () => {
   project = s.project("harbor");
   s.chats([{ id: "chat-one", name: "Fix the harbor app" }]);
   web = await s.serve();
-}, 60_000);
+}, 60_000 * SLOW);
 
 afterAll(async () => {
   await web.stop();
@@ -39,7 +39,7 @@ function watch<P extends Page>(page: P) {
   });
   const done = reading.catch(() => {});
   return {
-    async until(is: (message: FeedMessage<P>) => boolean, ms = 15_000): Promise<FeedMessage<P>> {
+    async until(is: (message: FeedMessage<P>) => boolean, ms = 15_000 * SLOW): Promise<FeedMessage<P>> {
       for (const end = Date.now() + ms; Date.now() < end; await Bun.sleep(40)) {
         const last = seen.at(-1);
         if (last && is(last)) return last;
@@ -92,7 +92,7 @@ test("a job starts, asks, is answered from the page and finishes, and the open p
   expect(detail.brief).toMatchObject({ goal: "The save button works ทุกครั้ง", more: "", then: [{ gates: [], said: { text: "On click, please", list: [] } }] });
   expect(detail.brief.rows).toContainEqual({ label: "Must not", lines: ["เพิ่ม dependency"] });
   await live.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("a working job shows what it did last and the step it is on, and drops words it said long before that", async () => {
   const live = watch("live");
@@ -127,7 +127,7 @@ test("a working job shows what it did last and the step it is on, and drops word
   s.finish("fresh-card", { did: "Done" });
   await s.reviewed(id);
   await live.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("a job counts the answers the twin gave it by itself apart from the owner's, and shows both sides of each", async () => {
   const live = watch("live");
@@ -184,7 +184,7 @@ test("a job counts the answers the twin gave it by itself apart from the owner's
   const unread = await live.until((m) => jobIn(m, id)?.answers.unknown === 4);
   expect(jobIn(unread, id)?.answers).toEqual({ twin: 0, you: 1, unknown: 4, changed: 0 });
   await live.close();
-}, 90_000);
+}, 90_000 * SLOW);
 
 test("a job that ended with nobody to handle it, or with nothing to say, tells the owner what happened", async () => {
   const live = watch("live");
@@ -203,7 +203,7 @@ test("a job that ended with nobody to handle it, or with nothing to say, tells t
     expect(job.need?.text).toMatch(says);
   }
   await live.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("answering from the page leaves the run with the chat that sent it", async () => {
   const live = watch("live");
@@ -218,7 +218,7 @@ test("answering from the page leaves the run with the chat that sent it", async 
   s.finish("owner-stays", {});
   await s.reviewed(id);
   await live.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 const news = (id: string): string | null => JSON.parse(s.twin(["runs", "--json"], "", { TWIN_LANG: "en" }).out).runs.find((r: { id: string }) => r.id === id).news;
 
@@ -241,7 +241,7 @@ test("the chat that sent a job hears what was answered on the page until it is m
   expect(news(id)).toBeNull();
   s.finish("hear-me", {});
   await s.reviewed(id);
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("the chat still hears an answer after the worker was sent back to check its own work, and a damaged answer hides no other job", async () => {
   const id = s.dispatch(project, "sent-back", s.brief("Sent back"), "chat-one");
@@ -261,7 +261,7 @@ test("the chat still hears an answer after the worker was sent back to check its
   expect(news(id)).toBeNull();
   s.finish("sent-back", {});
   await s.reviewed(id);
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("what the band says about a web answer is never taken for the owner's own words", () => {
   const before = process.env["TWIN_LANG"];
@@ -294,7 +294,7 @@ test("an answer never lands on a later question when the chat answers the same j
   expect(await answer({ run: id, turn: 2, reply: { kind: "text", text: "To the second" } })).toEqual({ ok: true });
   s.finish("two-answers", {});
   await s.reviewed(id);
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("an answer sent just before the page's server stops still reaches the worker", async () => {
   const own = await s.serve();
@@ -304,13 +304,13 @@ test("an answer sent just before the page's server stops still reaches the worke
   expect((await (await fetch(`${own.url}/api/job/${id}`)).json()).job.need).toMatchObject({ kind: "question", text: "Carry on?" });
   const sending = fetch(`${own.url}/api/answer`, { method: "POST", body: JSON.stringify({ run: id, turn: 1, reply: { kind: "text", text: "KEEP ME" } }), headers: { origin: own.url, "content-type": "application/json", "x-twin-act": "1" } }).catch(() => null);
   await Bun.sleep(120);
-  expect(await own.stop()).toBe(isWindows ? 143 : 0);
+  expect(await own.stop()).toBe(0);
   await sending;
   await Bun.sleep(400);
   expect(s.prompts("last-word")).toContain("KEEP ME");
   s.finish("last-word", {});
   await s.reviewed(id);
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("a design whose name holds a plus sign can be picked, and a refused pick leaves the job free to answer", async () => {
   const id = s.dispatch(project, "pick-one", s.brief("Pick one"), "chat-one");
@@ -324,7 +324,7 @@ test("a design whose name holds a plus sign can be picked, and a refused pick le
   expect(await answer({ run: id, turn: 1, reply: { kind: "pick", picks: { l1: "Tabs + list" }, text: "" } })).toEqual({ ok: true });
   s.finish("pick-one", {});
   await s.reviewed(id);
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("a closed chat's title is read only after the owner agreed to share past chats", async () => {
   mkdirSync(join(s.home, ".claude/projects/fixture"), { recursive: true });
@@ -336,7 +336,7 @@ test("a closed chat's title is read only after the owner agreed to share past ch
   s.finish("quiet-chat", {});
   await s.reviewed(id);
   await live.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("a question in an open chat shows on the page until it is answered there, and only after the owner agreed to share chats", async () => {
   const scope = (to: string) => expect(s.twin(["setup", "nova", "--scope", to, "--no-schedule", "--no-doctor"]).code).toBe(0);
@@ -371,7 +371,7 @@ test("a question in an open chat shows on the page until it is answered there, a
   s.finish("asks-nothing", {});
   await s.reviewed(run);
   await live.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("a request another website could send is refused and changes nothing", async () => {
   const body = { run: "x", turn: 1, reply: { kind: "text", text: "hi" } };
@@ -616,7 +616,7 @@ export default defineCollector({ title: "Tides", order: 1, everyMinutes: 60, kee
   expect(await (await post("/api/collector", { name: "tides", act: "retry" })).json()).toEqual({ ok: true });
   await profile.until((m) => stateOf(m) === "on");
   await profile.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 const daysBack = (n: number) => new Date(Date.now() - n * 86_400_000);
 const localDate = (d: Date) => d.toLocaleDateString("sv-SE");
@@ -702,7 +702,7 @@ test("Growth counts the week, shows each lesson with its fix and the feedback no
   expect(await (await post("/api/notes", { changes: [{ file, from: "dropped", to: "open" }] })).json()).toEqual({ ok: true });
   await growth.until((m) => m.ok && m.data.teach.length === 1);
   await growth.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("the list behind Did for you shows what the worker asked, what was answered, and what the owner changed afterwards", async () => {
   const id = s.dispatch(project, "ask-and-tell", s.brief("The form asks first"), "chat-one");
@@ -737,7 +737,7 @@ test("the list behind Did for you shows what the worker asked, what was answered
   expect(of("close")).toMatchObject({ asked: null, reported: { text: "Pushed the branch" }, said: null });
   expect(of("dispatch")?.said?.text).toContain("The form asks first");
   expect(of("answer", null)).toMatchObject({ project: null, title: "Harbor gone", asked: null, reported: null, said: null });
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("fixing one draft closes that draft only, and a plain improve closes them all", async () => {
   s.git(s.repo, "init", "-q", "-b", "work");
@@ -760,7 +760,7 @@ test("fixing one draft closes that draft only, and a plain improve closes them a
   await poke();
   await growth.until((m) => m.ok && titles(m) === "");
   await growth.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("Profile says when the code last reached git, and Push sends exactly what was shown, never to a release branch", async () => {
   const remote = join(s.work, "acme", "nova.git");
@@ -803,7 +803,7 @@ test("Profile says when the code last reached git, and Push sends exactly what w
   expect(s.git(remote, "rev-parse", "main")).toBe(release);
   expect((await post("/api/push", { head: "--force" })).status).toBe(400);
   await profile.close();
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("every page is served with a policy that keeps other origins out", async () => {
   for (const path of ["/", "/live", "/projects", "/notes", "/growth", "/profile"]) {
@@ -819,7 +819,7 @@ test("stopping it leaves the port free, and a second start on the same port says
   const port = Number(new URL(own.url).port);
   const second = s.twin(["web", "--port", String(port)]);
   expect(second.out).toContain(own.url);
-  expect(await own.stop()).toBe(isWindows ? 143 : 0);
+  expect(await own.stop()).toBe(0);
   await expect(fetch(own.url)).rejects.toThrow();
 });
 
@@ -841,7 +841,7 @@ test.skipIf(isWindows)("--open pressed twice at once starts one server, opens th
   await Bun.sleep(300);
   await expect(fetch(a.url)).rejects.toThrow();
   expect(s.twin(["web", "--stop"]).code).toBe(0);
-}, 40_000);
+}, 40_000 * SLOW);
 
 test.skipIf(isWindows)("a browser that will not open says where the page is", async () => {
   openers("exit 3");
@@ -849,7 +849,7 @@ test.skipIf(isWindows)("a browser that will not open says where the page is", as
   expect(r.code).toBe(1);
   expect(r.err).toMatch(/Open it yourself: http:\/\/127\.0\.0\.1:\d+/);
   s.twin(["web", "--stop"]);
-}, 40_000);
+}, 40_000 * SLOW);
 
 test.skipIf(isWindows)("--open passes over a read-only page on the same folder and refuses to open one", async () => {
   openers("exit 0");
@@ -862,7 +862,7 @@ test.skipIf(isWindows)("--open passes over a read-only page on the same folder a
   s.twin(["web", "--stop"]);
   readOnly.kill();
   await readOnly.exited;
-}, 40_000);
+}, 40_000 * SLOW);
 
 test("a server started by --open closes itself once nobody is there, never under an open page or a hidden one that says it is", async () => {
   const idle = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(freePort()), "--idle", "1500"], { cwd: s.repo, env: { ...process.env, HOME: s.home }, stdout: "pipe" });
@@ -879,7 +879,7 @@ test("a server started by --open closes itself once nobody is there, never under
   }
   expect(idle.exitCode).toBeNull();
   expect(await idle.exited).toBe(0);
-}, 20_000);
+}, 20_000 * SLOW);
 
 test("a wrong --idle or an unknown flag is refused", () => {
   for (const args of [["--idle", "0"], ["--idle", "-5"], ["--idle", "soon"], ["--idle"], ["--opne"], ["--open", "--port", "4800"], ["--stop", "--open"]]) expect(s.twin(["web", ...args]).code).toBe(1);

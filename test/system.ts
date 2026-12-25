@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
 export const isWindows = process.platform === "win32";
+export const SLOW = isWindows ? 4 : 1;
 const WINDOWS = process.env["SystemRoot"] ?? "C:\\Windows";
 const GIT_HOME = "C:\\Program Files\\Git";
 function gitRoot(): string {

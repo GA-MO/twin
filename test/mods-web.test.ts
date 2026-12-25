@@ -6,12 +6,23 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Tab } from "../lib/chrome.ts";
 import { ACT_HEADER } from "../lib/web/guard.ts";
-import { BROWSER, hasBrowser, withTab } from "./browsers.ts";
+import { BROWSER, hasBrowser, withTab as openTab } from "./browsers.ts";
 import { webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 const HERE = import.meta.dir;
 const WIDE = { width: 1280, height: 800 };
 const inBrowser = test.skipIf(!hasBrowser);
+const NOTHING_IN_FRONT = `!document.querySelector("dialog[open]") && [...document.querySelectorAll(".my .cover")].every((c) => getComputedStyle(c).display === "none")`;
+const withTab = <T>(size: { width: number; height: number }, work: (tab: Tab) => Promise<T>) =>
+  openTab(size, (tab) =>
+    work({
+      ...tab,
+      press: async (x, y) => {
+        await tab.until(NOTHING_IN_FRONT, false, 3_000);
+        await tab.press(x, y);
+      },
+    }),
+  );
 
 let f: WebFixture;
 let web: WebServer;

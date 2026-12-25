@@ -163,16 +163,14 @@ test("a probe left by a doctor that was killed outright does not stop worktree s
 }, 120_000);
 
 test("a stale probe whose pid now belongs to another process is removed without touching that process", () => {
-  const bystander = Bun.spawn(["sleep", "60"]);
+  const bystander = Bun.spawn([process.execPath, "-e", "await Bun.sleep(100_000)"]);
   const id = "0101-0001-repo-doctor-probe-cafebabe";
   s.write(`runs/${id}/run.json`, JSON.stringify({ id, project: "repo", repo: "/nonexistent/repo", slug: "doctor-probe-cafebabe", worktree: "/nonexistent/wt", branch: "nok/doctor-probe-cafebabe", base: "origin/HEAD", session: "00000000-0000-0000-0000-000000000001", port: 4101, startedAt: "2026-01-01T00:00:00.000Z", isolated: true, probe: true }));
   s.write(`runs/${id}/turn-1/pid`, String(bystander.pid));
   try {
     expect(s.twin(["doctor", "2"], "", withClaude()).code).toBe(0);
     expect(runDirs()).toEqual([]);
-    const state = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(bystander.pid)]).stdout.toString().trim();
-    expect(state).not.toBe("");
-    expect(state.startsWith("Z")).toBe(false);
+    expect([bystander.exitCode, bystander.signalCode]).toEqual([null, null]);
   } finally {
     bystander.kill();
   }
