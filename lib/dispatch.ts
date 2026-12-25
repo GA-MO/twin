@@ -1262,7 +1262,7 @@ function moveTo(from: string, to: string): boolean {
 type Kept = { home: number; aside: number; failed: number; asideDir: string };
 
 async function keepIgnored(repo: string, worktree: string, label: string): Promise<Kept> {
-  const asideDir = join(KEPT, label);
+  const asideDir = `${KEPT}/${label}`;
   const kept: Kept = { home: 0, aside: 0, failed: 0, asideDir };
   if (!existsSync(worktree)) return kept;
   const listed = await $`git -C ${worktree} ls-files -z --others --ignored --exclude-standard --directory`.quiet().nothrow();

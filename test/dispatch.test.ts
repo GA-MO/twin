@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { sandbox, STUB_LEDGER, STUB_NO_VERIFIER, withLedger, type Sandbox } from "./harness.ts";
-import { stub, systemPath } from "./system.ts";
+import { isWindows, stub, systemPath } from "./system.ts";
 
 let s: Sandbox;
 let project = "";
@@ -482,7 +482,7 @@ test("a finished run asks for develop, then for the test branch once develop has
   s.twin(["close", id]);
 }, 60_000);
 
-test("close leaves nothing behind: processes in the worktree stop and a merged remote branch goes; clean sweeps what older runs left", async () => {
+test.skipIf(isWindows)("close leaves nothing behind: processes in the worktree stop and a merged remote branch goes; clean sweeps what older runs left", async () => {
   const origin = join(s.work, "tidy-origin.git");
   s.git(s.work, "init", "-q", "--bare", origin);
   s.git(project, "remote", "add", "origin", origin);

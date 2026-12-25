@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { askId, designRefs, namesDesign, type Ask } from "./briefs.ts";
 import type { Lang } from "./lang.ts";
@@ -61,7 +61,7 @@ const designDirs = (asks: VerifyInput["asks"]) =>
   asks
     .filter((a) => namesDesign(a.ask))
     .flatMap((a) => designRefs(a.ask.text))
-    .filter((r) => r.startsWith("/") && existsSync(r))
+    .filter((r) => isAbsolute(r) && existsSync(r))
     .map((r) => (statSync(r).isDirectory() ? r : dirname(r)));
 
 export function evidenceDirs(input: Pick<VerifyInput, "asks">): string[] {

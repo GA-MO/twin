@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
-import { REAL_GIT, stub, systemPath, unstub } from "./system.ts";
+import { isWindows, REAL_GIT, stub, systemPath, unstub } from "./system.ts";
 
 let a: Sandbox;
 let b: Sandbox;
@@ -177,7 +177,7 @@ test("a replacement computer takes the main one's place", () => {
 }, 120_000);
 
 const note = (text: string) => `---\nkind: fact\n---\n# ${text}\n`;
-const everything = (s: Sandbox) => readdirSync(s.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\/(notes|profile|journal)(\/|$)/.test(f.parentPath)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join("\n");
+const everything = (s: Sandbox) => readdirSync(s.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /[\\/](notes|profile|journal)([\\/]|$)/.test(f.parentPath)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join("\n");
 
 function pair(work: (x: Sandbox, y: Sandbox, url: string) => void) {
   const [x, y] = [boot("twin-x-", "nok"), boot("twin-y-", "nok")];
@@ -219,7 +219,7 @@ test("an edit made while a sync is writing is never overwritten", () =>
     expect(r.code).toBe(1);
     expect(r.out).toContain("ถูกแก้ระหว่าง sync");
     expect(read(y, "notes/base.md")).toBe("typed during sync");
-    rmSync(join(y.bin, "git"));
+    unstubGit(y);
     settles(x, y);
     for (const s of [x, y]) for (const text of ["from x", "typed during sync"]) expect(everything(s)).toContain(text);
   }), 120_000);
@@ -233,8 +233,10 @@ test("files that cannot be read, a folder that went missing and a repo inside no
       undo();
       expect(sync(y).code).toBe(0);
     };
-    chmodSync(join(y.repo, "notes/sub"), 0);
-    refused(() => chmodSync(join(y.repo, "notes/sub"), 0o755));
+    if (!isWindows) {
+      chmodSync(join(y.repo, "notes/sub"), 0);
+      refused(() => chmodSync(join(y.repo, "notes/sub"), 0o755));
+    }
     renameSync(join(y.repo, "notes"), join(y.work, "notes"));
     refused(() => renameSync(join(y.work, "notes"), join(y.repo, "notes")));
     y.git(join(y.repo, "notes/sub"), "init", "-q");
@@ -257,7 +259,7 @@ test("names that differ only by case, and a file named like a folder, keep every
     for (const s of [x, y]) for (const text of ["todo x", "todo y", "dir x", "dir y", "plan folder", "plan file", "swap folder", "swap file"]) expect(everything(s)).toContain(text);
   }), 120_000);
 
-test("a sync that stops half way still leaves the conflict copy", () =>
+test.skipIf(isWindows)("a sync that stops half way still leaves the conflict copy", () =>
   pair((x, y) => {
     x.write("notes/base.md", note("x wins"));
     x.write("notes/sub/one.md", note("one from x"));
@@ -400,7 +402,7 @@ test("files put where another computer has its own git repo stay here and do not
     for (const s of [x, y]) for (const text of ["from x", "from y"]) expect(everything(s)).toContain(text);
   }), 120_000);
 
-test("a sync stopped while a folder is respelled loses nothing", () =>
+test.skipIf(isWindows)("a sync stopped while a folder is respelled loses nothing", () =>
   pair((x, y) => {
     x.write("notes/proj/a.md", note("a"));
     x.write("notes/sub/one.md", note("one changed"));

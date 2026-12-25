@@ -157,7 +157,7 @@ test("files a turn brought in by merging the base branch do not count as the wor
   s.git(project, "remote", "add", "origin", remote);
   s.git(project, "push", "-q", "origin", "main:develop");
   s.git(s.work, "clone", "-q", "-b", "develop", remote, other);
-  const upstream = `cd ${other} && mkdir -p src && echo 'export const y = 2;' > src/upstream.ts && git add -A && git -c user.email=t@t -c user.name=t commit -qm up && git push -q origin develop`;
+  const upstream = `cd '${other}' && mkdir -p src && echo 'export const y = 2;' > src/upstream.ts && git add -A && git -c user.email=t@t -c user.name=t commit -qm up && git push -q origin develop`;
   const r = run("parse-merge", { STUB_FILES: "test/parse.test.ts", STUB_UPSTREAM: upstream });
   expect(s.git(join(project, ".claude/worktrees/gamo-parse-merge"), "log", "--format=%s", "-3")).toContain("up");
   expect(r.done).toContain("turn 1");

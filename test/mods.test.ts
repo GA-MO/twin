@@ -212,7 +212,7 @@ test("a source that asks Claude gives new items only, keeps the last ones after 
 
 test("a page changed three times goes back and forward byte for byte with its memory kept, and a deleted one comes back", () => {
   const dir = "profile/pages/diary";
-  const inside = () => Object.fromEntries(readdirSync(join(s.repo, dir), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => [join(f.parentPath, f.name).slice(join(s.repo, dir).length + 1), readFileSync(join(f.parentPath, f.name)).toString("base64")]));
+  const inside = () => Object.fromEntries(readdirSync(join(s.repo, dir), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => [join(f.parentPath, f.name).slice(join(s.repo, dir).length + 1).replaceAll("\\", "/"), readFileSync(join(f.parentPath, f.name)).toString("base64")]));
   const mod = (...args: string[]) => ok(s.twin(["mod", ...args], "", { TWIN_LANG: "en" }));
   const hashes = () => mod("log", "diary").split("\n").filter((l) => /^\d{4}-/.test(l)).map((l) => l.split(" · ")[1]!);
   s.git(s.repo, "init", "-q");

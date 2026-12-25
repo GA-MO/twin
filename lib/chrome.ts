@@ -20,6 +20,12 @@ function needChrome(): string {
   return bin;
 }
 
+function cleared(home: string) {
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch {}
+}
+
 export async function chrome(args: string[]): Promise<string> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
@@ -28,7 +34,7 @@ export async function chrome(args: string[]): Promise<string> {
     const [out] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     return out;
   } finally {
-    rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+    cleared(home);
   }
 }
 
@@ -68,7 +74,7 @@ export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Pr
   const end = async () => {
     p.kill("SIGKILL");
     await p.exited;
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    cleared(home);
   };
   const stopped = () => void end().finally(() => process.exit(1));
   for (const signal of SIGNALS) process.once(signal, stopped);

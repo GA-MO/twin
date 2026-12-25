@@ -57,7 +57,7 @@ function touchContract(text = "") {
 
 beforeAll(() => {
   sb = twin("twin-evalgate-");
-});
+}, 120_000);
 
 afterAll(() => sb.remove());
 

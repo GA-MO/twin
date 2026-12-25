@@ -5,7 +5,7 @@ import { lockProblems } from "../lib/dispatch.ts";
 import { parseAsks, parseBrief, parseLocks } from "../lib/briefs.ts";
 import { evidenceDirs } from "../lib/verify.ts";
 import { sandbox, STUB_NO_VERIFIER, type Sandbox } from "./harness.ts";
-import { stub } from "./system.ts";
+import { isWindows, stub } from "./system.ts";
 
 const BASE = { outcome: "needs-input", did: "ทำภาพนิ่ง", pending: "-", discovered: "-", verified: "-", clicked: [], inputs_tried: [], design: [], removed: [], ideas: [], gates_requested: [], ledger: [], review: { rounds: 0, findings: [] } };
 const brief = (lock: string, kind = "feature") => `title: Build the page
@@ -55,7 +55,7 @@ test("a lock line names the parts to settle first; a part with = and a real file
 
 test("a lock line is refused on kinds that build nothing, and when its approved file is missing, a scratchpad, or not a path", () => {
   for (const kind of ["design", "plan", "release", "deps", "ci"]) expect(() => parseLocks(kind, "layout")).toThrow(`not for kind ${kind}`);
-  expect(() => parseLocks("feature", "layout = /usr/nobody/none.png")).toThrow("does not exist");
+  expect(() => parseLocks("feature", `layout = ${isWindows ? "C:\\nobody\\none.png" : "/usr/nobody/none.png"}`)).toThrow("does not exist");
   expect(() => parseLocks("feature", "layout = notes/2099-01-01-none/a.png")).toThrow("does not exist");
   expect(() => parseLocks("feature", "layout = /tmp/x.png")).toThrow("scratchpad");
   expect(() => parseLocks("feature", "layout = เดี๋ยวส่งให้")).toThrow("what follows = must be the path");
@@ -156,8 +156,8 @@ test("a run with a lock builds nothing until the owner picks: a building turn is
   expect(picked.err).toBe("");
   const run = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
   const [b, a] = run.locks[0].approved as string[];
-  expect(b!.endsWith(`/runs/${id}/locks/l1-2.png`)).toBe(true);
-  expect(a!.endsWith(`/runs/${id}/locks/l1-1.png`)).toBe(true);
+  expect(b!.replaceAll("\\", "/").endsWith(`/runs/${id}/locks/l1-2.png`)).toBe(true);
+  expect(a!.replaceAll("\\", "/").endsWith(`/runs/${id}/locks/l1-1.png`)).toBe(true);
   expect(readFileSync(b!, "utf8")).toBe("b");
   expect(run.locks[1]).toEqual({ id: "l2", part: "ป้ายชุด", approved: [], waived: true });
   expect(run.asks.filter((x: { id: string }) => x.id.startsWith("l")).map((x: { id: string }) => x.id)).toEqual(["l1"]);

@@ -231,7 +231,7 @@ export function designProblem(kind: string, { lang, value }: Lines): string | nu
   if (MUST_POINT.includes(kind) && !refs.length) return `${line} on a ${kind} brief must be the path or URL of the approved design, never a retelling in words`;
   const prose = raw.reduce((text, ref) => text.replace(ref, " "), design);
   if (!refs.length && DESIGN_WORDS.test(prose)) return `${line} mentions a mock or a still: put its path or URL on the ${line} line instead of describing it`;
-  const missing = refs.find((r) => r.startsWith("/") && !existsSync(r));
+  const missing = refs.find((r) => isAbsolute(r) && !existsSync(r));
   if (missing) return `${line} points at a file that does not exist: ${missing}`;
   const none = value("match");
   if (STARTS_NONE.test(none) && !NONE.exec(none)?.[1]) return `${labelIn("match", lang)} with nothing to match must say why, such as "${lang === "th" ? "ไม่มี: หน้าแรกของ project" : "none: first page of the project"}"`;
