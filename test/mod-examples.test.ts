@@ -199,7 +199,7 @@ test("a whole page starts with room for three drawings and its own name, and wha
     const at = (file: string) => join(s.repo, "profile/pages", file);
     expect(existsSync(at("draft-my-weddings/layout.js"))).toBe(false);
     expect(readFileSync(at("draft-my-weddings/page.ts"), "utf8")).toContain('title: "My weddings"');
-    if (findChrome()) expect(ok("page", "press", "draft-my-weddings", "[data-to=b]", "key:Tab")).toContain("draft-my-weddings-press-1.png");
+    if (findChrome()) expect(ok("page", "look", "draft-my-weddings", "b")).toContain("draft-my-weddings-b-1280.png");
     expect(ok("page", "keep", "my-weddings")).toContain("with a tab of its own");
     s.write("profile/pages/my-weddings/store/list.json", "5");
     ok("page", "draft", "my-weddings");

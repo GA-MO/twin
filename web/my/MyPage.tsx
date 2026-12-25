@@ -8,10 +8,9 @@ import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
-import { breakAct, calmPresses, doAct, forgetPress, isPressedIn, leaveWord, resumeAct, storeAct, takeWord, undoAct } from "./doing.ts";
-import { DraftBar } from "./DraftBar.tsx";
+import { breakAct, calmPresses, doAct, forgetPress, isPressedIn, resumeAct, storeAct, undoAct } from "./doing.ts";
 import { useAsks } from "./useAsks.tsx";
-import { changeText, fixText } from "./words.ts";
+import { changeText, fixText, type Pointed } from "./words.ts";
 
 const SLOW_MS = 10_000;
 const UNHEARD_MS = 1_500;
@@ -23,8 +22,8 @@ const DID: Partial<Record<string, string>> = { "note.add": "The note is added.",
 type Broken = { why: string; since: number | null };
 
 function Fix({ tab, why, look = "btn main", children }: { tab: ModTab; why: string; look?: string; children: string }) {
-  const { folder, lang, version } = useMe();
-  const text = fixText(lang, tab, oneLine(why, WHY_MAX), version);
+  const { folder, version } = useMe();
+  const text = fixText(tab, oneLine(why, WHY_MAX), version);
   return (
     <a className={look} href={claudeLink(folder, text)}>
       {children}
@@ -146,8 +145,8 @@ export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void 
 
 const isUnclaimed = () => document.activeElement === null || document.activeElement === document.body || document.activeElement.closest(".nav") !== null;
 
-function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onUnready(): void }) {
-  const { mods, folder, lang } = useMe();
+function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void }) {
+  const { mods, folder } = useMe();
   const go = useGo();
   const goMy = useGoMy();
   const { ask, say: sayBar, bars, dialog } = useAsks();
@@ -161,7 +160,6 @@ function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: M
   const [notice, setNotice] = useState<string | null>(null);
   const framePath = useRef(path);
   const early = useRef<FrameEvent[]>([]);
-  const isTold = useRef(false);
 
   const say = (message: ToFrame) => frame.current?.contentWindow?.postMessage(message, "*");
   const endPointing = () => {
@@ -170,7 +168,7 @@ function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: M
   };
   const change = (picked: { words: string; place: string } | null) => {
     endPointing();
-    location.href = claudeLink(folder, changeText(lang, tab, pointedAt(picked)));
+    location.href = claudeLink(folder, changeText(tab, pointedAt(picked)));
     sayBar({ text: "Claude has your words. Write what you want there, and press send." });
   };
   const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
@@ -238,14 +236,10 @@ function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: M
       void act(action, input).then((outcome) => say({ twin: "answer", id, outcome }));
     } else if (message?.twin === "keep") {
       keep(message.id, message.key, message.value);
-      if (!tab.draft?.page.title || isTold.current || !frame.current || !isPressedIn(frame.current)) return;
-      isTold.current = true;
-      sayBar({ text: `This is the draft. ${tab.draft.page.title} keeps what it has.` });
     } else if (message?.twin === "picked") {
       if (pointing.isOn) change(message);
     } else if (message?.twin === "unpointed") endPointing();
     else if (message?.twin === "arranging") arranging.set(message.isOn);
-    else if (message?.twin === "unready") onUnready();
     else if (message?.twin === "add") {
       if (!pointing.isOn && frame.current && isPressedIn(frame.current)) {
         calmPresses();
@@ -357,12 +351,19 @@ function Frame({ tab, path, pointing, arranging, onBroken, onUnready }: { tab: M
   );
 }
 
-const PICKED_MAX = 200;
+const PICKED_MAX = 60;
 const PLACE_PART = /^[a-z][a-z0-9-]{0,39}(#[\w-]{1,40}|(\.[\w-]{1,40}){1,2})?(:nth-of-type\(\d{1,4}\))?$/;
 
-function pointedAt(picked: { words: string; place: string } | null) {
-  const place = picked?.place.split(" > ").filter((part) => PLACE_PART.test(part)).join(" > ") ?? "";
-  return { words: oneLine(picked?.words ?? "", PICKED_MAX), place };
+const WIDGET = /^section\.w-([a-z0-9][\w-]{0,39})$/;
+const CARD = /^div\.(tw-|front|in\b)/;
+
+function pointedAt(picked: { words: string; place: string } | null): Pointed {
+  const words = oneLine(picked?.words ?? "", PICKED_MAX);
+  const [first = "", ...inside] = picked?.place.split(" > ").filter((part) => PLACE_PART.test(part)) ?? [];
+  const widget = WIDGET.exec(first)?.[1] ?? null;
+  if (widget === null) return { widget, words, place: [first, ...inside].join(" > ") };
+  const part = inside.at(-1);
+  return part === undefined || CARD.test(part) ? { widget, words: "", place: "" } : { widget, words, place: part };
 }
 
 function PointBar({ pickAll, end }: { pickAll(): void; end(): void }) {
@@ -394,33 +395,8 @@ function Notice({ tab, why, close }: { tab: ModTab; why: string; close(): void }
   );
 }
 
-const DRAFT = "draft-";
-const USED_MS = 1_200;
-
-function Missing({ name }: { name: string }) {
-  const { tabs } = useMe().mods;
-  const goMy = useGoMy();
-  const page = name.startsWith(DRAFT) ? tabs.find((t) => t.name === name.slice(DRAFT.length)) : undefined;
+function Missing() {
   useNews();
-  useEffect(() => {
-    if (!page) return;
-    const go = () => {
-      leaveWord(page.name, { text: "The draft is finished. This is your page." });
-      goMy(page.name);
-    };
-    const t = setTimeout(go, USED_MS);
-    return () => clearTimeout(t);
-  }, [page?.name]);
-  if (page) return null;
-  if (name.startsWith(DRAFT))
-    return (
-      <main className="my">
-        <div className="state">
-          <h2>This draft is gone.</h2>
-          <p>It was thrown away, or it was used on a page that is no longer there.</p>
-        </div>
-      </main>
-    );
   return (
     <main className="my">
       <div className="state">
@@ -434,30 +410,13 @@ function Missing({ name }: { name: string }) {
 const AGAIN_MS = 800;
 
 export function MyPage({ name, tab, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
-  const [unready, setUnready] = useState<string | null>(null);
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
   const again = useRef<{ stamp: string; timer: ReturnType<typeof setTimeout> | null }>({ stamp: "", timer: null });
   const { canAct, mods: { at } } = useMe();
-  const { ask, say, bars, dialog } = useAsks();
-  const goMy = useGoMy();
-  useEffect(() => {
-    const word = takeWord(name);
-    if (!word) return;
-    const { text, undo } = word;
-    const back = async ({ id, backTo }: NonNullable<typeof undo>) => {
-      const outcome = await undoAct(id);
-      if (outcome.state === "failed") return say({ text: outcome.why });
-      if (backTo) {
-        leaveWord(backTo, { text: "It is a draft again." });
-        return goMy(backTo);
-      }
-      say({ text: "The page is as it was before." });
-    };
-    say(undo ? { text, label: "Undo", press: () => void back(undo) } : { text });
-  }, []);
+  const { bars, dialog } = useAsks();
   useEffect(() => () => clearTimeout(again.current.timer ?? undefined), []);
-  if (!tab) return <Missing name={name} />;
+  if (!tab) return <Missing />;
   const stopped = (why: string, isLost: boolean) => {
     if (again.current.timer) return;
     if (isLost && again.current.stamp !== tab.stamp) {
@@ -480,11 +439,10 @@ export function MyPage({ name, tab, path, pointing, arranging }: { name: string;
   const stop: Broken | null = tab.paused ? { why: tab.paused.why, since: tab.paused.since } : here && { why: here.why, since: null };
   return (
     <main className="my">
-      {tab.draft && <DraftBar tab={tab} draft={tab.draft} path={path} isUnready={unready === tab.stamp} ask={ask} say={say} />}
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onUnready={() => setUnready(tab.stamp)} />
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} />
       )}
       <div className="notices">{bars}</div>
       {dialog}

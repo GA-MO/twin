@@ -5,12 +5,11 @@ import { collected } from "../open/collected.ts";
 import { isEvent } from "../events.ts";
 import { type LoggedEvent, readJson, readState } from "../mod-state.ts";
 import { deliver, look } from "../mod-turn.ts";
-import { DRAFT, isDraft, type Manifest, pageNamed, readPages, refreshPages } from "../mods.ts";
+import { isDraft, type Manifest, pageNamed, readPages, refreshPages } from "../mods.ts";
 import type { OpenContext } from "../open/define.ts";
 import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
 import { readTabs } from "../tabs.ts";
-import { draftOf } from "./drafts.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import type { SourceValue } from "../page.ts";
 import { readStore, storeSign } from "../store.ts";
@@ -24,13 +23,15 @@ const isLive = READ_ROOT === null;
 
 const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...(m.sources.some((s) => !s.isAsk) ? [OWN_SOURCES] : []), ...(m.sources.some((s) => s.isAsk) ? [ASKS_CLAUDE] : [])] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
 
-export function modTabs(): ModTab[] {
+export function modTabs(hasDrafts = false): ModTab[] {
   const { pages, paused } = readPages();
   const { order } = readTabs();
-  const titled = (name: string, title: string) => (isDraft(name) ? `${title}, draft` : title);
-  const own = (name: string) => (isDraft(name) ? name.slice(DRAFT.length) : name);
-  const at = (name: string) => (order.includes(own(name)) ? order.indexOf(own(name)) : order.length);
-  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: titled(name, manifest.title), hasWidgets: manifest.widgets !== null, stamp: sign, ...asksFor(manifest), paused: null, draft: draftOf(name, manifest) })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title: titled(name, title), hasWidgets: manifest?.widgets != null, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked }, draft: draftOf(name, manifest) }))].sort((a, b) => at(a.name) - at(b.name) || own(a.name).localeCompare(own(b.name)) || Number(isDraft(a.name)) - Number(isDraft(b.name)));
+  const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
+  const all = [
+    ...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, hasWidgets: manifest.widgets !== null, stamp: sign, ...asksFor(manifest), paused: null })),
+    ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title, hasWidgets: manifest?.widgets != null, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } })),
+  ];
+  return all.filter((t) => hasDrafts || !isDraft(t.name)).sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
 }
 
 const NEVER_WORKED: SourceValue = { value: null, at: null, looked: null, failed: { why: "It has never worked yet.", since: Date.now() } };

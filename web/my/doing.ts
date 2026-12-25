@@ -1,6 +1,6 @@
 import type { Outcome } from "../../lib/actions.ts";
 import { ACT_HEADER } from "../../lib/web/guard.ts";
-import type { AskThen, DoBody, DoResult, DraftBody, StoreBody } from "../../lib/web/types.ts";
+import type { AskThen, DoBody, DoResult, StoreBody } from "../../lib/web/types.ts";
 import { LOST, pushAct, reply, settled, updateAct } from "../feed.ts";
 import { claudeLink } from "../me.ts";
 
@@ -34,7 +34,7 @@ for (const type of ["pointerdown", "click", "keydown"] as const)
   );
 export const calmPresses = () => void (calmUntil = performance.now() + CALM_MS);
 
-async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke" | "draft" | "drop-draft", body: DoBody | DraftBody | { page: string } | { id: string } | { id: string; stamp: string; why: string }): Promise<T | Outcome> {
+async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke", body: DoBody | { page: string } | { id: string } | { id: string; stamp: string; why: string }): Promise<T | Outcome> {
   try {
     const r = await fetch(`/api/mod/${kind}`, { method: "POST", headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: JSON.stringify(body) });
     return (await r.json()) as T | Outcome;
@@ -64,17 +64,6 @@ export const resumeAct = (id: string) => post<Outcome>("resume", { id });
 export const breakAct = (id: string, stamp: string, why: string) => post<Outcome>("broke", { id, stamp, why });
 export const dropAsk = (id: string) => post<Outcome>("drop", { id });
 
-export const draftAct = async (body: DraftBody): Promise<DoResult> => asResult(await post<DoResult>("draft", body));
-
-type Word = { text: string; undo?: { id: string; backTo: string | null } };
-const left = new Map<string, Word>();
-export const leaveWord = (page: string, word: Word) => void left.set(page, word);
-export function takeWord(page: string): Word | null {
-  const word = left.get(page) ?? null;
-  left.delete(page);
-  return word;
-}
-
 const outcomeOf = (r: Awaited<ReturnType<typeof pushAct>>): Outcome => (r.ok ? { state: "done" } : { state: "failed", why: r.why });
 
 export async function perform(then: AskThen, folder: string): Promise<Outcome> {
@@ -94,16 +83,6 @@ export async function perform(then: AskThen, folder: string): Promise<Outcome> {
       return { state: "done" };
     case "own": {
       const result = await doAct({ page: then.page, action: then.action, input: then.input, isPressed: true, isConfirmed: true });
-      return result.kind === "done" ? result.outcome : { state: "failed", why: "It did not run." };
-    }
-    case "draft": {
-      const result = await draftAct(then);
-      if (result.kind !== "done") return { state: "failed", why: "It did not run." };
-      if (result.outcome.state === "done") leaveWord(then.page.replace(/^draft-/, ""), { text: "It is on your page now.", ...(result.undo ? { undo: { id: result.undo.id, backTo: result.undo.action === "first-draft" ? then.page : null } } : {}) });
-      return result.outcome;
-    }
-    case "drop-draft": {
-      const result = asResult(await post<DoResult>("drop-draft", { page: then.page }));
       return result.kind === "done" ? result.outcome : { state: "failed", why: "It did not run." };
     }
   }

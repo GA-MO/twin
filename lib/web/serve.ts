@@ -21,7 +21,6 @@ import { ACT_HEADER, isOwnHost, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { ideasNow } from "./ideas.ts";
 import { liveData } from "./live.ts";
 import { mediaResponse, sheetOf } from "./media.ts";
-import { ModDraft, ModDropDraft, throwAway, useDraft } from "./drafts.ts";
 import { askings, breakPage, closeAsk, doForPage, keepForPage, ModBroke, ModDo, ModId, ModStore, openAsk, resumeByOwner, undoForPage } from "./mod-do.ts";
 import { createModHub, modTabs, type Trial } from "./mods.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
@@ -171,7 +170,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     "face.css": () => faceStyle(painted(FACE), painted(TOKENS)),
     "character.js": characterNow,
   });
-  const fixed: Omit<Me, "lang" | "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
+  const fixed: Omit<Me, "build" | "look" | "looks" | "mods"> = { name: loadProfile().name, version: VERSION, folder: ROOT, canAct: READ_ROOT === null };
   const reader = createReader();
   const usage = createUsage(loadProfile().sources.claudeCodeDir);
   const stages = createStages(() => feeds.notes.poke());
@@ -201,7 +200,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (idleTimer) clearTimeout(idleTimer);
     idleTimer = idleMs === null || openPages ? null : setTimeout(() => done.resolve("stop"), idleMs);
   };
-  const meNow = (): Me => ({ ...fixed, lang: lang(), build: `${build}${readTheme().theme?.sign ?? ""}`, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(), asks: askings(), buttons: readButtons().buttons } });
+  const meNow = (): Me => ({ ...fixed, build: `${build}${readTheme().theme?.sign ?? ""}`, look: loadProfile().look, looks: ownLooks().looks, mods: { at: frames.at, tabs: modTabs(trial !== null), asks: askings(), buttons: readButtons().buttons } });
   const news = createFeed(async () => {
     await refreshPages();
     return meNow();
@@ -290,8 +289,6 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
         if (rest[0] === "broke") return modAct(req, ModBroke, breakPage);
         if (rest[0] === "resume") return modAct(req, ModId, resumeByOwner);
         if (rest[0] === "drop") return modAct(req, ModId, closeAsk);
-        if (rest[0] === "draft") return modAct(req, ModDraft, useDraft);
-        if (rest[0] === "drop-draft") return modAct(req, ModDropDraft, throwAway);
       }
       if (kind === "update") {
         server.timeout(req, 0);
@@ -346,7 +343,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
     if (kind === "decided") return json(decidedData(new Date()));
     if (kind === "engine") return json(await engineNow());
     if (kind === "self") return json(selfParts());
-    if (kind === "ideas") return json(await ideasNow({ now: new Date(), reader: () => reader }, new Set(modTabs().flatMap((t) => t.uses)), lang()));
+    if (kind === "ideas") return json(await ideasNow({ now: new Date(), reader: () => reader }, new Set(modTabs().flatMap((t) => t.uses))));
     if (kind === "search") return json(searchNotes(new URL(req.url).searchParams.get("q") ?? ""));
     if (kind === "still") {
       const open = reader.one(rest[0] ?? "", Date.now());

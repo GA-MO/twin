@@ -13,7 +13,6 @@ const letters = Object.keys(options);
 const grid = document.getElementById("grid"), foot = document.getElementById("foot");
 const widgets = new Map(), sections = new Map();
 const ORDER = "twin.order";
-const isDraft = /\/draft-[^/]+\/$/.test(location.pathname);
 let shown = [], whole = [], renamed = {};
 const widgetsShown = () => shown.filter((id) => !isHeading(id)).map((id) => widgets.get(id));
 
@@ -147,15 +146,10 @@ const isGallery = () => letters.length > 0 && !options[twin.path] && letters.eve
 
 function footer(letter) {
   const behind = widgetsShown().filter((w) => w.back);
-  parent.postMessage({ twin: "arranging", isOn: letters.length || isDraft || !widgetsHere().length ? null : false }, "*");
-  foot.hidden = !letters.length && !behind.length;
-  foot.classList.toggle("picks", letters.length > 0);
-  if (letters.length) {
-    const held = foot.contains(document.activeElement) ? document.activeElement.dataset.letter : null;
-    fill(foot, html`<nav class="pick">${isGallery() ? "" : html`<button data-letter="all">All</button>`}${letters.map((l) => html`<button data-letter="${l}" aria-current="${l === letter}">${l.toUpperCase()}</button>`)}</nav><p>${letter ? options[letter].says : ""}</p>`);
-    foot.querySelectorAll("[data-letter]").forEach((b) => b.addEventListener("click", () => { twin.path = b.dataset.letter; place(); }));
-    if (held) foot.querySelector(`[data-letter="${held}"]`)?.focus({ preventScroll: true });
-  } else if (!foot.hidden) {
+  parent.postMessage({ twin: "arranging", isOn: !widgetsHere().length ? null : false }, "*");
+  foot.hidden = letters.length ? letter === null : !behind.length;
+  if (letter) fill(foot, html`<p><b>${letter.toUpperCase()}</b> ${options[letter].says}</p>`);
+  else if (!foot.hidden) {
     const every = (key) => [...new Set(behind.flatMap((w) => namesIn(w, key)))];
     fill(foot, html`<button class="flip" data-turn aria-pressed="false">See what each one uses</button><p role="status"></p>`);
     const flip = foot.querySelector("[data-turn]"), sum = foot.querySelector("p");
@@ -366,7 +360,7 @@ function place() {
     return card;
   }));
   else mount();
-  if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : isDraft ? "The drawings show up here." : "Nothing is here yet."}${!off.length && !isDraft && html`<button class="pill" data-add>Add a widget</button>`}</p>`);
+  if (!widgetsShown().length) fill(grid, html`<p class="none">${character(off.length ? "look" : "listen", { size: 112 })}${off.length ? "Every widget is off the page. Press Arrange to put one back." : "Nothing is here yet."}${!off.length && html`<button class="pill" data-add>Add a widget</button>`}</p>`);
   grid.querySelector("[data-add]")?.addEventListener("click", () => parent.postMessage({ twin: "add" }, "*"));
   footer(letter);
   paintLabels();

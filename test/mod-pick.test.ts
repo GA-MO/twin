@@ -103,6 +103,18 @@ test("a drawing is picked, cannot be used until it works, and is noted as the ow
     expect(readFileSync(join(s.repo, "profile/pages/desk/layout.js"), "utf8")).toContain(`["big","roll"]`);
   }), 60_000);
 
+test("using a draft names every power the page gains, so the twin can tell the owner", () =>
+  desk((s, page) => {
+    const define = (inside: string) => s.write("profile/pages/draft-desk/page.ts", `import { z } from "zod";\nimport { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Desk", ${inside} });\n`);
+    expect(page("draft", "desk").code).toBe(0);
+    define(`uses: ["jobs", "notes"], can: ["open"], sources: { rate: { everyMinutes: 60, run: async () => ({ price: 1 }) } }, actions: { wipe: { label: "Wipe", confirm: true, run: () => 1 } }`);
+    expect(page("keep", "desk").out).toContain("may now do: wipe");
+    expect(page("draft", "desk").code).toBe(0);
+    define(`uses: ["jobs", "notes", "about"], can: ["open", "link.open"], on: { "day.started": () => {} }, sources: { rate: { everyMinutes: 60, run: async () => ({ price: 1 }) }, news: { ask: "what is new", shape: z.object({ items: z.array(z.object({ title: z.string(), url: z.url(), date: z.iso.date() })) }) } }, actions: { wipe: { label: "Wipe", run: () => 1 } }`);
+    const { out } = page("keep", "desk");
+    for (const said of ["now reads: about", "may now do: link.open", "Claude will search the internet for: news", "does something by itself on: day.started", "no longer asks before: Wipe"]) expect(out).toContain(said);
+  }), 60_000);
+
 test("a widget off the page keeps its place among the others", () => {
   expect(woven(["d", "c", "b", "a"], ["d", "b", "a"])).toEqual(["d", "c", "b", "a"]);
   expect(woven(["a", "# X", "b", "# Y", "c"], ["a", "# Y", "c", "# X"])).toEqual(["a", "# Y", "c", "# X", "b"]);

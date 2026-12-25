@@ -561,7 +561,7 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
       if (wrong) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${wrong.why}`, `the draft does not work yet: ${wrong.why}`));
     }
     const letter = rest[0] !== undefined && /^[a-z]$/i.test(rest[0]) ? rest[0].toLowerCase() : null;
-    for (const line of what === "draft" ? await startDraft(name, rest[0]) : (await keepDraft(name, letter, letter ? rest.slice(1) : rest)).lines) console.log(`- ${line}`);
+    for (const line of what === "draft" ? await startDraft(name, rest[0]) : await keepDraft(name, letter, letter ? rest.slice(1) : rest)) console.log(`- ${line}`);
     return;
   }
   if (what === "press") {

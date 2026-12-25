@@ -54,21 +54,25 @@ function useFits(count: number, titles: string, here: number): [React.RefObject<
   return [nav, isPhone ? PHONE_FITS : fits];
 }
 
+const pageOf = (name: string) => name.replace(/^draft-/, "");
+
 export function Nav({ place }: { place: Place }) {
-  const { tabs } = useMe().mods;
+  const all = useMe().mods.tabs;
+  const mine = "my" in place ? place.my : null;
+  const tabs = all.filter((t) => pageOf(t.name) === t.name || (t.name === mine && !all.some((o) => o.name === pageOf(t.name))));
   const go = useGo();
   const goMy = useGoMy();
   const menu = useRef<HTMLDivElement>(null);
   const items: Item[] = [
     ...PAGES.map((p): Item => ({ key: p, href: `/${p}`, title: TITLES[p], isHere: "page" in place && place.page === p, isPaused: false, open: () => go(p) })),
-    ...tabs.map((t): Item => ({ key: `my:${t.name}`, href: myPath(t.name), title: t.title, isHere: "my" in place && place.my === t.name, isPaused: t.paused !== null, open: () => goMy(t.name) })),
+    ...tabs.map((t): Item => ({ key: `my:${t.name}`, href: myPath(t.name), title: t.title, isHere: mine !== null && pageOf(mine) === pageOf(t.name), isPaused: t.paused !== null, open: () => goMy(t.name) })),
   ];
   const [nav, fits] = useFits(items.length, items.map((i) => i.title).join("\n"), items.findIndex((i) => i.isHere));
   const rest = items.slice(fits);
 
   const isPhone = useIsPhone();
   const isAdding = "add" in place;
-  const to = "my" in place ? { to: place.my.replace(/^draft-/, "") } : undefined;
+  const to = mine === null ? undefined : { to: pageOf(mine) };
   const add: Item = { key: ADD, href: to ? `/${ADD}?${new URLSearchParams(to)}` : `/${ADD}`, title: "Add a widget", isHere: isAdding, isPaused: false, open: () => go(ADD, to) };
 
   const pin = (button: HTMLElement) => {
