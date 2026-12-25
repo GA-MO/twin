@@ -6,7 +6,8 @@ import { judgedAsks } from "../dispatch.ts";
 import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
 import { type PageMod, pageNamed, pausePage, refreshPages, resumePage } from "../mods.ts";
-import { changeStore } from "../store.ts";
+import { bothOrdered } from "../order-merge.ts";
+import { changeStore, getStored } from "../store.ts";
 import { ARRANGED } from "../store-value.ts";
 import { redact } from "../transcript.ts";
 import { verdictRows } from "../verify.ts";
@@ -245,21 +246,26 @@ export async function resumeByOwner({ id }: { id: string }): Promise<Outcome> {
   return { state: "done" };
 }
 
-const Moved = Arranged.extend({ from: z.array(z.string()) });
+const Moved = Arranged.extend({ from: Arranged.omit({ base: true }) });
 async function arrangementFor(page: string, value: unknown): Promise<unknown> {
   const moved = Moved.safeParse(value).data;
   if (!moved) return value;
   const { from, ...saved } = moved;
   await refreshPages();
-  return carriedLast((pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new"), from, saved);
+  const layout = (pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new");
+  const [before, mine] = [{ ...from, base: saved.base }, saved].map((one) => carriedLast(layout, from.order, one));
+  const here = Arranged.safeParse(getStored(page, ARRANGED)).data;
+  return mine && here ? bothOrdered(before, mine, here) : mine;
 }
 
 export const keepForPage = async (body: StoreBody, isTrial: boolean): Promise<Record<string, Outcome>> => {
   const every = (outcome: Outcome) => Object.fromEntries([...Object.keys(body.set), ...body.gone].map((key) => [key, outcome]));
   if (!pageNamed(body.page)) return every({ state: "failed", why: "This page is paused." });
   if (isTrial) return every({ state: "done" });
-  const set = ARRANGED in body.set ? { ...body.set, [ARRANGED]: await arrangementFor(body.page, body.set[ARRANGED]) } : body.set;
-  return changeStore(body.page, { ...body, set });
+  if (!(ARRANGED in body.set)) return changeStore(body.page, body);
+  const value = await arrangementFor(body.page, body.set[ARRANGED]);
+  const said = changeStore(body.page, { ...body, set: { ...body.set, [ARRANGED]: value } });
+  return said[ARRANGED]?.state === "done" ? { ...said, [ARRANGED]: { state: "done", value } } : said;
 };
 
 export async function closeAsk({ id }: { id: string }): Promise<Outcome> {

@@ -88,12 +88,19 @@ function save(key: string, value: unknown): Promise<Outcome> {
       const left = (saving.get(key) ?? 1) - 1;
       if (left) saving.set(key, left);
       else saving.delete(key);
-      if (outcome.state === "done") hold(onDisk, key, value);
+      if (outcome.state === "done") hold(onDisk, key, outcome.value ?? value);
       else if (!left) hold(kept, key, onDisk.get(key));
+      if (outcome.state === "done" && outcome.value !== undefined && !left) take(key, outcome.value);
       resolve(outcome);
     });
     post({ twin: "keep", id, key, value });
   });
+}
+
+function take(key: string, value: unknown) {
+  if (JSON.stringify(kept.get(key)) === JSON.stringify(value)) return;
+  hold(kept, key, value);
+  for (const fn of onStore) call(fn, { key, value: structuredClone(value) });
 }
 
 function heardStore({ set, gone, isAll }: Kept) {
@@ -103,9 +110,9 @@ function heardStore({ set, gone, isAll }: Kept) {
   const isFirst = !isStoreHere;
   isStoreHere = true;
   for (const [key, value] of changes) {
-    if (saving.has(key) || JSON.stringify(kept.get(key)) === JSON.stringify(value)) continue;
-    hold(kept, key, value);
-    if (!isFirst) for (const fn of onStore) call(fn, { key, value: structuredClone(value) });
+    if (saving.has(key)) continue;
+    if (isFirst) hold(kept, key, value);
+    else take(key, value);
   }
   storeCame.resolve();
 }

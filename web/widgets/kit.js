@@ -116,7 +116,7 @@ export function form(w, { title, fields, note, save }) {
   let isSaving = false;
   const done = async () => {
     if (isSaving) return;
-    const values = {};
+    const values = {}, changed = {};
     for (const f of fields) {
       const typed = input(f.name).value.trim();
       const n = Number(typed.replaceAll(",", ""));
@@ -126,10 +126,11 @@ export function form(w, { title, fields, note, save }) {
         return goTo(f.name);
       }
       values[f.name] = typed === "" ? null : f.type ? typed : n;
+      if (typed !== String(f.value ?? "").trim()) changed[f.name] = values[f.name];
     }
     isSaving = true;
     const slow = setTimeout(() => { button.textContent = "Saving…"; }, SLOW_MS);
-    const why = await (async () => save(values))().finally(() => {
+    const why = await (async () => save(values, changed))().finally(() => {
       clearTimeout(slow);
       button.textContent = "Done";
       isSaving = false;

@@ -24,6 +24,7 @@ export const Job = z.object({
   startedAt: z.number(),
   activeAt: z.number(),
   finishedAt: z.number().nullable(),
+  isQuiet: z.boolean(),
 });
 export type Job = z.infer<typeof Job>;
 
@@ -49,6 +50,7 @@ export const jobOf = (j: WebJob): Job => ({
   startedAt: j.startedAt,
   activeAt: j.activeAt,
   finishedAt: j.finishedAt,
+  isQuiet: j.isQuiet,
 });
 
 export default defineOpen({ schema: z.array(Job), everyMs: 2 * SECONDS, read: ({ now, reader }) => reader().open(now.getTime()).map((r) => jobOf(r.job)) });

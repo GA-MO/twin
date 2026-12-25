@@ -6,7 +6,7 @@ import { broke, page, save } from "./page.js";
 import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
 import { labelOn } from "./label.js";
 import { createPet } from "./pet.js";
-import { selectOnPress } from "./select.js";
+import { markNumbers, selectOnPress } from "./select.js";
 
 const CELLS = { s: 1, m: 2, l: 4 }, ACROSS_OF = { s: 1, m: 2, l: 2 };
 const BEHIND = ["reads", "looks", "hears", "keeps", "does"];
@@ -305,7 +305,7 @@ function startArranging() {
     pet.hide(false);
     const isSame = next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
     const slow = setTimeout(() => parent.postMessage({ twin: "arranging", isOn: false }, "*"), SLOW_MS);
-    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: before.whole, at: Date.now() });
+    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: { order: before.whole, renamed: before.renamed, off: before.off }, at: Date.now() });
     clearTimeout(slow);
     if (isArranging) return;
     placed = null;
@@ -340,6 +340,7 @@ grid.addEventListener("click", ({ target }) => {
 });
 grid.addEventListener("change", ({ target }) => isArranging && target.closest("[data-heading]") && nameGroup(target));
 selectOnPress(grid, (target) => isArranging && target.matches("[data-heading] input"));
+markNumbers(grid);
 grid.addEventListener("keydown", (e) => {
   const input = isArranging && e.target.closest("[data-heading] input");
   if (!input || e.isComposing || !["Enter", "Escape"].includes(e.key)) return;

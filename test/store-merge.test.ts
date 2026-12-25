@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Arranged } from "../lib/arranged.ts";
 import { bothKept } from "../lib/store-merge.ts";
+import { type Json, type Times, whenChanged } from "../lib/store-parts.ts";
 
 const kept = (value: unknown, at = 1) => JSON.stringify({ twin: 1, at, value });
 const merged = (key: string, was: unknown, now: unknown, then: unknown): unknown => {
@@ -37,6 +38,24 @@ test("a list on two computers loses nothing that was added, and nothing that was
   expect(both([one, two], [two], [{ ...one, day: "2027-02-01" }, two])).toEqual([two]);
   expect(both([one, two], [{ ...one, day: "2027-02-01" }, two], [two])).toEqual([{ id: 1, day: "2027-02-01" }, two]);
   expect(both(undefined, ["b"], ["a"])).toEqual(["a", "b"]);
+});
+
+test("the later change of each thing wins, not the computer that wrote last", () => {
+  const start: Json = [{ id: "paper", amount: 960 }, { id: "fan", amount: 850 }, { id: "tent", amount: 900 }];
+  const side = (steps: [number, Json][]) => steps.reduce<{ at: number; value: Json; when: Times }>((before, [at, value]) => ({ at, value, when: whenChanged(before.value, value, before.when, at) }), { at: 0, value: start, when: {} });
+  const paper = (amount: number) => ({ id: "paper", amount }), fan = { id: "fan", amount: 850 }, tent = { id: "tent", amount: 900 };
+  const together = (one: [number, Json][], other: [number, Json][]) => {
+    const [a, b] = [side(one), side(other)].map((kept) => JSON.stringify({ twin: 1, ...kept }));
+    const both = bothKept("bills", kept(start), a ?? "", b ?? "");
+    expect(both).toBe(bothKept("bills", kept(start), b ?? "", a ?? ""));
+    return JSON.parse(both ?? "null").value;
+  };
+  expect(together([[10, [fan, tent]], [30, [fan, { ...tent, paid: true }]]], [[20, [paper(1_020), fan, tent]]])).toEqual([paper(1_020), fan, { ...tent, paid: true }]);
+  expect(together([[10, [paper(1_020), fan, tent]], [30, [paper(1_020), fan, { ...tent, paid: true }]]], [[20, [fan, tent]]])).toEqual([fan, { ...tent, paid: true }]);
+  expect(together([[10, [paper(1_100), fan, tent]], [30, [paper(1_100), fan]]], [[20, [paper(1_200), fan, tent]]])).toEqual([paper(1_200), fan]);
+  expect(whenChanged({ a: 1, b: 2 }, { a: 1, b: 3, c: 1 }, { a: 5, gone: 6 }, 40 * 86_400_000)).toEqual({ b: 40 * 86_400_000, c: 40 * 86_400_000 });
+  expect(whenChanged(["x"], ["x", "y"], {}, 9)).toEqual({});
+  expect(whenChanged(undefined, { a: 1 }, {}, 9)).toEqual({});
 });
 
 const dated = (was: unknown, now: [unknown, string], then: [unknown, string]) => {
@@ -108,6 +127,8 @@ test("groups made, emptied, moved and renamed on two computers all stay, whichev
   const renamed = at(["# Law", "hours", "dates", "# Office", "bills", "menu", "# Empty"], { renamed: { "# Law": "# Court" } });
   const moved = at(["# Court", "hours", "dates", "bills", "# Office", "menu", "# Empty"], { off: ["menu"] });
   for (const now of ways(renamed, moved)) expect(now).toMatchObject({ order: ["# Law", "hours", "dates", "bills", "# Office", "menu", "# Empty"], renamed: { "# Law": "# Court" }, off: ["menu"] });
+  const named = at([...base, "# Later"]), filled = at(["# Court", "hours", "dates", "# Office", "bills", "# Empty", "menu"]);
+  for (const now of ways(named, filled)) expect(now).toMatchObject({ order: ["# Court", "hours", "dates", "# Office", "bills", "# Later", "menu"] });
   const used = at(["# Court", "hours", "dates", "# Office", "bills", "# Empty", "menu"]);
   for (const now of ways(used, ungrouped)) expect(now).toMatchObject({ order: used.order });
   for (const now of ways(at(start.order, { off: ["bills"] }), at(start.order, { off: ["hours"] }), at(start.order, { off: ["menu"] }))) expect(Arranged.parse(now).off.toSorted()).toEqual(["bills", "hours"]);

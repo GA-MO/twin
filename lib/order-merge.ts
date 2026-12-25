@@ -22,12 +22,32 @@ export function together({ was, now, then }: Three<string[]>): string[] {
   return names;
 }
 
-const TOP = "";
-function placesOf({ base, order, renamed }: Arranged) {
+const TOP = "", MADE = /^made /;
+type Groups = ReturnType<typeof groupsOf>;
+const idsUnder = (groups: Groups, name: string) => groups.find((g) => g.heading === name)?.ids ?? [];
+const between = (names: string[], from: string | undefined, to: string | undefined) => names.slice(from === undefined ? 0 : names.indexOf(from) + 1, to === undefined ? names.length : names.indexOf(to));
+
+export function renamesIn(before: string[], after: string[]): Map<string, string> {
+  const [old, now] = [groupsOf(before), groupsOf(after)];
+  const [oldNames, nowNames] = [old, now].map((groups) => groups.flatMap((g) => g.heading ?? []));
+  if (!oldNames || !nowNames) return new Map();
+  const isStill = (name: string) => oldNames.includes(name) && nowNames.includes(name);
+  return new Map(oldNames.flatMap((name, i) => {
+    if (isStill(name)) return [];
+    const [from, to] = [oldNames.slice(0, i).findLast(isStill), oldNames.slice(i + 1).find(isStill)];
+    const [fresh, ...others] = between(nowNames, from, to);
+    if (fresh === undefined || others.length || between(oldNames, from, to).length > 1) return [];
+    const [was, is] = [idsUnder(old, name), idsUnder(now, fresh)];
+    return (was.length ? was.some((id) => is.includes(id)) : !is.length) ? [[fresh, name]] : [];
+  }));
+}
+
+function placesOf({ base, order, renamed }: Arranged, before: string[]) {
+  const renames = new Map([...renamesIn(before, order)].filter(([, old]) => !base.includes(old)));
   const claimed = new Set(Object.values(renamed));
   const keyOf = (heading: string) => {
     const made = renamed[heading] ?? (claimed.has(heading) ? null : heading);
-    return made !== null && base.includes(made) ? `made ${made}` : `own ${heading}`;
+    return made !== null && base.includes(made) ? `made ${made}` : `own ${renames.get(heading) ?? heading}`;
   };
   const shown = new Map<string, string>(), groupOf = new Map<string, string>();
   for (const { heading, ids } of groupsOf(order)) {
@@ -41,19 +61,23 @@ function placesOf({ base, order, renamed }: Arranged) {
 export function bothOrdered(before: Arranged | undefined, newest: Arranged, older: Arranged): Arranged {
   const { base } = newest;
   const start: Arranged = before ? onto(base, before) : { base, order: base, renamed: {}, off: [] };
-  const sides = each({ was: start, now: { ...newest, order: arrangedOn(base, newest) }, then: onto(base, older) }, placesOf);
-  const groupOf = (id: string) => later(each(sides, (side) => side.groupOf.get(id) ?? TOP));
-  const ids = sides.now.ids.map((id) => ({ id, group: groupOf(id) }));
+  const sides = each({ was: start, now: { ...newest, order: arrangedOn(base, newest) }, then: onto(base, older) }, (side) => placesOf(side, start.order));
+  const ids = sides.now.ids.map((id) => ({ id, group: later(each(sides, (side) => side.groupOf.get(id) ?? TOP)) }));
+  const isUsed = (key: string) => ids.some(({ group }) => group === key);
+  const shown = new Map<string, string>();
+  for (const key of together(each(sides, (side) => [...side.shown.keys()]))) {
+    const names = each(sides, (side) => side.shown.get(key));
+    const name = later(names) ?? (isUsed(key) ? (names.now ?? names.then) : undefined);
+    if (name !== undefined) shown.set(key, name);
+  }
+  const firstOf = (key: string) => [...shown].find(([, name]) => name === shown.get(key))?.[0] ?? key;
   const order: string[] = [], renamed: Record<string, string> = {};
-  for (const key of [TOP, ...together(each(sides, (side) => [...side.shown.keys()]))]) {
-    const inside = ids.flatMap(({ id, group }) => (group === key ? [id] : []));
-    const heading = key === TOP ? undefined : (later(each(sides, (side) => side.shown.get(key))) ?? (inside.length ? (sides.now.shown.get(key) ?? sides.then.shown.get(key)) : undefined));
-    if (heading !== undefined && !order.includes(heading)) {
-      order.push(heading);
-      const made = key.replace(/^made /, "");
-      if (key.startsWith("made ") && made !== heading) renamed[heading] = made;
-    }
-    const placed = each(sides, (side) => side.ids.filter((id) => inside.includes(id)));
+  for (const key of [TOP, ...shown.keys()].filter((key) => firstOf(key) === key)) {
+    const heading = shown.get(key), made = key.replace(MADE, "");
+    if (heading !== undefined) order.push(heading);
+    if (heading !== undefined && made !== key && made !== heading) renamed[heading] = made;
+    const inside = new Set(ids.flatMap(({ id, group }) => (firstOf(group) === key ? [id] : [])));
+    const placed = each(sides, (side) => side.ids.filter((id) => inside.has(id)));
     order.push(...(placed.now.join("\n") === placed.was.join("\n") ? placed.then : placed.now));
   }
   const isOff = (id: string) => later(each({ was: start, now: newest, then: older }, (side) => side.off.includes(id)));

@@ -205,6 +205,9 @@
        "number",
        "null"
       ]
+     },
+     "isQuiet": {
+      "type": "boolean"
      }
     },
     "required": [
@@ -219,7 +222,8 @@
      "helperCount",
      "startedAt",
      "activeAt",
-     "finishedAt"
+     "finishedAt",
+     "isQuiet"
     ],
     "additionalProperties": false
    }
@@ -1389,6 +1393,9 @@
         "number",
         "null"
        ]
+      },
+      "isQuiet": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -1403,7 +1410,8 @@
       "helperCount",
       "startedAt",
       "activeAt",
-      "finishedAt"
+      "finishedAt",
+      "isQuiet"
      ],
      "additionalProperties": false
     }
@@ -1581,6 +1589,9 @@
         "number",
         "null"
        ]
+      },
+      "isQuiet": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -1595,7 +1606,8 @@
       "helperCount",
       "startedAt",
       "activeAt",
-      "finishedAt"
+      "finishedAt",
+      "isQuiet"
      ],
      "additionalProperties": false
     }
@@ -1773,6 +1785,9 @@
         "number",
         "null"
        ]
+      },
+      "isQuiet": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -1787,7 +1802,8 @@
       "helperCount",
       "startedAt",
       "activeAt",
-      "finishedAt"
+      "finishedAt",
+      "isQuiet"
      ],
      "additionalProperties": false
     }
@@ -1965,6 +1981,9 @@
         "number",
         "null"
        ]
+      },
+      "isQuiet": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -1979,7 +1998,8 @@
       "helperCount",
       "startedAt",
       "activeAt",
-      "finishedAt"
+      "finishedAt",
+      "isQuiet"
      ],
      "additionalProperties": false
     }
@@ -2157,6 +2177,9 @@
         "number",
         "null"
        ]
+      },
+      "isQuiet": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -2171,7 +2194,8 @@
       "helperCount",
       "startedAt",
       "activeAt",
-      "finishedAt"
+      "finishedAt",
+      "isQuiet"
      ],
      "additionalProperties": false
     }

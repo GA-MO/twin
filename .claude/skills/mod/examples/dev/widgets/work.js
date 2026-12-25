@@ -23,7 +23,7 @@ function branch({ steps, end, colour }) {
 const END = { approve: "ready", question: "ask", pick: "ask", land: "ready", stuck: "bad" };
 const rank = (job) => (job.needs ? 0 : job.state === "working" ? 1 : 2);
 const endOf = (job) => (job.needs ? END[job.needs.kind] : job.state === "working" ? "work" : job.state === "stuck" ? "bad" : "done");
-const capOf = (job) => ({ approve: "Ready", question: "Asks you", pick: "Asks you to pick", land: "Ready", stuck: "Stuck" })[job.needs?.kind] ?? (job.state === "working" ? "Working" : job.state === "paused" ? "Paused" : "Done");
+const capOf = (job) => ({ approve: "Ready", question: "Asks you", pick: "Asks you to pick", land: "Ready", stuck: "Stuck" })[job.needs?.kind] ?? (job.state === "working" ? (job.isQuiet ? "Quiet" : "Working") : job.state === "paused" ? "Paused" : "Done");
 
 let chosen = null, isBusy = false;
 const drafts = {};
@@ -32,7 +32,7 @@ export function draw(w, { jobs }) {
   if (isBusy) return;
   const all = [...jobs].sort((a, b) => rank(a) - rank(b));
   const at = Math.max(0, all.findIndex((j) => j.id === chosen)), job = all[at], need = job?.needs;
-  part(w, [job && [job.id, job.turn, job.title, job.state, need, job.steps, need ? null : job.now], all.length, at, w.trouble], () => {
+  part(w, [job && [job.id, job.turn, job.title, job.state, need, job.steps, need ? null : job.now, job.isQuiet], all.length, at, w.trouble], () => {
     if (!job) return fill(w.front, html`<div class="in col white"><p class="cap">Work</p><h2>Nothing is running</h2>${branch({ steps: null, end: "done", colour: HUES[1] })}<p class="mt soft">Send a job from Claude and it shows up here.</p></div>`);
     const single = need?.kind === "pick" && need.picks.length === 1 ? need.picks[0] : null;
     const replies = single ? single.options.map((o) => o.name) : (need?.answers ?? []);

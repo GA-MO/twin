@@ -4,12 +4,13 @@ import { z } from "zod";
 import type { Outcome } from "./actions.ts";
 import { writeJson } from "./mod-state.ts";
 import { DRAFT, pageDir, pageFile } from "./mods.ts";
-import { keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
+import { whenChanged } from "./store-parts.ts";
+import { ENGINE_KEY, keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
 
 export type Changes = { set: Record<string, unknown>; gone: string[] };
 
 const FORMAT = 1;
-export const Kept = z.looseObject({ twin: z.number(), at: z.number(), value: z.json() });
+export const Kept = z.looseObject({ twin: z.number(), at: z.number(), value: z.json(), when: z.record(z.string(), z.number()).optional().catch(undefined) });
 
 const storeDir = (page: string) => join(pageDir(page), "store");
 const fileOf = (page: string, key: string) => join(storeDir(page), `${key}.json`);
@@ -25,16 +26,16 @@ export const storeSign = (page: string): string =>
     })
     .join("\n");
 
-export function getStored(page: string, key: string): unknown {
-  if (keyProblem(key) !== null || !existsSync(fileOf(page, key))) return undefined;
+function readKept(page: string, key: string): Pick<z.infer<typeof Kept>, "value" | "when"> | null {
+  if (keyProblem(key) !== null || !existsSync(fileOf(page, key))) return null;
   try {
     const raw = z.json().parse(JSON.parse(readFileSync(fileOf(page, key), "utf8")));
-    const kept = Kept.safeParse(raw);
-    return kept.success ? kept.data.value : raw;
+    return Kept.safeParse(raw).data ?? { value: raw };
   } catch {
-    return undefined;
+    return null;
   }
 }
+export const getStored = (page: string, key: string): unknown => readKept(page, key)?.value;
 
 export const readStore = (page: string): Map<string, unknown> => new Map(storeKeys(page).flatMap((key) => {
   const value = getStored(page, key);
@@ -51,7 +52,9 @@ function put(page: string, key: string, value: unknown): string | null {
   const others = storeKeys(page).filter((k) => k !== key);
   if (others.length >= STORE_KEYS) return `This page remembers ${STORE_KEYS} keys already, which is the most it may.`;
   if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, bytesOf(text)) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
-  writeJson(fileOf(page, key), { twin: FORMAT, at: Date.now(), value });
+  const at = Date.now(), before = key.startsWith(ENGINE_KEY) ? null : readKept(page, key);
+  const when = whenChanged(before?.value, z.json().parse(value), before?.when ?? {}, at);
+  writeJson(fileOf(page, key), { twin: FORMAT, at, value, ...(Object.keys(when).length ? { when } : {}) });
   return null;
 }
 

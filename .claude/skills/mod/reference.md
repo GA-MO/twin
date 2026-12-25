@@ -144,7 +144,7 @@ await twin.store.remove("cups");
 twin.store.on(({ key, value }) => draw());
 ```
 
-It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. The page writes `{ "twin": 1, "at": <ms>, "value": … }` in it, and a file with the bare value is read too; another page's `run` can read it that way (`value` when there is one). To put a first value in yourself (the shifts they typed in the chat), write the bare value to that file on the draft: a key the page does not have yet comes along with `page keep`, so take out what you set while trying. A key it has keeps what the owner put in, and `page keep` names it: when they asked you to change that very thing ("one more wedding"), `mod save` the page, then change `value` in the file on the page itself, after the keep; an open page shows it by itself. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. 
+It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. The page writes `{ "twin": 1, "at": <ms>, "value": …, "when": { … } }` in it (`when` is the time each item or field last changed), and a file with the bare value is read too; another page's `run` can read it that way (`value` when there is one). To put a first value in yourself (the shifts they typed in the chat), write the bare value to that file on the draft: a key the page does not have yet comes along with `page keep`, so take out what you set while trying. A key it has keeps what the owner put in, and `page keep` names it: when they asked you to change that very thing ("one more wedding"), `mod save` the page, then change `value` in the file on the page itself, after the keep; an open page shows it by itself. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. 
 
 **A list the owner adds to** (bills, clients, dates) is one key that holds a list, and each item has an `id` that never changes. The widget names the key in `keeps`, so it is there at once after a reload, without a source that reads `store/`:
 
@@ -156,11 +156,16 @@ const change = (id, part) => keep("bills", (page.kept.bills ?? []).map((b) => (b
 await keep("bills", [...(page.kept.bills ?? []), { id: crypto.randomUUID(), name, amount, paid: null }]);
 await change(id, { paid: dayOf() });
 await keep("bills", page.kept.bills.filter((b) => b.id !== id));
+
+const isThere = (id) => page.kept.bills.some((b) => b.id === id);
+form(w, { title: bill.name, fields, note: "", save: (_, changed) => (isThere(id) ? change(id, changed) : "This bill was deleted on your other computer.") });
 ```
+
+A form can stand open while the other computer changes the same bill. So save only what changed since it opened (`changed` of `form`, or compare with what your own form started with), onto the item as it is now.
 
 One key holds about 200 such items. Never drop old ones by yourself: say that it is nearly full and ask.
 
-**Two computers** take in each other's changes about every hour, so the owner can change the same thing on both. Both changes are kept when they are in different keys, in different parts of a plain object, or in different items of a list whose items have an `id` (or are texts, each once): an amount corrected on one and a tick on the other both hold. Where both changed the same part, or the middle of a list of numbers, or one took out what the other changed, the computer that wrote the key last wins. Work totals out while drawing and never keep one beside the things it adds up.
+**Two computers** take in each other's changes about every hour, so the owner can change the same thing on both. Both changes are kept when they are in different keys, in different parts of a plain object, or in different items of a list whose items have an `id` (or are texts, each once): an amount corrected on one and a tick on the other both hold. Where both changed the same part of an item, or one took out what the other changed, the later change of that item wins. In a list of numbers or texts, and deeper than the items or fields of the key, the computer that wrote the key last wins. Work totals out while drawing and never keep one beside the things it adds up.
 
 - Never count an `id` (1, 2, 3) and never use one again: two computers would give the same one to two things, and one of them is lost.
 - What starts again each day carries its day, `{ day: dayOf(), cups: 3 }`, and is read as empty on another day (`home` `water`). The later day is then kept whole.
@@ -190,9 +195,9 @@ One key holds about 200 such items. Never drop old ones by yourself: say that it
 A job, field by field:
 
 - `needs` says whether it waits for the owner, and is `null` when it does not. `needs.kind`: `question` (`questions`, and ready `answers`), `approve` (`gates`, such as `push`), `pick` (`picks`), `stuck`, and `land`: finished, and no open chat is putting its work in. Count "needs you" from `needs`, not from `state`.
-- `state` `ship` is a job that is finished and whose work is not in the next branch yet; `done` is finished with nothing left. With `needs: null` neither waits for the owner: Live calls both finished, so say "finished" too.
+- `state` `ship` is a job that is finished and whose work is not in the next branch yet; `done` is finished with nothing left. With `needs: null` both are only finished. Live says that nobody is stuck then, and Projects counts them among those that wait, until their work is in or their report is read. So a widget for "what needs me" shows finished jobs too, under words of their own ("Finished, to land", "Finished, read its report") with a button that opens the job, and its large number says what it counts.
 - `steps.done` of `steps.of` are behind it, and `steps.title` is the one it is on, or `null` between two. Live counts that one: "4 of 5" when 3 are done and the fourth is under way.
-- `startedAt` is the whole job's. How long it has waited counts from `finishedAt`. `activeAt` is its last sign of life. `now` is empty while it has said nothing yet.
+- `startedAt` is the whole job's. How long it has waited counts from `finishedAt`. `activeAt` is its last sign of life, and `isQuiet` is true when a working job gave none for ten minutes: Live says "Quiet" then, so say it too, and do not work it out from `activeAt`. `now` is empty while it has said nothing yet.
 - After the owner says yes to a push the job works again, and nothing says it is pushed until its next report. Write "working", never "pushed".
 - Its branch, its target and its report are not here. Say so when they ask, and offer `open` with `{ job }`, which opens the job itself. Never read `runs/` or `state/` for more: an update can change what is in them.
 
@@ -254,8 +259,8 @@ export default definePage({
 | `note.step` | `{ file, index, line }` from the note's `steps` | ticks or unticks it, with Undo |
 | `collector.run` | `{ name }` | runs a collector now |
 | `source.refresh` | `{ source }` with a wish | looks again now, up to three minutes |
-| `job.answer` | `{ job, text }` | asks the owner first |
-| `job.approve` | `{ job }` | asks the owner first |
+| `job.answer` | `{ job, text }` for a `question`, `pick`, `approve` or `stuck` | asks the owner first |
+| `job.approve` | `{ job }` for an `approve` | asks the owner first. The window shows the job's own words, its commits and its branch, and says that a yes to a push lets it push to any branch until it reports back: promise no more than that on the widget |
 | `job.pick` | `{ job, picks: { l1: "name" } }` from the job's `needs.picks` | asks the owner first |
 | `code.push`, `update` | nothing | asks the owner first |
 | `chat.open` | `{ text }` | asks first, then fills in a message in Claude |

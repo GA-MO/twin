@@ -509,6 +509,24 @@ test("one bill paid on one computer and corrected on the other keeps both, and a
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
   }), 120_000);
 
+test("a bill corrected on one computer after it was deleted on the other stays, whichever computer was used last", () =>
+  pair((x, y) => {
+    x.write("profile/pages/home/page.ts", 'import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Home" });\n');
+    x.write("profile/pages/home/index.html", "<!doctype html><p>Home</p>");
+    const keep = (s: Sandbox, bills: unknown) => {
+      const said = Bun.spawnSync([process.execPath, "-e", `const { setStored } = await import("./lib/store.ts"); console.log(setStored("home", "bills", ${JSON.stringify(bills)}).state);`], { cwd: s.repo });
+      expect(said.stdout.toString().trim()).toBe("done");
+    };
+    const paper = { id: "paper", amount: 960 }, fan = { id: "fan", amount: 850 };
+    keep(x, [paper, fan]);
+    settles(x, y);
+    keep(x, [fan]);
+    keep(y, [{ ...paper, amount: 1_020 }, fan]);
+    keep(x, [{ ...fan, paid: true }]);
+    settles(x, y);
+    for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/home/store/bills.json")).value).toEqual([{ ...paper, amount: 1_020 }, { ...fan, paid: true }]);
+  }), 120_000);
+
 test("widgets arranged on two computers keep the group made on one and the newest order, and what was picked on each is kept", () =>
   pair((x, y) => {
     const order = "profile/pages/home/store/twin.order.json", taste = "profile/pages/taste.md";

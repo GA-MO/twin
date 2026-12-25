@@ -717,7 +717,7 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
   f.write("profile/pages/stock/page.ts", `import { readFileSync } from "node:fs";\nimport { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Stock", sources: { beans: { everyMinutes: 60, run: async () => { const n = Number(readFileSync(${JSON.stringify(beans)}, "utf8")); if (Number.isNaN(n)) throw new Error("line 1 has no weight"); return n; } } } });\n`);
   f.write("profile/pages/stock/layout.js", `export const layout = ["beans"];\nexport const options = {};\n`);
   f.write("profile/pages/stock/widgets/beans.css", "");
-  f.write("profile/pages/stock/widgets/beans.js", `import { fill, form, from, html, keep, press } from "../_twin/kit.js";\nexport const title = "Beans";\nexport const size = "l";\nexport const keeps = ["left"];\nexport const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.left], (now) => {\n  fill(w.front, html\`<button class="kg" style="position:absolute;inset:0">\${kept.left ?? now}</button>\`);\n  press(w, ".kg", () => form(w, { title: "Beans", note: "", fields: [{ name: "kg", label: "Kilos", hint: "1", value: kept.left ?? now, min: 0, max: 50 }], save: ({ kg }) => keep("left", kg) }));\n});\n`);
+  f.write("profile/pages/stock/widgets/beans.js", `import { fill, form, from, html, keep, press } from "../_twin/kit.js";\nexport const title = "Beans";\nexport const size = "l";\nexport const keeps = ["left"];\nexport const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.left], (now) => {\n  fill(w.front, html\`<button class="kg" style="position:absolute;inset:0">\${kept.left ?? now}</button>\`);\n  press(w, ".kg", () => form(w, { title: "Beans", note: "", fields: [{ name: "kg", label: "Kilos", hint: "1", value: kept.left ?? now, min: 0, max: 50 }], save: ({ kg }, changed) => { window.changed = Object.keys(changed).join(); return keep("left", kg); } }));\n});\n`);
   f.twin(["sync", "stock.beans"]);
   await withTab(WIDE, async (tab) => {
     await tab.go(`${web.url}/my/stock`);
@@ -763,6 +763,7 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
       expect(await tab.until(`document.querySelector(".kg").textContent === "0"`, true)).toBe(true);
       chmodSync(join(f.repo, "profile/pages/stock/store"), 0o755);
     }
+    expect(await tab.runInside("window.changed")).toBe("kg");
     writeFileSync(beans, "none");
     f.twin(["sync", "stock.beans"]);
     expect(await tab.until(`document.querySelector(".w-beans .tw-name.tw-old")?.textContent === "⚠ Not updated: line 1 has no weight"`, true, 15_000)).toBe(true);
@@ -772,6 +773,35 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     expect(await tab.until(`document.querySelector(".w-beans .tw-name").textContent === "Beans"`, true, 15_000)).toBe(true);
   });
 }, 90_000);
+
+inBrowser("a number in a form that a twin wrote is marked by each press until something is typed, and what is being typed stays when the widget is drawn again", async () => {
+  page("own-form", `{ title: "Own form" }`);
+  rmSync(join(f.repo, "profile/pages/own-form/index.html"));
+  f.write("profile/pages/own-form/layout.js", `export const layout = ["bill"];\nexport const options = {};\n`);
+  f.write("profile/pages/own-form/widgets/bill.js", `import { fill, html, part } from "../_twin/kit.js";\nexport const title = "Bill";\nexport const size = "l";\nlet round = 0;\nexport const draw = (w) => { part(w, [round], () => fill(w.front, html\`<input data-key="amount" inputmode="decimal" value="\${w.typed ?? "8,465"}"><input data-key="name" value="Power">\`)); window.again = () => { w.typed = w.front.querySelector("input").value; round++; draw(w); }; };\n`);
+  await withTab(WIDE, async (tab) => {
+    const type = (words: string) => tab.runInside(`document.execCommand("insertText", false, ${JSON.stringify(words)})`);
+    const amount = () => tab.runInside(`document.querySelector("[data-key=amount]").value`);
+    const press = async () => {
+      await tab.press(...(await middleOf(tab, `document.querySelector("[data-key=amount]")`)));
+      await Bun.sleep(1_000);
+    };
+    await tab.go(`${web.url}/my/own-form`);
+    expect(await tab.until(`!!document.querySelector("[data-key=amount]")`, true, 15_000)).toBe(true);
+    await tab.runInside(`document.querySelector("[data-key=amount]").focus()`);
+    await press();
+    await press();
+    await type("85");
+    expect(await amount()).toBe("85");
+    await tab.runInside("again()");
+    await type("00");
+    expect(await amount()).toBe("8500");
+    await tab.runInside(`document.querySelector("[data-key=name]").focus()`);
+    await press();
+    await type("9");
+    expect(await amount()).toBe("9");
+  });
+}, 60_000);
 
 inBrowser("a form says the day it understood in words, saves once however often Done is pressed, and letters stay large in half a window", async () => {
   page("days", `{ title: "Days" }`);
@@ -1244,6 +1274,30 @@ inBrowser("a page that could not come while twin was out of reach comes back by 
   });
   await line.cut();
 }, 90_000);
+
+inBrowser("what another computer arranged while Arrange stood open stays, beside what is arranged here", async () => {
+  page("both", `{ title: "Both" }`);
+  rmSync(join(f.repo, "profile/pages/both/index.html"));
+  for (const id of ["one", "two", "three"]) f.write(`profile/pages/both/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  f.write("profile/pages/both/layout.js", `export const layout = ["one", "two", "three"];\nexport const options = {};\n`);
+  const order = "profile/pages/both/store/twin.order.json", base = ["one", "two", "three"];
+  const put = (value: object) => f.write(order, JSON.stringify({ twin: 1, at: Date.now(), value: { base, renamed: {}, off: [], ...value } }));
+  put({ order: ["one", "two", "three", "# Old"] });
+  await withTab(WIDE, async (tab) => {
+    const shown = `[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ")`;
+    await tab.go(`${web.url}/my/both`);
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 3`, true, 15_000)).toBe(true);
+    await arrange(tab);
+    put({ order: ["one", "two", "three", "# Old"].toSpliced(2, 0, "# Crew") });
+    await Bun.sleep(2_000);
+    await tab.runInside(`(() => { const w = document.querySelector(".w-two"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); })()`);
+    await tab.runInside(`document.querySelector("[data-ungroup]").click()`);
+    await tab.runInside(`[...document.querySelectorAll("button")].find((b) => b.textContent === "Done").click()`);
+    await tab.until(`${shown} === "two one Crew three"`, true, 15_000);
+    expect(await tab.runInside(shown)).toBe("two one Crew three");
+    expect(z.object({ value: z.object({ order: z.array(z.string()) }) }).parse(JSON.parse(readFileSync(join(f.repo, order), "utf8"))).value.order).toEqual(["two", "one", "# Crew", "three"]);
+  });
+}, 60_000);
 
 inBrowser("what is arranged while twin is out of reach stays, can be arranged again, and is written when twin is back", async () => {
   page("rows", `{ title: "Rows" }`);
