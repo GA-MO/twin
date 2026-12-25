@@ -1,4 +1,4 @@
-import { ask, dayOf, fill, from, html, part, press, run } from "../kit.js";
+import { ask, dayOf, fill, from, html, part, press, run } from "../_twin/kit.js";
 import { behind, remembered } from "../match.js";
 
 export const title = "New version";

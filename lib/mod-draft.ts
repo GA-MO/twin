@@ -1,11 +1,11 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { fragmentFile } from "./collector.ts";
 import { tr } from "./lang.ts";
 import { OPEN_DIR, readJson, writeJson } from "./mod-state.ts";
-import { DRAFT, type Manifest, PAGE_NAME, pageDir, readPages, refreshPages } from "./mods.ts";
-import { modSave } from "./mod-versions.ts";
+import { DRAFT, type Layout, type Manifest, PAGE_NAME, pageDir, PAGES_DIR, readPages, refreshPages } from "./mods.ts";
+import { modRestore, modSave } from "./mod-versions.ts";
 import { ROOT } from "./profile.ts";
 
 const SKILL = join(ROOT, ".claude/skills/mod");
@@ -34,27 +34,48 @@ const contentOf = (files: Map<string, string>) => Bun.hash(JSON.stringify([...fi
 
 const manifestOf = (name: string) => [...readPages().pages, ...readPages().paused].find((p) => p.name === name)?.manifest ?? null;
 
-function carrySources(from: string, to: string, newerThan = Infinity) {
-  for (const source of manifestOf(from)?.sources ?? []) {
+function writeInto(dir: string, file: string, text: string) {
+  const to = join(dir, file);
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, Buffer.from(text, "base64"));
+}
+
+type Put = { file: string; text: string | null };
+const keptText = (file: string): Put => ({ file, text: existsSync(file) ? readFileSync(file, "utf8") : null });
+function putBack({ file, text }: Put) {
+  if (text === null) rmSync(file, { force: true });
+  else writeFileSync(file, text);
+}
+
+function carrySources(from: string, to: string, newerThan = Infinity): Put[] {
+  return (manifestOf(from)?.sources ?? []).flatMap((source) => {
     const [old, own] = [`${from}.${source.name}`, `${to}.${source.name}`];
     const last = readJson(fragmentFile(old), Fragment);
     const isNewer = last !== null && Date.parse(last.ranAt) > newerThan;
-    if (last && (isNewer || !existsSync(fragmentFile(own)))) writeJson(fragmentFile(own), { ...last, name: own, dir: last.dir.replace(old, own) });
-    if (!existsSync(foundFile(old)) || (!isNewer && existsSync(foundFile(own)))) continue;
-    mkdirSync(dirname(foundFile(own)), { recursive: true });
-    cpSync(foundFile(old), foundFile(own));
-  }
+    const isWanted = (file: string) => isNewer || !existsSync(file);
+    const before: Put[] = [];
+    if (last && isWanted(fragmentFile(own))) {
+      before.push(keptText(fragmentFile(own)));
+      writeJson(fragmentFile(own), { ...last, name: own, dir: last.dir.replace(old, own) });
+    }
+    if (existsSync(foundFile(old)) && isWanted(foundFile(own))) {
+      before.push(keptText(foundFile(own)));
+      mkdirSync(dirname(foundFile(own)), { recursive: true });
+      cpSync(foundFile(old), foundFile(own));
+    }
+    return before;
+  });
 }
 
-function forget(draft: string) {
-  for (const dir of new Set([fragmentFile(draft), foundFile(draft)].map(dirname)))
-    if (existsSync(dir)) for (const file of readdirSync(dir)) if (file.startsWith(`${draft}.`)) rmSync(join(dir, file), { force: true });
-  rmSync(pageDir(draft), { recursive: true, force: true });
+function forget(page: string) {
+  for (const dir of new Set([fragmentFile(page), foundFile(page)].map(dirname)))
+    if (existsSync(dir)) for (const file of readdirSync(dir)) if (file.startsWith(`${page}.`)) rmSync(join(dir, file), { force: true });
+  rmSync(pageDir(page), { recursive: true, force: true });
 }
 
 function mustBeDraft(name: string): string {
   const draft = draftOf(name);
-  if (!existsSync(pageDir(draft))) throw new Error(tr(`ไม่มีร่างของหน้า ${name} · เริ่มด้วย page draft ${name}`, `there is no draft of the page ${name} · start one with page draft ${name}`));
+  if (!existsSync(pageDir(draft))) throw new DraftProblem(tr(`ไม่มีร่างของหน้า ${name} · เริ่มด้วย page draft ${name}`, `there is no draft of the page ${name} · start one with page draft ${name}`), "This draft is gone already.");
   return draft;
 }
 
@@ -81,48 +102,149 @@ export async function startDraft(name: string, example?: string): Promise<string
   ];
 }
 
-const layoutIn = (files: Map<string, string>): string[] => {
-  const text = Buffer.from(files.get("layout.js") ?? "", "base64").toString();
-  return [...(/\blayout\s*=\s*\[([^\]]*)\]/.exec(text)?.[1] ?? "").matchAll(/["'`]([\w-]+)["'`]/g)].flatMap((m) => m[1] ?? []);
-};
-const lostFrom = (was: Manifest, next: Manifest): string[] => {
-  const names = (m: Manifest) => [...m.uses, ...m.can, ...m.on, ...m.sources.map((s) => s.name), ...m.actions.map((a) => a.name)];
-  return [...(was.title === next.title ? [] : ["title"]), ...names(was).filter((n) => !names(next).includes(n))].map((n) => `page.ts:${n}`);
-};
-const hasOptions = (files: Map<string, string>) => /\boptions\s*=\s*\{\s*[^\s}]/.test(Buffer.from(files.get("layout.js") ?? "", "base64").toString());
+export class DraftProblem extends Error {
+  constructor(message: string, readonly plain: string) {
+    super(message);
+  }
+}
 
-export async function keepDraft(name: string, allowed: string[]): Promise<string[]> {
+const namesOf = (m: Manifest | null) => (m ? [...m.uses, ...m.can, ...m.on, ...m.sources.map((s) => s.name), ...m.actions.map((a) => a.name)] : []);
+const lostFrom = (was: Manifest, next: Manifest): string[] => {
+  return [...(was.title === next.title ? [] : ["title"]), ...namesOf(was).filter((n) => !namesOf(next).includes(n))].map((n) => `page.ts:${n}`);
+};
+const textOf = (text: string) => Buffer.from(text).toString("base64");
+const widgetFiles = (id: string) => [`widgets/${id}.js`, `widgets/${id}.css`];
+
+type Files = Map<string, string>;
+function picked(files: Files, { layout, options }: Layout, letter: string, now: Files): { files: Files; ids: string[] } {
+  const option = options[letter];
+  if (!option) throw new DraftProblem(tr(`ร่างนี้ไม่มีแบบ ${letter} · มี: ${Object.keys(options).join(", ") || "-"}`, `this draft has no option ${letter} · it has: ${Object.keys(options).join(", ") || "-"}`), "This option is not in the draft any more.");
+  if ("layout" in option && option.layout.includes(NEW)) throw new DraftProblem(tr(`แบบ ${letter} มี "${NEW}" อยู่ใน layout ของตัวเอง ใส่ชื่อ widget จริงแทน`, `the layout of option ${letter} holds "${NEW}": name the widget itself`), "This draft is not finished yet.");
+  const ids = "layout" in option ? option.layout : layout.map((id) => (id === NEW ? option.widget : id));
+  if ("widget" in option && !ids.includes(option.widget)) throw new DraftProblem(tr(`ใน layout ไม่มี "${NEW}" จึงไม่รู้ว่าจะวาง ${option.widget} ตรงไหน`, `the layout has no "${NEW}", so there is no place for ${option.widget}`), "This draft is not finished yet.");
+  const others = Object.values(options).flatMap((o) => ("widget" in o && !ids.includes(o.widget) ? widgetFiles(o.widget) : []));
+  const left = [...files].filter(([file]) => !others.includes(file) || now.has(file));
+  return { ids, files: new Map([...left, ["layout.js", textOf(`export const layout = ${JSON.stringify(ids)};\nexport const options = {};\n`)]]) };
+}
+
+export type Plan = { draft: string; hasPage: boolean; next: Files; now: Files; from: z.infer<typeof From> | null; added: string[]; changed: string[]; gone: string[]; lost: string[]; ids: { now: string[]; next: string[] }; unasked: string[]; isReplaced: boolean; gains: { reads: string[]; can: string[]; asks: string[]; unconfirmed: string[]; hears: string[] }; seen: string };
+
+export async function planDraft(name: string, letter: string | null): Promise<Plan> {
   const draft = mustBeDraft(name);
   await refreshPages();
   const stopped = readPages().paused.find((p) => p.name === draft);
-  if (stopped) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${stopped.why} · ${stopped.file}`, `the draft does not work yet: ${stopped.why} · ${stopped.file}`));
-  const next = filesIn(pageDir(draft));
-  if (hasOptions(next) || layoutIn(next).includes(NEW)) throw new Error(tr("layout.js ยังมีตัวเลือกอยู่: ใส่แบบที่เจ้าของเลือกแทน \"new\" ลบแบบอื่นทิ้ง แล้วตั้ง options เป็น {}", 'layout.js still has options: put the one the owner picked in place of "new", delete the others and set options to {}'));
+  if (stopped) throw new DraftProblem(tr(`ร่างยังใช้ไม่ได้: ${stopped.why} · ${stopped.file}`, `the draft does not work yet: ${stopped.why} · ${stopped.file}`), "This draft does not work yet. Ask your twin to fix it.");
+  const [was, will] = [manifestOf(name), manifestOf(draft)];
   const hasPage = existsSync(pageDir(name));
-  const now = hasPage ? filesIn(pageDir(name)) : new Map<string, string>();
+  const now: Files = hasPage ? filesIn(pageDir(name)) : new Map();
+  const drawn = filesIn(pageDir(draft));
+  const widgets = will?.widgets ?? null;
+  if (letter !== null && !widgets) throw new DraftProblem(tr("ร่างนี้ไม่มีแบบให้เลือกใน layout.js", "this draft has no options in layout.js"), "There is nothing to pick in this draft any more.");
+  if (letter === null && widgets && (Object.keys(widgets.options).length || widgets.layout.includes(NEW))) throw new DraftProblem(tr(`layout.js ยังมีตัวเลือกอยู่: เติมตัวอักษรของแบบที่เจ้าของเลือก เช่น page keep ${name} a`, `layout.js still has options: add the letter of the one the owner picked, as in page keep ${name} a`), "This draft is not finished yet.");
+  const { files: next, ids } = letter !== null && widgets ? picked(drawn, widgets, letter, now) : { files: drawn, ids: widgets?.layout ?? [] };
+  const drawings = ids.filter((id) => widgets?.drawings.includes(id));
+  if (drawings.length) throw new DraftProblem(tr(`${drawings.join(", ")} ยังเป็นแค่ภาพวาด: ทำให้ใช้ได้จริงก่อน แล้วเอาบรรทัด isDrawing ออก`, `${drawings.join(", ")} is only a drawing: make it work first, then take out its isDrawing line`), "This is only a drawing. Your twin has to make it work first.");
+  const empty = will?.widgets ? ids.filter((id) => !next.has(`widgets/${id}.js`) && !was?.widgets?.layout.includes(id)) : [];
+  if (empty.length) throw new DraftProblem(tr(`ยังไม่มีไฟล์ของ ${empty.join(", ")} ใน widgets/`, `there is no file for ${empty.join(", ")} in widgets/`), "This draft is not finished yet.");
   const from = readJson(join(pageDir(draft), FROM), From);
   const isHalfDone = from?.page === null && [...now].every(([file, text]) => next.get(file) === text);
-  if (hasPage && !isHalfDone && from?.page !== contentOf(now)) throw new Error(tr(`หน้า ${name} ถูกแก้หลังจากเริ่มร่าง จึงไม่เขียนทับ: เก็บสิ่งที่ทำไว้ แล้วเริ่มร่างใหม่จากหน้าปัจจุบัน`, `the page ${name} was changed after this draft was started, so it is not overwritten: put your part aside and start a new draft from the page as it is`));
-  const code = (files: Map<string, string>) => [...files.keys()].filter(isCode);
+  if (hasPage && !isHalfDone && from?.page !== contentOf(now)) throw new DraftProblem(tr(`หน้า ${name} ถูกแก้หลังจากเริ่มร่าง จึงไม่เขียนทับ: เก็บสิ่งที่ทำไว้ แล้วเริ่มร่างใหม่จากหน้าปัจจุบัน`, `the page ${name} was changed after this draft was started, so it is not overwritten: put your part aside and start a new draft from the page as it is`), "Your page was changed after this draft was made, so nothing was replaced. Ask your twin to draw it again on the page as it is.");
+  const code = (files: Files) => [...files.keys()].filter(isCode);
   const added = code(next).filter((f) => !now.has(f));
   const changed = code(next).filter((f) => now.has(f) && now.get(f) !== next.get(f));
   const gone = code(now).filter((f) => !next.has(f));
-  const offPage = layoutIn(now).filter((id) => id !== NEW && !layoutIn(next).includes(id)).map((id) => `widgets/${id}.js`);
-  const [was, will] = [manifestOf(name), manifestOf(draft)];
+  const idsNow = (was?.widgets?.layout ?? []).filter((id) => id !== NEW);
+  const offPage = idsNow.filter((id) => !ids.includes(id)).map((id) => `widgets/${id}.js`);
   const lost = was && will ? lostFrom(was, will) : [];
-  const unasked = [...new Set([...changed.filter((f) => !ALWAYS_CHANGES.includes(f)), ...gone, ...offPage, ...lost])].filter((f) => !allowed.includes(f));
-  if (unasked.length) throw new Error(tr(`ของเดิมในหน้า ${name} จะเปลี่ยนหรือหายไป: ${unasked.join(", ")} · ถ้าเจ้าของขอเอง ให้ต่อท้ายชื่อไฟล์: page keep ${name} ${unasked.join(" ")} · ถ้าไม่ได้ขอ เอาของเดิมกลับมาก่อน`, `parts the page ${name} already had would change or go: ${unasked.join(", ")} · when the owner asked for it, name them: page keep ${name} ${unasked.join(" ")} · when not, put them back first`));
-  const lines = hasPage ? [await modSave(name, tr("เอาร่างมาใช้", "use the draft"))] : [];
+  const isReplaced = Boolean(was && will && was.widgets && !will.widgets);
+  const gains = {
+    reads: (will?.uses ?? []).filter((n) => !was?.uses.includes(n)),
+    can: (will ? [...will.can, ...will.actions.map((a) => a.name)] : []).filter((n) => !namesOf(was).includes(n)),
+    asks: (will?.sources ?? []).filter((s) => s.isAsk && !was?.sources.some((old) => old.name === s.name && old.isAsk)).map((s) => s.name),
+    unconfirmed: (will?.actions ?? []).filter((a) => !a.confirm && was?.actions.some((old) => old.name === a.name && old.confirm)).map((a) => a.label),
+    hears: (will?.on ?? []).filter((n) => !was?.on.includes(n)),
+  };
+  return { gains, isReplaced, seen: contentOf(drawn), draft, hasPage, next, now, from, added, changed, gone, lost, ids: { now: idsNow, next: ids }, unasked: [...new Set([...changed.filter((f) => !ALWAYS_CHANGES.includes(f)), ...(isReplaced ? ["index.html"] : []), ...gone, ...offPage, ...lost])] };
+}
+
+const CHANGED = "The draft changed since you looked. Look at it again.";
+const TASTE = join(PAGES_DIR, "taste.md");
+function writeTaste(name: string, letter: string, options: Layout["options"]): string {
+  const says = (o?: { says: string }) => `"${(o?.says ?? "").replace(/\s+/g, " ").trim()}"`;
+  const others = Object.entries(options).filter(([l]) => l !== letter).map(([, o]) => says(o));
+  const line = `- ${new Date().toLocaleDateString("sv-SE")} · ${name}: ${tr("เลือก", "picked")} ${says(options[letter])}${others.length ? ` · ${tr("ไม่เลือก", "not")} ${others.join(", ")}` : ""}`;
+  appendFileSync(TASTE, `${existsSync(TASTE) ? "" : "# Taste\n\n"}${line}\n`);
+  return line;
+}
+
+function takeTasteBack(line: string) {
+  const lines = existsSync(TASTE) ? readFileSync(TASTE, "utf8").split("\n") : [];
+  const at = lines.lastIndexOf(line);
+  if (at >= 0) writeFileSync(TASTE, lines.toSpliced(at, 1).join("\n"));
+}
+
+export async function pickOption(name: string, letter: string): Promise<string[]> {
+  const draft = mustBeDraft(name);
+  await refreshPages();
+  const widgets = manifestOf(draft)?.widgets;
+  if (!widgets) throw new Error(tr("ร่างนี้ไม่มีแบบให้เลือกใน layout.js", "this draft has no options in layout.js"));
+  const drawn = filesIn(pageDir(draft));
+  const { files, ids } = picked(drawn, widgets, letter, existsSync(pageDir(name)) ? filesIn(pageDir(name)) : new Map());
+  for (const file of drawn.keys()) if (!files.has(file)) rmSync(join(pageDir(draft), file), { force: true });
+  writeFileSync(join(pageDir(draft), "layout.js"), Buffer.from(files.get("layout.js") ?? "", "base64"));
+  writeTaste(name, letter, widgets.options);
+  await refreshPages();
+  const drawings = ids.filter((id) => widgets.drawings.includes(id));
+  return [`layout: ${ids.join(", ")}`, ...(drawings.length ? [tr(`ทำ ${drawings.join(", ")} ให้ใช้ได้จริง แล้วเอาบรรทัด isDrawing ออก`, `make ${drawings.join(", ")} work, then take out its isDrawing line`)] : [])];
+}
+
+export type Used = { lines: string[]; isFirst: boolean; undo: () => Promise<void> };
+
+export async function keepDraft(name: string, letter: string | null, allowed: string[], seen: string | null = null): Promise<Used> {
+  const plan = await planDraft(name, letter);
+  if (seen !== null && seen !== plan.seen) throw new DraftProblem(tr("ร่างเปลี่ยนไปหลังจากที่ดู", "the draft changed since it was looked at"), CHANGED);
+  const { draft, hasPage, next, now, from, added, changed, gone, lost, ids } = plan;
+  const unasked = plan.unasked.filter((f) => !allowed.includes(f));
+  const command = ["page keep", name, ...(letter === null ? [] : [letter]), ...unasked].join(" ");
+  if (unasked.length) throw new DraftProblem(tr(`ของเดิมในหน้า ${name} จะเปลี่ยนหรือหายไป: ${unasked.join(", ")} · ถ้าเจ้าของขอเอง ให้ต่อท้ายชื่อไฟล์: ${command} · ถ้าไม่ได้ขอ เอาของเดิมกลับมาก่อน`, `parts the page ${name} already had would change or go: ${unasked.join(", ")} · when the owner asked for it, name them: ${command} · when not, put them back first`), CHANGED);
+  const options = manifestOf(draft)?.widgets?.options ?? {};
+  const drawn = filesIn(pageDir(draft));
+  const mark = keptText(join(pageDir(draft), FROM));
+  const saved = hasPage ? await modSave(name, tr("เอาร่างมาใช้", "use the draft")) : null;
   for (const file of gone) rmSync(join(pageDir(name), file), { force: true });
   const isLast = (file: string) => file === "page.ts";
   const isWanted = (file: string) => isCode(file) || (!now.has(file) && !from?.keys.includes(file));
-  for (const file of [...next.keys()].filter(isWanted).sort((a, b) => Number(isLast(a)) - Number(isLast(b)))) cpSync(join(pageDir(draft), file), join(pageDir(name), file), { recursive: true });
+  const written = [...next].filter(([f]) => isWanted(f)).sort(([a], [b]) => Number(isLast(a)) - Number(isLast(b)));
+  for (const [file, text] of written) writeInto(pageDir(name), file, text);
   await refreshPages();
-  carrySources(draft, name, changed.includes("page.ts") ? from?.at : undefined);
+  const before = carrySources(draft, name, changed.includes("page.ts") ? from?.at : undefined);
   forget(draft);
+  const taste = letter === null ? null : writeTaste(name, letter, options);
   await refreshPages();
+  const used = contentOf(filesIn(pageDir(name)));
   const list = (label: string, files: string[]) => (files.length ? [`${label}: ${files.join(", ")}`] : []);
-  return [...lines, ...list(tr("เพิ่ม", "added"), hasPage ? added : []), ...list(tr("เปลี่ยน", "changed"), changed), ...list(tr("เอาออก", "taken out"), [...new Set([...gone, ...offPage, ...lost])])];
+  const off = ids.now.filter((id) => !ids.next.includes(id)).map((id) => `widgets/${id}.js`);
+  return {
+    isFirst: !hasPage,
+    lines: [...(saved ? [saved.line] : []), ...list(tr("เพิ่ม", "added"), hasPage ? added : ids.next.map((id) => `widgets/${id}.js`)), ...list(tr("เปลี่ยน", "changed"), changed), ...list(tr("เอาออก", "taken out"), [...new Set([...gone, ...off, ...lost])])],
+    undo: async () => {
+      if (existsSync(pageDir(draft)) || contentOf(filesIn(pageDir(name))) !== used) throw new Error("the page changed");
+      carrySources(name, draft);
+      if (saved) {
+        await modRestore(name, saved.hash, false);
+        const kept = filesIn(pageDir(name));
+        for (const [file, text] of written) if (!isCode(file) && kept.get(file) === text) rmSync(join(pageDir(name), file), { force: true });
+      } else {
+        cpSync(pageDir(name), pageDir(draft), { recursive: true });
+        forget(name);
+      }
+      before.forEach(putBack);
+      for (const [file, text] of drawn) if (saved || isCode(file)) writeInto(pageDir(draft), file, text);
+      putBack(mark);
+      if (taste !== null) takeTasteBack(taste);
+      await refreshPages();
+    },
+  };
 }
 
 export async function dropDraft(name: string): Promise<void> {

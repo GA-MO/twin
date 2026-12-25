@@ -17,6 +17,12 @@
 .nav.own .more-tabs a span{white-space:normal;overflow-wrap:anywhere}
 
 .my{position:fixed;inset:60px 0 0;background:var(--ink)}
+.my:has(.draft-bar){top:112px}
+.draft-bar{position:absolute;inset:-52px 0 auto;height:52px;display:flex;align-items:center;gap:18px;padding:0 var(--edge);background:var(--selected);box-shadow:inset 0 -1px var(--line)}
+.draft-bar p{flex:1;min-width:0;color:var(--mut);font-size:14px;line-height:19px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.draft-bar b{color:var(--fore);font-weight:600}
+.draft-bar .link{flex:none;min-height:36px;color:var(--mut)}
+.draft-bar .btn{flex:none;margin:0;min-height:36px;padding-block:6px}
 .my iframe{display:block;width:100%;height:100%;border:0;background:var(--ink);color-scheme:dark}
 .my .cover{position:absolute;inset:0;padding:24px var(--edge);display:grid;gap:22px;align-content:start;background:var(--ink);transition:opacity .22s ease-out,display .22s allow-discrete}
 .my .cover.gone{opacity:0;display:none}
@@ -38,6 +44,9 @@
   .nav.own .more-tabs a{min-height:44px;line-height:22px;text-align:left;font-size:15px}
   @starting-style{.more-tabs:popover-open{opacity:0;translate:0 8px}}
   .my{inset:56px 0 calc(max(9px,env(safe-area-inset-bottom)) + 51px)}
+  .my:has(.draft-bar){top:120px}
+  .draft-bar{inset-block-start:-64px;height:64px;gap:12px;padding:0 16px}
+  .draft-bar p{font-size:13px;line-height:17px;-webkit-line-clamp:3}
 }
 
 .notices{position:fixed;z-index:4;left:50%;bottom:26px;translate:-50% 0;display:grid;justify-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}

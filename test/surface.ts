@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { ACTIONS } from "../lib/actions.ts";
 import { Button } from "../lib/buttons.ts";
@@ -7,24 +9,33 @@ import { Collected } from "../lib/open/collectors.ts";
 import { OPEN } from "../lib/open/index.ts";
 import { SourceValue } from "../lib/page.ts";
 import { ThemeFile } from "../lib/theme.ts";
-import { FRAME_TOKENS } from "../lib/web/frame.ts";
+import { FRAME_TOKENS, WIDGET_FILES } from "../lib/web/frame.ts";
 
 export const Surface = z.object({
   gives: z.record(z.string(), z.json()),
   takes: z.record(z.string(), z.json()),
   levels: z.record(z.string(), z.string()),
   tokens: z.array(z.string()),
+  kit: z.array(z.string()),
+  classes: z.array(z.string()),
+  files: z.array(z.string()),
 });
 export type Surface = z.infer<typeof Surface>;
 
 const shapeOf = (schema: z.ZodType, io: "input" | "output") => z.json().parse(JSON.parse(JSON.stringify(z.toJSONSchema(schema, { io, unrepresentable: "any" }))));
 const named = (kind: string, all: Record<string, z.ZodType>, io: "input" | "output") => Object.entries(all).map(([name, schema]) => [`${kind} ${name}`, shapeOf(schema, io)] as const);
 
+export const READY = ["back", "bg", "clip1", "clip2", "clip3", "col", "end", "form", "front", "grow", "in", "mid", "mt", "name", "num", "pill", "right", "round", "sorry", "split", "strong", "sub", "white"];
+const WIDGETS = join(import.meta.dir, "../web/widgets");
+
 export const surfaceNow = (): Surface => ({
   gives: Object.fromEntries([...named("data", Object.fromEntries(Object.entries(OPEN).map(([name, s]) => [name, s.schema])), "output"), ...named("data", { "collector:<name>": Collected }, "output"), ...named("event", EVENTS, "output"), ...named("source", { "<name>": SourceValue }, "output")]),
   takes: Object.fromEntries([...named("action", Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.input])), "input"), ...named("file", { "look.json": LookFile, "buttons.json": Button, "theme.json": ThemeFile }, "input")]),
   levels: Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.level])),
   tokens: FRAME_TOKENS.map((t) => `--twin-${t}`),
+  kit: new Bun.Transpiler({ loader: "js" }).scan(readFileSync(join(WIDGETS, "kit.js"), "utf8")).exports.sort(),
+  files: [...WIDGET_FILES].sort(),
+  classes: READY.filter((name) => new RegExp(`\\.${name}\\b`).test(readFileSync(join(WIDGETS, "base.css"), "utf8"))),
 });
 
 const Shape = z.looseObject({
@@ -79,5 +90,5 @@ export function brokenSince(kept: Surface, now: Surface): string[] {
       return compare(shape, here, name, way, { old: Shape.parse(shape).$defs ?? {}, now: Shape.parse(here).$defs ?? {} });
     });
   const levels = Object.entries(kept.levels).filter(([name, level]) => now.levels[name] !== undefined && now.levels[name] !== level).map(([name, level]) => `action ${name} was ${level} and is ${now.levels[name]}`);
-  return [...each("gives"), ...each("takes"), ...levels, ...kept.tokens.filter((t) => !now.tokens.includes(t)).map((t) => `${t} is gone`)];
+  return [...each("gives"), ...each("takes"), ...levels, ...kept.tokens.filter((t) => !now.tokens.includes(t)).map((t) => `${t} is gone`), ...kept.kit.filter((n) => !now.kit.includes(n)).map((n) => `kit ${n} is gone`), ...kept.classes.filter((c) => !now.classes.includes(c)).map((c) => `class ${c} is gone`), ...kept.files.filter((f) => !now.files.includes(f)).map((f) => `_twin/${f} is gone`)];
 }

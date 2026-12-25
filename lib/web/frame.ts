@@ -2,12 +2,15 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import { LOOKS_DIR } from "../look-file.ts";
 import { LOOK_ID } from "../looks.ts";
-import { pageDir, pageNamed } from "../mods.ts";
+import { isWidgetPage, pageDir, pageNamed } from "../mods.ts";
 import { inside } from "../paths.ts";
 import { CODE_ROOT } from "../profile.ts";
 
 const WEB = join(CODE_ROOT, "web");
+const WIDGETS = join(WEB, "widgets");
+export const WIDGET_FILES = new Set(["shell.js", "kit.js", "arrange.js", "order.js", "base.css"]);
 const HIDDEN = new Set([".ts", ".tsx", ".mts", ".cts"]);
+const WIDGET_STYLE = /^(page|widgets\/[^/]+)\.css$/;
 const FACE = /^[a-z0-9-]+\.webp$/;
 const FONT = /^[A-Za-z0-9-]+\.woff2$/;
 export const FRAME_TOKENS = ["ink", "panel", "raised", "selected", "fore", "body", "mut", "live", "late", "wait", "asleep", "rain", "line", "fill", "fill-hover", "card", "drop", "out"] as const;
@@ -52,6 +55,7 @@ function headed(html: string, at: string): string {
 
 function engineFile([kind = "", ...rest]: string[]): string | null {
   const [a = "", b = "", c = ""] = rest;
+  if (!rest.length && WIDGET_FILES.has(kind)) return join(WIDGETS, kind);
   if (kind === "fonts" && rest.length === 1 && FONT.test(a)) return join(WEB, "fonts", a);
   if (kind === "faces" && rest.length === 1 && FACE.test(a)) return join(WEB, "live/faces", a);
   if (kind === "faces" && rest.length === 3 && a === "own" && LOOK_ID.test(b) && FACE.test(c)) return join(LOOKS_DIR, b, c);
@@ -94,7 +98,10 @@ export function createFrames(shim: string, style: () => string): Frames {
         const file = engineFile(path.slice(1));
         return file && existsSync(file) ? new Response(Bun.file(file), { headers }) : missing;
       }
-      const file = ownFile(page, path);
+      const own = ownFile(page, path);
+      const isEngines = !own && isWidgetPage(page);
+      if (isEngines && WIDGET_STYLE.test(path.join("/"))) return text("", "text/css");
+      const file = isEngines && path.join("/") === "index.html" ? join(WIDGETS, "index.html") : own;
       if (!file) return missing;
       return /\.html?$/.test(file) ? text(headed(ownRewriter.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers });
     },

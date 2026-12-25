@@ -31,7 +31,13 @@ const NEEDS_PRESS = "It needs a press on the page.";
 const GONE = "This job is not open any more.";
 const wrong = (e: z.ZodError) => e.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; ");
 
-const undos = new Map<string, () => void>();
+const undos = new Map<string, () => void | Promise<void>>();
+export function keepUndo(undo: () => void | Promise<void>): string {
+  const id = crypto.randomUUID();
+  undos.set(id, undo);
+  for (const old of [...undos.keys()].slice(0, -UNDO_KEPT)) undos.delete(old);
+  return id;
+}
 const presses = new Map<string, number[]>();
 
 function isBurst(page: string): boolean {
@@ -176,18 +182,15 @@ export async function doForPage(body: ModDo, reader: Reader): Promise<DoResult> 
   if (action === "toast") return { kind: "toast", text: ACTIONS.toast.input.parse(checked.data).text };
   const { outcome, undo } = await act(mod, action, checked.data, 0, engine);
   if (!undo) return { kind: "done", outcome, undo: null };
-  const id = crypto.randomUUID();
-  undos.set(id, undo);
-  for (const old of [...undos.keys()].slice(0, -UNDO_KEPT)) undos.delete(old);
-  return { kind: "done", outcome, undo: { id, action } };
+  return { kind: "done", outcome, undo: { id: keepUndo(undo), action } };
 }
 
-export function undoForPage({ id }: { id: string }): Outcome {
+export async function undoForPage({ id }: { id: string }): Promise<Outcome> {
   const undo = undos.get(id);
   if (!undo) return { state: "failed", why: "It is too late to undo this." };
   undos.delete(id);
   try {
-    undo();
+    await undo();
     return { state: "done" };
   } catch {
     return { state: "failed", why: "It changed since, so it was left as it is." };

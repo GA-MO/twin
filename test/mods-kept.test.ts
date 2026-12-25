@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
-import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { findChrome } from "../lib/chrome.ts";
+import { z } from "zod";
+import { findChrome, withTab } from "../lib/chrome.ts";
 import { sandbox } from "./harness.ts";
-import { brokenSince, Surface, surfaceNow } from "./surface.ts";
+import { webFixture } from "./web-fixture.ts";
+import { brokenSince, READY, Surface, surfaceNow } from "./surface.ts";
 
 const KEPT = join(import.meta.dir, "mods");
 const versions = readdirSync(KEPT);
@@ -24,7 +26,7 @@ for (const version of versions) {
         return r.out;
       };
       ok(["setup", "nova", "--no-schedule", "--no-doctor", "--no-sync"]);
-      for (const name of readdirSync(dir).filter((f) => f !== "surface.json")) cpSync(join(dir, name), join(s.repo, "profile", name), { recursive: true });
+      for (const name of readdirSync(dir).filter((f) => !f.endsWith(".json") || f === "buttons.json" || f === "theme.json")) cpSync(join(dir, name), join(s.repo, "profile", name), { recursive: true });
       ok(["sync", "notes"]);
       const pages = readdirSync(join(dir, "pages")).filter((n) => existsSync(join(dir, "pages", n, "page.ts")));
       const tried = ok(["page", "try"]);
@@ -45,6 +47,60 @@ for (const version of versions) {
     }
   }, 120_000);
 }
+
+const STYLES = `(() => {
+  const props = ["display", "position", "visibility", "opacity", "padding", "marginTop", "marginBottom", "fontSize", "lineHeight", "fontWeight", "textAlign", "flexDirection", "justifyContent", "alignItems", "minWidth", "height", "borderRadius", "color", "backgroundColor", "webkitLineClamp"];
+  const room = document.querySelector(".w-own .turn");
+  return Object.fromEntries(${JSON.stringify([...READY.map((name) => `div.${name}`), "h2", "h3"])}.map((kind) => {
+    const [tag, name = ""] = kind.split(".");
+    const el = Object.assign(document.createElement(tag), { className: name });
+    room.append(el);
+    const now = getComputedStyle(el), all = props.map((p) => now[p]);
+    el.remove();
+    return [kind, all];
+  }));
+})()`;
+const Styles = z.record(z.string(), z.array(z.string()));
+function same<T>(file: string, shape: z.ZodType<T>, now: unknown) {
+  if (process.env.KEEP_BASELINE === "1" && !existsSync(file)) writeFileSync(file, `${JSON.stringify(shape.parse(now))}\n`);
+  expect(shape.parse(now)).toEqual(shape.parse(JSON.parse(readFileSync(file, "utf8"))));
+}
+
+const Places = z.record(z.string(), z.record(z.string(), z.array(z.number())));
+const RECTS = `Object.fromEntries([...document.querySelectorAll(".w")].map((w) => { const { x, y, width, height } = w.querySelector(".turn").getBoundingClientRect(); return [w.getAttribute("aria-label"), [x + scrollX, y + scrollY, width, height].map(Math.round)]; }))`;
+
+for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/shelf"))))
+  test.skipIf(findChrome() === null)(`the widgets of ${version} have the size and the place they had, at three widths, and still work`, async () => {
+    const f = webFixture("twin-mods-places-");
+    cpSync(join(KEPT, version, "pages/shelf"), join(f.repo, "profile/pages/shelf"), { recursive: true });
+    f.twin(["sync", "shelf.rate"]);
+    const web = await f.serve();
+    try {
+      await withTab({ width: 1280, height: 800 }, async (tab) => {
+        const now: Record<string, unknown> = {};
+        for (const width of [375, 768, 1280]) {
+          await tab.resize({ width, height: 800 });
+          await tab.go(`${web.url}/my/shelf`);
+          expect(await tab.until(`document.querySelectorAll(".w .front:not(.wait):not(.sorry)").length === 4`, true, 20_000)).toBe(true);
+          now[width] = await tab.runInside(RECTS);
+        }
+        same(join(KEPT, version, "places.json"), Places, now);
+        same(join(KEPT, version, "styles.json"), Styles, await tab.runInside(STYLES));
+        expect(await tab.runInside(`[document.querySelector(".w-list").dataset.started, document.querySelector(".w-own .front").innerText.includes("<b>as written</b>")]`)).toEqual(["yes", true]);
+        await tab.runInside(`document.querySelector(".w-cups .add").click()`);
+        expect(await tab.until(`document.querySelector(".w-cups .add").textContent === "1"`, true)).toBe(true);
+        await tab.runInside(`document.querySelector(".w-cups .goal").click()`);
+        expect(await tab.until(`!!document.querySelector(".w-cups .form input")`, true)).toBe(true);
+        await tab.runInside(`document.querySelector(".w-cups .form input").value = "12", document.querySelector(".w-cups .form .done").click()`);
+        expect(await tab.until(`!document.querySelector(".w-cups .form") && document.querySelector(".w-cups .goal").textContent === "Goal 12"`, true)).toBe(true);
+        await tab.runInside(`document.querySelector(".w-cups .bad").click()`);
+        expect(await tab.until(`document.querySelector(".w-cups").dataset.ran === "false" && document.querySelector(".w-cups .why").textContent.length > 0`, true)).toBe(true);
+      });
+    } finally {
+      await web.stop();
+      f.remove();
+    }
+  }, 120_000);
 
 test("a renamed field, a narrower value and an input that asks for more are each named", () => {
   const now = surfaceNow();

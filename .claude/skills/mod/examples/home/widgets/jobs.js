@@ -1,4 +1,4 @@
-import { fill, html, part, press } from "../kit.js";
+import { fill, html, part, press } from "../_twin/kit.js";
 
 export const title = "Jobs";
 export const size = "l";

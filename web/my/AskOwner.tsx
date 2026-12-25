@@ -61,7 +61,8 @@ export function AskOwner({ ask, answer, close, hold }: Props) {
       <Face who={ask.face === null ? "twin" : "worker"} mood={state.is === "doing" ? "work" : "ask"} size={62} id={ask.face ?? "ask"} />
       <h2 id="ask-title">{ask.title}</h2>
       <p>
-        {ask.from} asks for this. {ask.body}
+        {ask.from !== null && `${ask.from} asks for this. `}
+        {ask.body}
       </p>
       {ask.quote && <blockquote>{ask.quote}</blockquote>}
       {state.is === "failed" && (

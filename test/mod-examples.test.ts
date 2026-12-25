@@ -83,7 +83,7 @@ test("a draft is a copy that hears nothing, and using it keeps what the page had
     const home = (rel: string) => join(s.repo, "profile/pages/home", rel);
     const read = (rel: string) => readFileSync(home(rel), "utf8");
     const widget = (page: string, id: string) => {
-      s.write(`profile/pages/${page}/widgets/${id}.js`, `import { fill, html, part } from "../kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => part(w, 1, () => fill(w.front, html\`<p>${id}</p>\`));\n`);
+      s.write(`profile/pages/${page}/widgets/${id}.js`, `import { fill, html, part } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => part(w, 1, () => fill(w.front, html\`<p>${id}</p>\`));\n`);
       s.write(`profile/pages/${page}/widgets/${id}.css`, "");
     };
     const layout = (page: string, ids: string[], options = "{}") => s.write(`profile/pages/${page}/layout.js`, `export const layout = ${JSON.stringify(ids)};\nexport const options = ${options};\n`);

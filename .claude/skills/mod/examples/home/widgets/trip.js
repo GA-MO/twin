@@ -1,4 +1,4 @@
-import { count, daysUntil, dayText, fill, form, html, keep, part, press } from "../kit.js";
+import { count, daysUntil, dayText, fill, form, html, keep, part, press } from "../_twin/kit.js";
 
 export const title = "Trip";
 export const size = "m";

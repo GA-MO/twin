@@ -17,6 +17,19 @@ export const isDraft = (name: string) => name.startsWith(DRAFT);
 const PAGES_FILE = join(OPEN_DIR, "pages.json");
 const READ_TIMEOUT_MS = 20_000;
 const FILES_MAX = 2_000;
+const MANIFEST_FORMAT = 2;
+
+const Name = z.string().regex(/^[\w-]{1,60}$/);
+const Says = z.string().max(200);
+export const Layout = z.object({
+  layout: z.array(Name).max(100),
+  options: z.record(Name, z.union([z.object({ widget: Name, says: Says }), z.object({ layout: z.array(Name).max(100), says: Says })])).default({}),
+});
+export type Layout = z.infer<typeof Layout>;
+const Widgets = Layout.extend({ drawings: z.array(Name) });
+export type Widgets = z.infer<typeof Widgets>;
+
+export const isWidgetPage = (name: string) => existsSync(join(pageDir(name), "layout.js")) && !existsSync(join(pageDir(name), "index.html"));
 
 export const Manifest = z.object({
   title: z.string(),
@@ -25,6 +38,7 @@ export const Manifest = z.object({
   on: z.array(z.string()),
   sources: z.array(z.object({ name: z.string(), everyMinutes: z.number(), timeoutSeconds: z.number(), isAsk: z.boolean() })),
   actions: z.array(z.object({ name: z.string(), label: z.string(), confirm: z.boolean() })),
+  widgets: Widgets.nullable().default(null),
 });
 export type Manifest = z.infer<typeof Manifest>;
 
@@ -48,7 +62,7 @@ export function signOf(name: string): string {
     const { mtimeMs, size } = statSync(f);
     return `${f}:${mtimeMs}:${size}`;
   });
-  return Bun.hash([VERSION, ...files.sort()].join("\n")).toString(36);
+  return Bun.hash([VERSION, MANIFEST_FORMAT, ...files.sort()].join("\n")).toString(36);
 }
 
 let memory: { stamp: number; known: Known } | null = null;

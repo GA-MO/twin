@@ -19,6 +19,7 @@ import { growthData } from "./growth.ts";
 import { ACT_HEADER, isOwnHost, refuse, SECURITY_HEADERS } from "./guard.ts";
 import { liveData } from "./live.ts";
 import { mediaResponse, sheetOf } from "./media.ts";
+import { ModDraft, ModDropDraft, throwAway, useDraft } from "./drafts.ts";
 import { askings, breakPage, closeAsk, doForPage, keepForPage, ModBroke, ModDo, ModId, ModStore, openAsk, resumeByOwner, undoForPage } from "./mod-do.ts";
 import { createModHub, modTabs, type Trial } from "./mods.ts";
 import { noteDetail, notesData, searchNotes } from "./notes.ts";
@@ -270,6 +271,8 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
         if (rest[0] === "broke") return modAct(req, ModBroke, breakPage);
         if (rest[0] === "resume") return modAct(req, ModId, resumeByOwner);
         if (rest[0] === "drop") return modAct(req, ModId, closeAsk);
+        if (rest[0] === "draft") return modAct(req, ModDraft, useDraft);
+        if (rest[0] === "drop-draft") return modAct(req, ModDropDraft, throwAway);
       }
       if (kind === "update") {
         server.timeout(req, 0);

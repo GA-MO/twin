@@ -1,6 +1,6 @@
 # Widgets
 
-A page of widgets is one shell and one file for each widget, so a new one never touches the others. `bun twin.ts page draft <page>` gives the shell; do not write another.
+A page of widgets holds only what is the owner's. The grid, the turning, the forms, moving widgets and the look come from twin itself (`_twin/`), so an update makes every page better at once. `bun twin.ts page draft <page>` starts one.
 
 | File | Holds |
 |---|---|
@@ -8,14 +8,15 @@ A page of widgets is one shell and one file for each widget, so a new one never 
 | `widgets/<name>.js` and `widgets/<name>.css` | one widget; both files must be there |
 | `page.ts` | the sources, `uses` and `can` |
 | `page.css` | the background of the page and the colour of the names |
-| `shell.js`, `kit.js`, `base.css` | the grid, the turning, the forms, the look. Leave them as they are |
 
-The grid fills itself from the list: 6 columns on a wide screen, 4 on a tablet, 2 on a phone. `s` is 178 × 178, `m` 378 × 178 and `l` 378 × 392. The shell makes them larger or smaller to fit the window, so draw for these sizes. A medium one reads best for most wishes; large is for the one thing they open the page for.
+There is no `index.html`: with a `layout.js`, twin makes it. A page that has an `index.html` of its own is drawn by that file alone. It can still use `_twin/kit.js`, or show the grid somewhere in it with `<main id="grid"></main>`, `<footer id="foot"></footer>`, `_twin/base.css` and `<script type="module" src="_twin/shell.js"></script>`. To read what the kit does, open `web/widgets/kit.js`. Never copy those files into a page.
+
+The grid fills itself from the list: 6 columns on a wide screen, 4 on a tablet, 2 on a phone. `s` is 178 × 178, `m` 378 × 178 and `l` 378 × 392. A few widgets grow to fill the window. Many keep these sizes and the page scrolls, so draw for these sizes and put what matters first in the list. A medium one reads best for most wishes; large is for the one thing they open the page for.
 
 ## One widget
 
 ```js
-import { fill, from, html, keep, press } from "../kit.js";
+import { fill, from, html, keep, press } from "../_twin/kit.js";
 
 export const title = "Coffee";
 export const size = "s";
@@ -38,12 +39,28 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `from(w, source, inputs, draw)` waits for a source, says why when it has never worked, and draws again only when its value or `inputs` changed. Without a source it is `part(w, inputs, draw)`: put in `inputs` everything the drawing shows.
 - `html` escapes every value. `fill(w.front, …)` puts it in. `press(w, ".name", act)` listens. A field keeps its caret when it has a `data-key`.
 - `run(w, action, input)` does an action and keeps why it failed in `w.trouble`; `whyIn(w)` shows it. `ask(w, words)` opens Claude with the words.
-- `keep(key, value)` saves and draws again; `null` removes. It answers why when it could not.
+- `keep(key, value)` saves and draws again (`order` is taken by the shell); `null` removes. It answers why when it could not.
 - `form(w, { title, fields, note, save })` turns the widget over for one to two fields.
 - `start(w)`, when there is one, runs once, for `twin.when`.
 - `about: { says, reads, looks, hears, keeps, does }`, when there is one, is on the back of the widget.
 - The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `col`, `split`, `mt` (pushed down), `num`, `sub`, `strong`, `mid`, `white`, `clip1` to `clip3`, `pill`, `round`.
 - A widget that throws says so in its own place and the others go on. `page look` and `page try` name it.
+
+## A drawing
+
+What the owner picks from. The same two files, with the values typed in and nothing behind them:
+
+```js
+import { fill, html } from "../_twin/kit.js";
+
+export const title = "US dollar";
+export const size = "s";
+export const isDrawing = true;
+
+export const draw = (w) => fill(w.front, html`<div class="in col"><h3>US dollar</h3><p class="num big mt">33.91</p><p class="sub">Thu 24 Dec</p></div>`);
+```
+
+Nothing in it can be pressed, `page look` takes only the wide picture, and `page keep` refuses it until the line `isDrawing` is out. Building it means putting `from(w, …)` around the same markup.
 
 ## Finished ones to start from
 

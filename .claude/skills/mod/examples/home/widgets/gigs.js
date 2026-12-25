@@ -1,4 +1,4 @@
-import { dayOf, dayText, fill, from, html, part, press } from "../kit.js";
+import { dayOf, dayText, fill, from, html, part, press } from "../_twin/kit.js";
 
 export const title = "Gigs";
 export const size = "l";

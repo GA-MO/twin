@@ -1,4 +1,4 @@
-import { fill, html, page, part, press } from "../kit.js";
+import { fill, html, page, part, press } from "../_twin/kit.js";
 
 export const title = "Next step";
 export const size = "s";

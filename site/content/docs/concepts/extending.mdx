@@ -102,7 +102,7 @@ These show in the web page. [Your own pages](/docs/own-pages) says what they can
 
 | What | Where |
 |---|---|
-| A page with its own tab | `profile/pages/<name>/page.ts` and `index.html` |
+| A page with its own tab | `profile/pages/<name>/page.ts`, with `layout.js` and `widgets/`, or with an `index.html` of its own |
 | A character | `profile/looks/<name>/` |
 | Buttons that open Claude with a sentence filled in | `profile/buttons.json` |
 | Colours for the whole web page | `profile/theme.json` |
@@ -143,7 +143,7 @@ One page can use many of these together. This is the back of the [Dev page](/doc
 
 ![The back of nine widgets. Each one lists the data it reads, the sources it looks at, the events it hears, the values it keeps, and the actions it asks for.](/web/own-page-dev-behind.webp)
 
-The page itself is in [`examples/dev`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/examples/dev), and `examples/home` is beside it. A page made of widgets has one file for each widget in `widgets/`, the order in `layout.js`, and the shared grid from [`starter`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/starter). `bun twin.ts page draft <name>` copies your page to try a change on, and `bun twin.ts page keep <name>` uses it.
+The page itself is in [`examples/dev`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/examples/dev), and `examples/home` is beside it. A page made of widgets has one file for each widget in `widgets/`, the order in `layout.js`. It has no `index.html`: the shared grid is part of twin, in [`web/widgets`](https://github.com/GA-MO/twin/tree/main/web/widgets). `bun twin.ts page draft <name>` copies your page to try a change on, and `bun twin.ts page keep <name>` uses it.
 
 - **Reads** is twin's own data, from `uses`.
 - **Looks** is a source of the page: `run` is code, and `ask` is a search by Claude.

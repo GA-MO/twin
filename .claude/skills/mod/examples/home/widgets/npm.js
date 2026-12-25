@@ -1,4 +1,4 @@
-import { count, dayText, fill, from, html, short } from "../kit.js";
+import { count, dayText, fill, from, html, short } from "../_twin/kit.js";
 
 export const title = "npm";
 export const size = "m";

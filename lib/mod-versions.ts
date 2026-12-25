@@ -126,7 +126,7 @@ export async function modLog(given: string): Promise<string> {
   return [mod.label, ...lines.reverse()].join("\n");
 }
 
-export async function modSave(given: string, reason: string): Promise<string> {
+export async function modSave(given: string, reason: string): Promise<{ hash: string; line: string }> {
   const mod = await find(given);
   const words = reason.replace(/\s+/g, " ").trim();
   const live = await liveAt(mod.path);
@@ -136,7 +136,8 @@ export async function modSave(given: string, reason: string): Promise<string> {
     return head;
   });
   const without = live.leftOut.length ? tr(` · ไฟล์ที่การสำรองไม่เก็บ: ${few(live.leftOut)}`, ` · not kept, because the backup leaves these out: ${few(live.leftOut)}`) : "";
-  return tr(`เก็บ ${mod.label} เป็นรุ่น ${shortHash(hash)} แล้ว: แก้ได้เลย${without}`, `${mod.label} is kept as version ${shortHash(hash)}: go ahead and change it${without}`);
+  const line = tr(`เก็บ ${mod.label} เป็นรุ่น ${shortHash(hash)} แล้ว: แก้ได้เลย${without}`, `${mod.label} is kept as version ${shortHash(hash)}: go ahead and change it${without}`);
+  return { hash, line };
 }
 
 async function put(path: string, wanted: Files, now: Files) {

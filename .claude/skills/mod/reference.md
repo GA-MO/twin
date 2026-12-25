@@ -42,7 +42,7 @@ Only `title` is required, up to 60 characters.
 
 ## Inside the page
 
-`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no `localStorage` (use `twin.store`), no pop-ups and no frames inside it: data comes through `twin`. A `<form>` is never submitted, not even to its own `submit` handler: listen to the button's `click` and to Enter in the field.
+`index.html` and any files beside it (scripts, styles, pictures, fonts, sound) are served to the page. A page with a `layout.js` and no `index.html` is made of widgets, and twin draws it (`widgets.md`). Use relative addresses and `<script type="module">` for more than a few lines. The page fills the window under the top bar and scrolls by itself. It has no network, no `localStorage` (use `twin.store`), no pop-ups and no frames inside it: data comes through `twin`. A `<form>` is never submitted, not even to its own `submit` handler: listen to the button's `click` and to Enter in the field.
 
 ```js
 const stop = twin.on(({ jobs, about, sources, path }) => draw(jobs, sources.beans));
@@ -97,7 +97,7 @@ await twin.store.remove("cups");
 twin.store.on(({ key, value }) => draw());
 ```
 
-It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. No press and no entry in `can` is needed. Use one key for each thing that changes alone, so that two computers do not change the same one.
+It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. No press and no entry in `can` is needed. Use one key for each thing that changes alone, so that two computers do not change the same one. When both can change it, keep an object with `at: Date.now()` in it: the newer one is kept, where otherwise the owner is asked.
 
 ## Data
 

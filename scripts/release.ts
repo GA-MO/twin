@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { $ } from "bun";
+import { findChrome } from "../lib/chrome.ts";
 import { CHANGELOG, compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -34,6 +35,8 @@ if (latest && compareVersions(version, latest) <= 0) fail(`package.json says ${v
 
 const newest = parseChangelog(readFileSync(join(ROOT, CHANGELOG), "utf8"))[0];
 if (newest?.version !== version) fail(`${CHANGELOG} has no entry for ${version} on top`, `add ${"`## " + version + " · " + new Date().toISOString().slice(0, 10) + "`"} with one to five lines of what changed for the owner`);
+
+if (!findChrome()) fail("there is no Chrome here, so the kept pages cannot be opened", "install Chrome, then release again");
 
 const checks = [
   ["bunx tsc --noEmit -p .", () => $`bunx tsc --noEmit -p .`],

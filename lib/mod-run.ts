@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { ACTIONS, isAction, type Outcome } from "./actions.ts";
@@ -8,7 +8,7 @@ import { importOwner, shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
 import { act, askOwner, countAct, refusal } from "./mod-act.ts";
 import { changeState, modOf, readState } from "./mod-state.ts";
-import { type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
+import { isWidgetPage, Layout, type Widgets, type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
 import { isOpenName, OPEN } from "./open/index.ts";
 import type { ModContext, Page, Store } from "./page.ts";
 import { getStored, removeStored, setStored } from "./store.ts";
@@ -44,6 +44,29 @@ const Shape = z.object({
   actions: named(z.object({ label: z.string().trim().min(1).max(TITLE_MAX).optional(), confirm: z.boolean().default(false), run: fn() })),
 });
 
+const DRAWING = /^export const isDrawing = true\b/m;
+async function readLayout(file: string): Promise<{ layout: Layout; why: null } | { layout: null; why: string }> {
+  try {
+    if (new Bun.Transpiler({ loader: "js" }).scanImports(readFileSync(file, "utf8")).length) return { layout: null, why: tr("import อะไรไม่ได้ มีได้แค่ layout กับ options", "it may import nothing, it holds only layout and options") };
+    const { data, error } = Layout.safeParse({ ...(await import(file)) });
+    return data ? { layout: data, why: null } : { layout: null, why: error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ") };
+  } catch (e) {
+    return { layout: null, why: e instanceof Error ? e.message.split("\n")[0]! : String(e) };
+  }
+}
+
+async function widgetsOf(name: string): Promise<Widgets | null> {
+  if (!isWidgetPage(name)) return null;
+  const { layout, why } = await readLayout(join(pageDir(name), "layout.js"));
+  if (!layout) throw new Error(`${why} (layout.js:1)`);
+  const ids = [...new Set([...layout.layout, ...Object.values(layout.options).flatMap((o) => ("widget" in o ? [o.widget] : o.layout))])];
+  const isDrawing = (id: string) => {
+    const js = join(pageDir(name), "widgets", `${id}.js`);
+    return existsSync(js) && DRAWING.test(readFileSync(js, "utf8"));
+  };
+  return { ...layout, drawings: ids.filter(isDrawing) };
+}
+
 async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {
   const file = pageFile(name);
   if (!PAGE_NAME.test(name) || !existsSync(file)) throw new Error(tr(`ไม่มี ${shown(file)}`, `${shown(file)} is missing`));
@@ -52,7 +75,7 @@ async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {
   const parsed = Shape.safeParse(loaded.value);
   const wrong = (why: string) => new Error(`${shown(file)}: ${why}`);
   if (!parsed.success) throw wrong(parsed.error.issues.map((i) => `${i.path.join(".") || "export default definePage({...})"} ${i.message}`).join("; "));
-  if (!existsSync(join(pageDir(name), "index.html"))) throw new Error(tr(`ไม่มี ${shown(join(pageDir(name), "index.html"))}`, `${shown(join(pageDir(name), "index.html"))} is missing`));
+  if (!isWidgetPage(name) && !existsSync(join(pageDir(name), "index.html"))) throw new Error(tr(`ไม่มี layout.js หรือ index.html ใน ${shown(pageDir(name))}`, `${shown(pageDir(name))} has neither layout.js nor index.html`));
   const { title, uses, can, sources, on, actions } = parsed.data;
   const twice = Object.keys(actions).find((a) => can.includes(a));
   if (twice) throw wrong(tr(`actions.${twice} ชื่อซ้ำกับที่อยู่ใน can`, `actions.${twice} has the same name as one in can`));
@@ -65,6 +88,7 @@ async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {
       on: Object.keys(on),
       sources: Object.entries(sources).map(([source, s]) => ({ name: source, isAsk: s.ask !== undefined, everyMinutes: s.everyMinutes ?? ASK_EVERY_MINUTES, timeoutSeconds: s.ask === undefined ? (s.timeoutSeconds ?? SOURCE_TIMEOUT_SECONDS) : ASK_TIMEOUT_SECONDS })),
       actions: Object.entries(actions).map(([action, a]) => ({ name: action, label: a.label ?? action, confirm: a.confirm })),
+      widgets: await widgetsOf(name),
     },
   };
 }

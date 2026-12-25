@@ -19,6 +19,7 @@ const LOCK = join(ROOT, "state", "backup.lock");
 const LOCK_STALE_MS = 30 * 60_000;
 const LOCK_WAIT_MS = 2 * 60_000;
 const CONFLICTS = "profile/conflicts";
+const TASTE = "profile/pages/taste.md";
 const PUSHED = `push ${BACKUP_REMOTE} twin-backup ok`;
 const KEPT_HERE = { th: "จึงเก็บไว้ในเครื่อง", en: "so it is kept on this computer only" } satisfies Record<Lang, string>;
 export const BACKUP_LOG = join(ROOT, "state", "backup.log");
@@ -190,13 +191,30 @@ async function mergeText(path: string, base: Entry | undefined, ours: Entry, the
     const isWindowsText = sides[2]!.includes("\r\n");
     const isMixed = sides[0]!.includes("\r\n") !== isWindowsText;
     files.forEach((file, i) => writeFileSync(file, bytesOf(isMixed ? sides[i]!.replaceAll("\r\n", "\n") : sides[i]!)));
-    const merged = await git(["merge-file", "-p", ...files]);
+    const merged = await git(["merge-file", "-p", ...(path === TASTE ? ["--union"] : []), ...files]);
     if (!merged.ok || (path.endsWith(".json") && !isJson(merged.bytes))) return null;
     const stdin = isMixed && isWindowsText ? bytesOf(latin(merged.bytes).replaceAll("\n", "\r\n")) : merged.bytes;
     return { mode, blob: (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin })).text.trim() };
   } finally {
     for (const file of files) rmSync(file, { force: true });
   }
+}
+
+const REMEMBERED = /^profile\/pages\/[^/]+\/store\/[^/]+\.json$/;
+const Dated = z.looseObject({ at: z.number() });
+async function newerOf(path: string, ours: Entry, theirs: Entry): Promise<Entry | null> {
+  if (!REMEMBERED.test(path) || !isRegular(ours) || !isRegular(theirs)) return null;
+  const at = async (e: Entry) => {
+    try {
+      return Dated.safeParse(JSON.parse(new TextDecoder().decode(await blobOf(e)))).data?.at ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const [mine, other] = [await at(ours), await at(theirs)];
+  if (mine === null || other === null) return null;
+  if (mine === other) return ours.blob > theirs.blob ? ours : theirs;
+  return mine > other ? ours : theirs;
 }
 
 type Merged = { tree: Tree; conflicts: string[] };
@@ -215,7 +233,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
     if (same(o, b)) return t;
     if (!o || !t) return o ?? t;
     if (joining && !m.isMain && /^journal\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return t;
-    const both = await mergeText(path, b, o, t);
+    const both = (await newerOf(path, o, t)) ?? (await mergeText(path, b, o, t));
     if (both) return both;
     if (joining?.isBlank && path.startsWith("profile/")) return t;
     const [kept, aside] = joining?.profileWinner === "ours" ? [o, t] : [t, o];

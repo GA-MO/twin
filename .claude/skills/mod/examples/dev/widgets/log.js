@@ -1,4 +1,4 @@
-import { ago, did, fill, html, keep, page, part, press, run, some } from "../kit.js";
+import { ago, did, fill, html, keep, page, part, press, run, some } from "../_twin/kit.js";
 
 export const title = "Log";
 export const size = "m";

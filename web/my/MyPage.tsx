@@ -7,7 +7,8 @@ import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
-import { breakAct, doAct, forgetPress, isPressedIn, resumeAct, storeAct, undoAct } from "./doing.ts";
+import { breakAct, doAct, forgetPress, isPressedIn, leaveWord, resumeAct, storeAct, takeWord, undoAct } from "./doing.ts";
+import { DraftBar } from "./DraftBar.tsx";
 import { useAsks } from "./useAsks.tsx";
 
 const SLOW_MS = 10_000;
@@ -362,6 +363,23 @@ export function MyPage({ name, tab, path, pointing }: { name: string; tab: ModTa
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
   const { canAct, mods: { at } } = useMe();
+  const { ask, say, bars, dialog } = useAsks();
+  const goMy = useGoMy();
+  useEffect(() => {
+    const word = takeWord(name);
+    if (!word) return;
+    const { text, undo } = word;
+    const back = async ({ id, backTo }: NonNullable<typeof undo>) => {
+      const outcome = await undoAct(id);
+      if (outcome.state === "failed") return say({ text: outcome.why });
+      if (backTo) {
+        leaveWord(backTo, { text: "It is a draft again." });
+        return goMy(backTo);
+      }
+      say({ text: "The page is as it was before." });
+    };
+    say(undo ? { text, label: "Undo", press: () => void back(undo) } : { text });
+  }, []);
   if (!tab) return <Missing name={name} />;
   const stopped = (why: string) => {
     setBroken({ stamp: tab.stamp, why });
@@ -376,11 +394,14 @@ export function MyPage({ name, tab, path, pointing }: { name: string; tab: ModTa
   const stop: Broken | null = tab.paused ? { why: tab.paused.why, since: tab.paused.since } : here && { why: here.why, since: null };
   return (
     <main className="my">
+      {tab.draft && <DraftBar tab={tab} draft={tab.draft} path={path} ask={ask} say={say} />}
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
         <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} onBroken={stopped} />
       )}
+      <div className="notices">{bars}</div>
+      {dialog}
     </main>
   );
 }

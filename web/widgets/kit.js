@@ -2,7 +2,10 @@ const SAFE = Symbol("safe");
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const text = (v) => (Array.isArray(v) ? v.map(text).join("") : v?.[SAFE] !== undefined ? v[SAFE] : v === null || v === undefined || v === false ? "" : String(v).replace(/[&<>"']/g, (c) => ESC[c]));
 export const html = (parts, ...values) => ({ [SAFE]: parts.reduce((out, part, i) => out + text(values[i - 1]) + part) });
-export const fill = (el, markup) => { el.innerHTML = text(markup); };
+export const fill = (el, markup) => {
+  el.classList.remove("wait");
+  el.innerHTML = text(markup);
+};
 
 const DAY_MS = 86_400_000;
 export const count = (n) => Math.round(n).toLocaleString("en");
@@ -79,6 +82,7 @@ export function form(w, { title, fields, note, save }) {
   w.root.querySelector(".turn").append(back);
   w.front.inert = true;
   const close = () => {
+    w.closeForm = null;
     w.root.classList.remove("turned", "asks");
     w.front.inert = false;
     back.inert = true;
@@ -86,6 +90,7 @@ export function form(w, { title, fields, note, save }) {
     if (opener?.isConnected) opener.focus({ preventScroll: true });
     else w.front.querySelector("button")?.focus({ preventScroll: true });
   };
+  w.closeForm = close;
   const input = (name) => back.querySelector(`[name=${name}]`);
   const say = (why) => { back.querySelector("[role=status]").textContent = why; };
   const done = async () => {

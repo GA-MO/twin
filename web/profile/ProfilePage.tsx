@@ -8,7 +8,8 @@ import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Duo, Picker, shineOf } from "./Picker.tsx";
 import { Saved } from "./Saved.tsx";
 import { Self } from "./Self.tsx";
-import { brokenConnections, doWords, firstSkills, knowingOf, listed, readWords, rowProblem, trouble, usesText } from "./words.ts";
+import { doWords, readWords } from "../../lib/web/does.ts";
+import { brokenConnections, firstSkills, knowingOf, listed, rowProblem, trouble, usesText } from "./words.ts";
 
 type Act = "on" | "retry";
 type Said = (why: string | null) => void;

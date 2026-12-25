@@ -1,4 +1,4 @@
-import { ask, did, fill, from, html, page, part, press, run, whyIn } from "../kit.js";
+import { ask, did, fill, from, html, page, part, press, run, whyIn } from "../_twin/kit.js";
 
 export const title = "Work";
 export const size = "l";

@@ -95,7 +95,7 @@ description: สรุปความคืบหน้าประจำสั�
 
 | อะไร | อยู่ที่ |
 |---|---|
-| หน้าที่มีแท็บของตัวเอง | `profile/pages/<ชื่อ>/page.ts` กับ `index.html` |
+| หน้าที่มีแท็บของตัวเอง | `profile/pages/<ชื่อ>/page.ts` กับ `layout.js` และ `widgets/` หรือกับ `index.html` ของตัวเอง |
 | ตัวละคร | `profile/looks/<ชื่อ>/` |
 | ปุ่มที่เปิด Claude พร้อมข้อความ | `profile/buttons.json` |
 | สีของหน้าเว็บทั้งหมด | `profile/theme.json` |
@@ -136,7 +136,7 @@ export default definePage({
 
 ![ด้านหลังของ 9 widget แต่ละใบบอกข้อมูลที่อ่าน แหล่งที่ดู เหตุการณ์ที่ฟัง ค่าที่เก็บ และคำสั่งที่ขอ](/web/own-page-dev-behind.webp)
 
-ตัวหน้าอยู่ที่ [`examples/dev`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/examples/dev) และมี `examples/home` อยู่ข้างกัน หน้าที่ประกอบจาก widget มีไฟล์ของแต่ละ widget ใน `widgets/` ลำดับอยู่ใน `layout.js` และตารางที่ใช้ร่วมกันมาจาก [`starter`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/starter) คำสั่ง `bun twin.ts page draft <ชื่อ>` ทำสำเนาของหน้าไว้ลองแก้ และ `bun twin.ts page keep <ชื่อ>` เอามาใช้จริง
+ตัวหน้าอยู่ที่ [`examples/dev`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/examples/dev) และมี `examples/home` อยู่ข้างกัน หน้าที่ประกอบจาก widget มีไฟล์ของแต่ละ widget ใน `widgets/` ลำดับอยู่ใน `layout.js` และไม่มี `index.html` เพราะตารางที่ใช้ร่วมกันอยู่ใน twin ที่ [`web/widgets`](https://github.com/GA-MO/twin/tree/main/web/widgets) คำสั่ง `bun twin.ts page draft <ชื่อ>` ทำสำเนาของหน้าไว้ลองแก้ และ `bun twin.ts page keep <ชื่อ>` เอามาใช้จริง
 
 - **Reads** คือข้อมูลของ twin เอง มาจาก `uses`
 - **Looks** คือแหล่งข้อมูลของหน้า `run` คือโค้ด ส่วน `ask` คือให้ Claude ค้น

@@ -1,0 +1,90 @@
+import { expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { sandbox, type Sandbox } from "./harness.ts";
+
+const { moved, ordered } = await import(join(import.meta.dir, "../web/widgets/order.js"));
+
+const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
+export const title = "Roll";
+export const size = "m";
+export const keeps = ["roll"];
+export const draw = (w, { jobs, sources: { rate } }) => from(w, rate, [jobs], (now) => {
+  fill(w.front, html\`<p>\${now.price} \${jobs.length}</p><button>go</button>\`);
+  press(w, "button", () => run(w, "open", { page: "live" }));
+});
+`;
+const PAGE = `import { definePage } from "../../../lib/page.ts";
+export default definePage({ title: "Desk", uses: ["jobs", "notes"], can: ["open"], sources: { rate: { everyMinutes: 60, run: async () => ({ price: 1 }) } } });
+`;
+
+async function desk(work: (s: Sandbox, page: (...args: string[]) => { code: number; out: string; err: string }) => void | Promise<void>) {
+  const s = sandbox("twin-mod-pick-");
+  const run = (...args: string[]) => s.twin(args, "", { TWIN_LANG: "en" });
+  try {
+    expect(run("setup", "nova", "--no-schedule", "--no-doctor", "--no-sync").code).toBe(0);
+    s.git(s.repo, "init", "-q");
+    expect(run("page", "draft", "desk").code).toBe(0);
+    const at = "profile/pages/draft-desk";
+    s.write(`${at}/widgets/roll.js`, ROLL);
+    s.write(`${at}/widgets/roll.css`, "");
+    s.write(`${at}/page.ts`, PAGE);
+    s.write(`${at}/layout.js`, `export const layout = ["roll"];\nexport const options = {};\n`);
+    const kept = run("page", "keep", "desk");
+    expect(kept.err).toBe("");
+    await work(s, (...args) => run("page", ...args));
+  } finally {
+    s.remove();
+  }
+}
+
+test("a list of widgets that cannot be read is never used, and says why", () =>
+  desk((s, page) => {
+    expect(page("draft", "desk").code).toBe(0);
+    const layout = (says: string, top = "") => s.write("profile/pages/draft-desk/layout.js", `${top}export const layout = ["roll", "new"];\nexport const options = { a: { widget: "roll", says: ${JSON.stringify(says)} } };\n`);
+    layout("What to import today", "// import nothing\n");
+    expect(page("keep", "desk", "b").err).toContain("it has: a");
+    layout("x".repeat(300));
+    expect(page("keep", "desk", "a").err).toContain("options.a");
+    s.write("profile/pages/draft-desk/layout.js", `export const layout = ["roll"];\nexport const options = { a: { layout: ["new", "roll"], says: "x" } };\n`);
+    expect(page("keep", "desk", "a").err).toContain("name the widget itself");
+    s.write("profile/pages/draft-desk/layout.js", `export const layout = ["roll", "ghost"];\nexport const options = {};\n`);
+    expect(page("keep", "desk").err).toContain("ghost");
+    layout("ok", `import { x } from "./other.js";\n`);
+    expect(page("keep", "desk", "a").err).toContain("it may import nothing");
+  }), 60_000);
+
+test("a drawing is picked, cannot be used until it works, and is noted as the owner's taste", () =>
+  desk((s, page) => {
+    const at = "profile/pages/draft-desk";
+    expect(page("draft", "desk").code).toBe(0);
+    for (const id of ["big", "small"]) {
+      s.write(`${at}/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const isDrawing = true;\nexport const draw = (w) => fill(w.front, html\`<p>33.91</p>\`);\n`);
+      s.write(`${at}/widgets/${id}.css`, "");
+    }
+    s.write(`${at}/layout.js`, `export const layout = ["new", "roll"];\nexport const options = { a: { widget: "big", says: "One number" }, b: { widget: "small", says: "Two" } };\n`);
+    expect(page("keep", "desk", "a").err).toContain("big is only a drawing");
+    expect(page("pick", "desk", "c").err).toContain("it has: a, b");
+    expect(page("pick", "desk", "A").out).toContain("make big work");
+    expect([existsSync(join(s.repo, at, "widgets/big.js")), existsSync(join(s.repo, at, "widgets/small.js"))]).toEqual([true, false]);
+    expect(readFileSync(join(s.repo, "profile/pages/taste.md"), "utf8")).toContain(`desk: picked "One number" · not "Two"`);
+    expect(page("keep", "desk").err).toContain("big is only a drawing");
+    s.write(`${at}/widgets/big.js`, readFileSync(join(s.repo, at, "widgets/big.js"), "utf8").replace("export const isDrawing = true;\n", ""));
+    expect(page("keep", "desk").err).toBe("");
+    expect(readFileSync(join(s.repo, "profile/pages/desk/layout.js"), "utf8")).toContain(`["big","roll"]`);
+  }), 60_000);
+
+test("an arranged page keeps the owner's order, takes in what is new, and gives way to a new layout", () => {
+  const saved = { base: ["a", "b", "c"], order: ["c", "a", "b"] };
+  expect(ordered(["a", "b", "c"], saved)).toEqual(["c", "a", "b"]);
+  expect(ordered(["a", "b", "c", "d"], saved)).toEqual(["c", "a", "b", "d"]);
+  expect(ordered(["a", "x", "b", "c"], saved)).toEqual(["c", "a", "x", "b"]);
+  expect(ordered(["x", "a", "b", "c"], saved)[0]).toBe("x");
+  expect(ordered(["a", "c"], saved)).toEqual(["c", "a"]);
+  expect(ordered(["b", "a", "c"], saved)).toEqual(["b", "a", "c"]);
+  for (const broken of [undefined, null, 1, "x", {}, { base: ["a"], order: 3 }, { base: [], order: [] }]) expect(ordered(["a", "b"], broken)).toEqual(["a", "b"]);
+  expect(ordered(["a", "b", "c"], { base: ["a", "b", "c"], order: ["c", "c", "gone"] })).toEqual(expect.arrayContaining(["a", "b", "c"]));
+  expect(ordered(["a", "b", "x"], saved)).toEqual(["x", "a", "b"]);
+  expect(moved(["a", "b", "c"], "a", 2)).toEqual(["b", "c", "a"]);
+  expect(moved(["a", "b", "c"], "c", 0)).toEqual(["c", "a", "b"]);
+});

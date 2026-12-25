@@ -1,4 +1,4 @@
-import { ask, fill, html, part, press, some } from "../kit.js";
+import { ask, fill, html, part, press, some } from "../_twin/kit.js";
 
 export const title = "Not pushed";
 export const size = "s";

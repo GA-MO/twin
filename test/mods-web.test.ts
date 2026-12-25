@@ -302,3 +302,143 @@ inChrome("taking a picture of a page never sends Claude to search, and leaves it
   expect(existsSync(join(f.repo, "state/brief/reader.news.json"))).toBe(false);
   rmSync(join(f.repo, "profile/pages/reader"), { recursive: true });
 }, 90_000);
+
+inChrome("a draft is picked, taken back and thrown away on the web page itself, never by the page inside it", async () => {
+  if (!existsSync(join(f.repo, ".git"))) f.git(f.repo, "init", "-q", "-b", "main");
+  const widget = (id: string, extra = "") => {
+    f.write(`profile/pages/draft-shelf/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n${extra}`);
+    f.write(`profile/pages/draft-shelf/widgets/${id}.css`, `.w-${id}{}\n`);
+  };
+  const layout = (text: string) => f.write("profile/pages/draft-shelf/layout.js", text);
+  const real = (file: string) => join(f.repo, "profile/pages/shelf", file);
+  const button = (words: string) => `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "${words}" && !b.disabled)`;
+  const ok = (...args: string[]) => {
+    const r = f.twin(args);
+    if (r.code) throw new Error(`${args.join(" ")}: ${r.err || r.out}`);
+  };
+  ok("page", "draft", "shelf");
+  widget("books");
+  layout(`export const layout = ["books"];\nexport const options = {};\n`);
+  ok("page", "keep", "shelf");
+  ok("page", "draft", "shelf");
+  for (const id of ["tea", "cake"]) widget(id);
+  layout(`export const layout = ["new", "books"];\nexport const options = { a: { widget: "tea", says: "A cup" }, b: { widget: "cake", says: "A slice" } };\n`);
+
+  await withTab(WIDE, async (tab) => {
+    const press = async (words: string) => {
+      expect(await tab.until(`!!${button(words)}`, false, 15_000)).toBe(true);
+      await tab.run(`${button(words)}.click()`);
+    };
+    const says = (words: string) => tab.until(`document.body.innerText.includes(${JSON.stringify(words)})`, false, 15_000);
+    const use = async (words: string) => {
+      await press(words);
+      await tab.until(`!!document.querySelector("dialog[open] .btn.main:not(:disabled)")`);
+      await tab.run(`document.querySelector("dialog[open] .btn.main").click()`);
+      expect(await says("It is on your page now.")).toBe(true);
+    };
+    await tab.go(`${web.url}/my/draft-shelf`);
+    expect(await says("Press A or B to see it on the page.")).toBe(true);
+    expect(await tab.runInside(`fetch("/api/mod/draft", { method: "POST" }).then(() => "reached", () => "refused")`)).toBe("refused");
+    await tab.go(`${web.url}/my/draft-shelf/b`);
+    await press("Use B");
+    expect(await says("It is added to the page. Everything else stays as it is.")).toBe(true);
+    expect(await says("A slice")).toBe(true);
+    await tab.run(`document.querySelector("dialog .btn:not(.main)").click()`);
+    await tab.until(`!document.querySelector("dialog")`);
+    expect(existsSync(real("widgets/cake.js"))).toBe(false);
+
+    await use("Use B");
+    expect(await tab.run("location.pathname")).toBe("/my/shelf");
+    expect(readFileSync(real("layout.js"), "utf8")).toContain(`["cake","books"]`);
+    expect([existsSync(real("widgets/cake.js")), existsSync(real("widgets/tea.js"))]).toEqual([true, false]);
+    expect(readFileSync(join(f.repo, "profile/pages/taste.md"), "utf8")).toContain("A slice");
+
+    await press("Undo");
+    expect(await says("The page is as it was before.")).toBe(true);
+    expect(existsSync(join(f.repo, "profile/pages/draft-shelf/widgets/tea.js"))).toBe(true);
+    ok("machines");
+    await tab.go(`${web.url}/my/draft-shelf/b`);
+    await use("Use B");
+    await press("Undo");
+    expect(await says("The page is as it was before.")).toBe(true);
+    expect(existsSync(join(f.repo, "profile/pages/draft-shelf/widgets/tea.js"))).toBe(true);
+    expect(readFileSync(real("layout.js"), "utf8")).toContain(`["books"]`);
+    expect(existsSync(real("widgets/cake.js"))).toBe(false);
+    expect(readFileSync(join(f.repo, "profile/pages/taste.md"), "utf8")).not.toContain("A slice");
+
+    await tab.go(`${web.url}/my/draft-shelf/a`);
+    f.write("profile/pages/shelf/page.css", "body{color:red}");
+    await press("Use A");
+    expect(await says("Your page was changed after this draft was made, so nothing was replaced.")).toBe(true);
+    expect(existsSync(real("widgets/tea.js"))).toBe(false);
+    await press("Throw away");
+    await press("Throw it away");
+    expect(await says("The draft is gone.")).toBe(true);
+    expect(existsSync(join(f.repo, "profile/pages/draft-shelf"))).toBe(false);
+    expect(readFileSync(real("page.css"), "utf8")).toBe("body{color:red}");
+  });
+}, 120_000);
+
+inChrome("a page with many widgets keeps them large enough to read, and scrolls", async () => {
+  const ids = Array.from({ length: 24 }, (_, i) => `w${i}`);
+  page("many", `{ title: "Many" }`);
+  rmSync(join(f.repo, "profile/pages/many/index.html"));
+  f.write("profile/pages/many/layout.js", `export const layout = ${JSON.stringify(ids)};\nexport const options = {};\n`);
+  for (const id of ids) {
+    f.write(`profile/pages/many/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "m";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  }
+  await withTab(WIDE, async (tab) => {
+    for (const width of [375, 768, 1100, 1280, 1920]) {
+      await tab.resize({ width, height: 800 });
+      await tab.go(`${web.url}/my/many`);
+      expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 24`, true, 15_000)).toBe(true);
+      const [wide, below, beside] = z.array(z.number()).parse(await tab.runInside(`(() => { const d = document.documentElement; return [document.querySelector(".turn").getBoundingClientRect().width, d.scrollHeight - innerHeight, d.scrollWidth - innerWidth]; })()`));
+      expect([width, (wide ?? 0) >= 340, (below ?? 0) > 400, beside]).toEqual([width, true, true, 0]);
+    }
+  });
+}, 90_000);
+
+const Asked = z.object({ kind: z.literal("ask"), ask: z.object({ body: z.string(), then: z.looseObject({ agreed: z.object({ files: z.array(z.string()), seen: z.string() }) }) }) });
+const Did = z.object({ kind: z.literal("done"), outcome: z.looseObject({ state: z.string(), why: z.string().optional() }), undo: z.object({ id: z.string(), action: z.string() }).nullable() });
+const press = (path: string, body: unknown) => fetch(`${web.url}/api/mod/${path}`, { method: "POST", headers: { origin: web.url, "content-type": "application/json", "x-twin-act": "1" }, body: JSON.stringify(body) }).then((r) => r.json());
+
+test("the window over a draft names every power the draft gains, and a draft changed after it is not used", async () => {
+  if (!existsSync(join(f.repo, ".git"))) f.git(f.repo, "init", "-q", "-b", "main");
+  const definition = (inside: string) => `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Powers", ${inside} });\n`;
+  const write = (file: string, text: string) => f.write(`profile/pages/draft-powers/${file}`, text);
+  const command = (...args: string[]) => {
+    const r = f.twin(args);
+    if (r.code) throw new Error(`${args.join(" ")}: ${r.err || r.out}`);
+  };
+  const window = async () => Asked.parse(await press("draft", { page: "draft-powers", letter: null, agreed: null })).ask;
+  const use = async (agreed: unknown) => Did.parse(await press("draft", { page: "draft-powers", letter: null, agreed }));
+  const page = (file: string) => join(f.repo, "profile/pages/powers", file);
+
+  command("page", "draft", "powers");
+  write("widgets/tea.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "Tea";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>tea</p>\`);\n`);
+  write("layout.js", `export const layout = ["tea"];\nexport const options = {};\n`);
+  write("page.ts", definition(`uses: ["about"], sources: { news: { everyMinutes: 60, run: async () => 1 } }, actions: { wipe: { label: "Wipe", confirm: true, run: () => 1 } }`));
+  const first = await use((await window()).then.agreed);
+  expect([first.outcome.state, first.undo?.action]).toEqual(["done", "first-draft"]);
+  expect(await press("undo", { id: first.undo?.id })).toEqual({ state: "done" });
+  expect([existsSync(page("page.ts")), existsSync(join(f.repo, "profile/pages/draft-powers/widgets/tea.js"))]).toEqual([false, true]);
+  await use((await window()).then.agreed);
+
+  command("page", "draft", "powers");
+  expect((await window()).body).toBe("Everything else stays as it is.");
+  write("page.ts", definition(`uses: ["about", "notes"], can: ["link.open"], on: { "day.started": () => {} }, sources: { news: { ask: "what is new", shape: z.object({ items: z.array(z.object({ title: z.string(), url: z.url(), date: z.iso.date() })) }) } }, actions: { wipe: { label: "Wipe", run: () => 1 } }`).replace("export", `import { z } from "zod";\nexport`));
+  const { body, then } = await window();
+  for (const said of ["may now read notes and ask you to open a link", "Claude will search the internet", "does something by itself", "“Wipe” no longer asks you first", "The code that gets the page its data changes too"]) expect(body).toContain(said);
+  write("widgets/tea.css", "/* later */");
+  expect((await use(then.agreed)).outcome).toEqual({ state: "failed", why: "The draft changed since you looked. Look at it again." });
+
+  write("store/cups.json", "5");
+  const used = await use((await window()).then.agreed);
+  expect([used.outcome.state, readFileSync(page("store/cups.json"), "utf8")]).toEqual(["done", "5"]);
+  expect(await press("undo", { id: used.undo?.id })).toEqual({ state: "done" });
+  expect(existsSync(page("store/cups.json"))).toBe(false);
+
+  write("index.html", "<!doctype html><h1>all new</h1>");
+  expect((await window()).body).toStartWith("The whole page is replaced by a new one.");
+  expect(f.twin(["page", "keep", "powers"]).err).toContain("index.html");
+}, 120_000);

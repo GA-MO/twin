@@ -1,4 +1,4 @@
-import { count, fill, form, from, html, keep, press, signed } from "../kit.js";
+import { count, fill, form, from, html, keep, press, signed } from "../_twin/kit.js";
 
 export const title = "Gold";
 export const size = "m";

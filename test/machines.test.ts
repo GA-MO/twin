@@ -474,3 +474,22 @@ test("what a page remembers reaches the other computer, and different keys chang
     for (const s of [x, y]) expect([read(s, "profile/pages/water/store/cups.json"), read(s, "profile/pages/water/store/tea.json")]).toEqual(["5", "7"]);
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
   }), 120_000);
+
+test("widgets arranged on two computers keep the newest order, and what was picked on each is kept", () =>
+  pair((x, y) => {
+    const order = "profile/pages/home/store/order.json", taste = "profile/pages/taste.md";
+    const saved = (ids: string[], at: number) => JSON.stringify({ base: ["a", "b", "c"], order: ids, at });
+    x.write(order, saved(["a", "b", "c"], 1));
+    x.write(taste, "# Taste\n\n- one\n");
+    settles(x, y);
+    x.write(order, saved(["c", "a", "b"], 3));
+    y.write(order, saved(["b", "a", "c"], 2));
+    x.write(taste, "# Taste\n\n- one\n- from x\n");
+    y.write(taste, "# Taste\n\n- one\n- from y\n");
+    settles(x, y);
+    for (const s of [x, y]) {
+      expect(JSON.parse(read(s, order)).order).toEqual(["c", "a", "b"]);
+      expect(read(s, taste).split("\n").filter((l) => l.startsWith("- ")).sort()).toEqual(["- from x", "- from y", "- one"]);
+    }
+    expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
+  }), 120_000);

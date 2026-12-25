@@ -1,4 +1,4 @@
-import { clock, dayOf, dayText, fill, html, part } from "../kit.js";
+import { clock, dayOf, dayText, fill, html, part } from "../_twin/kit.js";
 
 export const title = "Today";
 export const size = "s";

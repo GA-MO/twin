@@ -543,18 +543,24 @@ async function readHidden(label: string): Promise<string> {
 }
 
 async function pageCmd([what, name = "", ...rest]: string[]) {
-  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | keep <ชื่อ> [<ไฟล์>…] | drop <ชื่อ>]", "usage: page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | keep <name> [<file>…] | drop <name>]"));
+  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]", "usage: page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]"));
   if (what === "data" && !rest.length && isOpenName(name)) return console.log(JSON.stringify(await readOpen(name), null, 2));
-  if ((name && !PAGE_NAME.test(name)) || (["look", "resume", "draft", "keep", "drop"].includes(what ?? "") && !name)) throw usage;
-  if (what === "draft" || what === "keep" || what === "drop") {
-    const { draftOf, dropDraft, keepDraft, startDraft } = await import("./lib/mod-draft.ts");
+  if ((name && !PAGE_NAME.test(name)) || (["look", "resume", "draft", "pick", "keep", "drop"].includes(what ?? "") && !name)) throw usage;
+  if (what === "draft" || what === "pick" || what === "keep" || what === "drop") {
+    const { draftOf, dropDraft, keepDraft, pickOption, startDraft } = await import("./lib/mod-draft.ts");
     if (what === "draft" ? rest.length > 1 : what === "drop" && rest.length) throw usage;
     if (what === "drop") return void (await dropDraft(name));
+    if (what === "pick") {
+      if (rest.length !== 1 || !rest[0]) throw usage;
+      for (const line of await pickOption(name, rest[0].toLowerCase())) console.log(`- ${line}`);
+      return;
+    }
     if (what === "keep" && findChrome()) {
       const [wrong] = await (await import("./lib/mod-look.ts")).tryPages(draftOf(name));
       if (wrong) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${wrong.why}`, `the draft does not work yet: ${wrong.why}`));
     }
-    for (const line of what === "draft" ? await startDraft(name, rest[0]) : await keepDraft(name, rest)) console.log(`- ${line}`);
+    const letter = rest[0] !== undefined && /^[a-z]$/i.test(rest[0]) ? rest[0].toLowerCase() : null;
+    for (const line of what === "draft" ? await startDraft(name, rest[0]) : (await keepDraft(name, letter, letter ? rest.slice(1) : rest)).lines) console.log(`- ${line}`);
     return;
   }
   if (rest.length && (what !== "look" || rest.some((r) => !/^[\w-]+$/.test(r)))) throw usage;
@@ -583,7 +589,7 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
 async function modCmd([what, name = "", ...rest]: string[]) {
   const usage = new Error(tr('ใช้: mod log [<ชื่อ>] · mod save <ชื่อ> "<กำลังจะแก้อะไร>" · mod restore <ชื่อ> <รุ่น> [--memory]', 'usage: mod log [<name>] · mod save <name> "<what you are about to change>" · mod restore <name> <version> [--memory]'));
   if (what === "log" && !rest.length) return console.log(name ? await modLog(name) : (await modNames()).join("\n") || tr("ยังไม่มีรุ่นที่เก็บไว้", "no version kept yet"));
-  if (what === "save" && name && rest.join(" ").trim()) return console.log(await modSave(name, rest.join(" ")));
+  if (what === "save" && name && rest.join(" ").trim()) return console.log((await modSave(name, rest.join(" "))).line);
   const [version, flag, ...more] = rest;
   if (what !== "restore" || !version || more.length || (flag !== undefined && flag !== "--memory")) throw usage;
   const back = await modRestore(name, version, flag !== undefined);
@@ -909,7 +915,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: web,
   },
   page: {
-    help: tr("page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | keep <ชื่อ> [<ไฟล์>…] | drop <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ, draft ทำสำเนาไว้ลองแก้ (หรือเริ่มหน้าใหม่จากโครงหรือตัวอย่าง), keep เอาร่างมาใช้แทนหน้าจริง โดยหยุดถ้าของเดิมจะเปลี่ยนหรือหาย, drop ทิ้งร่าง", "page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | keep <name> [<file>…] | drop <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on, draft makes a copy to try a change on (or a new page from the starter or an example), keep uses the draft and stops when something the page had would change or go, drop deletes the draft"),
+    help: tr("page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ, draft ทำสำเนาไว้ลองแก้ (หรือเริ่มหน้าใหม่จากโครงหรือตัวอย่าง), pick เลือกแบบหนึ่งในร่างแล้วทิ้งแบบอื่น, keep เอาร่างมาใช้แทนหน้าจริง (ใส่ตัวอักษรของแบบที่เลือก) โดยหยุดถ้าของเดิมจะเปลี่ยนหรือหาย, drop ทิ้งร่าง", "page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on, draft makes a copy to try a change on (or a new page from the starter or an example), pick settles on one option of the draft, keep uses the draft (with the letter of the option picked) and stops when something the page had would change or go, drop deletes the draft"),
     run: pageCmd,
   },
   look: {

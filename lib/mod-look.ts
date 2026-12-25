@@ -46,12 +46,13 @@ export async function lookAtPage(name: string, places: string[] = []): Promise<s
   const stopped = paused.find((p) => p.name === name);
   if (stopped) throw new Error(`${stopped.title}: ${stopped.why}`);
   if (!pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name}`, `there is no page ${name}`));
+  const hasDrawings = (pages.find((p) => p.name === name)?.manifest.widgets?.drawings.length ?? 0) > 0;
   mkdirSync(OUT, { recursive: true });
   const lines: string[] = [];
   for (const kind of places.length ? (["now"] as const) : (["now", "empty"] as const))
     await withPages(kind, (url) =>
       withTab({ width: 1280, height: HEIGHT }, async (tab) => {
-        for (const place of places.length ? places : [""]) for (const width of WIDTHS) {
+        for (const place of places.length ? places : [""]) for (const width of hasDrawings ? [1280] : WIDTHS) {
           await tab.resize({ width, height: HEIGHT });
           const wrong = await open(tab, url, place ? `${name}/${place}` : name);
           const file = join(OUT, `${[name, place || kind, width].join("-")}.png`);

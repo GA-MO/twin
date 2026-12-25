@@ -1,4 +1,4 @@
-import { ask, dayOf, daysSince, did, fill, from, html, list, part, press, some, whyIn } from "../kit.js";
+import { ask, dayOf, daysSince, did, fill, from, html, list, part, press, some, whyIn } from "../_twin/kit.js";
 
 export const title = "Standup";
 export const size = "m";
