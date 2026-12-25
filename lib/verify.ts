@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { askId, designRefs, namesDesign, type Ask } from "./briefs.ts";
 import type { Lang } from "./lang.ts";
+import { claudeBin } from "./os.ts";
 
 export const VERIFY_FILE = "verify.json";
 export const VERIFY_PENDING = "verify.pending";
@@ -86,7 +87,7 @@ export function verifyPrompt(input: VerifyInput): string {
 }
 
 export const verifierArgs = (dirs: string[]) => [
-  "claude", "-p", "--model", VERIFY_MODEL, "--output-format", "json", "--json-schema", JSON.stringify(verdictSchema),
+  claudeBin(), "-p", "--model", VERIFY_MODEL, "--output-format", "json", "--json-schema", JSON.stringify(verdictSchema),
   "--restricted", "--strict-mcp-config", "--tools", "Read,Glob,Grep", "--permission-mode", "dontAsk", "--no-session-persistence",
   ...dirs.flatMap((d) => ["--add-dir", d]),
 ];

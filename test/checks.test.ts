@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { parseAsks } from "../lib/briefs.ts";
 import { sandbox, STUB_LEDGER, type Sandbox } from "./harness.ts";
 
@@ -230,7 +230,8 @@ test("after a turn whose ledger is complete, a fresh read-only verifier judges e
   expect(existsSync(join(r.dir, "turn-1/verify.pending"))).toBe(false);
   expect(existsSync(join(r.dir, "turn-1/verify-input/diff.txt"))).toBe(true);
   const argv: string[] = JSON.parse(readFileSync(join(r.dir, "turn-1/verify-command.json"), "utf8"));
-  expect(argv.slice(0, 2)).toEqual(["claude", "-p"]);
+  expect(basename(argv[0]!)).toBe("claude");
+  expect(argv[1]).toBe("-p");
   expect(argv[argv.indexOf("--tools") + 1]).toBe("Read,Glob,Grep");
   expect(argv[argv.indexOf("--add-dir") + 1]).toEndWith(join(r.id, "turn-1/verify-input"));
   const shown = s.twin(["runs", r.id]).out;

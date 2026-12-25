@@ -6,6 +6,7 @@ import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
 import { tr } from "../lib/lang.ts";
 import { MODE_MAX_CHARS, cueOf, quotes, renderMode, tailLine } from "../lib/mode.ts";
+import { claudeBin } from "../lib/os.ts";
 import { ROOT } from "../lib/profile.ts";
 
 const ClaudeOut = z.object({ is_error: z.boolean().optional(), result: z.string().optional() });
@@ -40,7 +41,7 @@ export default defineCollector({
   async run({ profile, now }) {
     const text = renderMode();
     if (!text) return { kind: "off", why: tr("ยังไม่มี mode", "there is no mode yet") };
-    const claude = Bun.which("claude") ?? "claude";
+    const claude = claudeBin();
     const want = tailLine(text);
     const cue = cueOf(want);
     const version = (await $`${claude} --version`.quiet().nothrow()).stdout.toString().trim();

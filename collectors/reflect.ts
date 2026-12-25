@@ -10,6 +10,7 @@ import { type Change, isLesson, keptIn, LESSONS_FILE, LessonName, type Lessons, 
 import { tr } from "../lib/lang.ts";
 import { clip, isFromChat, type Miss, MISS_DAYS, MISSES_FILE, ownerWords, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
 import { bodyOf, NOTES_DIR, readNotes } from "../lib/notes.ts";
+import { claudeBin } from "../lib/os.ts";
 import { ROOT } from "../lib/profile.ts";
 import { type ImproveCommit, improveCommits } from "../lib/rounds.ts";
 import { redact } from "../lib/transcript.ts";
@@ -110,7 +111,7 @@ async function askClaude<T>(schema: z.ZodType<T>, text: string, withinMs?: numbe
   const { $schema: _, ...json } = z.toJSONSchema(schema);
   const cwd = join(tmpdir(), "twin-reflect");
   mkdirSync(cwd, { recursive: true });
-  const claude = Bun.which("claude") ?? "claude";
+  const claude = claudeBin();
   const args = ["-p", "--safe-mode", "--no-session-persistence", "--tools", "", "--model", MODEL, "--output-format", "json", "--json-schema", JSON.stringify(json)];
   const run = Bun.spawn([claude, ...args], { cwd, stdin: new Blob([text]), stdout: "pipe", stderr: "pipe", ...(withinMs ? { timeout: withinMs } : {}) });
   const [said, wrong, code] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
