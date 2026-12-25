@@ -3,6 +3,7 @@ const DOES: Partial<Record<string, string>> = { open: "open other pages", toast:
 export const doWords = (action: string) => DOES[action] ?? `run “${action}”`;
 
 export const [OWN_SOURCES, ASKS_CLAUDE] = ["own sources", "asks Claude"];
-const READS: Partial<Record<string, string>> = { [OWN_SOURCES]: "sources of its own", [ASKS_CLAUDE]: "what Claude finds on the internet for it", todo: "what is pending", about: "who your twin is", days: "what you did each day", repeats: "work ordered again and again", inbox: "ideas from your phone", update: "new versions", growth: "how your twin grows", decisions: "what it decided", packages: "package warnings", disk: "disk space" };
+const READS: Partial<Record<string, string>> = { [ASKS_CLAUDE]: "what Claude finds on the internet for it", todo: "what is pending", about: "who your twin is", days: "what you did each day", repeats: "work ordered again and again", inbox: "ideas from your phone", update: "new versions", growth: "how your twin grows", decisions: "what it decided", packages: "package warnings", disk: "disk space" };
 
-export const readWords = (name: string) => READS[name] ?? name.replace(/^collector:/, "");
+const plainName = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+export const readWords = (name: string) => READS[name] ?? (name.startsWith(OWN_SOURCES) ? `what it looks up itself (${name.slice(OWN_SOURCES.length + 1).split(",").map(plainName).join(", ")})` : name.replace(/^collector:/, ""));

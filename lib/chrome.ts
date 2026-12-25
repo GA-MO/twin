@@ -45,6 +45,7 @@ const Message = z.object({ id: z.number().optional(), method: z.string().optiona
 const Evaluated = z.object({ result: z.object({ value: z.unknown().optional() }), exceptionDetails: z.object({ text: z.string(), exception: z.object({ description: z.string().optional() }).optional() }).optional() });
 const Attached = z.object({ sessionId: z.string(), targetInfo: z.object({ type: z.string() }) });
 const DRAG_STEPS = 12;
+const REST_MS = 400;
 export type Size = { width: number; height: number };
 
 export type Tab = {
@@ -54,7 +55,7 @@ export type Tab = {
   runInside(code: string): Promise<unknown>;
   until(code: string, isInside?: boolean, limitMs?: number): Promise<boolean>;
   press(x: number, y: number): Promise<void>;
-  drag(from: readonly [number, number], to: readonly [number, number]): Promise<void>;
+  drag(from: readonly [number, number], ...rests: (readonly [number, number])[]): Promise<void>;
   picture(file: string): Promise<void>;
 };
 
@@ -125,11 +126,16 @@ export async function withTab<T>(size: Size, work: (tab: Tab) => Promise<T>): Pr
         for (const end = Date.now() + limitMs; Date.now() < end; await Bun.sleep(100)) if (await (isInside ? tab.runInside(code) : tab.run(code)).catch(() => false)) return true;
         return false;
       },
-      async drag(from, to) {
+      async drag(from, ...rests) {
         const mouse = (type: string, [x, y]: readonly [number, number], buttons: number) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 });
         await mouse("mousePressed", from, 1);
-        for (let i = 1; i <= DRAG_STEPS; i++) await mouse("mouseMoved", [from[0] + ((to[0] - from[0]) * i) / DRAG_STEPS, from[1] + ((to[1] - from[1]) * i) / DRAG_STEPS], 1);
-        await mouse("mouseReleased", to, 0);
+        let at = from;
+        for (const [leg, to] of rests.entries()) {
+          if (leg) await Bun.sleep(REST_MS);
+          for (let i = 1; i <= DRAG_STEPS; i++) await mouse("mouseMoved", [at[0] + ((to[0] - at[0]) * i) / DRAG_STEPS, at[1] + ((to[1] - at[1]) * i) / DRAG_STEPS], 1);
+          at = to;
+        }
+        await mouse("mouseReleased", at, 0);
       },
       async press(x, y) {
         for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", clickCount: 1 });

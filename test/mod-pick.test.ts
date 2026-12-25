@@ -63,6 +63,10 @@ test("what only a widget off the page shows is not looked up until it is back, u
     order(["roll"]);
     sync("desk.rate");
     expect(existsSync(file)).toBe(true);
+    rmSync(file);
+    s.write("profile/pages/desk/page.ts", PAGE.replace("sources:", 'on: { "collector.ok": () => {} }, sources:'));
+    sync();
+    expect(existsSync(file)).toBe(true);
   }), 60_000);
 
 test("a list of widgets that cannot be read is never used, and says why", () =>

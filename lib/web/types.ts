@@ -29,7 +29,7 @@ export type DoResult = { kind: "done"; outcome: Outcome; undo: { id: string; act
 
 export type DoBody = { page: string; action: string; input: unknown; isPressed: boolean; isConfirmed: boolean };
 
-export type ModTab = { name: string; title: string; hasWidgets: boolean; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null };
+export type ModTab = { name: string; title: string; hasWidgets: boolean; acts: boolean; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null };
 
 
 export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string } | ({ kind: "store" } & Kept);

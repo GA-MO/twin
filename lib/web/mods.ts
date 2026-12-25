@@ -23,15 +23,15 @@ const EVENTS_MS = 2_000;
 const EARLY_MS = 500;
 const isLive = READ_ROOT === null;
 
-const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...(m.sources.some((s) => !s.isAsk) ? [OWN_SOURCES] : []), ...(m.sources.some((s) => s.isAsk) ? [ASKS_CLAUDE] : [])] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
+const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...(m.sources.some((s) => !s.isAsk) ? [`${OWN_SOURCES}:${m.sources.flatMap((s) => (s.isAsk ? [] : [s.name])).join()}`] : []), ...(m.sources.some((s) => s.isAsk) ? [ASKS_CLAUDE] : [])] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
 
 export function modTabs(hasDrafts = false): ModTab[] {
   const { pages, paused } = readPages();
   const { order } = readTabs();
   const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
   const all = [
-    ...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, hasWidgets: manifest.widgets !== null, stamp: sign, ...asksFor(manifest), paused: null })),
-    ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title, hasWidgets: manifest?.widgets != null, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } })),
+    ...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, hasWidgets: manifest.widgets !== null, acts: manifest.on.length > 0, stamp: sign, ...asksFor(manifest), paused: null })),
+    ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title, hasWidgets: manifest?.widgets != null, acts: false, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } })),
   ];
   return all.filter((t) => hasDrafts || !isDraft(t.name)).sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
 }

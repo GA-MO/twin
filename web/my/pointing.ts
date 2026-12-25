@@ -1,27 +1,27 @@
-import type { FromFrame } from "../../lib/web/frame-talk.ts";
+import type { FromFrame, Picked } from "../../lib/web/frame-talk.ts";
 
 const SWALLOWED = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend", "submit", "keydown", "keyup", "keypress"] as const;
 const KEEPS_SCROLLING = new Set<string>(["touchstart", "touchend"]);
 const STILL_PX = 10;
-const UP = 4;
-const CLASSES = 2;
-const SHORT = /^[\w-]{1,40}$/;
+const LOOKED_AT = 1_000;
+const CARD = ".w,.tw-turn,.tw-box,.in";
+const KINDS = [["svg,img,canvas,video", "picture"], ["button,[role=button]", "button"], ["a", "link"], ["input,textarea,select", "field"]] as const;
 
-const partOf = (el: Element): string => {
-  const same = [...(el.parentElement?.children ?? [])].filter((e) => e.localName === el.localName);
-  const name = SHORT.test(el.id) ? `#${el.id}` : [...el.classList].filter((c) => SHORT.test(c)).slice(0, CLASSES).map((c) => `.${c}`).join("");
-  return `${el.localName}${name}${same.length > 1 ? `:nth-of-type(${same.indexOf(el) + 1})` : ""}`;
-};
+const wordsOf = (el: Element): string => ((el instanceof HTMLElement && el.innerText.trim()) || el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || el.textContent?.trim() || "").slice(0, 1_000);
+const kindOf = (el: Element): Picked["kind"] => KINDS.find(([pick]) => el.matches(pick))?.[1] ?? "part";
 
-function placeOf(el: Element): string {
-  const parts: string[] = [];
-  const widget = el.closest(".w");
-  for (let at: Element | null = el; at && at !== widget && at !== document.body && at !== document.documentElement && parts.length < UP; at = at.parentElement) parts.unshift(partOf(at));
-  const name = [...(widget?.classList ?? [])].find((c) => c.startsWith("w-") && SHORT.test(c));
-  return [...(widget ? [name ? `${widget.localName}.${name}` : partOf(widget)] : []), ...parts].join(" > ");
+function pickedOf(at: Element): Picked {
+  const el = at.closest("svg") ?? at, widget = el.closest(".w"), scope = widget ?? document.body;
+  const name = [...(widget?.classList ?? [])].find((c) => c.startsWith("w-"))?.slice(2) ?? "", title = widget?.getAttribute("aria-label") ?? "";
+  const isTitleShared = [...document.querySelectorAll(".w")].filter((w) => w.getAttribute("aria-label") === title).length > 1;
+  const whole: Picked = { kind: "all", words: "", near: "", nth: 1, of: 1, widget: name, title: isTitleShared ? "" : title };
+  if (el === scope || el === document.documentElement || (widget && el.matches(CARD))) return whole;
+  const words = wordsOf(el), kind = words ? "words" : kindOf(el);
+  const alike = [...scope.querySelectorAll(words ? el.localName : "*")].slice(0, LOOKED_AT).filter((e) => (words ? wordsOf(e) === words : !wordsOf(e) && kindOf(e) === kind));
+  let near = "";
+  for (let up = el.parentElement; up && up !== scope && !words && !near; up = up.parentElement) near = wordsOf(up);
+  return { ...whole, kind, words, near, nth: Math.max(1, alike.indexOf(el) + 1), of: Math.max(1, alike.length) };
 }
-
-const wordsOf = (el: Element): string => (el instanceof HTMLElement && el.innerText.trim()) || el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || el.textContent?.trim() || "";
 
 export function createPointing(post: (message: FromFrame) => void): (isOn: boolean) => void {
   const box = document.createElement("twin-point");
@@ -50,10 +50,7 @@ export function createPointing(post: (message: FromFrame) => void): (isOn: boole
     },
     true,
   );
-  const pick = (el: Element) => {
-    const place = placeOf(el);
-    post({ twin: "picked", words: place ? wordsOf(el).slice(0, 1_000) : "", place });
-  };
+  const pick = (el: Element) => post({ twin: "picked", ...pickedOf(el) });
   const act = (e: Event) => {
     if (e instanceof KeyboardEvent && e.type === "keydown") {
       const el = document.activeElement;

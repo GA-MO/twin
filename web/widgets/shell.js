@@ -124,7 +124,7 @@ function entitle({ root, bar }, heading) {
 }
 function mount() {
   const groups = groupsOf(shown), headed = groups.filter((g) => g.heading !== null);
-  for (const [heading, { root }] of sections) if (!headed.length || !groups.some((g) => g.heading === heading)) root.remove();
+  for (const [heading, { root, cells }] of sections) if (!cells.style.minHeight && (!headed.length || !groups.some((g) => g.heading === heading))) root.remove();
   const rootsOf = (ids) => ids.map((id) => widgets.get(id).root);
   grid.classList.toggle("grouped", headed.length > 0);
   if (!headed.length) return grid.append(...rootsOf(shown));
@@ -193,8 +193,12 @@ const arrange = createArranging({
     mount();
   },
 });
-let isArranging = false, cancel = null, finish = null;
-document.addEventListener("keydown", (e) => e.key === "Escape" && !e.isComposing && isArranging && cancel());
+let isArranging = false, acts = false, cancel = null, finish = null, hasMoved = null;
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.isComposing || !isArranging) return;
+  if (hasMoved()) dock.say("Press Cancel to put everything back, or Done to keep it.");
+  else cancel();
+});
 const nameOf = (id) => widgets.get(id).title || id;
 
 function drawOff(dropped, isPulling = false) {
@@ -210,7 +214,7 @@ function takeOff(id, rect) {
   off = [...off, id];
   onThePage();
   drawOff(rect && { id, rect });
-  dock.say(`${nameOf(id)} is off the page.`);
+  dock.say(`${nameOf(id)} is off the page.${acts ? " What this page does by itself, like a warning, goes on." : ""}`);
   if (!rect) dock.el.querySelector(`[data-back="${id}"]`).focus({ preventScroll: true });
 }
 
@@ -308,11 +312,14 @@ function startArranging() {
     void stop({ ids: used(shown), whole: used(whole), off, renamed });
   };
   cancel = () => void stop(before);
+  const all = () => JSON.stringify([whole, off, renamed]), wasAll = all();
+  hasMoved = () => all() !== wasAll;
   grid.tabIndex = -1;
   grid.focus({ preventScroll: true });
 }
 for (const [pick, act] of [["group", () => addGroup()], ["undo", () => cancel()], ["done", () => finish()]]) dock.el.querySelector(`[data-${pick}]`).addEventListener("click", act);
-document.addEventListener("arrange", ({ detail: { isOn } }) => {
+document.addEventListener("arrange", ({ detail: { isOn, acts: does } }) => {
+  acts = does === true;
   if (isOn === isArranging || !page.data) return;
   if (isOn) startArranging();
   else finish();

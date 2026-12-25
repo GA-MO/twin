@@ -1,6 +1,6 @@
 import { fill, html } from "./kit.js";
 
-const SAID_MS = 3_600, FAILED_MS = 12_000, PULL_PX = 6, DROP_MS = 300;
+const SAID_MS = 3_600, LETTER_MS = 75, FAILED_MS = 12_000, PULL_PX = 6, DROP_MS = 300;
 const isTouch = matchMedia("(hover:none)"), isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 const icon = (path) => html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 const GROUP = icon(html`<rect x="4" y="4" width="16" height="16" rx="4.500"/><path d="M12 8.500v7M8.500 12h7"/>`), CANCEL = icon(html`<path d="M7 7l10 10M17 7L7 17"/>`), DONE = icon(html`<path d="M5.500 12.500l4.500 4.500 8.500-10"/>`);
@@ -107,7 +107,7 @@ export function createDock({ widgetOf, pull, press }) {
       saying = setTimeout(() => {
         el.classList.remove("speaks");
         if (isAlone) el.remove();
-      }, isAlone ? FAILED_MS : SAID_MS);
+      }, isAlone ? FAILED_MS : Math.max(SAID_MS, words.length * LETTER_MS));
     },
   };
 }

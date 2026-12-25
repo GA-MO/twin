@@ -1,6 +1,6 @@
 import { groupsOf, headingOver, headingText, isHeading, moved, movedGroup } from "./order.js";
 
-const HOLD_MS = 180, STILL_PX = 8, STEP_PX = 14, SLIDE_MS = 260, EDGE_PX = 70, SCROLL_PX = 14, DWELL_MS = 260;
+const HOLD_MS = 180, STILL_PX = 8, STEP_PX = 14, SLIDE_MS = 260, EDGE_PX = 70, SCROLL_PX = 14, DWELL_MS = 260, CROSS_MS = 140;
 const KEYS = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 const REMOVES = ["Delete", "Backspace"];
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -24,16 +24,16 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
   const firstPlace = () => (isHeading(idsNow()[0]) ? 1 : 0);
   const scaleOf = (el) => el.getBoundingClientRect().width / el.offsetWidth;
 
-  function reorder(ids) {
+  function slide(act) {
     const before = new Map(idsNow().map((id) => [id, rectOf(id)]));
     for (const id of idsNow()) rootOf(id).getAnimations().forEach((a) => a.id === "slide" && a.cancel());
     if (held) held.el.style.translate = "";
     const focused = document.activeElement;
-    change(ids);
+    act();
     if (held && !held.el.hasPointerCapture(held.pointer)) capture(held.el, held.pointer);
     if (focused !== document.activeElement && grid.contains(focused)) focused.focus({ preventScroll: true });
     measure();
-    for (const id of ids) {
+    for (const id of idsNow()) {
       if (id === held?.id || isCalm.matches) continue;
       const el = rootOf(id), was = before.get(id), now = rectOf(id), scale = scaleOf(el);
       if (!was) {
@@ -45,6 +45,7 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     }
     if (held) follow();
   }
+  const reorder = (ids) => slide(() => change(ids));
 
   function follow() {
     const slot = slots.get(held.id);
@@ -57,15 +58,19 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     held.isOver = isOver;
     held.el.classList.toggle("leaving", isOver);
     dock.hole(held.id, isOver);
+    if (isOver && idsNow().join() !== held.was.join()) reorder(held.was);
   }
 
-  function seek() {
+  function seek(isDropped = false) {
     if (held.isOver) return;
-    const x = held.x + scrollX, y = held.y + scrollY;
-    if (Math.hypot(x - held.lastX, y - held.lastY) < STEP_PX) return;
+    const x = held.x + scrollX, y = held.y + scrollY, ids = idsNow(), own = headingOver(ids, held.id);
     const over = [...slots].find(([, s]) => x >= s.left && x <= s.left + s.width && y >= s.top && y <= s.top + s.height)?.[0];
-    if (!over || over === held.id || over === headingOver(idsNow(), held.id)) return;
-    const ids = idsNow(), at = ids.indexOf(over);
+    const group = !over ? own : isHeading(over) ? over : headingOver(ids, over);
+    if (group !== held.group) Object.assign(held, { group, groupAt: performance.now() });
+    if (group === own ? isDropped : !isDropped && performance.now() - held.groupAt < CROSS_MS) return;
+    if (!isDropped && Math.hypot(x - held.lastX, y - held.lastY) < STEP_PX) return;
+    if (!over || over === held.id || over === own) return;
+    const at = ids.indexOf(over);
     const isEmpty = isHeading(over) && !groupsOf(ids).find((g) => g.heading === over).ids.length;
     const to = isEmpty && ids.indexOf(held.id) > at ? at + 1 : at;
     if (to < firstPlace()) return;
@@ -83,8 +88,8 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (by && to !== scrollY && performance.now() - held.edgeAt > DWELL_MS) {
       scrollTo(scrollX, to);
       follow();
-      seek();
     }
+    seek();
     held.frame = requestAnimationFrame(roll);
   }
 
@@ -103,7 +108,9 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     measure();
     const slot = slots.get(id);
     const dx = isPulled ? slot.width / 2 : x + scrollX - slot.left, dy = isPulled ? slot.height / 2 : y + scrollY - slot.top;
-    held = { id, el, pointer, x, y, dx, dy, lastX: x + scrollX, lastY: y + scrollY, scale: scaleOf(el), frame: 0, edgeAt: 0, isOver: isPulled };
+    const cells = el.closest(".cells"), group = headingOver(idsNow(), id);
+    held = { id, el, pointer, x, y, dx, dy, lastX: x + scrollX, lastY: y + scrollY, scale: scaleOf(el), frame: 0, edgeAt: 0, isOver: isPulled, cells, group, groupAt: 0, was: idsNow() };
+    if (cells) cells.style.minHeight = `${cells.offsetHeight}px`;
     el.style.setProperty("--grip", `${dx / held.scale}px ${dy / held.scale}px`);
     el.classList.add("held");
     el.classList.toggle("leaving", isPulled);
@@ -116,7 +123,13 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (waiting) clearTimeout(waiting.timer);
     waiting = null;
     if (!held) return;
-    const { el, frame, id, isOver } = held, rect = el.querySelector(".tw-turn").getBoundingClientRect();
+    if (isDropped) seek(true);
+    const { el, frame, id, isOver, cells } = held;
+    if (cells) slide(() => {
+      cells.style.minHeight = "";
+      change(idsNow());
+    });
+    const rect = el.querySelector(".tw-turn").getBoundingClientRect();
     cancelAnimationFrame(frame);
     const from = el.style.translate;
     el.style.translate = "";

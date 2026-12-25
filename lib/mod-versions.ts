@@ -111,16 +111,19 @@ function changeWords(files: Files, before: Files | undefined): string {
   return few(names);
 }
 
-export async function modLog(given: string): Promise<string> {
-  const mod = await find(given);
-  const versions = await versionsOf(mod);
-  const now = signOf((await liveAt(mod.path)).files);
-  const states = versions.reduceRight<{ version: Version; names: string[] }[]>((all, v) => {
+const statesOf = (versions: Version[]) =>
+  versions.reduceRight<{ version: Version; names: string[] }[]>((all, v) => {
     const last = all.at(-1);
     if (last?.version.sign === v.sign) last.names.push(...(v.name ? [v.name] : []));
     else all.push({ version: v, names: v.name ? [v.name] : [] });
     return all;
   }, []);
+const listedNow = async (mod: Mod, saved: string) => shortHash(statesOf(await versionsOf(mod)).at(-1)?.version.hash ?? saved);
+
+export async function modLog(given: string): Promise<string> {
+  const mod = await find(given);
+  const now = signOf((await liveAt(mod.path)).files);
+  const states = statesOf(await versionsOf(mod));
   const isDeleted = tr("ตอนนี้ไม่มีหน้านี้แล้ว: mod restore เอากลับมาได้ พร้อมสิ่งที่จำไว้", "it is not here now: mod restore brings it back, with what it remembered");
   const lines = states.map(({ version: v, names }, i) => [whenOf(v.at), shortHash(v.hash), ...names, changeWords(v.files, states[i - 1]?.version.files), ...(i === states.length - 1 && v.sign === now ? [now === "" ? isDeleted : tr("ที่ใช้อยู่ตอนนี้", "in use now")] : [])].join(" · "));
   if (states.at(-1)?.version.sign !== now) lines.push(now === "" ? isDeleted : tr("ที่ใช้อยู่ตอนนี้ยังไม่ได้เก็บเป็นรุ่น: รอบสำรองรายชั่วโมงจะเก็บให้", "what is in use now is not kept as a version yet: the hourly backup will keep it"));
@@ -137,7 +140,8 @@ export async function modSave(given: string, reason: string): Promise<{ hash: st
     return head;
   });
   const without = live.leftOut.length ? tr(` · ไฟล์ที่การสำรองไม่เก็บ: ${few(live.leftOut)}`, ` · not kept, because the backup leaves these out: ${few(live.leftOut)}`) : "";
-  const line = tr(`เก็บ ${mod.label} เป็นรุ่น ${shortHash(hash)} แล้ว: แก้ได้เลย${without}`, `${mod.label} is kept as version ${shortHash(hash)}: go ahead and change it${without}`);
+  const listed = await listedNow(mod, hash);
+  const line = tr(`เก็บ ${mod.label} เป็นรุ่น ${listed} แล้ว: แก้ได้เลย${without}`, `${mod.label} is kept as version ${listed}: go ahead and change it${without}`);
   return { hash, line };
 }
 
@@ -187,13 +191,14 @@ export async function modRestore(given: string, ref: string, hasMemory: boolean)
     const now = await filesAt(head, path);
     mustBeKept(live, now.files, label);
     if (signOf((await liveAt(path)).files) !== before) throw new Error(tr("มีคนแก้หน้านี้ระหว่างย้อน จึงไม่ได้เขียนทับ: รันคำสั่งเดิมอีกครั้ง", "this was changed during the restore, so nothing was overwritten: run the same command again"));
+    const wasListed = await listedNow(mod, head);
     const store = hasMemory ? version.store : wasDeleted ? await lastStore(path) : null;
     await put(path, version.files, now.files);
     if (store) await put(path, store, now.store);
     const said = tr(`ย้อน ${label} กลับไปเป็นรุ่น ${from}`, `${label} went back to ${from}`);
-    const kept = shortHash(await saveHere(`${label}: ${tr(`ย้อนกลับไปเป็นรุ่น ${from}`, `went back to ${from}`)}`));
+    await saveHere(`${label}: ${tr(`ย้อนกลับไปเป็นรุ่น ${from}`, `went back to ${from}`)}`);
     const memory = kind === "looks" ? [] : [hasMemory ? tr("สิ่งที่หน้านี้จำไว้กลับไปเป็นของรุ่นนั้นด้วย", "what it remembers went back too") : wasDeleted ? tr("สิ่งที่หน้านี้จำไว้กลับมาเป็นชุดล่าสุดก่อนถูกลบ", "what it remembers is back as it was before it was deleted") : tr("สิ่งที่หน้านี้จำไว้ยังเป็นของวันนี้ (เอากลับด้วย: เติม --memory)", "what it remembers stays as it is today (to take that back too, add --memory)")];
-    return { kind, name, lines: [tr(`${said} · เก็บเป็นรุ่น ${kept}`, `${said} · kept as version ${kept}`), ...memory] };
+    return { kind, name, lines: [wasDeleted ? said : tr(`${said} · ของก่อนย้อนอยู่ที่รุ่น ${wasListed}`, `${said} · what was there before is version ${wasListed}`), ...memory] };
   });
 }
 

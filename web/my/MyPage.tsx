@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { oneLine } from "../../lib/web/plain.ts";
-import { heardFrom, type FrameError, type FrameEvent, type ToFrame } from "../../lib/web/frame-talk.ts";
+import { heardFrom, type FrameError, type FrameEvent, type Picked, type ToFrame } from "../../lib/web/frame-talk.ts";
 import type { Outcome } from "../../lib/actions.ts";
 import { type ModMessage, type ModTab, type OpenTo, PAGES } from "../../lib/web/types.ts";
 import { followNews, isRestarting, LOST, reloadIfNew, useNews } from "../feed.ts";
@@ -10,7 +10,7 @@ import { useGo, useGoMy } from "../route.ts";
 import { Bone, Problem } from "../ui/States.tsx";
 import { breakAct, calmPresses, doAct, forgetPress, isPressedIn, resumeAct, storeAct, undoAct } from "./doing.ts";
 import { useAsks } from "./useAsks.tsx";
-import { changeText, fixText, type Pointed } from "./words.ts";
+import { changeText, fixText } from "./words.ts";
 
 const SLOW_MS = 10_000;
 const UNHEARD_MS = 1_500;
@@ -145,7 +145,7 @@ export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void 
 
 const isUnclaimed = () => document.activeElement === null || document.activeElement === document.body || document.activeElement.closest(".nav") !== null;
 
-function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void }) {
+function Frame({ tab, path, pointing, arranging, onBroken, onWriting }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onWriting(isOn: boolean): void }) {
   const { mods, folder } = useMe();
   const go = useGo();
   const goMy = useGoMy();
@@ -166,9 +166,9 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
     forgetPress();
     pointing.end();
   };
-  const change = (picked: { words: string; place: string } | null) => {
+  const change = (picked: Picked | null) => {
     endPointing();
-    location.href = claudeLink(folder, changeText(tab, pointedAt(picked)));
+    location.href = claudeLink(folder, changeText(tab, picked));
     sayBar({ text: "Claude has your words. Write what you want there, and press send." });
   };
   const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
@@ -239,6 +239,7 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
     } else if (message?.twin === "picked") {
       if (pointing.isOn) change(message);
     } else if (message?.twin === "unpointed") endPointing();
+    else if (message?.twin === "writing") onWriting(message.isOn);
     else if (message?.twin === "arranging") arranging.set(message.isOn);
     else if (message?.twin === "add") {
       if (!pointing.isOn && frame.current && isPressedIn(frame.current)) {
@@ -304,13 +305,14 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
       frame.current?.focus();
       forgetPress();
     }
-    say({ twin: "arrange", isOn: arranging.isOn });
+    say({ twin: "arrange", isOn: arranging.isOn, acts: tab.acts });
   }, [arranging.isOn]);
 
   useEffect(
     () => () => {
       pointing.end();
       arranging.set(null);
+      onWriting(false);
     },
     [],
   );
@@ -349,21 +351,6 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
       {problem ? <Problem why={problem} retry={retry} /> : notice && <Notice tab={tab} why={notice} close={() => setNotice(null)} />}
     </>
   );
-}
-
-const PICKED_MAX = 60;
-const PLACE_PART = /^[a-z][a-z0-9-]{0,39}(#[\w-]{1,40}|(\.[\w-]{1,40}){1,2})?(:nth-of-type\(\d{1,4}\))?$/;
-
-const WIDGET = /^section\.w-([a-z0-9][\w-]{0,39})$/;
-const CARD = /^div\.(tw-|front|in\b)/;
-
-function pointedAt(picked: { words: string; place: string } | null): Pointed {
-  const words = oneLine(picked?.words ?? "", PICKED_MAX);
-  const [first = "", ...inside] = picked?.place.split(" > ").filter((part) => PLACE_PART.test(part)) ?? [];
-  const widget = WIDGET.exec(first)?.[1] ?? null;
-  if (widget === null) return { widget, words, place: [first, ...inside].join(" > ") };
-  const part = inside.at(-1);
-  return part === undefined || CARD.test(part) ? { widget, words: "", place: "" } : { widget, words, place: part };
 }
 
 function PointBar({ pickAll, end }: { pickAll(): void; end(): void }) {
@@ -409,16 +396,25 @@ function Missing() {
 
 const AGAIN_MS = 800;
 
-export function MyPage({ name, tab, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
+export function MyPage({ name, tab: newest, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
   const again = useRef<{ stamp: string; timer: ReturnType<typeof setTimeout> | null }>({ stamp: "", timer: null });
-  const { canAct, mods: { at } } = useMe();
+  const { canAct, name: twinName, mods: { at: atNow } } = useMe();
   const { bars, dialog } = useAsks();
+  const [isWriting, setWriting] = useState(false);
+  const [held, setHeld] = useState({ tab: newest, at: atNow });
   useEffect(() => () => clearTimeout(again.current.timer ?? undefined), []);
-  if (!tab) return <Missing />;
+  if (!newest) return <Missing />;
+  const isHeld = (isWriting || arranging.isOn === true) && held.tab?.name === newest.name;
+  if (!isHeld && (held.tab !== newest || held.at !== atNow)) setHeld({ tab: newest, at: atNow });
+  const { tab, at } = isHeld && held.tab ? { tab: held.tab, at: held.at } : { tab: newest, at: atNow };
   const stopped = (why: string, isLost: boolean) => {
     if (again.current.timer) return;
+    if (tab.stamp !== newest.stamp) {
+      arranging.set(null);
+      return setWriting(false);
+    }
     if (isLost && again.current.stamp !== tab.stamp) {
       const next = () => {
         again.current.timer = null;
@@ -442,9 +438,23 @@ export function MyPage({ name, tab, path, pointing, arranging }: { name: string;
       {stop ? (
         <Stopped tab={tab} broken={stop} retry={() => void retry()} />
       ) : (
-        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} />
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onWriting={setWriting} />
       )}
-      <div className="notices">{bars}</div>
+      <div className="notices">
+        {tab.stamp !== newest.stamp && (
+          <div className="bar-line" role="status">
+            <span>
+              {twinName} changed this page. {isWriting ? "What you are writing is still here." : "You see it when you are done."}
+            </span>
+            {isWriting && (
+              <button className="link" onClick={() => setWriting(false)}>
+                Show the new one
+              </button>
+            )}
+          </div>
+        )}
+        {bars}
+      </div>
       {dialog}
     </main>
   );

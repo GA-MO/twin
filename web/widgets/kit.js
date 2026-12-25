@@ -108,7 +108,7 @@ export function form(w, { title, fields, note, save }) {
       const typed = input(f.name).value.trim();
       const n = Number(typed.replaceAll(",", ""));
       if (!f.type && typed && !(Number.isFinite(n) && (f.min === undefined ? n > 0 : n >= f.min) && n <= (f.max ?? Infinity))) {
-        const least = f.min === undefined ? "more than 0" : `${f.min} or more`, most = f.max === undefined ? "" : `, up to ${count(f.max)}`;
+        const least = f.min === undefined ? "more than 0" : `${f.min.toLocaleString("en")} or more`, most = f.max === undefined ? "" : `, up to ${f.max.toLocaleString("en")}`;
         say(`${f.label}: ${least}${most}`);
         return input(f.name).focus();
       }

@@ -17,6 +17,7 @@ export const offWidgets = (page: string): string[] => sides(page).off;
 
 export function isResting(collector: string): boolean {
   const [page = "", source = ""] = collector.split(".");
+  if (pageNamed(page)?.manifest.on.length) return false;
   const { on, off } = sides(page);
   if (!off.length) return false;
   const name = new RegExp(`\\b${source}\\b`);

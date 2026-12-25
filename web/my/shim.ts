@@ -1,6 +1,7 @@
 import type { Outcome } from "../../lib/actions.ts";
 import type { FrameError, FrameEvent, FromFrame, Kept, ToFrame } from "../../lib/web/frame-talk.ts";
 import { createPointing } from "./pointing.ts";
+import { watchWriting } from "./writing.ts";
 import { keyProblem, sizeProblem, valueProblem } from "../../lib/store-value.ts";
 
 type Data = Record<string, unknown> & { path: string };
@@ -11,6 +12,7 @@ const host = parent;
 const base = new URL(".", location.href).href;
 const post = (message: FromFrame) => host.postMessage(message, "*");
 const point = createPointing(post);
+watchWriting((isOn) => post({ twin: "writing", isOn }));
 const onData = new Set<OnData>();
 const onEvent = new Map<string, Set<OnEvent>>();
 const waiting = new Map<number, (outcome: Outcome) => void>();
@@ -189,7 +191,7 @@ addEventListener("message", (e: MessageEvent<ToFrame>) => {
   } else if (message.twin === "point") {
     point(message.isOn);
   } else if (message.twin === "arrange") {
-    document.dispatchEvent(new CustomEvent("arrange", { detail: { isOn: message.isOn } }));
+    document.dispatchEvent(new CustomEvent("arrange", { detail: { isOn: message.isOn, acts: message.acts } }));
   } else if (message.twin === "store") {
     heardStore(message);
   } else if (message.twin === "event") {

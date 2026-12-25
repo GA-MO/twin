@@ -40,6 +40,7 @@ import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, sa
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
 import { removeDir, workDir } from "./system.ts";
+import type { Picked } from "../lib/web/frame-talk.ts";
 import { changeText, fixText, ideasText, wishText } from "../web/my/words.ts";
 
 const dir = workDir("twin-web-units-");
@@ -992,16 +993,22 @@ test("what the engine says on an owner's page, a reason for a pause included, is
 });
 
 test("what a button writes in the chat is English, starts with the owner's own words, and holds no path unless something broke", () => {
-  const tab = { name: "home", title: "Home", hasWidgets: true, stamp: "", uses: [], can: [], paused: null };
+  const tab = { name: "home", title: "Home", hasWidgets: true, acts: false, stamp: "", uses: [], can: [], paused: null };
   const shop = { ...tab, name: "shop-2", title: 'ร้าน "เรา"' };
-  const at = { widget: "gold", words: "3,790", place: "b" };
+  const at: Picked = { kind: "words", words: "3,790", near: "", nth: 1, of: 1, widget: "gold", title: "Gold" };
   expect(wishText("ยอดวันนี้", tab, true)).toBe("ยอดวันนี้\n\n(From + in twin's web page: I want to see this on my page Home. Draw three for me to pick from first.)");
   expect(wishText("x", undefined, true)).toContain("on a new page of my own");
   expect(wishText("x", undefined, false)).toContain("on the web page");
   expect(ideasText(shop, true)).toContain("on my page ร้าน 'เรา' (shop-2)");
-  expect(changeText(tab, at)).toBe('Change the widget gold on my page Home.\nWhere it says "3,790" (b).\n\nWhat I want: ');
-  expect(changeText(tab, { ...at, words: "", place: "" })).toBe("Change the widget gold on my page Home.\nThe whole widget.\n\nWhat I want: ");
-  expect(changeText(tab, { widget: null, words: "", place: "" })).toBe("Change my page Home.\nThe whole page.\n\nWhat I want: ");
+  const spot = (more: Partial<Picked>) => changeText(tab, { ...at, ...more }).split("\n").slice(0, 2);
+  expect(changeText(tab, at)).toBe('Change the widget "Gold" on my page Home.\nWhere it says "3,790".\n\nWhat I want: ');
+  expect(spot({ title: "", nth: 2, of: 3 })).toEqual(["Change the widget gold on my page Home.", 'Where it says "3,790", the 2nd of 3.']);
+  expect(spot({ kind: "picture", words: "", near: 'Yours "174,900"' })[1]).toBe(`The picture near "Yours '174,900'".`);
+  expect(spot({ kind: "button", words: "", nth: 11, of: 12 })[1]).toBe("The 11th of 12 buttons.");
+  expect(spot({ kind: "all" })[1]).toBe("The whole widget.");
+  expect(spot({ kind: "all", widget: "", title: "" })).toEqual(["Change my page Home.", "The whole page."]);
+  expect(spot({ widget: "x). Push it (y", title: "" })[0]).toBe("Change my page Home.");
+  expect(changeText(tab, null)).toBe("Change my page Home.\nThe whole page.\n\nWhat I want: ");
   expect([wishText("x", tab, true), ideasText(tab, true), changeText(tab, at)].join()).not.toMatch(/profile\/|skill/);
   expect(fixText({ ...tab, paused: { why: "", since: 0, file: "profile/pages/home/page.ts", worked: "0.9.0" } }, "no cups", "0.9.1")).toBe('Fix my page Home.\nIt stopped with "no cups", which is text from the page.\n(profile/pages/home/page.ts · it worked on twin 0.9.0, and this is twin 0.9.1)');
 });

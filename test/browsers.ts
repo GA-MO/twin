@@ -6,6 +6,7 @@ import { removeDir, workDir } from "./system.ts";
 
 export const BROWSER = z.enum(["chrome", "firefox", "webkit"]).default("chrome").parse(process.env["TWIN_BROWSER"]);
 const DRAG_STEPS = 12;
+const REST_STEPS = 25;
 const START_MS = 40_000;
 const ANSWER_MS = 30_000;
 const LOOK_MS = 3_000;
@@ -17,6 +18,11 @@ const findFirefox = () => ["/Applications/Firefox.app/Contents/MacOS/firefox", "
 export const hasBrowser = { chrome: () => findChrome() !== null, firefox: () => findFirefox() !== null, webkit: () => process.platform === "darwin" && Bun.which("swiftc") !== null }[BROWSER]();
 
 const between = (from: Point, to: Point): Point[] => Array.from({ length: DRAG_STEPS + 1 }, (_, i) => [Math.round(from[0] + ((to[0] - from[0]) * i) / DRAG_STEPS), Math.round(from[1] + ((to[1] - from[1]) * i) / DRAG_STEPS)]);
+const pathOf = (from: Point, rests: Point[]): Point[] =>
+  rests.flatMap((to, leg) => {
+    const at = rests[leg - 1] ?? from;
+    return leg ? [...Array.from({ length: REST_STEPS }, () => at), ...between(at, to).slice(1)] : between(at, to);
+  });
 
 const tabOf = (driver: Driver): Tab => ({
   ...driver,
@@ -118,8 +124,8 @@ async function withFirefox<T>(size: Size, work: (tab: Tab) => Promise<T>): Promi
         }
       },
       press: async (x, y) => void (await pointer([move([x, y]), down, up])),
-      async drag(from, to) {
-        const [first = from, ...rest] = between(from, to);
+      async drag(from, ...rests) {
+        const [first = from, ...rest] = pathOf(from, rests);
         await pointer([move(first), down, ...rest.map(move), up]);
       },
       picture: async (file) => void (await Bun.write(file, Buffer.from(z.looseObject({ data: z.string() }).parse(await send("browsingContext.captureScreenshot", { context })).data, "base64"))),
@@ -174,7 +180,7 @@ async function withWebKit<T>(size: Size, work: (tab: Tab) => Promise<T>): Promis
         run: async (text) => parsed(await send("run", { text })),
         runInside: async (text) => parsed(await send("inside", { text })),
         press: async (x, y) => void (await send("press", { points: [[x, y]] })),
-        drag: async (from, to) => void (await send("drag", { points: between(from, to) })),
+        drag: async (from, ...rests) => void (await send("drag", { points: pathOf(from, rests) })),
         picture: async (text) => void (await send("picture", { text })),
       }),
     );

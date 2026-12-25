@@ -1,5 +1,7 @@
 import type { Outcome } from "../actions.ts";
 
+export const PICKED = ["all", "words", "picture", "button", "link", "field", "part"] as const;
+export type Picked = { kind: (typeof PICKED)[number]; words: string; near: string; nth: number; of: number; widget: string; title: string };
 export type FrameError = { why: string; where: string; isFatal: boolean; isLost?: boolean };
 export type FromFrame =
   | { twin: "ready" }
@@ -8,17 +10,19 @@ export type FromFrame =
   | { twin: "do"; id: number; action: string; input: unknown }
   | { twin: "path"; path: string }
   | { twin: "keep"; id: number; key: string; value?: unknown }
-  | { twin: "picked"; words: string; place: string }
+  | ({ twin: "picked" } & Picked)
   | { twin: "unpointed" }
+  | { twin: "writing"; isOn: boolean }
   | { twin: "add" }
   | { twin: "arranging"; isOn: boolean | null }
   | ({ twin: "error" } & FrameError);
 
 export type FrameEvent = { id: string; name: string; at: number } & Record<string, unknown>;
 export type Kept = { set: Record<string, unknown>; gone: string[]; isAll: boolean };
-export type ToFrame = ({ twin: "store" } & Kept) | { twin: "data"; data: Record<string, unknown> } | { twin: "point" | "arrange"; isOn: boolean } | { twin: "path"; path: string } | { twin: "event"; event: FrameEvent } | { twin: "answer"; id: number; outcome: Outcome };
+export type ToFrame = ({ twin: "store" } & Kept) | { twin: "data"; data: Record<string, unknown> } | { twin: "point"; isOn: boolean } | { twin: "arrange"; isOn: boolean; acts: boolean } | { twin: "path"; path: string } | { twin: "event"; event: FrameEvent } | { twin: "answer"; id: number; outcome: Outcome };
 
 const TEXT_MAX = 4_000;
+const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 && v < 1_000 ? v : 1);
 const text = (v: unknown, max = TEXT_MAX) => (typeof v === "string" ? v.slice(0, max) : "");
 
 export function heardFrom(raw: unknown): FromFrame | null {
@@ -36,9 +40,11 @@ export function heardFrom(raw: unknown): FromFrame | null {
     case "keep":
       return typeof m["id"] === "number" ? { twin: "keep", id: m["id"], key: text(m["key"], 100), value: m["value"] } : null;
     case "picked":
-      return { twin: "picked", words: text(m["words"], 1_000), place: text(m["place"], 300) };
+      return { twin: "picked", kind: PICKED.find((k) => k === m["kind"]) ?? "part", words: text(m["words"], 1_000), near: text(m["near"], 1_000), nth: count(m["nth"]), of: count(m["of"]), widget: text(m["widget"], 100), title: text(m["title"], 200) };
     case "unpointed":
       return { twin: "unpointed" };
+    case "writing":
+      return { twin: "writing", isOn: m["isOn"] === true };
     case "add":
       return { twin: "add" };
     case "arranging":
