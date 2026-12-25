@@ -5,7 +5,7 @@ import { z } from "zod";
 import { importOwner, ownerFiles, shown, type OwnerFiles } from "./extensions.ts";
 import { lookFor } from "./ask.ts";
 import { tr } from "./lang.ts";
-import { isSource, pageSources } from "./mods.ts";
+import { isDraft, isSource, pageSources } from "./mods.ts";
 import type { Page } from "./page.ts";
 import { inside } from "./paths.ts";
 import { getSecret } from "./secrets.ts";
@@ -103,7 +103,7 @@ export function ownerCollectors(): OwnerFiles {
 const isOwner = (name: string) => !engineCollectors().has(name);
 
 export function collectorNames(): string[] {
-  return [...engineCollectors().keys(), ...ownerCollectors().files.keys(), ...pageSources().map((s) => s.id)].sort();
+  return [...engineCollectors().keys(), ...ownerCollectors().files.keys(), ...pageSources().filter((s) => !isDraft(s.page)).map((s) => s.id)].sort();
 }
 
 const OwnerCollector = z.object({

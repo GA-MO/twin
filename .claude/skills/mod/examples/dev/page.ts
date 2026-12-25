@@ -11,13 +11,18 @@ const PAGE = basename(import.meta.dir);
 const STACK = ["next", "react", "vite", "typescript", "tailwindcss", "vitest", "zod", "@tanstack/react-query"] as const;
 const WHERE = ["package.json", "{web,website,site}/package.json", "{apps,packages}/*/package.json"];
 const ACTIVE_DAYS = 90;
-const REPOS_CHECKED = 5;
+const REPOS_SHOWN = 5;
+const REPOS_TRIED = 10;
 const FOUND_DAYS = 90;
+const RUN_DAYS = 14;
 const LOG_KEPT = 30;
+const DAY_MS = 86_400_000;
 const STOP_MS = 3_000;
 const DEV_COMMANDS = /^(node|bun|deno|python|ruby|java|php|go$|dotnet|postgres|redis|mysqld|mongod|nginx|next-serv|com\.docke)/i;
 
 async function activeProjects() {
+  if (!existsSync(CODE)) throw new Error(`there is no folder ${CODE}`);
+  if (!(await readOpen("collector:projects"))?.okAt) throw new Error("your projects were not read yet");
   const known = (await readOpen("projects")).flatMap(({ name, lastCommitDays: days }) => (days !== null && days <= ACTIVE_DAYS ? [{ name, days }] : []));
   return known.sort((a, b) => a.days - b.days).map((p) => p.name);
 }
@@ -33,7 +38,6 @@ const isOlder = (a: string, b: string) => {
 
 async function installedIn(project: string): Promise<[string, string][]> {
   const root = join(CODE, project);
-  if (!existsSync(root)) return [];
   const lowest = new Map<string, string>();
   const files = (await Promise.all(WHERE.map((where) => Array.fromAsync(new Bun.Glob(where).scan({ cwd: root }))))).flat();
   for (const file of files) {
@@ -70,34 +74,40 @@ async function servers(): Promise<Server[]> {
   if (!mine.length) return [];
   const pids = mine.map(([id]) => id).join(",");
   const [folders, times] = await Promise.all([said(LSOF, "-a", "-p", pids, "-d", "cwd", "-F", "pn"), said("ps", "-o", "pid=,etime=,command=", "-p", pids)]);
+  if (!folders.trim()) throw new Error("could not see which folder each server runs in");
   const folderOf = new Map([...folders.matchAll(/^p(\d+)\n(?:f.*\n)?n(.+)$/gm)].map(([, id, path]) => [Number(id), path ?? ""]));
   const timeOf = new Map([...times.matchAll(/^\s*(\d+)\s+(\S+)\s+(.+)$/gm)].map(([, id, since, command]) => [Number(id), { since: since ?? "", command: command ?? "" }]));
   return mine
     .flatMap(([id, { ports }]) => {
       const folder = relative(code, folderOf.get(id) ?? "/"), time = timeOf.get(id), [project] = folder.split("/");
-      if (!project || project === ".." || / twin\.ts web( |$)/.test(time?.command ?? "")) return [];
+      if (!project || project === ".." || /twin\.ts"? web( |$)/.test(time?.command ?? "")) return [];
       return [...ports].map((port) => ({ port, pid: id, project, folder, since: time?.since ?? "" }));
     })
     .sort((a, b) => a.port - b.port);
 }
 
-const Runs = z.object({ workflow_runs: z.array(z.object({ name: z.string(), status: z.string(), conclusion: z.string().nullable(), display_title: z.string(), head_branch: z.string(), html_url: z.url(), updated_at: z.string() })) });
-async function checksOf(repo: string) {
+const Runs = z.object({ workflow_runs: z.array(z.object({ name: z.string().nullable(), status: z.string(), conclusion: z.string().nullable(), display_title: z.string(), head_branch: z.string().nullable(), head_repository: z.object({ full_name: z.string() }).nullable(), html_url: z.url(), updated_at: z.string() })) });
+const FAILED = ["failure", "timed_out", "startup_failure"];
+type Check = { repo: string; name: string; title: string; branch: string; url: string; at: number; state: "ok" | "red" | "running" };
+async function checksOf(repo: string): Promise<Check[] | null> {
   const res = await fetch(`https://api.github.com/repos/${repo}/actions/runs?per_page=30`, { signal: AbortSignal.timeout(10_000) });
-  if (res.status === 404) return [];
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(res.status === 403 ? "GitHub allows 60 looks an hour, and they are used up" : `GitHub answered ${res.status} for ${repo}`);
-  const { workflow_runs } = Runs.parse(await res.json());
-  const newest = Map.groupBy(workflow_runs.filter((r) => r.conclusion !== "skipped"), (r) => r.name);
-  return [...newest.values()].flatMap(([r]) => (r ? [{ repo: basename(repo), name: r.name, title: r.display_title, branch: r.head_branch, url: r.html_url, at: Date.parse(r.updated_at), state: r.status !== "completed" ? "running" : r.conclusion === "success" ? "ok" : "red" }] : []));
+  const { data } = Runs.safeParse(await res.json());
+  if (!data) throw new Error(`GitHub answered in a new shape for ${repo}`);
+  const own = data.workflow_runs.flatMap((r) => {
+    const state = r.status !== "completed" ? "running" : r.conclusion === "success" ? "ok" : FAILED.includes(r.conclusion ?? "") ? "red" : null;
+    return state && r.head_repository?.full_name.toLowerCase() === repo.toLowerCase() ? [{ repo: basename(repo), name: r.name ?? "A check", title: r.display_title, branch: r.head_branch ?? "?", url: r.html_url, at: Date.parse(r.updated_at), state } satisfies Check] : [];
+  });
+  const newest = [...Map.groupBy(own, (c) => `${c.name} ${c.branch}`).values()].flatMap(([run]) => (run ? [run] : [])).filter((c, i) => i === 0 || Date.now() - c.at < RUN_DAYS * DAY_MS);
+  return [...Map.groupBy(newest, (c) => c.name).values()].flatMap((runs) => runs.find((c) => c.state === "red") ?? runs[0] ?? []);
 }
 
-async function checks() {
+async function checks(): Promise<Check[]> {
   const origins = await Promise.all((await activeProjects()).map((name) => said("git", "-C", join(CODE, name), "remote", "get-url", "origin")));
-  const repos = [...new Set(origins.flatMap((origin) => origin.match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/)?.[1] ?? []))].slice(0, REPOS_CHECKED);
-  const looked = await Promise.allSettled(repos.map(checksOf));
-  const [failed] = looked.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
-  if (failed && looked.every((r) => r.status === "rejected")) throw failed;
-  return looked.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  const repos = [...new Set(origins.flatMap((origin) => origin.match(/github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\s*$/)?.[1] ?? []))];
+  const found = await Promise.all(repos.slice(0, REPOS_TRIED).map(checksOf));
+  return found.filter((all) => all !== null).slice(0, REPOS_SHOWN).flat();
 }
 
 const Hole = z.object({ package: z.enum(STACK), title: z.string(), danger: z.enum(["low", "moderate", "high", "critical"]), since: z.string().nullable(), fixed: z.array(z.string()), url: z.url(), date: z.iso.date() });
@@ -125,6 +135,7 @@ type Line = { at: number; kind: string; text: string; open: Record<string, strin
 const Log = z.array(z.object({ at: z.number(), kind: z.string(), text: z.string(), open: z.record(z.string(), z.string()).nullable() }));
 async function write({ store }: ModContext["twin"], line: Line) {
   const log = Log.safeParse(await store.get("log")).data ?? [];
+  if (line.kind === "bad" && log.some((l) => l.text === line.text && line.at - l.at < DAY_MS)) return;
   await store.set("log", [line, ...log].slice(0, LOG_KEPT));
 }
 
@@ -149,7 +160,7 @@ export default definePage({
       },
     },
     servers: { everyMinutes: 1, run: servers },
-    checks: { everyMinutes: 10, run: checks },
+    checks: { everyMinutes: 20, run: checks },
   },
   on: {
     "job.started": ({ at, job }, { twin }) => write(twin, { at, kind: "start", text: `${job.title} started`, open: { job: job.id } }),

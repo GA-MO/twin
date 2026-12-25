@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { collectorNames } from "../collector.ts";
+import { isPageSource } from "../mods.ts";
 import { collected } from "./collected.ts";
 import { defineOpen, SECONDS } from "./define.ts";
 
@@ -20,7 +21,7 @@ export const Collected = z
   .nullable();
 export type Collected = z.infer<typeof Collected>;
 
-export const isOpenCollector = (name: string) => !PRIVATE.includes(name) && collectorNames().includes(name);
+export const isOpenCollector = (name: string) => !PRIVATE.includes(name) && (collectorNames().includes(name) || isPageSource(name));
 
 export function collectedOf(name: string): Collected {
   const f = isOpenCollector(name) ? collected(name) : null;

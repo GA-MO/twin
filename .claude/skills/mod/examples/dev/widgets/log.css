@@ -1,0 +1,8 @@
+.w-log{
+.front:not(.sorry){background:linear-gradient(170deg,#10332c,#0a1f1b)}.lines{margin-inline:-6px}
+.soft{color:#b9c1dc}.why{color:#ffc4b3;font-weight:500;margin-top:6px}
+.line{display:grid;grid-template-columns:8px 1fr auto;align-items:center;gap:10px;width:100%;height:27px;padding:0 6px;border-radius:8px;color:#9db8b0}.line i{width:8px;height:8px;border-radius:50%;background:#6f8b83}.line time{font-size:12px;opacity:.8;font-variant-numeric:tabular-nums}
+.line:disabled{opacity:1}.fresh{color:#fff;font-weight:500}.line .ok{background:#4ade9b}.line .ask{background:#ffd34d}.line .bad{background:#ff6b57}.line .start{background:#6aa8ff}.line .note{background:#c08bff}
+.back dt,.says{display:none}.back dl div{display:block}.back h3{margin-bottom:8px}
+@media (hover:hover){.line:enabled:hover{background:#ffffff14}}
+}

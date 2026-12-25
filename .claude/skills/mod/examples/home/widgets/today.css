@@ -1,0 +1,7 @@
+.w-today{
+.red{color:#dd2c20;font-weight:600;font-size:12px}.date{font-weight:400;font-size:42px;margin-top:2px}
+.ev{position:relative;padding-left:10px;margin-top:7px;font-size:12px;line-height:15px;color:#626773}
+.ev b{display:block;color:#16181d;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev::before{content:"";position:absolute;left:0;top:1px;bottom:1px;width:3px;border-radius:2px;background:#2f7cf6}.e1::before{background:#e98a15}
+.more{font-size:11px;line-height:13px;color:#626773;margin-top:3px}
+}

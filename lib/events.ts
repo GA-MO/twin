@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { collectorNames, readFragments } from "./collector.ts";
-import { badLooks, readPages } from "./mods.ts";
+import { badLooks, isDraft, readPages } from "./mods.ts";
 import { MINUTES, type OpenContext, SECONDS } from "./open/define.ts";
 import { Lesson } from "./open/growth.ts";
 import { readOpen } from "./open/index.ts";
@@ -195,7 +195,7 @@ export const WATCHES: Record<string, AnyWatch> = {
     events: ["mod.paused"],
     everyMs: 5 * SECONDS,
     seen: z.array(z.string()),
-    read: async (): Promise<PausedMod[]> => [...readPages().paused.map(({ name, why }) => ({ kind: "page", name, why })), ...badLooks().map(({ id, why }) => ({ kind: "look", name: id, why }))],
+    read: async (): Promise<PausedMod[]> => [...readPages().paused.filter((p) => !isDraft(p.name)).map(({ name, why }) => ({ kind: "page", name, why })), ...badLooks().map(({ id, why }) => ({ kind: "look", name: id, why }))],
     keep: (now) => now.map((m) => `${m.kind}:${m.name}`),
     diff: (before, now) => now.filter((m) => !before.includes(`${m.kind}:${m.name}`)).map((mod) => ({ name: "mod.paused", key: `${mod.kind}:${mod.name}`, about: `mod:${mod.name}`, data: { mod } })),
   }),

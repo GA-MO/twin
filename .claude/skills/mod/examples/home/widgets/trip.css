@@ -1,0 +1,6 @@
+.w-trip{
+.city{font-size:22px;letter-spacing:-.5px;line-height:1.2;max-width:96px;overflow:hidden;text-overflow:ellipsis;padding-top:14px;flex:none}
+.left{font-size:32px;margin-top:3px}
+.aim{min-height:44px;margin-bottom:-12px;color:#137f40;font-weight:600}
+@media (hover:hover){.aim:hover{text-decoration:underline;text-underline-offset:3px}}
+}

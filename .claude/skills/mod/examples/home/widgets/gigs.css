@@ -1,0 +1,12 @@
+.w-gigs{
+.front{display:flex;flex-direction:column}
+.big{display:flex;flex-direction:column;flex:1;min-height:0;width:100%}.poster{display:block;width:100%;flex:1;min-height:0}
+.under{display:block;padding:12px 18px 0;width:100%}.big:only-child .under,.front>.under{padding-bottom:20px}
+.gig b{display:block;font-weight:600;font-size:17px;line-height:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gig span{display:block;color:#626773;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.two{display:flex;gap:14px;margin:12px 18px 0;padding:10px 0 18px;border-top:1px solid #e6e6ec}
+.two button{display:flex;gap:10px;align-items:center;flex:1;min-width:0;font-size:12px;line-height:16px;color:#626773}
+.two span{min-width:0}.two b{display:block;color:#16181d;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.th{width:44px;height:44px;border-radius:10px;flex:none}
+@media (hover:hover){.gig:hover b,.two button:hover b{text-decoration:underline;text-underline-offset:3px}}
+}

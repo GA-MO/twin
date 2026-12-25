@@ -6,7 +6,7 @@ import { collected } from "../open/collected.ts";
 import { isEvent } from "../events.ts";
 import { type LoggedEvent, readJson, readState } from "../mod-state.ts";
 import { deliver, look } from "../mod-turn.ts";
-import { type Manifest, pageNamed, PAGES_DIR, readPages, refreshPages } from "../mods.ts";
+import { DRAFT, isDraft, type Manifest, pageNamed, PAGES_DIR, readPages, refreshPages } from "../mods.ts";
 import type { OpenContext } from "../open/define.ts";
 import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
@@ -26,8 +26,10 @@ const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...m.sources.ma
 export function modTabs(): ModTab[] {
   const { pages, paused } = readPages();
   const order = readJson(ORDER_FILE, z.array(z.string())) ?? [];
-  const at = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length);
-  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: manifest.title, stamp: sign, ...asksFor(manifest), paused: null })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title, stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } }))].sort((a, b) => at(a.name) - at(b.name) || a.name.localeCompare(b.name));
+  const titled = (name: string, title: string) => (isDraft(name) ? `${title}, draft` : title);
+  const own = (name: string) => (isDraft(name) ? name.slice(DRAFT.length) : name);
+  const at = (name: string) => (order.includes(own(name)) ? order.indexOf(own(name)) : order.length);
+  return [...pages.map(({ name, manifest, sign }): ModTab => ({ name, title: titled(name, manifest.title), stamp: sign, ...asksFor(manifest), paused: null })), ...paused.map(({ name, title, sign, manifest, why, since, file, worked }): ModTab => ({ name, title: titled(name, title), stamp: sign, ...asksFor(manifest), paused: { why, since, file, worked } }))].sort((a, b) => at(a.name) - at(b.name) || own(a.name).localeCompare(own(b.name)) || Number(isDraft(a.name)) - Number(isDraft(b.name)));
 }
 
 const NEVER_WORKED: SourceValue = { value: null, at: null, looked: null, failed: { why: "It has never worked yet.", since: Date.now() } };
@@ -64,7 +66,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
   };
 
   const start = async (id: string, isAsk: boolean, now: Date) => {
-    if (!isLive || isEmpty || (isAsk && trial !== null) || running.has(id)) return;
+    if (!isLive || isEmpty || (isAsk && (trial !== null || isDraft(id))) || running.has(id)) return;
     running.add(id);
     try {
       if (isCollectorDue(await loadCollector(id), id, now)) {

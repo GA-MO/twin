@@ -12,6 +12,8 @@ import { VERSION } from "./version.ts";
 
 export const PAGES_DIR = join(PROFILE_DIR, "pages");
 export const PAGE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const DRAFT = "draft-";
+export const isDraft = (name: string) => name.startsWith(DRAFT);
 const PAGES_FILE = join(OPEN_DIR, "pages.json");
 const READ_TIMEOUT_MS = 20_000;
 const FILES_MAX = 2_000;
@@ -150,6 +152,7 @@ export const resumePage = (name: string): Promise<void> =>
 
 export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; timeoutSeconds: number; isAsk: boolean; file: string };
 export const isSource = (collector: string) => collector.includes(".");
+export const isPageSource = (collector: string) => pageSources().some((s) => s.id === collector);
 export const isAskSource = (collector: string) => pageSources().some((s) => s.id === collector && s.isAsk);
 
 export const pageSources = (): PageSource[] =>

@@ -3,7 +3,7 @@ import { badFiles } from "../lib/bad-files.ts";
 import { tr } from "../lib/lang.ts";
 import { liveAsks } from "../lib/mod-act.ts";
 import { readState } from "../lib/mod-state.ts";
-import { badLooks, outsideImports, readPages, refreshPages } from "../lib/mods.ts";
+import { badLooks, isDraft, outsideImports, readPages, refreshPages } from "../lib/mods.ts";
 
 const IMPORTS_SHOWN = 3;
 
@@ -16,7 +16,8 @@ export default defineCollector({
   refreshOnBrief: true,
   async run() {
     await refreshPages();
-    const { pages, paused } = readPages();
+    const own = readPages();
+    const [pages, paused] = [own.pages.filter((p) => !isDraft(p.name)), own.paused.filter((p) => !isDraft(p.name))];
     const asks = liveAsks(readState().asks);
     const title = (name: string) => pages.find((p) => p.name === name)?.manifest.title ?? name;
     const imports = outsideImports();

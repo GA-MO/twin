@@ -4,7 +4,7 @@ import { tr } from "./lang.ts";
 import { BUSY, withLock } from "./lock.ts";
 import { liveAsks, put } from "./mod-act.ts";
 import { changeState, modOf, readState, type State, tryState } from "./mod-state.ts";
-import { type PageMod, pausePage, readPages, refreshPages } from "./mods.ts";
+import { isDraft, type PageMod, pausePage, readPages, refreshPages } from "./mods.ts";
 import type { OpenContext } from "./open/define.ts";
 import { createReader, type Reader } from "./web/read.ts";
 
@@ -92,7 +92,7 @@ export const turnContext = (): OpenContext => ({ now: new Date(), reader: () => 
 export async function look(waitMs: number, alsoHeard: string[] = [], ctx = turnContext(), isDue: IsDue = () => true): Promise<boolean> {
   const { pages } = readPages();
   if (!pages.length) return false;
-  return (await tryState(waitMs, (state) => advance(state, pages, alsoHeard, ctx, isDue))) !== BUSY;
+  return (await tryState(waitMs, (state) => advance(state, pages.filter((p) => !isDraft(p.name)), alsoHeard, ctx, isDue))) !== BUSY;
 }
 
 export async function turn(waitMs: number): Promise<void> {

@@ -174,7 +174,10 @@ Serves the web page (Live, Projects, Notes, Growth, Profile, and your own pages)
 ### `page`
 
 ```bash
-bun twin.ts page [data <name> | look <name> | try | resume <name>]
+bun twin.ts page [data <name> | look <name> [<place>…] | try | resume <name>]
+bun twin.ts page draft <name> [<example>]
+bun twin.ts page keep <name> [<file>…]
+bun twin.ts page drop <name>
 ```
 
 Your own pages in `profile/pages/`. With nothing after it, the command lists them with what each one uses and may do, and which are paused.
@@ -182,9 +185,12 @@ Your own pages in `profile/pages/`. With nothing after it, the command lists the
 | Argument | Effect |
 |---|---|
 | `data <name>` | Prints what a name in `uses` holds now, such as `todo` or `jobs`. |
-| `look <name>` | Takes pictures of the page at 375, 768, and 1280 pixels, with the data now and with none, in `state/pages/`. Needs Chrome. |
+| `look <name>` | Takes pictures of the page at 375, 768, and 1280 pixels, with the data now and with none, in `state/pages/`. Needs Chrome. With places after the name, such as `a` or `b`, it takes those parts of the page. |
 | `try` | Opens every page and says which paused and why. `update` does this for you. |
 | `resume <name>` | Lets a paused page go on. A page whose file changed goes on by itself. |
+| `draft <name>` | Copies the page to `draft-<name>` to try a change on. If there is no such page, it starts one from an empty starter, or from the example `home` or `dev`. A draft hears no events and does not fetch on a schedule. |
+| `keep <name>` | Uses the draft in place of the page, and keeps the version before it. It stops if something the page had would change or go, unless you name it. It also stops if the page changed after the draft was made. |
+| `drop <name>` | Deletes the draft. |
 
 ### `mod`
 

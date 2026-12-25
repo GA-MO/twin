@@ -199,6 +199,7 @@ async function guarded(work: () => Promise<unknown>) {
 async function sync(names: string[]) {
   const profile = loadProfile();
   if (names.length) {
+    if (names.some(isSource)) await refreshPages();
     for (const n of names) console.log(`${n}: ${await runCollector(n, profile)}`);
     return;
   }
@@ -542,21 +543,38 @@ async function readHidden(label: string): Promise<string> {
 }
 
 async function pageCmd([what, name = "", ...rest]: string[]) {
-  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> | try | resume <ชื่อ>]", "usage: page [data <name> | look <name> | try | resume <name>]"));
+  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | keep <ชื่อ> [<ไฟล์>…] | drop <ชื่อ>]", "usage: page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | keep <name> [<file>…] | drop <name>]"));
   if (what === "data" && !rest.length && isOpenName(name)) return console.log(JSON.stringify(await readOpen(name), null, 2));
-  if (rest.length || (name && !PAGE_NAME.test(name)) || ((what === "look" || what === "resume") && !name)) throw usage;
+  if ((name && !PAGE_NAME.test(name)) || (["look", "resume", "draft", "keep", "drop"].includes(what ?? "") && !name)) throw usage;
+  if (what === "draft" || what === "keep" || what === "drop") {
+    const { draftOf, dropDraft, keepDraft, startDraft } = await import("./lib/mod-draft.ts");
+    if (what === "draft" ? rest.length > 1 : what === "drop" && rest.length) throw usage;
+    if (what === "drop") return void (await dropDraft(name));
+    if (what === "keep" && findChrome()) {
+      const [wrong] = await (await import("./lib/mod-look.ts")).tryPages(draftOf(name));
+      if (wrong) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${wrong.why}`, `the draft does not work yet: ${wrong.why}`));
+    }
+    for (const line of what === "draft" ? await startDraft(name, rest[0]) : await keepDraft(name, rest)) console.log(`- ${line}`);
+    return;
+  }
+  if (rest.length && (what !== "look" || rest.some((r) => !/^[\w-]+$/.test(r)))) throw usage;
+  const broken = new Set<string>();
   if (what === "resume") await resumePage(name);
   else if (what === "look" || what === "try") {
     const { lookAtPage, tryPages } = await import("./lib/mod-look.ts");
-    if (what === "look") for (const line of await lookAtPage(name)) console.log(`- ${line}`);
-    else if (findChrome()) await tryPages();
+    if (what === "look") for (const line of await lookAtPage(name, rest)) console.log(`- ${line}`);
+    else if (findChrome()) for (const wrong of await tryPages()) {
+      broken.add(wrong.name);
+      console.log(`⚠ ${wrong.why}`);
+    }
+    else console.log(tr("⚠ ไม่พบ Chrome จึงดูได้แค่ว่าไฟล์โหลดได้", "⚠ there is no Chrome here, so only the files were checked"));
   } else if (what === "data") throw new Error(tr(`ไม่มีข้อมูลชื่อ "${name}" · มี: ${Object.keys(OPEN).join(", ")}, collector:<ชื่อ>`, `there is no data named "${name}" · there are: ${Object.keys(OPEN).join(", ")}, collector:<name>`));
   else if (what !== undefined) throw usage;
   await refreshPages();
   if (what === "look") return;
   const { pages, paused } = readPages();
   const list = (words: string[]) => words.join(", ") || "-";
-  for (const { name: page, manifest: m } of pages) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}`);
+  for (const { name: page, manifest: m } of pages) if (!broken.has(page)) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}`);
   for (const p of paused) console.log(`⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.why} · ${p.file}`);
   if (what === "try") for (const b of [...badLooks().map((l) => l.why), ...badFiles()]) console.log(`⚠ ${b}`);
   if (what === undefined && !pages.length && !paused.length) console.log(tr("ยังไม่มีหน้าของเจ้าของ", "The owner has no pages yet"));
@@ -891,7 +909,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: web,
   },
   page: {
-    help: tr("page [data <ชื่อ> | look <ชื่อ> | try | resume <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ", "page [data <name> | look <name> | try | resume <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on"),
+    help: tr("page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | keep <ชื่อ> [<ไฟล์>…] | drop <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ, draft ทำสำเนาไว้ลองแก้ (หรือเริ่มหน้าใหม่จากโครงหรือตัวอย่าง), keep เอาร่างมาใช้แทนหน้าจริง โดยหยุดถ้าของเดิมจะเปลี่ยนหรือหาย, drop ทิ้งร่าง", "page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | keep <name> [<file>…] | drop <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on, draft makes a copy to try a change on (or a new page from the starter or an example), keep uses the draft and stops when something the page had would change or go, drop deletes the draft"),
     run: pageCmd,
   },
   look: {

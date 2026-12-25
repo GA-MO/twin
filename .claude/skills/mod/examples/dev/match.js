@@ -5,12 +5,16 @@ export function compare(a, b) {
   return 0;
 }
 
+export const NO_FIX = "none yet";
 export function updateFor(version, { since, fixed }) {
   if (since && compare(version, since) < 0) return null;
+  if (!fixed.length) return NO_FIX;
   const fixes = [...fixed].sort(compare);
   const [major, minor = 0] = partsOf(version);
   const line = fixes.find((f) => partsOf(f)[0] === major && (partsOf(f)[1] ?? 0) === minor);
   if (line) return compare(version, line) < 0 ? line : null;
+  const own = fixes.filter((f) => partsOf(f)[0] === major);
+  if (own.length && own.every((f) => compare(version, f) >= 0)) return null;
   return fixes.find((f) => compare(version, f) < 0) ?? null;
 }
 
@@ -29,7 +33,7 @@ export function touched(holes, installed) {
     .map(([name, all]) => {
       const hits = installed.filter((i) => i.package === name).flatMap((i) => {
         const open = all.flatMap((h) => { const to = updateFor(i.version, h); return to ? [{ ...h, to }] : []; });
-        return open.length ? [{ project: i.project, version: i.version, to: open.map((h) => h.to).sort(compare).at(-1), open }] : [];
+        return open.length ? [{ project: i.project, version: i.version, to: open.map((h) => h.to).filter((to) => to !== NO_FIX).sort(compare).at(-1) ?? NO_FIX, open }] : [];
       });
       const real = hits.length ? all.filter((h) => hits.some((x) => x.open.some((o) => o.url === h.url))) : all;
       return { package: name, holes: real, first: worst(real), hits };

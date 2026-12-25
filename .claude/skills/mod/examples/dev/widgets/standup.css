@@ -1,0 +1,4 @@
+.w-standup{
+.front:not(.sorry){background:#ffd23f;color:#2b2106}.rows{display:grid;gap:5px}.rows div{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:baseline;font-size:14px;line-height:20px}.rows dt{font-weight:600}.rows dd{margin:0}
+.pill.dark{background:#2b2106;color:#ffe9a8;align-self:flex-start;height:36px}.why{color:#8a2b10;font-weight:500;margin-top:4px}
+}
