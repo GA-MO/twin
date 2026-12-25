@@ -1,11 +1,23 @@
 ---
 name: mod
-description: "Make or change something of the owner's own in twin's web page: a whole page with its own tab, a character, a button on projects, notes and jobs, or its colours. Use for \"ทำหน้า…ของฉัน\", \"อยากเห็น…ในหน้าเว็บ\", \"เพิ่มราคาทองในหน้า Home\", \"ทำตัวละคร…\", \"เพิ่มปุ่ม…\", \"เปลี่ยนสีหน้าเว็บ\", \"make me a page that…\", \"เอาหน้า…เมื่อวานกลับมา\", \"my page is paused\", or when a Fix or Edit button of the web page opened this chat."
+description: "Make or change something of the owner's own in twin's web page: a whole page with its own tab, a character, a button on projects, notes and jobs, or its colours. Use for \"ทำหน้า…ของฉัน\", \"อยากเห็น…ในหน้าเว็บ\", \"เพิ่มราคาทองในหน้า Home\", \"ทำตัวละคร…\", \"เพิ่มปุ่ม…\", \"เปลี่ยนสีหน้าเว็บ\", \"make me a page that…\", \"เอาหน้า…เมื่อวานกลับมา\", \"my page is paused\", or when a button of the web page opened this chat. Also when the owner wants a page or a widget and does not know which: \"อยากมีหน้าของตัวเอง\", \"ทำหน้าอะไรดี\", \"what could I have on my page?\"."
 ---
 
 # mod
 
-The owner asks in their own words and gets it on the page. You write files under `profile/` only; the engine stays as it is, so an update cannot conflict with them. `reference.md` beside this file holds every name a mod may use: read it before writing one.
+The owner asks in their own words and gets it on the page. You write files under `profile/` only; the engine stays as it is, so an update cannot conflict with them. `reference.md` beside this file holds every name a mod may use: read it before writing one. `examples.md` lists 18 finished widgets to start from.
+
+## When they do not know what they want
+
+"I want a page of my own" is a wish without a page in it. Help them see one, in at most two turns before something is on the screen.
+
+1. Look before you ask. `bun twin.ts page data` with `jobs`, `projects`, `notes`, `meetings` and `days`, and `bun twin.ts page` for what they already have. You know from the mode who they are and what they do outside work.
+2. Offer three pages in the chat, two lines each: when they would open it, and the three to five things on it, with names out of their own data ("the 9 commits in checkout-web that are only on this computer", never "project stats"). At least one is about their work and one is not. Leave out what they have nothing of. Put the one you would make first and say why. Send the two pictures named in `examples.md` once, as pictures and never as a path, to show how it can look.
+3. They pick, mix, or say something else. Ask nothing more unless the answer changes the page: a city, a package, a price they paid.
+4. Make the first version small, three to five widgets with their real data, look at it as in section 2, and send the picture. Say in one line what to press.
+5. Then ask one thing: what is missing or in the way? What they say next is a change to this page and not a new one.
+
+A person who already said what they want skips all of this.
 
 ## 1. Choose where it goes
 
@@ -32,6 +44,14 @@ Ask only what changes the result, one question at a time. Otherwise choose and s
 Draw these states: data that has not come yet, an empty list, a source that failed (`failed` is set, `value` is the last good one or `null`), and a very long title in the owner's language.
 
 What makes a page good: one idea of its own that is not a dashboard of equal boxes, the number or face that matters large, few words, motion that means something and stops with `prefers-reduced-motion`. It may look like the rest of twin (`var(--twin-…)`) or like nothing else.
+
+What went wrong in the finished pages before, so that it does not again:
+
+- A button that stops, deletes or changes something outside the page: list only what is surely the owner's, give the action the exact thing that was pressed (port and folder, not a place in a list), look again that it is still that one, and set `confirm: true`. When you test it, press one you started yourself.
+- What Claude finds differs from day to day. Keep the earlier finds in `twin.store` and add the new ones by `url`, or yesterday's warning disappears.
+- Data arrives every few seconds. Draw a widget again only when its own part changed, and keep what is being typed.
+- A number is measured or it is not there. No sample prices, no made-up progress.
+- A button that opens Claude fills in a whole request: the facts from the page, their links, and what not to do without asking.
 
 ## 3. A character
 

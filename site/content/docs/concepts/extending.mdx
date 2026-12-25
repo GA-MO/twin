@@ -98,7 +98,7 @@ After you add a skill, run `bun twin.ts setup`. Setup links the skill next to th
 
 ## Your own pages, characters, and buttons
 
-These show in the [web page](/docs/web-page#your-own-pages-characters-and-buttons). Ask the agent for one, and its `mod` skill writes it.
+These show in the web page. [Your own pages](/docs/own-pages) says what they can do for you. Ask the agent for one, and its `mod` skill writes it.
 
 | What | Where |
 |---|---|
@@ -139,9 +139,11 @@ export default definePage({
 
 A source can hold a wish instead of an address. `ask` says what to find, `shape` says what comes back, and Claude searches the web for it once a day. It sees only the wish, the date, what it found before, and the email address of your Claude account, which Claude Code adds to every request. `twin.store.set("cups", 5)` keeps a value in `profile/pages/<name>/store/`, one file for each key.
 
-One page can use many of these together. This is the back of the [Dev page](/docs/web-page#your-own-pages-characters-and-buttons), where each widget names what it uses:
+One page can use many of these together. This is the back of the [Dev page](/docs/own-pages#dev-a-day-of-coding), where each widget names what it uses:
 
 ![The back of nine widgets. Each one lists the data it reads, the sources it looks at, the events it hears, the values it keeps, and the actions it asks for.](/web/own-page-dev-behind.webp)
+
+The page itself is in [`examples/dev`](https://github.com/GA-MO/twin/tree/main/.claude/skills/mod/examples/dev), and `examples/home` is beside it.
 
 - **Reads** is twin's own data, from `uses`.
 - **Looks** is a source of the page: `run` is code, and `ask` is a search by Claude.

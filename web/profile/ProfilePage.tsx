@@ -161,10 +161,24 @@ function May({ columns }: { columns: MayColumn[] }) {
   );
 }
 
+const FIRST_PAGE = "I want a page of my own in the web page. Look at what I have and show me three ideas.";
+const NEXT_PAGE = "I want one more page of my own in the web page: ";
+
 function Pages() {
-  const { mods } = useMe();
+  const { mods, name, folder } = useMe();
   const goMy = useGoMy();
-  if (!mods.tabs.length) return null;
+  if (!mods.tabs.length)
+    return (
+      <section className="tile">
+        <h2>Your own page</h2>
+        <div className="first-page">
+          <p>What waits for you, your next trip, a price you watch: {name} puts it on one page with its own tab. No idea yet? It looks at what you have and offers three.</p>
+          <a className="btn main" href={claudeLink(folder, FIRST_PAGE)}>
+            Make my page
+          </a>
+        </div>
+      </section>
+    );
   return (
     <section className="tile">
       <h2>Your pages</h2>
@@ -184,6 +198,9 @@ function Pages() {
           </li>
         ))}
       </ul>
+      <a className="link" href={claudeLink(folder, NEXT_PAGE)}>
+        Make another
+      </a>
     </section>
   );
 }
