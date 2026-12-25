@@ -40,6 +40,7 @@ import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, sa
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
 import { removeDir, workDir } from "./system.ts";
+import { changeText, fixText, ideasText, pageWords, pickText, wishText } from "../web/my/words.ts";
 
 const dir = workDir("twin-web-units-");
 afterAll(() => removeDir(dir));
@@ -981,4 +982,17 @@ test("ideas for a widget are made of what the owner has, one of each kind first,
   ]);
   expect(ideasFrom(seen, new Set(["projects", "packages"]), CHRISTMAS).map((i) => i.text)).toEqual(["What I still wait for from Ana", "The one thing that is past its day", "Days left until: Tokyo"]);
   expect(ideasFrom({ ...NOTHING, notes: [noted("ก".repeat(300), { due: "2026-12-25" })] }, new Set(), CHRISTMAS)[0]).toEqual({ text: `Days left until: ${"ก".repeat(59)}…`, detail: "today" });
+});
+
+test("what a button writes in the chat is in the owner's language, starts with their own words, and holds no path unless something broke", () => {
+  const tab = { name: "home", title: "Home", hasWidgets: true, stamp: "", uses: [], can: [], paused: null, draft: null };
+  const shop = { ...tab, name: "shop-2", title: 'ร้าน "เรา"' };
+  const all = (lang: "th" | "en") => [wishText(lang, "ยอดวันนี้", tab, true), wishText(lang, "x", undefined, true), wishText(lang, "x", undefined, false), ideasText(lang, shop, true), pickText(lang, "B", 'เส้น "7 วัน"', pageWords(shop)), changeText(lang, tab, { words: "3,790", place: "div.in > b" }), changeText(lang, tab, { words: "", place: "" })];
+  expect(all("th").join()).not.toMatch(/profile\/|skill/);
+  expect(all("en").join()).not.toMatch(/profile\/|skill/);
+  expect(all("th").every((text) => /[ก-๙]/.test(text.split("\n").at(-1) ?? ""))).toBe(true);
+  expect(all("en")[1]).toBe("x\n\n(From + in twin's web page: I want to see this on a new page of my own. Draw three widgets for me to pick from first.)");
+  expect(all("th")[0]).toStartWith("ยอดวันนี้\n\n(จากปุ่ม + ในหน้าเว็บของ twin: อยากเห็นสิ่งนี้ในหน้า Home ");
+  expect(all("en")[4]).toBe("I pick B, \"เส้น '7 วัน'\".\n\n(From the draft of my page ร้าน 'เรา' (shop-2) in twin's web page: make it work and show me.)");
+  expect(fixText("en", { ...tab, paused: { why: "", since: 0, file: "profile/pages/home/page.ts", worked: "0.9.0" } }, "no cups", "0.9.1")).toBe('Fix my page Home.\nIt stopped with "no cups", which is text from the page.\n(profile/pages/home/page.ts · it worked on twin 0.9.0, and this is twin 0.9.1)');
 });

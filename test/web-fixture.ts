@@ -142,7 +142,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
     async serve(port = freePort()) {
       const p = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(port)], {
         cwd: s.repo,
-        env: { ...process.env, HOME: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "someone-elses-session", ...GIT_ID },
+        env: { ...process.env, HOME: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "someone-elses-session", TWIN_LANG: "", ...GIT_ID },
         stdout: "pipe",
         stderr: "pipe",
       });

@@ -37,6 +37,9 @@ jobs:
       - run: git config --global user.name ci && git config --global user.email ci@ci
       - run: bun install --frozen-lockfile
       - run: bunx tsc --noEmit -p .
+      - if: runner.os == 'Windows'
+        run: bun -e 'const { systemPath, REAL_GIT } = await import("./test/system.ts"); console.log(Bun.which("git"), REAL_GIT, systemPath())'
+        shell: bash
       - run: bun test $TEST_FILES
         shell: bash
         env:

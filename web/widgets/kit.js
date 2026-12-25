@@ -70,12 +70,13 @@ export function character(mood = "look", { who = "twin", size = 96 } = {}) {
 }
 export const come = (w, mood = "ask") => document.dispatchEvent(new CustomEvent("come", { detail: { id: w.id, mood } }));
 
+const SAVED_MS = 1_800;
 const TURN_MS = 520;
 export function form(w, { title, fields, note, save }) {
   const opener = document.activeElement;
   const back = document.createElement("div");
   back.className = "box back form in col";
-  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="40" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt foot"><p class="sub" role="status">${note}</p><button class="done">Done</button></div>`);
+  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt foot"><p class="sub" role="status">${note}</p><button class="done">Done</button></div>`);
   w.root.querySelector(".turn").append(back);
   w.front.inert = true;
   const close = () => {
@@ -102,8 +103,11 @@ export function form(w, { title, fields, note, save }) {
       values[f.name] = typed === "" ? null : f.type ? typed : n;
     }
     const why = await save(values);
-    if (why) say(why);
-    else close();
+    if (why) return say(why);
+    close();
+    if (!w.title) return;
+    w.name.textContent = `✓ ${w.title}`;
+    setTimeout(() => { w.name.textContent = w.title; }, SAVED_MS);
   };
   back.querySelector(".done").addEventListener("click", done);
   back.addEventListener("keydown", (e) => {

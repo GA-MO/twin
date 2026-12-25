@@ -1,10 +1,14 @@
-import { linkSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
 export const isWindows = process.platform === "win32";
 const WINDOWS = process.env["SystemRoot"] ?? "C:\\Windows";
-const gitRoot = () => dirname(Bun.which("git") ?? "C:\\Program Files\\Git\\cmd\\git.exe").replace(/\\(?:cmd|bin|mingw64\\bin)$/i, "");
+const GIT_HOME = "C:\\Program Files\\Git";
+function gitRoot(): string {
+  for (let dir = dirname(Bun.which("git") ?? GIT_HOME); dirname(dir) !== dir; dir = dirname(dir)) if (existsSync(join(dir, "cmd", "git.exe")) && existsSync(join(dir, "bin", "sh.exe"))) return dir;
+  return GIT_HOME;
+}
 const gitDir = () => join(gitRoot(), "cmd");
 const shell = () => join(gitRoot(), "bin", "sh.exe");
 
