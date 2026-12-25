@@ -9,7 +9,7 @@ import { CODE_ROOT } from "../profile.ts";
 
 const WEB = join(CODE_ROOT, "web");
 const WIDGETS = join(WEB, "widgets");
-export const WIDGET_FILES = new Set(["shell.js", "kit.js", "page.js", "pet.js", "arrange.js", "dock.js", "label.js", "order.js", "base.css"]);
+export const WIDGET_FILES = new Set(["shell.js", "kit.js", "page.js", "pet.js", "arrange.js", "dock.js", "label.js", "order.js", "select.js", "base.css"]);
 export const PROMISED_FILES = ["shell.js", "kit.js", "base.css", "twin.js", "twin.css", "face.css"] as const;
 export const MADE_FILES = { "twin.js": "text/javascript", "twin.css": "text/css", "character.js": "text/javascript", "face.css": "text/css" } as const;
 type MadeFile = keyof typeof MADE_FILES;

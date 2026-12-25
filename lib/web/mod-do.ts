@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type ActionName, ACTIONS, isAction, type Outcome } from "../actions.ts";
-import { Arranged, carried } from "../arranged.ts";
+import { Arranged, carriedLast } from "../arranged.ts";
 import { modChild } from "../child.ts";
 import { judgedAsks } from "../dispatch.ts";
 import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
@@ -186,7 +186,7 @@ async function own(mod: PageMod, { action, input, isPressed, isConfirmed }: ModD
   if (!found) return null;
   if (!isPressed && !isConfirmed) return failed(NEEDS_PRESS);
   if (found.confirm && isHiding(input)) return failed(HOLDS_SECRET);
-  if (found.confirm && !isConfirmed) return { kind: "ask", ask: { from: mod.manifest.title, face: null, title: `${found.label}?`, body: "The page does it itself, on this computer.", quote: inputLines(input), yes: found.label.length > LABEL_MAX ? "Do it" : found.label, then: { kind: "own", page: mod.name, action, input } } };
+  if (found.confirm && !isConfirmed) return { kind: "ask", ask: { from: mod.manifest.title, face: null, title: `${found.label}?`, body: "The page's own code does this. twin does not check what it does.", quote: inputLines(input), yes: found.label.length > LABEL_MAX ? "Do it" : found.label, then: { kind: "own", page: mod.name, action, input } } };
   if (isBurst(mod.name)) return failed("That is too much at once.");
   return { kind: "done", outcome: await runOwn(mod.name, action, input), undo: null };
 }
@@ -251,7 +251,7 @@ async function arrangementFor(page: string, value: unknown): Promise<unknown> {
   if (!moved) return value;
   const { from, ...saved } = moved;
   await refreshPages();
-  return carried((pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new"), from, saved);
+  return carriedLast((pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new"), from, saved);
 }
 
 export const keepForPage = async (body: StoreBody, isTrial: boolean): Promise<Record<string, Outcome>> => {

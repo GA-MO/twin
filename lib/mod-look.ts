@@ -1,7 +1,7 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { type Tab, withTab } from "./chrome.ts";
+import { type KeyTab, type Tab, withTab } from "./chrome.ts";
 import { shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
 import { readPages, refreshPages } from "./mods.ts";
@@ -128,6 +128,21 @@ const typing = (words: string) => `(() => {
   return el.value !== "";
 })()`;
 
+async function step(tab: KeyTab, pick: string, before: string[]): Promise<void> {
+  const typed = /^(type|key):(.*)$/s.exec(pick);
+  if (typed) {
+    const [, how = "", what = ""] = typed;
+    if (!what) throw new Error(tr(`หลัง ${how}: ต้องมีคำหรือปุ่ม · ล้างช่องด้วย "key:Backspace"`, `${how}: needs something after it · empty a field with "key:Backspace"`));
+    if (how === "key") await tab.key(what);
+    else if (!(await tab.runInside(typing(what)))) throw new Error(tr(`ช่องนี้ไม่รับ ${what} · ช่องวันที่ใช้ 2027-01-13 ช่องเวลาใช้ 09:30`, `this field does not take ${what} · a date is written 2027-01-13 and a time 09:30`));
+    return;
+  }
+  const spot = Spot.nullable().parse(await tab.runInside(`(() => { const el = document.querySelector(${JSON.stringify(pick)}); if (!el) return null; el.scrollIntoView({ block: "center" }); const { x, y, width, height } = el.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`));
+  if (!spot) throw new Error(tr(`ไม่มี ${pick} ในหน้า หลังกด ${before.join(" ") || "-"}`, `there is no ${pick} on the page after ${before.join(" ") || "-"}`));
+  const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
+  await tab.press(spot[0], spot[1] + top);
+}
+
 export async function pressPage(name: string, given: string[]): Promise<string[]> {
   const { at, size, rest: picks } = askedIn(given);
   await refreshPages();
@@ -138,20 +153,9 @@ export async function pressPage(name: string, given: string[]): Promise<string[]
       const wrong = await open(tab, url, name);
       if (wrong) throw new Error(wrong);
       const lines: string[] = [];
+      for (const old of readdirSync(OUT)) if (old.startsWith(`${name}-press-`)) rmSync(join(OUT, old), { force: true });
       for (const [i, pick] of picks.entries()) {
-        const typed = /^(type|key):(.+)$/s.exec(pick);
-        if (typed) {
-          const [, how = "", what = ""] = typed;
-          if (how === "key") await tab.key(what);
-          else if (!(await tab.runInside(typing(what)))) throw new Error(tr(`ช่องนี้ไม่รับ ${what} · ช่องวันที่ใช้ 2027-01-13 ช่องเวลาใช้ 09:30`, `this field does not take ${what} · a date is written 2027-01-13 and a time 09:30`));
-          lines.push(pick);
-          await Bun.sleep(PRESSED_MS);
-          continue;
-        }
-        const spot = Spot.nullable().parse(await tab.runInside(`(() => { const el = document.querySelector(${JSON.stringify(pick)}); if (!el) return null; el.scrollIntoView({ block: "center" }); const { x, y, width, height } = el.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`));
-        if (!spot) throw new Error(tr(`ไม่มี ${pick} ในหน้า หลังกด ${picks.slice(0, i).join(" ") || "-"}`, `there is no ${pick} on the page after ${picks.slice(0, i).join(" ") || "-"}`));
-        const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
-        await tab.press(spot[0], spot[1] + top);
+        await step(tab, pick, picks.slice(0, i));
         await Bun.sleep(PRESSED_MS);
         const file = join(OUT, `${name}-press-${i + 1}.png`);
         await tab.picture(file);

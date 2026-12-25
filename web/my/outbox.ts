@@ -7,7 +7,7 @@ const AGAIN_MS = 2_000;
 
 type Answer = (outcome: Outcome) => void;
 type Write = { value: unknown; answers: Answer[] };
-export type Outbox = { put(key: string, value: unknown, answer: Answer): void; flush(): void; leave(): void; isLost(): boolean };
+export type Outbox = { put(key: string, value: unknown, answer: Answer): void; flush(): void; leave(): void; isLost(): boolean; isBusy(): boolean };
 
 const UNSAVED: Outcome = { state: "failed", why: "It could not be saved." };
 const boxes = new Map<string, Outbox>();
@@ -22,7 +22,7 @@ function createOutbox(page: string): Outbox {
   let writes = new Map<string, Write>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let before = Promise.resolve();
-  let isLost = false;
+  let isLost = false, isSending = false;
   const flush = () => void (before = before.then(() => send(false)));
   const later = (ms: number) => void (timer ??= setTimeout(flush, ms));
   const send = async (isLeaving: boolean) => {
@@ -33,7 +33,9 @@ function createOutbox(page: string): Outbox {
     if (!batch.size) return;
     const values = [...batch].map(([key, { value }]) => ({ key, value }));
     const set = Object.fromEntries(values.flatMap(({ key, value }) => (value === undefined ? [] : [[key, value]])));
+    isSending = true;
     const said = await storeAct({ page, set, gone: values.flatMap(({ key, value }) => (value === undefined ? [key] : [])) }, isLeaving);
+    isSending = false;
     isLost = said === null;
     for (const tell of listeners) tell();
     if (said === null) {
@@ -54,6 +56,7 @@ function createOutbox(page: string): Outbox {
     flush,
     leave: () => void send(true),
     isLost: () => isLost,
+    isBusy: () => writes.size > 0 || isSending,
   };
 }
 
@@ -69,6 +72,6 @@ export const onOutbox = (tell: () => void) => {
 };
 
 const isAnyLost = () => [...boxes.values()].some((box) => box.isLost());
-waitToReload(isAnyLost);
+waitToReload(() => [...boxes.values()].some((box) => box.isBusy()));
 addEventListener("pagehide", () => boxes.forEach((box) => box.leave()));
 addEventListener("beforeunload", (e) => isAnyLost() && e.preventDefault());

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Arranged } from "../lib/arranged.ts";
 import { bothKept } from "../lib/store-merge.ts";
 
 const kept = (value: unknown, at = 1) => JSON.stringify({ twin: 1, at, value });
@@ -15,7 +16,8 @@ test("one thing changed on two computers keeps both changes, and the later one w
   expect(both(bill, { ...bill, paid: "2026-12-26" }, { ...bill, amount: 655 })).toEqual({ name: "Paper", amount: 655, paid: "2026-12-26" });
   expect(both(bill, { ...bill, amount: 655 }, { ...bill, amount: 700 })).toEqual({ ...bill, amount: 655 });
   expect(both({ a: 1, b: 2 }, { a: 1 }, { a: 1, b: 2, c: 3 })).toEqual({ a: 1, c: 3 });
-  expect(both({ a: 1, b: 2 }, { a: 1 }, { a: 1, b: 5 })).toEqual({ a: 1, b: 5 });
+  expect(both({ a: 1, b: 2 }, { a: 1 }, { a: 1, b: 5 })).toEqual({ a: 1 });
+  expect(both({ a: 1, b: 2 }, { a: 1, b: 5 }, { a: 1 })).toEqual({ a: 1, b: 5 });
   expect(both({ a: { x: 1, y: 1 } }, { a: { x: 2, y: 1 } }, { a: { x: 1, y: 2 } })).toEqual({ a: { x: 2, y: 2 } });
   expect(both(undefined, { b: 2 }, { a: 1 })).toEqual({ a: 1, b: 2 });
   expect(both(4, 5, 6)).toBe(5);
@@ -32,13 +34,47 @@ test("a list on two computers loses nothing that was added, and nothing that was
   expect(both([one, two, three], [three, one, two], [one, two, three, four])).toEqual([three, four, one, two]);
   expect(both([one, two, three], [one, two, three, four], [three, one, two])).toEqual([three, four, one, two]);
   expect(both(["a", "b"], ["b"], ["a", "b", "c"])).toEqual(["b", "c"]);
+  expect(both([one, two], [two], [{ ...one, day: "2027-02-01" }, two])).toEqual([two]);
+  expect(both([one, two], [{ ...one, day: "2027-02-01" }, two], [two])).toEqual([{ id: 1, day: "2027-02-01" }, two]);
   expect(both(undefined, ["b"], ["a"])).toEqual(["a", "b"]);
+});
+
+const dated = (was: unknown, now: [unknown, string], then: [unknown, string]) => {
+  const side = ([value, at]: [unknown, string]) => kept(value, Date.parse(at));
+  return JSON.parse(bothKept("water", was === undefined ? null : kept(was), side(now), side(then)) ?? "null").value;
+};
+
+test("what starts again each day never takes a part of yesterday", () => {
+  const today = "2026-12-26T08:00:00Z", late = "2026-12-25T16:50:00Z";
+  expect(dated({ day: "2026-12-25", cups: 3 }, [{ day: "2026-12-26", cups: 3 }, today], [{ day: "2026-12-25", cups: 4 }, late])).toEqual({ day: "2026-12-26", cups: 3 });
+  expect(dated({ day: "2026-12-25", done: ["stretch"] }, [{ day: "2026-12-26", done: [] }, today], [{ day: "2026-12-25", done: ["stretch", "pills"] }, late])).toEqual({ day: "2026-12-26", done: [] });
+  expect(dated({ day: "2026-12-24", done: ["pills", "stretch"] }, [{ day: "2026-12-26", done: ["pills"] }, today], [{ day: "2026-12-26", done: ["walk"] }, "2026-12-26T07:00:00Z"])).toEqual({ day: "2026-12-26", done: ["walk", "pills"] });
+  expect(dated(undefined, [{ day: "2026-12-26", done: [] }, today], [{ day: "2026-12-25", done: ["pills"] }, late])).toEqual({ day: "2026-12-26", done: [] });
+  expect(dated({ month: "2026-11", spent: 90 }, [{ month: "2026-12", spent: 5 }, "2026-12-01T09:00:00Z"], [{ month: "2026-11", spent: 120 }, "2026-11-30T12:00:00Z"])).toEqual({ month: "2026-12", spent: 5 });
+  const bill = { name: "Paper", amount: 640, due: "2026-12-28", paid: null };
+  expect(dated(bill, [{ ...bill, due: "2027-01-15" }, today], [{ ...bill, paid: "2026-12-25" }, late])).toEqual({ ...bill, due: "2027-01-15", paid: "2026-12-25" });
+  expect(dated([{ id: "a", ...bill }], [[{ id: "a", ...bill, due: "2026-12-26" }], today], [[{ id: "a", ...bill, amount: 655 }], late])).toEqual([{ id: "a", ...bill, due: "2026-12-26", amount: 655 }]);
+});
+
+test("places in a list that keeps its length stay places", () => {
+  expect(both(["09:00", "17:00"], ["09:00", "18:00"], ["08:00", "17:00"])).toEqual(["08:00", "18:00"]);
+  expect(both(["rice", "soup", "fish"], ["curry", "soup", "fish"], ["noodles", "soup", "eggs"])).toEqual(["curry", "soup", "eggs"]);
+  expect(both([0, 0, 0], [0, 1, 0], [1, 0, 0])).toEqual([1, 1, 0]);
+  expect(both(["x", "x", "off"], ["x", "x", "x"], ["off", "x", "off"])).toEqual(["off", "x", "x"]);
+  expect(both(["a", "b", "c"], ["b", "c", "d"], ["a", "c", "e"])).toEqual(["c", "e", "d"]);
+  expect(both([{ paid: 1 }, { paid: 2 }], [{ paid: 1 }, { paid: 3 }], [{ paid: 1, sold: true }, { paid: 2 }])).toEqual([{ paid: 1, sold: true }, { paid: 3 }]);
+});
+
+test("two things that were given the same id on two computers are never made into one", () => {
+  const first = { id: 1, name: "Rent" };
+  expect(both([first], [first, { id: 2, name: "Dentist", amount: 40 }], [first, { id: 2, name: "School", amount: 900, paid: "2026-12-20" }])).toEqual([first, { id: 2, name: "Dentist", amount: 40 }]);
+  expect(merged("n", null, null, 5)).toBe(5);
 });
 
 test("a list whose things have no name keeps what both added at its end, and otherwise the later one", () => {
   expect(both([35], [35, 60], [35, 45])).toEqual([35, 45, 60]);
   expect(both([{ paid: 1 }], [{ paid: 1 }, { paid: 2 }], [{ paid: 1 }, { paid: 3 }])).toEqual([{ paid: 1 }, { paid: 3 }, { paid: 2 }]);
-  expect(both([0, 0, 0], [0, 1, 0], [1, 0, 0])).toEqual([0, 1, 0]);
+  expect(both([], [0, 1], [1, 0])).toEqual([0, 1]);
   expect(both(undefined, [0, 1], [1, 0])).toEqual([0, 1]);
   expect(both(["a", "a"], ["a"], ["a", "a", "b"])).toEqual(["a"]);
 });
@@ -49,10 +85,32 @@ test("an arrangement keeps a group made on one computer and a widget taken off o
   const less = { base, order: base, renamed: {}, off: ["budget"], at };
   for (const was of [undefined, { base, order: base, renamed: {}, off: [], at: 0 }])
     for (const [now, then] of [[less, grouped], [grouped, less]]) expect(merged("twin.order", was, now, then)).toMatchObject({ order: grouped.order, off: ["budget"] });
-  const turned = { ...grouped, order: ["budget", "bills"] };
-  expect(merged("twin.order", undefined, turned, grouped)).toEqual(turned);
-  expect(merged("twin.order", undefined, { ...less, base: ["bills"], order: ["bills"] }, grouped)).toMatchObject({ order: ["bills"] });
+  const first = { base: ["bills"], order: ["# Work", "bills"], renamed: {}, off: [], at: 0 };
+  const home = { base, order: ["# Work", "bills", "budget"], renamed: {}, off: ["budget"], at }, laptop = { ...home, order: ["# Work", "budget", "# Unpaid", "bills"], off: [] };
+  for (const [now, then] of [[home, laptop], [laptop, home]]) expect(merged("twin.order", first, now, then)).toMatchObject({ order: laptop.order, off: ["budget"] });
+  expect(merged("twin.order", undefined, { ...grouped, order: ["budget", "bills"] }, grouped)).toEqual({ ...grouped, order: ["# School", "budget", "bills"] });
+  expect(merged("twin.order", undefined, { ...less, base: ["bills", "tax"], order: ["bills", "tax"], off: [] }, { ...grouped, off: ["budget"] })).toMatchObject({ base: ["bills", "tax"], order: ["# School", "bills", "tax"], off: ["budget"] });
+  expect(merged("twin.order", undefined, { ...grouped, base: ["bills", "tax"], order: ["tax", "# Mine", "bills"] }, less)).toMatchObject({ order: ["tax", "# Mine", "bills"], off: ["budget"] });
   expect(merged("twin.order", undefined, "broken", grouped)).toBe("broken");
+});
+
+test("groups made, emptied, moved and renamed on two computers all stay, whichever pressed Done last", () => {
+  const base = ["# Court", "hours", "dates", "# Office", "bills", "menu"];
+  const at = (order: string[], more: { renamed?: Record<string, string>; off?: string[] } = {}) => ({ base, order, renamed: {}, off: [], at: 1, ...more });
+  const start = at([...base, "# Empty"]);
+  const ways = (one: unknown, other: unknown, was: unknown = start) => [merged("twin.order", was, one, other), merged("twin.order", was, other, one)];
+  const ungrouped = at(base), made = at(["# Court", "hours", "dates", "# Office", "bills", "# Empty", "# New", "menu"]);
+  for (const now of ways(made, ungrouped)) expect(now).toMatchObject({ order: ["# Court", "hours", "dates", "# Office", "bills", "# New", "menu"] });
+  const other = at(["# Court", "hours", "# Mine", "dates", "# Office", "bills", "menu", "# Empty"]);
+  const [first, second] = ways(made, other).map((now) => Arranged.parse(now).order);
+  expect(first).toEqual(["# Court", "hours", "# Mine", "dates", "# Office", "bills", "# Empty", "# New", "menu"]);
+  expect(second?.toSorted()).toEqual(first?.toSorted());
+  const renamed = at(["# Law", "hours", "dates", "# Office", "bills", "menu", "# Empty"], { renamed: { "# Law": "# Court" } });
+  const moved = at(["# Court", "hours", "dates", "bills", "# Office", "menu", "# Empty"], { off: ["menu"] });
+  for (const now of ways(renamed, moved)) expect(now).toMatchObject({ order: ["# Law", "hours", "dates", "bills", "# Office", "menu", "# Empty"], renamed: { "# Law": "# Court" }, off: ["menu"] });
+  const used = at(["# Court", "hours", "dates", "# Office", "bills", "# Empty", "menu"]);
+  for (const now of ways(used, ungrouped)) expect(now).toMatchObject({ order: used.order });
+  for (const now of ways(at(start.order, { off: ["bills"] }), at(start.order, { off: ["hours"] }), at(start.order, { off: ["menu"] }))) expect(Arranged.parse(now).off.toSorted()).toEqual(["bills", "hours"]);
 });
 
 test("memory with no time on it is left to the ordinary merge, and what would be too big is not put together", () => {

@@ -486,8 +486,11 @@ inBrowser("taking a picture of a page never sends Claude to search, and leaves i
   page("typed", `{ title: "Typed" }`, `<!doctype html><input id="words"><input id="day" type="date"><p></p><script>const [words, day] = document.querySelectorAll("input"); oninput = () => { document.querySelector("p").id = [words.value, day.value].join("-"); };</script>`);
   const typed = f.twin(["page", "press", "typed", "#words", "type:abc", "key:Backspace", "#day", "type:2027-01-13", "#ab-2027-01-13"]);
   expect([typed.code, typed.err]).toEqual([0, ""]);
+  expect([...typed.out.matchAll(/typed-press-\d\.png/g)].map(String)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `typed-press-${n}.png`));
   const wrong = (...steps: string[]) => f.twin(["page", "press", "typed", ...steps], "", { TWIN_LANG: "en" }).err;
   expect(wrong("#day", "type:01/13/2027")).toContain("does not take 01/13/2027");
+  expect(wrong("#words", "type:")).toContain("needs something after it");
+  expect(readdirSync(join(f.repo, "state/pages")).filter((file) => file.startsWith("typed-press-"))).toEqual(["typed-press-1.png"]);
   expect(wrong("#words", "key:Foo")).toContain("there is no key Foo");
   expect(wrong("#words", "#nowhere")).toContain("there is no #nowhere on the page after #words");
   rmSync(join(f.repo, "profile/pages/reader"), { recursive: true });
@@ -653,7 +656,7 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
 
     await arrange(tab);
     await click("New group");
-    await tab.press(...(await middleOf(tab, "document.activeElement")));
+    for (const at of [await middleOf(tab, "document.activeElement"), await middleOf(tab, "document.activeElement")]) await tab.press(...at);
     await Bun.sleep(100);
     await tab.runInside(`document.execCommand("insertText", false, "Costs")`);
     f.write("profile/pages/grouped/widgets/five.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "five";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>five</p>\`);\n`);
@@ -685,6 +688,10 @@ inBrowser("a group made while twin turned one widget into two stays, with its wi
     expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 2`, true, 15_000)).toBe(true);
     await arrange(tab);
     await click("New group");
+    await tab.run("window.isSame = true");
+    f.write("profile/theme.json", JSON.stringify({ ink: "#101418" }));
+    await Bun.sleep(5_000);
+    expect(await tab.run("window.isSame")).toBe(true);
     await tab.runInside(`(() => { const w = document.querySelector(".w-hours"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
     expect(await now()).toBe("Court dates Office New group hours");
     ["soon", "later"].forEach(widget);
@@ -692,11 +699,15 @@ inBrowser("a group made while twin turned one widget into two stays, with its wi
     layout(["# Court", "soon", "later", "# Office", "hours"]);
     expect(await tab.until(`document.querySelector(".bar-line")?.textContent.includes("What you arrange is kept") === true`, false, 15_000)).toBe(true);
     await click("Done");
-    expect(await tab.until(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ") === "Court soon later Office New group hours"`, true, 15_000)).toBe(true);
+    await tab.until(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ") === "Court soon later Office New group hours"`, true, 30_000);
+    expect(await now()).toBe("Court soon later Office New group hours");
     await tab.go(`${web.url}/my/court`);
     expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 3`, true, 15_000)).toBe(true);
     expect(await now()).toBe("Court soon later Office New group hours");
     expect(Object.keys(JSON.parse(readFileSync(join(f.repo, order), "utf8")).value).sort()).toEqual(["at", "base", "off", "order", "renamed"]);
+    await tab.run("window.isSame = true");
+    rmSync(join(f.repo, "profile/theme.json"));
+    expect(await tab.until("window.isSame === undefined", false, 15_000)).toBe(true);
   });
 }, 90_000);
 
@@ -722,10 +733,25 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     await Bun.sleep(900);
     await tab.press(...(await middleOf(tab, `document.querySelector(".tw-form .tw-done")`)));
     expect(await tab.until(`document.querySelector(".tw-form [role=status]").textContent === "Kilos: 0 or more, up to 50"`, true)).toBe(true);
-    await tab.press(...(await middleOf(tab, "document.activeElement")));
-    await Bun.sleep(100);
-    await type("0");
-    expect(await tab.runInside(`document.activeElement.value`)).toBe("0");
+    const isWrong = () => tab.runInside(`document.querySelector(".tw-form [role=status]").classList.contains("tw-wrong")`);
+    expect(await isWrong()).toBe(true);
+    for (const between of [0, 1_100]) {
+      const at = await middleOf(tab, "document.activeElement");
+      await tab.press(...at);
+      await Bun.sleep(between);
+      await tab.press(...at);
+      await Bun.sleep(100);
+      await type("0");
+      expect(await tab.runInside(`document.activeElement.value`)).toBe("0");
+      expect(await isWrong()).toBe(false);
+      expect(await tab.runInside(`document.querySelector(".tw-form [role=status]").textContent`)).toBe("");
+      if (between) break;
+      await tab.press(...(await middleOf(tab, `document.querySelector(".tw-form .tw-cancel")`)));
+      expect(await tab.until(`!document.querySelector(".tw-form")`, true)).toBe(true);
+      expect(await tab.runInside(`document.querySelector(".kg").textContent`)).toBe("2.4");
+      await tab.runInside(`document.querySelector(".w-beans .front button").click()`);
+      expect(await tab.until(`document.activeElement.name === "kg" && document.activeElement.value === "2.4"`, true)).toBe(true);
+    }
     await done();
     expect(await tab.until(`document.querySelector(".kg").textContent === "0" && document.querySelector(".w-beans .tw-name").textContent === "✓ Beans"`, true)).toBe(true);
     expect(await tab.runInside(`document.querySelector(".w-beans .front").inert`)).toBe(true);
@@ -751,7 +777,7 @@ inBrowser("a form says the day it understood in words, saves once however often 
   page("days", `{ title: "Days" }`);
   rmSync(join(f.repo, "profile/pages/days/index.html"));
   f.write("profile/pages/days/layout.js", `export const layout = ["day", "more"];\nexport const options = {};\n`);
-  f.write("profile/pages/days/widgets/day.js", `import { fill, form, html, press } from "../_twin/kit.js";\nexport const title = "Day";\nexport const size = "l";\nexport const draw = (w) => { if (w.isDrawn) return; w.isDrawn = true; fill(w.front, html\`<button class="open">open</button>\`); press(w, ".open", () => form(w, { title: "Day", note: "Any day", fields: [{ name: "day", label: "Day", type: "date", hint: "" }], save: () => new Promise((answer) => { window.saves = (window.saves ?? 0) + 1; window.answer = answer; }) })); };\n`);
+  f.write("profile/pages/days/widgets/day.js", `import { fill, form, html, press } from "../_twin/kit.js";\nexport const title = "Day";\nexport const size = "l";\nexport const draw = (w) => { if (w.isDrawn) return; w.isDrawn = true; fill(w.front, html\`<button class="open">open</button>\`); press(w, ".open", () => form(w, { title: "Day", note: "Any day", fields: [{ name: "day", label: "Day", type: "date", hint: "" }], save: () => { window.saves = (window.saves ?? 0) + 1; if (window.breaks) throw new Error("broken"); return new Promise((answer) => { window.answer = answer; }); } })); };\n`);
   f.write("profile/pages/days/widgets/more.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "More";\nexport const size = "l";\nexport const draw = (w) => fill(w.front, html\`<p>more</p>\`);\n`);
   await withTab(WIDE, async (tab) => {
     const said = () => tab.runInside(`document.querySelector(".tw-form [role=status]").textContent`);
@@ -774,12 +800,25 @@ inBrowser("a form says the day it understood in words, saves once however often 
     await tab.runInside(`window.answer("It is full.")`);
     expect(await label("Done")).toBe(true);
     expect(await said()).toBe("It is full.");
-    const grid = async (width: number) => {
+    await tab.runInside("window.breaks = true");
+    await done();
+    await Bun.sleep(1_200);
+    expect(await label("Done")).toBe(true);
+    await tab.runInside("window.breaks = false");
+    await done();
+    expect(await tab.runInside("window.saves")).toBe(3);
+    await tab.runInside(`{ window.first = window.answer; document.querySelector(".tw-form input").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }`);
+    expect(await tab.until(`!document.querySelector(".tw-form")`, true)).toBe(true);
+    await tab.runInside(`document.querySelector(".open").click()`);
+    await day("2027-02-03");
+    await tab.runInside("window.first(null)");
+    await Bun.sleep(900);
+    expect(await said()).toMatch(/3 February 2027$/);
+    expect(await tab.runInside(`document.querySelector(".w-day .tw-turn").parentElement.classList.contains("turned")`)).toBe(true);
+    for (const [width, columns] of [[1280, 4], [768, 4], [720, 2], [375, 2]] as const) {
       await tab.resize({ width, height: 800 });
-      await Bun.sleep(400);
-      return tab.runInside(`(() => { const { style } = document.querySelector("#grid"); return [style.getPropertyValue("--n"), Number(style.zoom) >= 0.9].join(); })()`);
-    };
-    expect([await grid(1280), await grid(768), await grid(720), await grid(375)]).toEqual(["4,true", "4,true", "2,true", "2,true"]);
+      expect([width, await tab.until(`document.documentElement.clientWidth <= ${width} && document.documentElement.clientWidth > ${width - 40} && document.querySelector("#grid").style.getPropertyValue("--n") === "${columns}" && Number(document.querySelector("#grid").style.zoom) >= 0.9`, true)]).toEqual([width, true]);
+    }
   });
 }, 90_000);
 
@@ -1132,7 +1171,7 @@ document.querySelectorAll("button").forEach((b, i) => (b.onclick = () => does[i]
     await press("Stop");
     expect(await tab.until(`!!document.querySelector("dialog[open]")`)).toBe(true);
     const asked = z.string().parse(await tab.run(`document.querySelector("dialog[open]").innerText`)).split("\n").filter((line) => line.length > 1);
-    expect(asked).toEqual(["Stop this server?", "Ways asks for this. The page does it itself, on this computer.", "port: 6102", "folder: maps-app", "Not now", "Stop this server"]);
+    expect(asked).toEqual(["Stop this server?", "Ways asks for this. The page's own code does this. twin does not check what it does.", "port: 6102", "folder: maps-app", "Not now", "Stop this server"]);
     expect(await tab.until(`document.querySelector("dialog[open] .main").disabled === false`)).toBe(true);
     await tab.run(`document.querySelector("dialog[open] .main").click()`);
     expect(await tab.until("window.said !== undefined", true)).toBe(true);
@@ -1224,13 +1263,18 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
     await tab.runInside("add(35)");
     await becomes([35]);
     expect(await tab.until(`said.join() === "done"`, true)).toBe(true);
-    await line.cut();
+    await tab.run(`{ const real = window.fetch; window.isStopping = true; window.fetch = (to, how) => (window.isStopping && String(to).endsWith("/api/mod/store") ? Promise.resolve(Response.json({ state: "failed", why: "twin is stopping" }, { status: 503 })) : real(to, how)); }`);
     await tab.runInside("void add(45)");
+    expect(await says("What you changed is kept here")).toBe(true);
+    await tab.run("window.isStopping = false");
+    await becomes([35, 45]);
+    expect(await tab.until(`said.join() === "done,done"`, true)).toBe(true);
+    await line.cut();
     await tab.runInside("void add(60)");
     expect(await says("What you changed is kept here and saved when it is back, so leave this page open.")).toBe(true);
     await Bun.sleep(3_000);
-    expect(await tab.runInside(`document.querySelector("h1").textContent + " " + said.join()`)).toBe("35 45 60 done");
-    expect(saved()).toEqual([35]);
+    expect(await tab.runInside(`document.querySelector("h1").textContent + " " + said.join()`)).toBe("35 45 60 done,done");
+    expect(saved()).toEqual([35, 45]);
     await line.mend();
     await becomes([35, 45, 60]);
     expect(await tab.until(`said.join() === "done,done,done"`, true)).toBe(true);

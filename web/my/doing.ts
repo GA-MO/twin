@@ -49,6 +49,7 @@ export async function storeAct(body: StoreBody, isLeaving = false): Promise<Reco
   try {
     const text = new Blob([JSON.stringify(body)]);
     const r = await fetch("/api/mod/store", { method: "POST", keepalive: isLeaving && text.size < KEEPALIVE_MAX, headers: { "content-type": "application/json", [ACT_HEADER]: "1" }, body: text });
+    if (r.status === 503) return null;
     return (await r.json()) as Record<string, Outcome> | Outcome;
   } catch {
     return null;

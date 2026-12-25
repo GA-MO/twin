@@ -1,5 +1,6 @@
 import { faces } from "./character.js";
 import { page, save } from "./page.js";
+import { selectOnPress } from "./select.js";
 
 const SAFE = Symbol("safe");
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -85,7 +86,7 @@ export function form(w, { title, fields, note, save }) {
   const opener = document.activeElement;
   const back = document.createElement("div");
   back.className = "tw-box tw-back tw-form in col";
-  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt tw-foot"><p class="sub" role="status">${note}</p><button class="tw-done">Done</button></div>`);
+  fill(back, html`<h3>${title}</h3><button class="tw-cancel" aria-label="Cancel">×</button>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt tw-foot"><p class="sub" role="status">${note}</p><button class="tw-done">Done</button></div>`);
   w.root.querySelector(".tw-turn").append(back);
   w.front.inert = true;
   const close = () => {
@@ -101,13 +102,12 @@ export function form(w, { title, fields, note, save }) {
   };
   w.closeForm = close;
   const input = (name) => back.querySelector(`[name=${name}]`);
-  const say = (why) => { back.querySelector("[role=status]").textContent = why; };
-  let fresh = null;
-  const selectAll = (field) => {
-    fresh = field;
-    field.select();
-    setTimeout(() => field === fresh && field.select());
+  const status = back.querySelector("[role=status]");
+  const say = (words, isWrong = false) => {
+    status.textContent = words;
+    status.classList.toggle("tw-wrong", isWrong);
   };
+  const selectAll = selectOnPress(back, (target) => target.matches("input"));
   const goTo = (name) => {
     input(name).focus({ preventScroll: true });
     selectAll(input(name));
@@ -122,19 +122,20 @@ export function form(w, { title, fields, note, save }) {
       const n = Number(typed.replaceAll(",", ""));
       if (!f.type && typed && !(Number.isFinite(n) && (f.min === undefined ? n > 0 : n >= f.min) && n <= (f.max ?? Infinity))) {
         const least = f.min === undefined ? "more than 0" : `${f.min.toLocaleString("en")} or more`, most = f.max === undefined ? "" : `, up to ${f.max.toLocaleString("en")}`;
-        say(`${f.label}: ${least}${most}`);
+        say(`${f.label}: ${least}${most}`, true);
         return goTo(f.name);
       }
       values[f.name] = typed === "" ? null : f.type ? typed : n;
     }
     isSaving = true;
     const slow = setTimeout(() => { button.textContent = "Saving…"; }, SLOW_MS);
-    const why = await Promise.resolve(save(values)).finally(() => {
+    const why = await (async () => save(values))().finally(() => {
       clearTimeout(slow);
       button.textContent = "Done";
       isSaving = false;
     });
-    if (why) return say(why);
+    if (w.closeForm !== close) return;
+    if (why) return say(why, true);
     close();
     if (!w.title) return;
     w.isSaved = true;
@@ -147,18 +148,10 @@ export function form(w, { title, fields, note, save }) {
     }, SAVED_MS);
   };
   button.addEventListener("click", done);
-  back.addEventListener("focusin", ({ target }) => {
-    if (target.matches("input")) selectAll(target);
-    else fresh = null;
-  });
-  back.addEventListener("click", ({ target }) => {
-    if (target !== fresh) return;
-    fresh = null;
-    setTimeout(() => target.select());
-  });
+  back.querySelector(".tw-cancel").addEventListener("click", close);
   back.addEventListener("input", ({ target }) => {
-    fresh = null;
     if (target.type === "date") say(target.value ? new Date(`${target.value}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : (note ?? ""));
+    else if (status.classList.contains("tw-wrong")) say(note ?? "");
   });
   back.addEventListener("keydown", (e) => {
     if (e.key === "Escape") close();

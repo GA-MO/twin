@@ -3,7 +3,7 @@ import { oneLine } from "../../lib/web/plain.ts";
 import { heardFrom, type FrameError, type FrameEvent, type Picked, type ToFrame } from "../../lib/web/frame-talk.ts";
 import type { Outcome } from "../../lib/actions.ts";
 import { type ModMessage, type ModTab, type OpenTo, PAGES } from "../../lib/web/types.ts";
-import { followNews, isRestarting, LOST, reloadIfNew, useNews } from "../feed.ts";
+import { followNews, isRestarting, LOST, reloadIfNew, useNews, waitToReload } from "../feed.ts";
 import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
@@ -375,6 +375,8 @@ function Missing() {
 }
 
 const AGAIN_MS = 800;
+let isInUse = false;
+waitToReload(() => isInUse);
 
 export function MyPage({ name, tab: newest, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
@@ -385,8 +387,12 @@ export function MyPage({ name, tab: newest, path, pointing, arranging }: { name:
   const [isWriting, setWriting] = useState(false);
   const [held, setHeld] = useState({ tab: newest, at: atNow });
   useEffect(() => () => clearTimeout(again.current.timer ?? undefined), []);
-  if (!newest) return <Missing />;
   const isArranging = arranging.isOn === true;
+  useEffect(() => {
+    isInUse = isWriting || isArranging;
+    return () => void (isInUse = false);
+  }, [isWriting, isArranging]);
+  if (!newest) return <Missing />;
   const isHeld = (isWriting || isArranging) && held.tab?.name === newest.name;
   if (!isHeld && (held.tab !== newest || held.at !== atNow)) setHeld({ tab: newest, at: atNow });
   const { tab, at } = isHeld && held.tab ? { tab: held.tab, at: held.at } : { tab: newest, at: atNow };

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
-const { carried } = await import("../lib/arranged.ts");
+const { carried, carriedLast } = await import("../lib/arranged.ts");
 const { headingFrom, moved, movedGroup, ordered, renamedNow, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
 
 const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
@@ -135,6 +135,8 @@ test("what the owner arranged while the page was changed is carried onto the new
   const kept = saved(["# Court", "dates", "hours"]);
   expect(carried(["dates", "new", "hours"], before, kept)).toBe(kept);
   expect(carried(["# Court", "hours", "# Office", "dates"], before, kept)).toBe(kept);
+  expect(carriedLast(["# Court", "hours", "# Office", "dates", "soon"], before, saved(["# Court", "dates", "# Office", "# Costs", "hours"]))).toMatchObject({ order: ["# Court", "dates", "# Office", "soon", "# Costs", "hours"] });
+  expect(carriedLast(["dates", "new", "hours"], before, kept)).toBe(kept);
   const named = { base: ["# Work", "a"], order: ["# Office", "a", "# Fun"], renamed: { "# Office": "# Work" }, off: [], at: 1 };
   expect(carried(["# Office", "a", "b"], ["# Office", "a"], named)).toMatchObject({ order: ["# Office", "a", "b", "# Fun"], renamed: {} });
 });

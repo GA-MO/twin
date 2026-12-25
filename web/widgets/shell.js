@@ -6,6 +6,7 @@ import { broke, page, save } from "./page.js";
 import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
 import { labelOn } from "./label.js";
 import { createPet } from "./pet.js";
+import { selectOnPress } from "./select.js";
 
 const CELLS = { s: 1, m: 2, l: 4 }, ACROSS_OF = { s: 1, m: 2, l: 2 };
 const BEHIND = ["reads", "looks", "hears", "keeps", "does"];
@@ -21,6 +22,7 @@ const styled = (href) => new Promise((ready) => {
   document.head.append(link);
 });
 
+const behindWords = (name) => name.replace(/^run (.+)$/, "$1").replace(/^ask (.+)$/, "$1, by Claude");
 const namesIn = (w, key) => [w.about[key] ?? []].flat();
 async function load(id) {
   const root = document.createElement("section");
@@ -29,7 +31,7 @@ async function load(id) {
   if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: Object.hasOwn(CELLS, module.value.size) ? module.value.size : "s", draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
   root.className = `w ${w.size} w-${id}`;
   root.setAttribute("aria-label", w.title);
-  fill(root, html`<div class="tw-turn"><div class="tw-box front wait"></div>${w.about && html`<div class="tw-box tw-back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${name}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="tw-name"></button>` : html`<p class="tw-name"></p>`}<button class="tw-take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
+  fill(root, html`<div class="tw-turn"><div class="tw-box front wait"></div>${w.about && html`<div class="tw-box tw-back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${behindWords(name)}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="tw-name"></button>` : html`<p class="tw-name"></p>`}<button class="tw-take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
   [w.front, w.back, w.name] = [".front", ".tw-back", ".tw-name"].map((pick) => root.querySelector(pick));
   w.name.textContent = w.title;
   if (w.about) w.name.addEventListener("click", () => turn(w, !root.classList.contains("turned")));
@@ -333,14 +335,7 @@ grid.addEventListener("click", ({ target }) => {
   if (gone) ungroup(gone.closest("[data-heading]").dataset.heading);
 });
 grid.addEventListener("change", ({ target }) => isArranging && target.closest("[data-heading]") && nameGroup(target));
-let named = null;
-grid.addEventListener("click", ({ target }) => {
-  if (!isArranging || target === named || !target.matches("[data-heading] input")) return;
-  named = target;
-  setTimeout(() => target.select());
-});
-grid.addEventListener("input", ({ target }) => { named = target; });
-grid.addEventListener("focusout", ({ target }) => target === named && (named = null));
+selectOnPress(grid, (target) => isArranging && target.matches("[data-heading] input"));
 grid.addEventListener("keydown", (e) => {
   const input = isArranging && e.target.closest("[data-heading] input");
   if (!input || e.isComposing || !["Enter", "Escape"].includes(e.key)) return;

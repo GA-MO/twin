@@ -509,7 +509,7 @@ test("one bill paid on one computer and corrected on the other keeps both, and a
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
   }), 120_000);
 
-test("widgets arranged on two computers keep the newest order, and what was picked on each is kept", () =>
+test("widgets arranged on two computers keep the group made on one and the newest order, and what was picked on each is kept", () =>
   pair((x, y) => {
     const order = "profile/pages/home/store/twin.order.json", taste = "profile/pages/taste.md";
     const saved = (ids: string[], at: number) => JSON.stringify({ twin: 1, at, value: { base: ["a", "b", "c"], order: ids } });
@@ -517,12 +517,12 @@ test("widgets arranged on two computers keep the newest order, and what was pick
     x.write(taste, "# Taste\n\n- one\n");
     settles(x, y);
     x.write(order, saved(["c", "a", "b"], 3));
-    y.write(order, saved(["b", "a", "c"], 2));
+    y.write(order, saved(["a", "# Mine", "b", "c"], 2));
     x.write(taste, "# Taste\n\n- one\n- from x\n");
     y.write(taste, "# Taste\n\n- one\n- from y\n");
     settles(x, y);
     for (const s of [x, y]) {
-      expect(JSON.parse(read(s, order)).value.order).toEqual(["c", "a", "b"]);
+      expect(JSON.parse(read(s, order)).value.order).toEqual(["a", "# Mine", "c", "b"]);
       expect(read(s, taste).split("\n").filter((l) => l.startsWith("- ")).sort()).toEqual(["- from x", "- from y", "- one"]);
     }
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);

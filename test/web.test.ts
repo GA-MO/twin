@@ -397,6 +397,8 @@ test("a body the page would never send is refused", async () => {
   expect((await fetch(`${web.url}/api/job/%E0%A4%A`)).status).toBe(404);
   expect((await fetch(`${web.url}/api/job/nope`)).status).toBe(404);
   expect((await fetch(`${web.url}/../twin.ts`)).status).toBe(404);
+  const typed = await fetch(`${web.url}/guess`, { redirect: "manual", headers: { "sec-fetch-dest": "document" } });
+  expect([typed.status, typed.headers.get("location")]).toEqual([302, "/"]);
 });
 
 test("notes are listed, searched in full and read, and no path reaches a file that is not a note", async () => {

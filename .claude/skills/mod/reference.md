@@ -88,12 +88,17 @@ A source reads anything `run` can read. A file on the owner's computer:
 ```ts
 import { readFileSync } from "node:fs";
 
+const cells = (line: string) => [...`${line},`.matchAll(/("(?:[^"]|"")*"|[^,]*),/g)].map(([, cell = ""]) => cell.replace(/^"|"$/g, "").replaceAll('""', '"'));
+
 sources: {
   sales: {
     everyMinutes: 1,
     run: async () => {
-      const rows = readFileSync("/Users/nina/Documents/sales.csv", "utf8").trim().split("\n").slice(1).map((line) => line.split(","));
-      const good = rows.flatMap(([day = "", item = "", baht = ""]) => (day && baht.trim() && Number.isFinite(Number(baht)) ? [{ day, item, baht: Number(baht) }] : []));
+      const [head = [], ...rows] = readFileSync("/Users/nina/Documents/sales.csv", "utf8").trim().split(/\r?\n/).map(cells);
+      const good = rows.flatMap((row) => {
+        const [day, item = "", price = ""] = row, baht = Number(price.replaceAll(",", ""));
+        return row.length === head.length && day && price.trim() && Number.isFinite(baht) ? [{ day, item, baht }] : [];
+      });
       return { rows: good, left: rows.length - good.length };
     },
   },
@@ -101,7 +106,7 @@ sources: {
 ```
 
 - Ask the owner to drag the file into the chat: that gives its address. Do not search their computer for it, and do not ask them to move a file that something else writes.
-- One bad row must not stop the rest. Look at each row or record alone, count the good ones, and say on the widget how many were left out and which. Throw only when nothing can be read.
+- One bad row must not stop the rest. Look at each row or record alone, count the good ones, and say on the widget how many were left out and which. A row with more or fewer cells than the first line is a bad one too: 1,200 typed without quotes makes two cells, and counts as 1. Throw only when nothing can be read.
 - When a site answers in pages, compare what you got with the total it names. "14 papers" out of the first 200 hits is not a count.
 - `run` gets `now` and `secret`, not what the page remembers.
 - When the newest try failed, the widget keeps the last good value and its name says since when and why, so throw words the owner understands ("line 110 has no amount").
@@ -155,7 +160,11 @@ await keep("bills", page.kept.bills.filter((b) => b.id !== id));
 
 One key holds about 200 such items. Never drop old ones by yourself: say that it is nearly full and ask.
 
-**Two computers** take in each other's changes about every hour, so the owner can change the same thing on both. Both changes are kept when they are in different keys, in different parts of a plain object, or in different items of a list whose items have an `id` (or are texts, each once): an amount corrected on one and a tick on the other both hold. Where both changed the same part, or the middle of a list of numbers, the later one is kept. An item taken out on one and changed on the other stays. Work totals out while drawing and never keep one beside the things it adds up.
+**Two computers** take in each other's changes about every hour, so the owner can change the same thing on both. Both changes are kept when they are in different keys, in different parts of a plain object, or in different items of a list whose items have an `id` (or are texts, each once): an amount corrected on one and a tick on the other both hold. Where both changed the same part, or the middle of a list of numbers, or one took out what the other changed, the computer that wrote the key last wins. Work totals out while drawing and never keep one beside the things it adds up.
+
+- Never count an `id` (1, 2, 3) and never use one again: two computers would give the same one to two things, and one of them is lost.
+- What starts again each day carries its day, `{ day: dayOf(), cups: 3 }`, and is read as empty on another day (`home` `water`). The later day is then kept whole.
+- When the place in a list counts (from and to, the days of a week), an object says it better: `{ from: "09:00", to: "17:00" }`, `{ mon: …, tue: … }`.
 
 ## Data
 

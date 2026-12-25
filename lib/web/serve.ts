@@ -265,7 +265,10 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if (asset) return new Response(asset.body, { headers: { ...SECURITY_HEADERS, "content-type": asset.type } });
       const isPage = path === "/" || path === "/add" || PAGES.some((p) => path === `/${p}`) || (parts[1] === "my" && PAGE_NAME.test(parts[2] ?? ""));
       const headers = { ...SECURITY_HEADERS, "content-security-policy": `${SECURITY_HEADERS["content-security-policy"]}; ${frames.hostPolicy(host)}` };
-      return isPage ? new Response(pageHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } }) : notFound();
+      if (isPage) return new Response(pageHtml(), { headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+      if (req.headers.get("sec-fetch-dest") !== "document") return notFound();
+      const meant = parts.length === 2 ? pageNamed(parts[1] ?? "")?.name : undefined;
+      return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, location: meant ? `/my/${meant}` : "/" } });
     }
     if (req.method === "POST") {
       if (kind === "answer") return act(req, Answer, async (body) => {
