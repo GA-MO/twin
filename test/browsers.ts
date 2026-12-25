@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { findChrome, type Size, type Tab, withTab as withChrome } from "../lib/chrome.ts";
+import { removeDir, workDir } from "./system.ts";
 
 export const BROWSER = z.enum(["chrome", "firefox", "webkit"]).default("chrome").parse(process.env["TWIN_BROWSER"]);
 const DRAG_STEPS = 12;
@@ -59,7 +59,7 @@ async function emptied(dir: string) {
   if (process.platform === "darwin") Bun.spawnSync(["chmod", "-RN", dir]);
   for (let tries = 0; ; tries++) {
     try {
-      return rmSync(dir, { recursive: true, force: true });
+      return removeDir(dir);
     } catch (e) {
       if (tries === 20) throw e;
       await Bun.sleep(250);
@@ -74,7 +74,7 @@ const Tree = z.object({ contexts: z.tuple([z.looseObject({ context: z.string(), 
 const Evaluated = z.discriminatedUnion("type", [z.looseObject({ type: z.literal("success"), result: z.unknown() }), z.looseObject({ type: z.literal("exception"), exceptionDetails: z.looseObject({ text: z.string() }) })]);
 
 async function withFirefox<T>(size: Size, work: (tab: Tab) => Promise<T>): Promise<T> {
-  const home = mkdtempSync(join(tmpdir(), "twin-firefox-"));
+  const home = workDir("twin-firefox-");
   const profile = join(home, "profile");
   mkdirSync(profile);
   writeFileSync(join(profile, "user.js"), Object.entries(PREFS).map(([key, value]) => `user_pref(${JSON.stringify(key)},${JSON.stringify(value)});`).join("\n"));
@@ -139,8 +139,8 @@ let built: string | null = null;
 
 function webkit(): string {
   if (built) return built;
-  const dir = mkdtempSync(join(tmpdir(), "twin-webkit-"));
-  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  const dir = workDir("twin-webkit-");
+  process.once("exit", () => removeDir(dir));
   const r = Bun.spawnSync(["swiftc", "-O", "-o", join(dir, "webkit"), join(import.meta.dir, "webkit.swift")]);
   if (r.exitCode !== 0) throw new Error(r.stderr.toString());
   return (built = join(dir, "webkit"));

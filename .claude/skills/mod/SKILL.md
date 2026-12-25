@@ -42,7 +42,7 @@ Pictures first. The owner sees three drawings within a minute or two, picks one,
 5. **Name them in `layout.js`.** Put `"new"` in the list where the widget goes, last unless they said where, and
    `options = { a: { widget: "gold-line", says: "Four weeks as a line" }, b: …, c: … }`. `says` is in the owner's language.
 6. **Look.** `bun twin.ts page look draft-<page> options <letter you would take>`. Open the pictures at 1280. Fix what is cut off, overlapping or too small without saying so.
-7. **Show.** Send `draft-<page>-options-1280.png`, then the page with the one you would take. Send pictures as pictures and never as a path. Say in a line what each is good at, which you would take and why, and that they are drawings: the pick is built next. They can also see each one on their page under the tab "<page>, draft". Then stop and wait for the pick; **Pick** over the draft opens a chat with it written.
+7. **Show.** Send `draft-<page>-options-1280.png`, then the page with the one you would take. Send pictures as pictures and never as a path. Never put a drawing or a page on the internet or in an artifact, also when something here does not work: it holds the owner's own numbers. Say in a line what each is good at, which you would take and why, and that they are drawings: the pick is built next. They can also see each one on their page under the tab "<page>, draft". Then stop and wait for the pick; **Pick** over the draft opens a chat with it written.
 
 If they turn all three down, ask what bothered them, and draw three new ones from that. `bun twin.ts page drop <page>` takes a draft away.
 

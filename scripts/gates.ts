@@ -22,4 +22,4 @@ export async function openGates(gates: Gate[], changedSince: ChangedSince): Prom
 export const SYSTEMS = ["ubuntu", "macos", "windows"] as const;
 export const CiJobs = z.array(z.object({ name: z.string(), conclusion: z.string().nullable() }));
 
-export const missingSystems = (jobs: z.infer<typeof CiJobs>): string[] => SYSTEMS.filter((system) => !jobs.some((j) => j.name.includes(system) && j.conclusion === "success"));
+export const missingSystems = (jobs: z.infer<typeof CiJobs>): string[] => SYSTEMS.filter((system) => !jobs.some((j) => j.name === `test (${system}-latest)` && j.conclusion === "success"));

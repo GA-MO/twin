@@ -1,6 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
 import type { Note } from "../lib/notes.ts";
@@ -40,9 +39,10 @@ import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profi
 import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, shortTitle, tabsOf, turnOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
+import { removeDir, workDir } from "./system.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "twin-web-units-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const dir = workDir("twin-web-units-");
+afterAll(() => removeDir(dir));
 
 test("numbered questions become one question each, and a numbered list of finished work does not", () => {
   expect(questionsIn("ต้องตอบก่อน: 1. ย้ายคืนนี้ไหม 2) เก็บกี่วัน หรือลบเลย (3) ใครกดปุ่ม?")).toEqual({ text: "ต้องตอบก่อน:", list: ["ย้ายคืนนี้ไหม", "เก็บกี่วัน หรือลบเลย", "ใครกดปุ่ม?"] });
@@ -716,7 +716,7 @@ test("a note is late only after its day has passed and only while it is open", (
 const used = (id: string, at: number, name: string, input: Record<string, unknown>) => JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { content: [{ type: "tool_use", id, name, input }] } });
 
 test("skills are counted once per use inside 30 days, and only new lines are read the next time", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "twin-usage-"));
+  const dir = workDir("twin-usage-");
   const file = join(dir, "harbor", "chat.jsonl");
   mkdirSync(join(dir, "harbor"));
   mkdirSync(join(dir, "-private-tmp-try"));

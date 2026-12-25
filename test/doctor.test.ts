@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { classifyFetch, parseTiers } from "../lib/doctor.ts";
 import { VERSION } from "../lib/version.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { stub, systemPath } from "./system.ts";
 
 process.env.TWIN_LANG = "th";
 
@@ -13,12 +14,11 @@ let calls = "";
 const noCommit = () => join(s.work, "no-commit");
 const slow = () => join(s.work, "slow");
 const crash = () => join(s.work, "crash");
-const withClaude = () => ({ PATH: `${s.bin}:/usr/bin:/bin` });
-const noClaude = { PATH: "/usr/bin:/bin" };
+const withClaude = () => ({ PATH: systemPath(s.bin) });
+const noClaude = { PATH: systemPath() };
 const probes = () => readdirSync(tmpdir()).filter((d) => d.startsWith("twin-doctor-"));
 
-const STUB = (log: string, flag: string, slowFlag: string, crashFlag: string) => `#!/bin/sh
-if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
+const STUB = (log: string, flag: string, slowFlag: string, crashFlag: string) => `if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 if [ "$1" = agents ]; then echo "[]"; exit 0; fi
 prompt=$(cat)
 echo "$*" >> ${JSON.stringify(log)}
@@ -54,7 +54,7 @@ esac
 beforeAll(() => {
   s = sandbox("twin-doctor-test-");
   calls = join(s.work, "claude-calls.log");
-  writeFileSync(join(s.bin, "claude"), STUB(calls, noCommit(), slow(), crash()), { mode: 0o755 });
+  stub(s.bin, "claude", STUB(calls, noCommit(), slow(), crash()));
   expect(s.twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
@@ -133,7 +133,7 @@ test("a worker that ends in an error shows a plain sentence, never the raw JSON 
   expect(line).not.toMatch(/[{}]|subtype|is_error/);
 }, 120_000);
 
-const twinEnv = () => ({ ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: `${s.bin}:/usr/bin:/bin`, CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th" });
+const twinEnv = () => ({ ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th" });
 const runDirs = () => (existsSync(join(s.repo, "runs")) ? readdirSync(join(s.repo, "runs")) : []);
 
 test("Ctrl-C during tier 2 still removes the probe run, the temp repo and the worker", async () => {

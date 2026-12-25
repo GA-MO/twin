@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseFeed } from "../collectors/radar.ts";
 import { sandbox } from "./harness.ts";
+import { stub, systemPath } from "./system.ts";
 
 const now = new Date("2026-12-09T08:00:00Z");
 
@@ -37,16 +38,11 @@ test("an owner who writes English gets a radar asked for and printed in English"
   try {
     const url = "https://github.com/acme/tool";
     const says = (body: unknown) => `printf '%s' '${JSON.stringify({ is_error: false, structured_output: body })}'`;
-    writeFileSync(
-      join(sb.bin, "claude"),
-      `#!/bin/sh
-cat > "$HOME/asked.txt"
+    stub(sb.bin, "claude", `cat > "$HOME/asked.txt"
 cat "$HOME/asked.txt" >> "$HOME/all.txt"
 if grep -q '^Read each item' "$HOME/asked.txt"; then ${says({ digests: [{ url, group: "🤖 New models", summary: "A tool.", action: "Try it." }] })}
 else ${says({ picks: [{ url, score: 90, why: "Fits.", project: null }, { url: `${url}2`, score: 10, why: "Maybe.", project: null }] })}; fi
-`,
-      { mode: 0o755 },
-    );
+`);
     sb.write(
       "probe.ts",
       `const row = (r: string) => '<article class="Box-row"><h2><a href="/' + r + '">x</a></h2><p class="col-9">does things</p> 12 stars today 30 stars this week</article>';
@@ -57,7 +53,7 @@ console.log(JSON.stringify([radar.title, await radar.run({ now: new Date(), prof
 `,
     );
     sb.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: true }, collectors: {}, radar: "a web developer", onboarded: null }));
-    const r = Bun.spawnSync([process.execPath, join(sb.repo, "probe.ts")], { cwd: sb.repo, env: { ...process.env, HOME: sb.home, PATH: `${sb.bin}:/usr/bin:/bin`, TWIN_LANG: "en" } });
+    const r = Bun.spawnSync([process.execPath, join(sb.repo, "probe.ts")], { cwd: sb.repo, env: { ...process.env, HOME: sb.home, PATH: systemPath(sb.bin), TWIN_LANG: "en" } });
     const out = r.stdout.toString();
     const asked = readFileSync(join(sb.home, "all.txt"), "utf8");
     expect(r.stderr.toString()).toBe("");

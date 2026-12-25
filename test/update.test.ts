@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ACT_HEADER } from "../lib/web/guard.ts";
 import { CHANGELOG } from "../lib/version.ts";
 import type { Engine } from "../lib/web/types.ts";
 import { freePort } from "./web-fixture.ts";
+import { linkDir, removeDir, systemPath, workDir } from "./system.ts";
 
 const SOURCE = dirname(import.meta.dir);
 const [MAJOR, MINOR, PATCH] = (JSON.parse(readFileSync(join(SOURCE, "package.json"), "utf8")) as { version: string }).version.split(".").map(Number) as [number, number, number];
@@ -19,7 +19,7 @@ let repo = "";
 let author = "";
 let home = "";
 
-const env = () => ({ ...process.env, HOME: home, USERPROFILE: home, PATH: "/usr/bin:/bin", CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "maintenance.auto", GIT_CONFIG_VALUE_0: "false", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
+const env = () => ({ ...process.env, HOME: home, USERPROFILE: home, PATH: systemPath(), CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "maintenance.auto", GIT_CONFIG_VALUE_0: "false", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" });
 
 function sh(cwd: string, cmd: string[]) {
   const r = Bun.spawnSync(cmd, { cwd, env: env() });
@@ -53,7 +53,7 @@ function release(version: string, changes: string[]) {
 }
 
 beforeAll(() => {
-  work = mkdtempSync(join(tmpdir(), "twin-update-"));
+  work = workDir("twin-update-");
   const seed = join(work, "seed");
   origin = join(work, "origin.git");
   repo = join(work, "repo");
@@ -68,11 +68,11 @@ beforeAll(() => {
   sh(work, ["git", "clone", "-q", "--bare", seed, origin]);
   sh(work, ["git", "clone", "-q", origin, repo]);
   sh(work, ["git", "clone", "-q", origin, author]);
-  symlinkSync(join(SOURCE, "node_modules"), join(repo, "node_modules"));
+  linkDir(join(SOURCE, "node_modules"), join(repo, "node_modules"));
   expect(twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
-afterAll(() => rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeDir(work));
 
 test("update with nothing new says so and leaves the checkout alone", () => {
   const head = sh(repo, ["git", "rev-parse", "HEAD"]);

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, STUB_LEDGER, STUB_NO_VERIFIER, withLedger, type Sandbox } from "./harness.ts";
+import { stub } from "./system.ts";
 
 let s: Sandbox;
 let project = "";
@@ -28,10 +29,7 @@ beforeAll(() => {
   mkdirSync(join(s.home, ".claude/plugins"), { recursive: true });
   writeFileSync(join(s.home, ".claude/plugins/installed_plugins.json"), JSON.stringify({ plugins: { "pstack@pstack-claude": [{ installPath: plugin }] } }));
   const json = JSON.stringify({ subtype: "success", is_error: false, result: "ok", structured_output: REPORT });
-  writeFileSync(
-    join(s.bin, "claude"),
-    [
-      "#!/bin/sh",
+  stub(s.bin, "claude", [
       'if [ "$1" = agents ]; then echo "[]"; exit 0; fi',
       STUB_NO_VERIFIER,
       STUB_LEDGER,
@@ -40,9 +38,7 @@ beforeAll(() => {
       'mkdir -p docs && date +%s%N > docs/parse.md && git add -A && git -c user.email=t@t -c user.name=t commit -qm stub >/dev/null 2>&1',
       `printf '%s' '${withLedger(json)}'`,
       "",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
+    ].join("\n"));
   project = join(s.work, "proj");
   mkdirSync(project, { recursive: true });
   s.git(project, "init", "-q", "-b", "main");

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { REAL_GIT, stub, systemPath, unstub } from "./system.ts";
 
 let a: Sandbox;
 let b: Sandbox;
@@ -213,7 +214,7 @@ test("an edit made while a sync is writing is never overwritten", () =>
     expect(sync(x).code).toBe(0);
     y.write("notes/other.md", note("other"));
     const target = join(y.repo, "notes/base.md");
-    writeFileSync(join(y.bin, "git"), `#!/bin/sh\ncase "$*" in *commit-tree*-p*-p*) printf 'typed during sync' > '${target}';; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+    stub(y.bin, "git", `case "$*" in *commit-tree*-p*-p*) printf 'typed during sync' > '${target}';; esac\nexec "${REAL_GIT}" "$@"`);
     const r = sync(y);
     expect(r.code).toBe(1);
     expect(r.out).toContain("ถูกแก้ระหว่าง sync");
@@ -339,13 +340,13 @@ test("a joined computer can become the main one, and the old main steps down", (
 
 test("syncs started together take turns", async () => {
   a.write("notes/together.md", note("together"));
-  const env = { ...process.env, HOME: a.home, PATH: "/usr/bin:/bin", TWIN_LANG: "th" };
+  const env = { ...process.env, HOME: a.home, PATH: systemPath(), TWIN_LANG: "th" };
   const runs = [1, 2, 3].map(() => Bun.spawn([process.execPath, join(a.repo, "twin.ts"), "machines"], { cwd: a.repo, env, stdout: "ignore", stderr: "ignore" }).exited);
   expect(await Promise.all(runs)).toEqual([0, 0, 0]);
 }, 120_000);
 
-const stubGit = (s: Sandbox, body: string) => writeFileSync(join(s.bin, "git"), `#!/bin/sh\n${body}\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
-const unstubGit = (s: Sandbox) => rmSync(join(s.bin, "git"));
+const stubGit = (s: Sandbox, body: string) => stub(s.bin, "git", `${body}\nexec "${REAL_GIT}" "$@"`);
+const unstubGit = (s: Sandbox) => unstub(s.bin, "git");
 
 test("a promotion whose push fails is finished by the next sync, and one main is left", () =>
   pair((x, y, url) => {

@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "./harness.ts";
+import { REAL_GIT, stub } from "./system.ts";
 
 const sb = sandbox("twin-runs-");
 afterAll(() => sb.remove());
@@ -16,7 +17,7 @@ test("a closed run is listed from its own files without asking git, and shows th
   sb.write(`runs/${id}/turn-1/result.json`, "");
   sb.write(`runs/${id}/closed.md`, "closed 2026-11-05T03:00:00.000Z · 2 commits · pushed true · discard false · dropped false\n");
   const calls = join(sb.work, "git-calls.log");
-  writeFileSync(join(sb.bin, "git"), `#!/bin/sh\necho "$*" >> ${calls}\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+  stub(sb.bin, "git", `echo "$*" >> ${calls}\nexec "${REAL_GIT}" "$@"`);
   writeFileSync(calls, "");
   const r = sb.twin(["runs", id]);
   expect(r.err).toBe("");

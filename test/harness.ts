@@ -1,6 +1,6 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { linkDir, removeDir, stub, systemPath, workDir } from "./system.ts";
 
 const SOURCE = dirname(import.meta.dir);
 
@@ -22,19 +22,19 @@ export type Sandbox = {
 };
 
 export function sandbox(prefix: string, source = SOURCE): Sandbox {
-  const work = mkdtempSync(join(tmpdir(), prefix));
+  const work = workDir(prefix);
   const repo = join(work, "repo");
   const home = join(work, "home");
   const bin = join(work, "bin");
   const files = Bun.spawnSync(["git", "-C", source, "ls-files", "--cached", "--others", "--exclude-standard"]).stdout.toString().split("\n").filter((f) => f && f !== "node_modules");
   for (const f of files) if (existsSync(join(source, f)) && !lstatSync(join(source, f)).isSymbolicLink()) cpSync(join(source, f), join(repo, f), { recursive: true });
   mkdirSync(repo, { recursive: true });
-  symlinkSync(join(SOURCE, "node_modules"), join(repo, "node_modules"));
+  linkDir(join(SOURCE, "node_modules"), join(repo, "node_modules"));
   mkdirSync(join(home, ".claude"), { recursive: true });
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "osascript"), "#!/bin/sh\n", { mode: 0o755 });
-  writeFileSync(join(bin, "getconf"), `#!/bin/sh\necho '${join(home, "T")}/'\n`, { mode: 0o755 });
-  const env = (extra: Record<string, string>) => ({ ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "AppData/Local"), PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th", TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...extra });
+  stub(bin, "osascript", "");
+  stub(bin, "getconf", `echo '${join(home, "T")}/'`);
+  const env = (extra: Record<string, string>) => ({ ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "AppData/Local"), PATH: systemPath(bin), CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th", TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...extra });
   return {
     work,
     repo,
@@ -53,6 +53,6 @@ export function sandbox(prefix: string, source = SOURCE): Sandbox {
       writeFileSync(p, content);
       return p;
     },
-    remove: () => rmSync(work, { recursive: true, force: true }),
+    remove: () => removeDir(work),
   };
 }

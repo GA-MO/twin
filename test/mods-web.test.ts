@@ -750,6 +750,8 @@ inBrowser("the page behind + fills the box with what is pressed, and knows the p
     expect(await tab.until(`location.pathname === "/add" && !!document.querySelector(".add h1")`)).toBe(true);
     await tab.go(`${web.url}/add?to=spot`);
     expect(await tab.until(`document.querySelector(".add .where [aria-pressed=true]")?.textContent === "Spot"`, false, 15_000)).toBe(true);
+    await tab.run(`document.querySelector(".add form button").click()`);
+    expect(await tab.until(`document.querySelector(".add .sent")?.textContent.startsWith("Write what you want to see first")`)).toBe(true);
     await tab.run(`document.querySelector(".examples button").click()`);
     expect(await tab.until(`document.querySelector(".add textarea").value === "The gold price, and what mine is worth"`)).toBe(true);
     expect(await tab.until(`[...document.querySelectorAll(".examples img")].every((i) => i.naturalWidth > 0)`)).toBe(true);

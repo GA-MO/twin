@@ -6,6 +6,7 @@ import { isWebNews, webNewsText } from "../lib/webnews.ts";
 import { faceOf, LOOKS } from "../lib/looks.ts";
 import type { Decided, AnswerBody, FeedMessage, Job, JobDetail, LiveData, Page } from "../lib/web/types.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
+import { stub, systemPath } from "./system.ts";
 
 let s: WebFixture;
 let web: WebServer;
@@ -823,10 +824,10 @@ test("stopping it leaves the port free, and a second start on the same port says
 });
 
 const press = () => {
-  const p = Bun.spawn([process.execPath, "twin.ts", "web", "--open"], { cwd: s.repo, env: { ...process.env, HOME: s.home, PATH: `${s.bin}:/usr/bin:/bin`, TWIN_LANG: "en" }, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn([process.execPath, "twin.ts", "web", "--open"], { cwd: s.repo, env: { ...process.env, HOME: s.home, PATH: systemPath(s.bin), TWIN_LANG: "en" }, stdout: "pipe", stderr: "pipe" });
   return Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]).then(([out, err, code]) => ({ code, err, url: out.match(/http:\S+/)?.[0] ?? "" }));
 };
-const openers = (body: string) => ["open", "xdg-open"].forEach((name) => writeFileSync(join(s.bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 }));
+const openers = (body: string) => ["open", "xdg-open"].forEach((name) => stub(s.bin, name, body));
 
 test("--open pressed twice at once starts one server, opens the browser on it each time, and --stop closes it", async () => {
   const log = join(s.work, "opened");

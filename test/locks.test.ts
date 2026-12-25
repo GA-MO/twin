@@ -5,6 +5,7 @@ import { lockProblems } from "../lib/dispatch.ts";
 import { parseAsks, parseBrief, parseLocks } from "../lib/briefs.ts";
 import { evidenceDirs } from "../lib/verify.ts";
 import { sandbox, STUB_NO_VERIFIER, type Sandbox } from "./harness.ts";
+import { stub } from "./system.ts";
 
 const BASE = { outcome: "needs-input", did: "ทำภาพนิ่ง", pending: "-", discovered: "-", verified: "-", clicked: [], inputs_tried: [], design: [], removed: [], ideas: [], gates_requested: [], ledger: [], review: { rounds: 0, findings: [] } };
 const brief = (lock: string, kind = "feature") => `title: Build the page
@@ -28,11 +29,7 @@ let project = "";
 beforeAll(() => {
   s = sandbox("twin-locks-");
   const count = join(s.work, "count");
-  writeFileSync(
-    join(s.bin, "claude"),
-    `#!/bin/sh\nif [ "$1" = agents ]; then echo "[]"; exit 0; fi\n${STUB_NO_VERIFIER}\ncase "$*" in *--json-schema*) ;; *) echo '{}'; exit 0;; esac\nn=$(cat ${JSON.stringify(count)} 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${JSON.stringify(count)}\n[ -f ${JSON.stringify(s.work)}/act-$n.sh ] && sh ${JSON.stringify(s.work)}/act-$n.sh\nprintf '{"subtype":"success","is_error":false,"result":"ok","structured_output":%s}' "$(cat ${JSON.stringify(s.work)}/report-$n.json)"\n`,
-    { mode: 0o755 },
-  );
+  stub(s.bin, "claude", `if [ "$1" = agents ]; then echo "[]"; exit 0; fi\n${STUB_NO_VERIFIER}\ncase "$*" in *--json-schema*) ;; *) echo '{}'; exit 0;; esac\nn=$(cat ${JSON.stringify(count)} 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${JSON.stringify(count)}\n[ -f ${JSON.stringify(s.work)}/act-$n.sh ] && sh ${JSON.stringify(s.work)}/act-$n.sh\nprintf '{"subtype":"success","is_error":false,"result":"ok","structured_output":%s}' "$(cat ${JSON.stringify(s.work)}/report-$n.json)"`);
   project = join(s.work, "proj");
   mkdirSync(project, { recursive: true });
   s.git(project, "init", "-q", "-b", "main");

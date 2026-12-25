@@ -1,12 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hasOwnWork, landingOf } from "../lib/landing.ts";
 import { GIT_ID } from "./harness.ts";
+import { removeDir, workDir } from "./system.ts";
 
-const root = mkdtempSync(join(tmpdir(), "twin-landing-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+const root = workDir("twin-landing-");
+afterAll(() => removeDir(root));
 
 function repoWith(name: string, branches: string[]) {
   const dir = join(root, name);

@@ -17,7 +17,7 @@ export function DraftBar({ tab, draft, path, ask, say }: Props) {
   const picture = letter === null ? undefined : drawn[letter];
   const isPictures = Object.keys(drawn).length > 0;
   const canUse = state === "ready" && !tab.paused && picture === undefined && (letter !== null || !letters.length);
-  const wish = `Use the mod skill. On the draft of my page ${title} (profile/pages/${tab.name}) I pick ${letter?.toUpperCase()}: "${picture?.replaceAll('"', "'")}". Make it work and show me.`;
+  const wish = `I pick ${letter?.toUpperCase()}, "${picture?.replaceAll('"', "'")}", for my page ${title}. Make it work and show me.\n\n(From the draft in twin's web page, profile/pages/${tab.name}/. Use the mod skill.)`;
 
   const use = async () => {
     const result = await draftAct({ page: tab.name, letter, agreed: null });

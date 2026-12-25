@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { stub } from "./system.ts";
 
 const NAMES = ["todo", "jobs", "projects", "notes", "meetings", "growth", "decisions", "days", "news", "packages", "disk", "repeats", "inbox", "about", "update"];
 let s: Sandbox;
@@ -152,7 +153,7 @@ test("a character in the owner's folder is chosen like any other, and a broken o
 
 test("a source that asks Claude gives new items only, keeps the last ones after an empty round, and its request holds nothing of the owner's", () => {
   const asked = join(s.work, "asked.txt");
-  const answers = (items: object[]) => writeFileSync(join(s.bin, "claude"), `#!/bin/sh\ncase "$*" in *WebSearch*) ;; *) exit 1;; esac\ncat > ${JSON.stringify(asked)}\nprintf '%s\\n' "$@" > ${JSON.stringify(`${asked}.args`)}\nls -A > ${JSON.stringify(`${asked}.folder`)}\nprintf '%s' '${JSON.stringify({ is_error: false, structured_output: { items } })}'\n`, { mode: 0o755 });
+  const answers = (items: object[]) => stub(s.bin, "claude", `case "$*" in *WebSearch*) ;; *) exit 1;; esac\ncat > ${JSON.stringify(asked)}\nprintf '%s\\n' "$@" > ${JSON.stringify(`${asked}.args`)}\nls -A > ${JSON.stringify(`${asked}.folder`)}\nprintf '%s' '${JSON.stringify({ is_error: false, structured_output: { items } })}'`);
   const item = (title: string, url: string) => ({ title, url, date: "2026-12-20" });
   const shape = `z.object({ items: z.array(z.object({ title: z.string(), url: z.url(), date: z.iso.date() })) })`;
   const news = (source: string) => {
@@ -194,7 +195,7 @@ test("a source that asks Claude gives new items only, keeps the last ones after 
   answers([{ title: "No date", url: "https://news.example/d" }]);
   ok(s.twin(["sync", "reader.cafes"]));
   expect(kept("reader.cafes")).toMatchObject({ status: "error", why: expect.stringMatching(/^(what Claude found|สิ่งที่ Claude เจอ).*items\.0\.date/), data: { items: [{ title: "Red roof" }] } });
-  writeFileSync(join(s.bin, "claude"), `#!/bin/sh\ncat > /dev/null\nprintf '%s' '${JSON.stringify({ is_error: true, result: "You have reached your limit" })}'\nexit 1\n`, { mode: 0o755 });
+  stub(s.bin, "claude", `cat > /dev/null\nprintf '%s' '${JSON.stringify({ is_error: true, result: "You have reached your limit" })}'\nexit 1`);
   ok(s.twin(["sync", "reader.cafes"]));
   expect(kept("reader.cafes").why).toBe("claude: You have reached your limit");
 

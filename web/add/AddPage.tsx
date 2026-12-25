@@ -6,6 +6,7 @@ import { claudeLink, useMe } from "../me.ts";
 import { Bone } from "../ui/States.tsx";
 
 const WISH_MAX = 600;
+const TWICE_MS = 2_000;
 const EXAMPLES = [
   { picture: "gold", wish: "The gold price, and what mine is worth" },
   { picture: "air", wish: "When the air is good enough to run" },
@@ -15,15 +16,16 @@ const EXAMPLES = [
 const NEW = "";
 
 const placeWords = (page: ModTab | undefined, hasPages: boolean) => (page ? `on my page "${page.title.replaceAll('"', "'")}" (profile/pages/${page.name}/)` : hasPages ? "on a new page of my own" : "in the web page");
-const wishText = (wish: string, where: string) => `Use the mod skill. I want to see something ${where}. Draw three widgets for it and let me pick one.\n\nWhat I want to see: ${wish}`;
-const ideasText = (where: string) => `Use the mod skill. I want a widget ${where} and do not know which. Look at what I have and show me three ideas.`;
+const wishText = (wish: string, where: string) => `${wish}\n\n(From + in twin's web page: I want to see this ${where}. Use the mod skill, and draw three widgets for me to pick from first.)`;
+const ideasText = (where: string) => `I want a widget ${where} and do not know which. Look at what I have and show me three ideas.\n\n(From + in twin's web page. Use the mod skill.)`;
 
 export function AddPage({ to }: { to: string | null }) {
   const { name, folder, mods } = useMe();
   const pages = mods.tabs.filter((t) => !t.draft && (t.hasWidgets || t.name === to));
   const [picked, setPicked] = useState(to);
   const [wish, setWish] = useState("");
-  const [isSent, setSent] = useState(false);
+  const [said, setSaid] = useState<"sent" | "empty" | null>(null);
+  const sentAt = useRef(-Infinity);
   const field = useRef<HTMLTextAreaElement>(null);
   const got = useGet<Idea[]>("/api/ideas");
   useNews();
@@ -33,15 +35,20 @@ export function AddPage({ to }: { to: string | null }) {
 
   const take = (words: string) => {
     setWish(words);
-    setSent(false);
+    setSaid(null);
     field.current?.focus();
     field.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
   const send = (e: SubmitEvent) => {
     e.preventDefault();
-    if (!wish.trim()) return field.current?.focus();
+    if (!wish.trim()) {
+      setSaid("empty");
+      return field.current?.focus();
+    }
+    if (performance.now() - sentAt.current < TWICE_MS) return;
+    sentAt.current = performance.now();
     location.href = claudeLink(folder, wishText(wish.trim(), where));
-    setSent(true);
+    setSaid("sent");
   };
   const enter = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
@@ -57,13 +64,13 @@ export function AddPage({ to }: { to: string | null }) {
       <form onSubmit={send}>
         <textarea ref={field} rows={1} maxLength={WISH_MAX} value={wish} autoFocus aria-labelledby="wish" placeholder="The dollar rate, my next trip" onKeyDown={enter} onChange={(e) => {
             setWish(e.target.value);
-            setSent(false);
+            setSaid(null);
           }} />
         <button className="btn main">Draw it</button>
       </form>
-      {isSent && (
+      {said && (
         <p className="sent" role="status">
-          Claude has your words. Press send there, and the drawings show up here in a tab of their own.
+          {said === "empty" ? "Write what you want to see first, or press one of the pictures below." : "Claude has your words. Press send there, and the drawings show up here in a tab of their own."}
         </p>
       )}
       {pages.length > 0 && (
