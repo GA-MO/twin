@@ -37,7 +37,7 @@ Pictures first. The owner sees three drawings within a minute or two, picks one,
 
 **Draw**
 
-1. **Know the data.** `bun twin.ts page data <name>` for each engine name, so it is drawn from the real shape. Try an internet address once before you draw from it, and draw its real numbers. When they name no site, Claude will look for it (`reference.md`, Sources that look): draw it with one thing you found yourself.
+1. **Know the data.** `bun twin.ts page data <name>` for each engine name, so it is drawn from the real shape. Know how often it moves: a number the owner expects to see moving, like the processor, is a live source (`reference.md`, Live sources). Try an internet address once before you draw from it, and draw its real numbers. When they name no site, Claude will look for it (`reference.md`, Sources that look): draw it with one thing you found yourself.
 2. **Read their taste.** `profile/pages/taste.md`, when it is there, says what they picked and turned down before, on this and other pages.
 3. **Start a draft.** `bun twin.ts page draft <page>` copies their page to `profile/pages/draft-<page>/`, with its data and what it remembers. The page itself is not touched. The draft is your workbench: it has no tab in the web page, so never send the owner there or speak of it; they see your pictures. For a page that does not exist it gives an empty one in the same look.
 4. **Draw three that differ in idea,** not in colour: another size, another thing made large, another way to read it (a number, a shape, a list). One file each in `widgets/`, as `widgets.md` says under "A drawing": only the look, with the real values typed in, and `export const isDrawing = true`. No source, no buttons that work, nothing in `page.ts`. Do not draw what could not be built.

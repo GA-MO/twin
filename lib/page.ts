@@ -12,8 +12,9 @@ export const SourceValue = z.object({
 export type SourceValue = z.infer<typeof SourceValue>;
 
 export type SourceContext = { now: Date; secret(name: string): Promise<string | null> };
-type RunSource = { everyMinutes: number; timeoutSeconds?: number; run(ctx: SourceContext): Promise<unknown>; ask?: never; shape?: never };
-type AskSource = { everyMinutes?: number; ask: string; shape: z.ZodType; run?: never; timeoutSeconds?: never };
+type HowOften = { everyMinutes: number; everySeconds?: never } | { everySeconds: number; everyMinutes?: never };
+type RunSource = HowOften & { timeoutSeconds?: number; run(ctx: SourceContext): Promise<unknown>; ask?: never; shape?: never };
+type AskSource = { everyMinutes?: number; everySeconds?: never; ask: string; shape: z.ZodType; run?: never; timeoutSeconds?: never };
 export type Source = RunSource | AskSource;
 export type Store = { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<Outcome>; remove(key: string): Promise<Outcome> };
 export type Twin = { store: Store; do: Do; send(name: string, data?: unknown): Promise<Outcome> };

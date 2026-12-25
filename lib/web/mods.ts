@@ -5,12 +5,14 @@ import { collected } from "../open/collected.ts";
 import { isEvent } from "../events.ts";
 import { type LoggedEvent, readJson, readState } from "../mod-state.ts";
 import { deliver, look } from "../mod-turn.ts";
+import { isResting } from "../mod-off.ts";
 import { isDraft, type Manifest, pageNamed, readPages, refreshPages } from "../mods.ts";
 import type { OpenContext } from "../open/define.ts";
 import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
 import { readTabs } from "../tabs.ts";
 import { createFeed, type Feed } from "./feed.ts";
+import { createLiveSources } from "./live-sources.ts";
 import type { SourceValue } from "../page.ts";
 import { readStore, storeSign } from "../store.ts";
 import type { ModMessage, ModTab } from "./types.ts";
@@ -44,7 +46,7 @@ const emptied = (value: unknown): unknown => {
 type Ear = { page: string; events: Set<string>; since: number | null; sent: Set<string>; store: Map<string, string> | null; send(message: ModMessage): void };
 export type Trial = "now" | "empty";
 
-export type ModHub = { join(page: string, events: string[], since: number | null, send: (message: string) => void): () => void; poke(): void };
+export type ModHub = { join(page: string, events: string[], since: number | null, isShown: boolean, send: (message: string) => void): () => void; poke(): void };
 
 export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subprocess) => void, trial: Trial | null = null): ModHub {
   const isEmpty = trial === "empty";
@@ -53,6 +55,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
   const feeds = new Map<string, { sign: string; feed: Feed }>();
   const ears = new Set<Ear>();
   const read = new Map<string, number>();
+  const live = createLiveSources(onStart, (page) => feeds.get(page)?.feed.poke());
   let timer: ReturnType<typeof setTimeout> | null = null;
   let isLooking = false;
   let delivering: Promise<void> | null = null;
@@ -94,9 +97,10 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     if (!mod) throw new Error("This page is paused or gone.");
     const { uses, sources } = mod.manifest;
     const ctx = context();
-    for (const s of sources) void start(`${name}.${s.name}`, s.isAsk, ctx.now);
+    for (const s of sources) if (s.everySeconds === null) void start(`${name}.${s.name}`, s.isAsk, ctx.now);
+    live.want(name, sources.flatMap((s) => (s.everySeconds !== null && !isResting(`${name}.${s.name}`) ? [s.name] : [])), mod.sign);
     const engine = await Promise.all(uses.map(async (use) => [use, await valueOf(use, ctx)] as const));
-    return { ...Object.fromEntries(engine), sources: Object.fromEntries(sources.map((s) => [s.name, sourceValue(`${name}.${s.name}`, s.isAsk)])) };
+    return { ...Object.fromEntries(engine), sources: Object.fromEntries(sources.map((s) => [s.name, (isEmpty ? null : live.valueOf(`${name}.${s.name}`)) ?? sourceValue(`${name}.${s.name}`, s.isAsk)])) };
   };
 
   const feedOf = (name: string): Feed | null => {
@@ -178,9 +182,15 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
   const say = (send: (message: string) => void) => (message: ModMessage) => send(JSON.stringify(message));
 
   return {
-    join(page, events, since, sendText) {
+    join(page, events, since, isShown, sendText) {
+      const unwatch = isShown && isLive && !isEmpty ? live.watch(page) : () => {};
       const send = say(sendText);
-      const leave = feedOf(page)?.subscribe((raw) => sendText(raw)) ?? (() => {});
+      const unfollow = feedOf(page)?.subscribe((raw) => sendText(raw)) ?? (() => {});
+      if (isShown) feeds.get(page)?.feed.poke();
+      const leave = () => {
+        unwatch();
+        unfollow();
+      };
       const unknown = events.filter((e) => !isEvent(e));
       if (unknown.length) send({ kind: "notice", why: `There is no event named ${unknown.join(", ")}.` });
       const ear: Ear = { page, events: new Set(events.filter(isEvent)), since, sent: new Set(), store: null, send };

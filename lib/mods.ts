@@ -17,7 +17,7 @@ export const isDraft = (name: string) => name.startsWith(DRAFT);
 const PAGES_FILE = join(OPEN_DIR, "pages.json");
 const READ_TIMEOUT_MS = 20_000;
 const FILES_MAX = 2_000;
-const MANIFEST_FORMAT = 2;
+const MANIFEST_FORMAT = 3;
 
 const Name = z.string().regex(/^[\w-]{1,60}$/);
 const HEADING = "# ";
@@ -42,7 +42,7 @@ export const Manifest = z.object({
   uses: z.array(z.string()),
   can: z.array(z.string()),
   on: z.array(z.string()),
-  sources: z.array(z.object({ name: z.string(), everyMinutes: z.number(), timeoutSeconds: z.number(), isAsk: z.boolean() })),
+  sources: z.array(z.object({ name: z.string(), everyMinutes: z.number(), everySeconds: z.number().nullable(), timeoutSeconds: z.number(), isAsk: z.boolean() })),
   actions: z.array(z.object({ name: z.string(), label: z.string(), confirm: z.boolean() })),
   widgets: Widgets.nullable().default(null),
 });
@@ -170,13 +170,13 @@ export const resumePage = (name: string): Promise<void> =>
     mod.queue = mod.queue.map((w) => ({ ...w, tries: 0, triedAt: 0 }));
   });
 
-export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; timeoutSeconds: number; isAsk: boolean; file: string };
+export type PageSource = { id: string; page: string; source: string; title: string; everyMinutes: number; isLive: boolean; timeoutSeconds: number; isAsk: boolean; file: string };
 export const isSource = (collector: string) => collector.includes(".");
 export const isPageSource = (collector: string) => pageSources().some((s) => s.id === collector);
 export const isAskSource = (collector: string) => pageSources().some((s) => s.id === collector && s.isAsk);
 
 export const pageSources = (): PageSource[] =>
-  readPages().pages.flatMap(({ name, manifest }) => manifest.sources.map((s) => ({ id: `${name}.${s.name}`, page: name, source: s.name, title: `${manifest.title}: ${s.name}`, everyMinutes: s.everyMinutes, timeoutSeconds: s.timeoutSeconds, isAsk: s.isAsk, file: pageFile(name) })));
+  readPages().pages.flatMap(({ name, manifest }) => manifest.sources.map((s) => ({ id: `${name}.${s.name}`, page: name, source: s.name, title: `${manifest.title}: ${s.name}`, everyMinutes: s.everyMinutes, isLive: s.everySeconds !== null, timeoutSeconds: s.timeoutSeconds, isAsk: s.isAsk, file: pageFile(name) })));
 
 const SURFACE = ["lib/command.ts", "lib/collector.ts", "lib/page.ts", "lib/open/index.ts"];
 export type OutsideImport = { file: string; line: number; imports: string };

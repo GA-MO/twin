@@ -35,6 +35,11 @@ export const isLeftOut = (path: string) => /(^|\/)conversations\.json$|\.zip$/.t
 type GitOptions = { env?: Record<string, string>; stdin?: string | Uint8Array<ArrayBuffer>; timeout?: number };
 type GitResult = { ok: boolean; bytes: Uint8Array<ArrayBuffer>; text: string; err: string; why: string };
 
+function whyIn(err: string): string {
+  const lines = err.trim().split("\n");
+  return lines.find((l) => !/^(warning|hint):/i.test(l)) ?? lines[0] ?? "";
+}
+
 export async function git(args: string[], { env, stdin, timeout }: GitOptions = {}): Promise<GitResult> {
   const p = Bun.spawn(["git", "-C", ROOT, "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "core.protectNTFS=false", ...args], {
     env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", ...env },
@@ -44,7 +49,7 @@ export async function git(args: string[], { env, stdin, timeout }: GitOptions = 
     ...(timeout ? { timeout } : {}),
   });
   const [bytes, err, code] = await Promise.all([new Response(p.stdout).bytes(), new Response(p.stderr).text(), p.exited]);
-  return { ok: code === 0, bytes, text: new TextDecoder().decode(bytes), err: err.trim(), why: err.trim().split("\n")[0] || `git ${args[0]} exit ${code}` };
+  return { ok: code === 0, bytes, text: new TextDecoder().decode(bytes), err: err.trim(), why: whyIn(err) || `git ${args[0]} exit ${code}` };
 }
 
 export async function must(what: string, args: string[], options?: GitOptions): Promise<GitResult> {
@@ -118,6 +123,7 @@ function speller(tree: Tree) {
   };
 }
 
+const CHANGING_MS = 300;
 const UNREADABLE = /could not open|unable to|permission denied|cannot |failed to|error:/i;
 
 const hasMachines = (tree: Tree) => [...tree.keys()].some((path) => path.startsWith(MACHINES));
@@ -133,7 +139,10 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
   const links = Object.entries(m.unwritable).flatMap(([path, e]) => (e.mode === "160000" ? [path] : []));
   if (paths.length) {
     const listed = await withIndex(async (env) => {
-      const added = await must("add", ["add", "-f", "--", ...paths, ...SKIPPED], { env });
+      const add = ["add", "-f", "--", ...paths, ...SKIPPED];
+      const first = await git(add, { env });
+      if (!first.ok) await Bun.sleep(CHANGING_MS);
+      const added = first.ok ? first : await must("add", add, { env });
       const problem = isWatched && added.err.split("\n").find((l) => UNREADABLE.test(l));
       if (problem) throw new Error(tr(`อ่านบางไฟล์ไม่ได้ จึงยังไม่ sync: ${problem}`, `some files cannot be read, so nothing was synced: ${problem}`));
       return (await must("ls-files", ["ls-files", "-s", "-z"], { env })).text;

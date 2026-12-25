@@ -50,6 +50,17 @@ afterAll(() => {
   b.remove();
 });
 
+test("the backup keeps every byte of the owner's files, the line ends of Windows included", () => {
+  const attributes = readFileSync(join(import.meta.dir, "../.gitattributes"), "utf8");
+  a.write(".gitattributes", attributes);
+  for (const file of ["notes/2026-12-03-list.csv", "profile/pages/taste.md", "journal/2026-12-03.md"]) {
+    a.write(file, "one\r\ntwo\r\n");
+    expect(a.twin(["backup"]).code).toBe(0);
+    expect(a.git(a.repo, "cat-file", "-s", `refs/twin/backup:${file}`)).toBe("10");
+    rmSync(join(a.repo, file));
+  }
+}, 60_000);
+
 test("a second computer cannot join a backup that is missing or empty, and nothing is left behind", () => {
   for (const url of [join(a.work, "nowhere.git"), remote]) {
     expect(b.twin(["machines", "join", url]).code).toBe(1);

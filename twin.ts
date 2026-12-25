@@ -948,7 +948,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     help: tr('mod log [<ชื่อ>] · mod save <ชื่อ> "<กำลังจะแก้อะไร>" · mod restore <ชื่อ> <รุ่น> [--memory]  รุ่นก่อนๆ ของหน้าหรือตัวละคร: log ดูตามวันและเหตุผล (รวมที่ลบไปแล้ว), save เก็บก่อนแก้, restore เอารุ่นนั้นกลับมาโดยเก็บของปัจจุบันไว้ก่อน สิ่งที่หน้าจำไว้ไม่ถูกย้อนเว้นแต่ใส่ --memory', 'mod log [<name>] · mod save <name> "<what you are about to change>" · mod restore <name> <version> [--memory]  earlier versions of a page or a character: log lists them by date and reason (deleted ones too), save keeps one before a change, restore brings one back and keeps the present one first; what a page remembers stays unless --memory is given'),
     run: modCmd,
   },
-  _mod: { help: "_mod read|on|act <page>", run: runMod },
+  _mod: { help: "_mod read|on|act|live <page>", run: runMod },
   guard: { help: tr("guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", "guard  PreToolUse hook: stops writes to state/ runs/ journal/ profile/twin.json and other projects"), run: guard },
   "note-check": { help: tr("note-check  PostToolUse hook: ตรวจรูปแบบโน้ตที่เพิ่งเขียน แล้วบอก agent ว่าต้องแก้ตรงไหน", "note-check  PostToolUse hook: checks the shape of a note just written and tells the agent what to fix"), run: noteCheck },
   "band-hook": { help: tr("band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", "band-hook  UserPromptSubmit hook: the band's buttons (Answer, Approve, Take) go to the run by themselves, without waiting for the agent"), run: bandHook },

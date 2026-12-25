@@ -410,6 +410,46 @@ inBrowser("with a keyboard alone: a page that opens can be scrolled at once and 
   });
 }, 60_000);
 
+inBrowser("a live source is read every second in one process, and only while its page is looked at", async () => {
+  const log = join(f.work, "ticks");
+  const broken = join(f.work, "broken");
+  page("meter", `{ title: "Meter", sources: { tick: { everySeconds: 1, run: async () => { if (existsSync(${JSON.stringify(broken)})) throw new Error("no meter here"); appendFileSync(${JSON.stringify(log)}, process.pid + "\\n"); return ++count; } } } }`, `<!doctype html><script>twin.on(({ sources }) => (window.tick = sources.tick)); twin.when("job.done", () => {});</script>`);
+  f.write("profile/pages/meter/page.ts", `import { appendFileSync, existsSync } from "node:fs";\nlet count = 0;\n${readFileSync(join(f.repo, "profile/pages/meter/page.ts"), "utf8")}`);
+  const ticks = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+  const isStill = async () => {
+    await Bun.sleep(700);
+    const was = ticks().length;
+    await Bun.sleep(2_500);
+    return ticks().length === was;
+  };
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/my/meter`);
+    expect(await tab.until("window.tick?.value >= 3", true, 15_000)).toBe(true);
+    expect(new Set(ticks()).size).toBe(1);
+
+    writeFileSync(broken, "");
+    expect(await tab.until(`tick.failed?.why === "no meter here" && tick.value >= 3`, true)).toBe(true);
+    rmSync(broken);
+    expect(await tab.until("tick.failed === null", true)).toBe(true);
+
+    await tab.run(`Object.defineProperty(document, "hidden", { configurable: true, get: () => true }), document.dispatchEvent(new Event("visibilitychange"))`);
+    expect(await isStill()).toBe(true);
+    await tab.run(`delete document.hidden, document.dispatchEvent(new Event("visibilitychange"))`);
+    const before = ticks().length;
+    expect(await tab.until("tick.failed === null && tick.value >= 2", true)).toBe(true);
+    for (const end = Date.now() + 10_000; ticks().length < before + 2 && Date.now() < end; ) await Bun.sleep(100);
+    expect(ticks().length).toBeGreaterThanOrEqual(before + 2);
+
+    await tab.run(`document.querySelector(".nav a[href='/notes']").click()`);
+    expect(await isStill()).toBe(true);
+  });
+  expect(f.twin(["sync", "meter.tick"]).code).toBe(0);
+  expect(JSON.parse(readFileSync(join(f.repo, "state/brief/meter.tick.json"), "utf8")).data).toBe(1);
+  page("meter", `{ title: "Meter", sources: { tick: { everySeconds: 1, everyMinutes: 1, run: async () => 1 } } }`);
+  expect(f.twin(["page"]).out).toContain("sources.tick.everyMinutes");
+  rmSync(join(f.repo, "profile/pages/meter"), { recursive: true });
+}, 90_000);
+
 inBrowser("taking a picture of a page never sends Claude to search, and leaves its source as it was", async () => {
   page("reader", `{ title: "Reader", sources: { news: { ask: "News about tea", shape: z.object({ items: z.array(z.object({ url: z.url(), date: z.iso.date() })) }) } } }`);
   const code = join(f.repo, "profile/pages/reader/page.ts");
@@ -489,6 +529,7 @@ const press = (path: string, body: unknown) => fetch(`${web.url}/api/mod/${path}
 
 const arrange = async (tab: Tab) => {
   expect(await tab.until(`document.querySelectorAll(".edit").length === 2`, false, 15_000)).toBe(true);
+  await tab.press(4, 72);
   await tab.run(`document.querySelector(".edit").click()`);
   expect(await tab.until(`!!document.querySelector(".arranging") && !!document.querySelector(".dock")`, true)).toBe(true);
 };
@@ -505,7 +546,6 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await tab.go(`${web.url}/my/grouped`);
     expect(await isReady()).toBe(true);
     expect(await now()).toBe("Work one two <b>Home</b> three");
-    await tab.press(640, 790);
     await arrange(tab);
     await tab.runInside(`(() => { const w = document.querySelector(".w-two"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); })()`);
     expect(await now()).toBe("Work one <b>Home</b> two three");

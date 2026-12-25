@@ -81,6 +81,7 @@ function useModFeed(name: string, events: string[] | null, hear: (message: ModMe
     const open = () => {
       const query = new URLSearchParams(wanted.split("\n").flatMap((e) => (e ? [["when", e]] : [])));
       if (since.current !== null) query.set("since", String(since.current));
+      if (document.hidden) query.set("hidden", "1");
       source = new EventSource(`/api/mod/feed/${encodeURIComponent(name)}?${query}`);
       source.onmessage = (e: MessageEvent<string>) => onMessage(JSON.parse(e.data) as ModMessage);
       source.onerror = () => {
@@ -89,10 +90,9 @@ function useModFeed(name: string, events: string[] | null, hear: (message: ModMe
       followNews(source);
     };
     const follow = () => {
-      if (document.hidden && wanted) return;
       source?.close();
       source = null;
-      if (!document.hidden) open();
+      if (!document.hidden || wanted) open();
     };
     follow();
     document.addEventListener("visibilitychange", follow);

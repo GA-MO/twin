@@ -321,7 +321,7 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
       if (!page) return notFound();
       const query = new URL(req.url).searchParams;
       const since = Number(query.get("since")) || null;
-      return watched(req, server, (send) => hub.join(page, query.getAll("when").slice(0, WHEN_MAX), since, send));
+      return watched(req, server, (send) => hub.join(page, query.getAll("when").slice(0, WHEN_MAX), since, !query.has("hidden"), send));
     }
     if (kind === "job") {
       const open = reader.one(rest[0] ?? "", Date.now());

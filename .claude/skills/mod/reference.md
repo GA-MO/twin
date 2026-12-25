@@ -34,11 +34,11 @@ Only `title` is required, up to 60 characters.
 |---|---|
 | `uses` | names under Data |
 | `can` | names under Actions; anything else is refused |
-| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (60), `run`; or a wish that Claude looks for, see Sources that look. Each one runs and fails alone. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes |
+| `sources` | what it fetches: `everyMinutes`, optional `timeoutSeconds` (60), `run`; or a wish that Claude looks for, see Sources that look. Each one runs and fails alone. While the page is open they run on time, down to one minute; closed, with `sync` every 10 minutes. With `everySeconds` (1 to 59) in place of `everyMinutes` it is live, see Live sources |
 | `on` | handlers for Events, run with the page closed too |
 | `actions` | its own actions, run after a press; `confirm: true` asks first |
 
-`page.ts` runs in short processes of its own, so nothing in memory stays between runs. It is never sent to the browser.
+`page.ts` runs in short processes of its own, so nothing in memory stays between runs, live sources apart. It is never sent to the browser.
 
 ## Inside the page
 
@@ -64,6 +64,24 @@ twin.path = "table/4";
 - An error while the page loads or inside a `twin.on` or `twin.when` function pauses the page. An error after a press shows a line above it.
 
 `profile/pages/tabs.json`, `{ "order": ["home", "dev"] }`, holds the order of the tabs. Pages it does not name come after, in alphabetical order. A page name may not start with `draft-`.
+
+### Live sources
+
+`everySeconds: 2` is for what moves while the owner looks at it: the processor, the network, a file that is being written. It runs only while the page is on the screen. When they go to another tab, cover the window or close it, it stops, and nothing is written to the disk. All live sources of a page run in one process that stays while the page is looked at, so a `let` outside `run` holds the last reading, for a difference or a line of the last minute. `timeoutSeconds` is 10. It costs the computer something at each round: a reading takes well under the time between two, and starts no program it can do without.
+
+How often, as a start:
+
+| What | How often |
+|---|---|
+| processor, graphics, network | `everySeconds: 2` |
+| memory, a build that runs | `everySeconds: 5` |
+| disk, battery, a file of theirs, servers on this computer | `everyMinutes: 1` |
+| prices, exchange rates | `everyMinutes: 1` to `15`, not oftener than the site changes them |
+| weather, air | `everyMinutes: 30` to `60` |
+
+What must be known with the page closed (an event, a warning) is not live: use `everyMinutes`. A widget may use both, a live number over a line of the day.
+
+### Files on the computer
 
 A source reads anything `run` can read. A file on the owner's computer:
 

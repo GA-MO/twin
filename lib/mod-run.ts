@@ -18,6 +18,7 @@ import { changeLook, syncNow } from "./web/act.ts";
 
 const TITLE_MAX = 60;
 const SOURCE_TIMEOUT_SECONDS = 60;
+const LIVE_TIMEOUT_SECONDS = 10;
 const ASK_MAX = 2_000;
 const NAME = /^[a-z][A-Za-z0-9-]{0,39}$/;
 const fn = () => z.custom<(...args: never[]) => unknown>((v) => typeof v === "function", { error: () => tr("ต้องเป็น function", "must be a function") });
@@ -25,12 +26,13 @@ const names = (isKnown: (name: string) => boolean, say: (name: string) => string
 const named = <T extends z.ZodType>(value: T) => z.record(z.string().regex(NAME, { error: () => tr("ชื่อใช้ได้แค่ a-z A-Z 0-9 -", "a name may use only a-z A-Z 0-9 -") }), value).default({});
 
 const Source = z
-  .object({ everyMinutes: z.number().min(1).optional(), timeoutSeconds: z.number().min(1).max(600).optional(), run: fn().optional(), ask: z.string().trim().min(1).max(ASK_MAX).optional(), shape: z.custom<z.ZodType>((v) => v instanceof z.ZodType).optional() })
-  .check(({ value: { run, ask, shape, everyMinutes }, issues }) => {
+  .object({ everyMinutes: z.number().min(1).optional(), everySeconds: z.number().min(1).max(59).optional(), timeoutSeconds: z.number().min(1).max(600).optional(), run: fn().optional(), ask: z.string().trim().min(1).max(ASK_MAX).optional(), shape: z.custom<z.ZodType>((v) => v instanceof z.ZodType).optional() })
+  .check(({ value: { run, ask, shape, everyMinutes, everySeconds }, issues }) => {
     const wrong = (path: string, message: string) => void issues.push({ code: "custom", input: null, path: [path], message });
     if ((run === undefined) === (ask === undefined)) return wrong("run", tr("ต้องมี run หรือ ask อย่างใดอย่างหนึ่ง", "a source has either run or ask"));
-    if (run && everyMinutes === undefined) wrong("everyMinutes", tr("ต้องบอกว่าอ่านใหม่ทุกกี่นาที", "say how many minutes between two rounds"));
+    if (run && (everyMinutes === undefined) === (everySeconds === undefined)) wrong("everyMinutes", tr("ต้องบอกว่าอ่านใหม่ทุกกี่นาที หรือ everySeconds สำหรับข้อมูลสดตอนเปิดหน้าดูอยู่ อย่างใดอย่างหนึ่ง", "say how many minutes between two rounds, or everySeconds for what is live while the page is looked at: one of the two"));
     if (ask === undefined) return;
+    if (everySeconds !== undefined) wrong("everySeconds", tr("ask ใช้ everySeconds ไม่ได้", "ask cannot look every few seconds"));
     if ((everyMinutes ?? ASK_LEAST_MINUTES) < ASK_LEAST_MINUTES) wrong("everyMinutes", tr(`ask ค้นได้ไม่ถี่กว่าทุก ${ASK_LEAST_MINUTES} นาที`, `ask looks at most once every ${ASK_LEAST_MINUTES} minutes`));
     const problem = shape ? shapeProblem(shape) : tr("ask ต้องมี shape เป็น zod object", "ask needs a shape, a zod object");
     if (problem) wrong("shape", problem);
@@ -87,7 +89,7 @@ async function load(name: string): Promise<{ page: Page; manifest: Manifest }> {
       uses,
       can,
       on: Object.keys(on),
-      sources: Object.entries(sources).map(([source, s]) => ({ name: source, isAsk: s.ask !== undefined, everyMinutes: s.everyMinutes ?? ASK_EVERY_MINUTES, timeoutSeconds: s.ask === undefined ? (s.timeoutSeconds ?? SOURCE_TIMEOUT_SECONDS) : ASK_TIMEOUT_SECONDS })),
+      sources: Object.entries(sources).map(([source, s]) => ({ name: source, isAsk: s.ask !== undefined, everyMinutes: s.everyMinutes ?? (s.everySeconds === undefined ? ASK_EVERY_MINUTES : s.everySeconds / 60), everySeconds: s.everySeconds ?? null, timeoutSeconds: s.ask === undefined ? (s.timeoutSeconds ?? (s.everySeconds === undefined ? SOURCE_TIMEOUT_SECONDS : LIVE_TIMEOUT_SECONDS)) : ASK_TIMEOUT_SECONDS })),
       actions: Object.entries(actions).map(([action, a]) => ({ name: action, label: a.label ?? action, confirm: a.confirm })),
       widgets: await widgetsOf(name),
     },
@@ -155,10 +157,39 @@ async function runAction(name: string, action: string) {
   process.stdout.write(`\n${JSON.stringify({ value: value ?? null })}`);
 }
 
-export async function runMod([what, name = "", action = ""]: string[]): Promise<void> {
+const reasonOf = (e: unknown) => (e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e)) || tr("ไม่ได้บอกเหตุผล", "it did not say why");
+
+async function runLive(name: string, wanted: string[]) {
+  const { page, manifest } = await load(name);
+  void Bun.stdin.text().then(() => process.exit(0));
+  const live = manifest.sources.flatMap(({ name: source, everySeconds, timeoutSeconds }) => {
+    const run = page.sources?.[source]?.run;
+    return run && everySeconds !== null && wanted.includes(source) ? [{ source, run, everyMs: everySeconds * 1000, timeoutSeconds }] : [];
+  });
+  await Promise.all(
+    live.map(async ({ source, run, everyMs, timeoutSeconds }) => {
+      const say = (value: unknown, why: string | null) => void process.stdout.write(`\n${JSON.stringify({ source, at: Date.now(), value: value ?? null, why })}\n`);
+      for (;;) {
+        const started = performance.now();
+        const late = setTimeout(() => say(null, tr(`ใช้เวลาเกิน ${timeoutSeconds} วินาที`, `it took longer than ${timeoutSeconds} seconds`)), timeoutSeconds * 1000);
+        try {
+          say(await run({ now: new Date(), secret: getSecret }), null);
+        } catch (e) {
+          say(null, reasonOf(e));
+        } finally {
+          clearTimeout(late);
+        }
+        await Bun.sleep(Math.max(0, everyMs - (performance.now() - started)));
+      }
+    }),
+  );
+}
+
+export async function runMod([what, name = "", action = "", ...more]: string[]): Promise<void> {
   if (what === "read") console.log(`\n${JSON.stringify((await load(name)).manifest)}`);
   else if (what === "on") await runHandler(name);
   else if (what === "act") await runAction(name, action);
-  else throw new Error("_mod read|on|act <page>");
+  else if (what === "live") await runLive(name, [action, ...more]);
+  else throw new Error("_mod read|on|act|live <page>");
   process.exit(0);
 }

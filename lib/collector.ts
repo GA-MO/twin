@@ -105,7 +105,7 @@ export function ownerCollectors(): OwnerFiles {
 const isOwner = (name: string) => !engineCollectors().has(name);
 
 export function collectorNames(): string[] {
-  return [...engineCollectors().keys(), ...ownerCollectors().files.keys(), ...pageSources().filter((s) => !isDraft(s.page)).map((s) => s.id)].sort();
+  return [...engineCollectors().keys(), ...ownerCollectors().files.keys(), ...pageSources().filter((s) => !s.isLive && !isDraft(s.page)).map((s) => s.id)].sort();
 }
 
 const OwnerCollector = z.object({
