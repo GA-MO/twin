@@ -1245,6 +1245,38 @@ inBrowser("a page that could not come while twin was out of reach comes back by 
   await line.cut();
 }, 90_000);
 
+inBrowser("what is arranged while twin is out of reach stays, can be arranged again, and is written when twin is back", async () => {
+  page("rows", `{ title: "Rows" }`);
+  rmSync(join(f.repo, "profile/pages/rows/index.html"));
+  for (const id of ["one", "two"]) f.write(`profile/pages/rows/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  f.write("profile/pages/rows/layout.js", `export const layout = ["one", "two"];\nexport const options = {};\n`);
+  const line = await cutLine(), file = join(f.repo, "profile/pages/rows/store/twin.order.json");
+  const saved = () => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).value.order : null);
+  await withTab(WIDE, async (tab) => {
+    const click = (words: string) => tab.runInside(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(words)}).click()`);
+    const move = (key: string) => tab.runInside(`(() => { const w = document.querySelector(".w-two"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true })); })()`);
+    const shown = () => tab.runInside(`[...document.querySelectorAll(".w .front")].map((e) => e.textContent).join(" ")`);
+    await tab.go(`${line.url}/my/rows`);
+    expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 2`, true, 15_000)).toBe(true);
+    await arrange(tab);
+    await line.cut();
+    await move("ArrowLeft");
+    await click("Done");
+    expect(await tab.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Arrange" && b.getAttribute("aria-pressed") !== "true")`, false, 5_000)).toBe(true);
+    await arrange(tab);
+    expect(await shown()).toBe("two one");
+    await line.mend();
+    for (const end = Date.now() + 15_000; Date.now() < end && !saved(); ) await Bun.sleep(200);
+    expect(saved()).toEqual(["two", "one"]);
+    await move("ArrowRight");
+    await click("Done");
+    for (const end = Date.now() + 15_000; Date.now() < end && saved().join() !== "one,two"; ) await Bun.sleep(200);
+    expect(saved()).toEqual(["one", "two"]);
+    expect(await shown()).toBe("one two");
+  });
+  await line.cut();
+}, 90_000);
+
 inBrowser("what is saved while twin is out of reach waits on the page, says so, and is written when twin is back", async () => {
   page("tally", `{ title: "Tally" }`, `<!doctype html><h1></h1><script>
 window.said = [];

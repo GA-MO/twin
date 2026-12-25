@@ -283,6 +283,7 @@ function ungroup(heading) {
   dock.el.querySelector("[data-group]").focus({ preventScroll: true });
 }
 
+const SLOW_MS = 1_500;
 function startArranging() {
   widgetsShown().forEach((w) => { w.closeForm?.(); turn(w, false); });
   isArranging = true;
@@ -303,7 +304,10 @@ function startArranging() {
     renamed = next.renamed;
     pet.hide(false);
     const isSame = next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
+    const slow = setTimeout(() => parent.postMessage({ twin: "arranging", isOn: false }, "*"), SLOW_MS);
     const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: before.whole, at: Date.now() });
+    clearTimeout(slow);
+    if (isArranging) return;
     placed = null;
     place();
     if (why) dock.say(why);
