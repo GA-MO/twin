@@ -1279,10 +1279,10 @@ inBrowser("a page that could not come while twin was out of reach comes back by 
   await line.cut();
 }, 90_000);
 
-inBrowser("what another computer arranged while Arrange stood open stays, beside what is arranged here", async () => {
+inBrowser("what another computer arranged while Arrange stood open stays, beside what is arranged here, and the page never moves under a field that is typed in", async () => {
   page("both", `{ title: "Both" }`);
   rmSync(join(f.repo, "profile/pages/both/index.html"));
-  for (const id of ["one", "two", "three"]) f.write(`profile/pages/both/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
+  for (const id of ["one", "two", "three"]) f.write(`profile/pages/both/widgets/${id}.js`, `import { fill, html, part } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => part(w, [], () => fill(w.front, html\`<p>${id}</p><input inputmode="decimal">\`));\n`);
   f.write("profile/pages/both/layout.js", `export const layout = ["one", "two", "three"];\nexport const options = {};\n`);
   const order = "profile/pages/both/store/twin.order.json", base = ["one", "two", "three"];
   const put = (value: object) => f.write(order, JSON.stringify({ twin: 1, at: Date.now(), value: { base, renamed: {}, off: [], ...value } }));
@@ -1300,6 +1300,16 @@ inBrowser("what another computer arranged while Arrange stood open stays, beside
     await tab.until(`${shown} === "two one Crew three"`, true, 15_000);
     expect(await tab.runInside(shown)).toBe("two one Crew three");
     expect(z.object({ value: z.object({ order: z.array(z.string()) }) }).parse(JSON.parse(readFileSync(join(f.repo, order), "utf8"))).value.order).toEqual(["two", "one", "# Crew", "three"]);
+    const type = (words: string) => tab.runInside(`document.execCommand("insertText", false, ${JSON.stringify(words)})`);
+    await tab.runInside(`document.querySelector(".w-one input").focus()`);
+    await type("38");
+    put({ order: ["two", "# Crew", "three", "one"] });
+    await Bun.sleep(2_500);
+    await type("50");
+    expect(await tab.runInside(`document.querySelector(".w-one input").value`)).toBe("3850");
+    expect(await tab.runInside(shown)).toBe("two one Crew three");
+    await tab.runInside(`document.activeElement.blur()`);
+    expect(await tab.until(`${shown} === "two Crew three one"`, true, 10_000)).toBe(true);
   });
 }, 60_000);
 

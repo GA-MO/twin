@@ -1,5 +1,6 @@
 import { Arranged, arrangedOn, onto } from "./arranged.ts";
 import { groupsOf, isHeading } from "../web/widgets/order.js";
+import type { Json, Times } from "./store-parts.ts";
 
 export type Three<T> = { was: T; now: T; then: T };
 
@@ -58,14 +59,33 @@ function placesOf({ base, order, renamed }: Arranged, before: string[]) {
   return { ids: order.filter((id) => !isHeading(id)), shown, groupOf };
 }
 
-export function bothOrdered(before: Arranged | undefined, newest: Arranged, older: Arranged): Arranged {
+const startOf = (base: string[], before: Arranged | undefined): Arranged => (before ? onto(base, before) : { base, order: base, renamed: {}, off: [] });
+const groupKey = (id: string) => `in ${id}`, offKey = (id: string) => `off ${id}`;
+
+export function placesIn(before: Arranged | undefined, now: Arranged): { was: Json; now: Json } {
+  const start = startOf(now.base, before);
+  const [was, is] = [start, now].map((side) => {
+    const { ids, groupOf } = placesOf(side, start.order);
+    return Object.fromEntries(ids.flatMap((id): [string, Json][] => [[groupKey(id), groupOf.get(id) ?? TOP], [offKey(id), side.off.includes(id)]]));
+  });
+  return { was: was ?? {}, now: is ?? {} };
+}
+
+function lastOf<T>({ was, now, then }: Three<T>, when: Three<Times>, name: string): T {
+  const at = each(when, (times) => times[name] ?? 0);
+  if (then === was && at.then <= at.was) return now;
+  if (now === was && at.now <= at.was) return then;
+  return at.now > 0 && at.then > at.now ? then : now;
+}
+
+export function bothOrdered(before: Arranged | undefined, newest: Arranged, older: Arranged, when: Three<Times> = { was: {}, now: {}, then: {} }): Arranged {
   const { base } = newest;
-  const start: Arranged = before ? onto(base, before) : { base, order: base, renamed: {}, off: [] };
+  const start = startOf(base, before);
   const sides = each({ was: start, now: { ...newest, order: arrangedOn(base, newest) }, then: onto(base, older) }, (side) => placesOf(side, start.order));
   const isNamedHere = (key: string) => sides.then.shown.get(key) === undefined && sides.now.shown.get(key) !== sides.was.shown.get(key);
   const ids = sides.now.ids.map((id) => {
     const groups = each(sides, (side) => side.groupOf.get(id) ?? TOP);
-    return { id, group: isNamedHere(groups.now) ? groups.now : later(groups) };
+    return { id, group: isNamedHere(groups.now) ? groups.now : lastOf(groups, when, groupKey(id)) };
   });
   const isUsed = (key: string) => ids.some(({ group }) => group === key);
   const shown = new Map<string, string>();
@@ -84,6 +104,6 @@ export function bothOrdered(before: Arranged | undefined, newest: Arranged, olde
     const placed = each(sides, (side) => side.ids.filter((id) => inside.has(id)));
     order.push(...(placed.now.join("\n") === placed.was.join("\n") ? placed.then : placed.now));
   }
-  const isOff = (id: string) => later(each({ was: start, now: newest, then: older }, (side) => side.off.includes(id)));
+  const isOff = (id: string) => lastOf(each({ was: start, now: newest, then: older }, (side) => side.off.includes(id)), when, offKey(id));
   return { ...newest, order, renamed, off: together({ was: start.off, now: newest.off, then: older.off }).filter(isOff) };
 }

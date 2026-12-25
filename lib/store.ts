@@ -2,10 +2,12 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs
 import { join } from "node:path";
 import { z } from "zod";
 import type { Outcome } from "./actions.ts";
+import { Arranged } from "./arranged.ts";
 import { writeJson } from "./mod-state.ts";
 import { DRAFT, pageDir, pageFile } from "./mods.ts";
+import { placesIn } from "./order-merge.ts";
 import { whenChanged } from "./store-parts.ts";
-import { ENGINE_KEY, keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
+import { ARRANGED, keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
 
 export type Changes = { set: Record<string, unknown>; gone: string[] };
 
@@ -52,8 +54,9 @@ function put(page: string, key: string, value: unknown): string | null {
   const others = storeKeys(page).filter((k) => k !== key);
   if (others.length >= STORE_KEYS) return `This page remembers ${STORE_KEYS} keys already, which is the most it may.`;
   if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, bytesOf(text)) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
-  const at = Date.now(), before = key.startsWith(ENGINE_KEY) ? null : readKept(page, key);
-  const when = whenChanged(before?.value, z.json().parse(JSON.parse(text)), before?.when ?? {}, at);
+  const at = Date.now(), before = readKept(page, key), arranged = key === ARRANGED ? Arranged.safeParse(value).data : undefined;
+  const parts = arranged ? placesIn(Arranged.safeParse(before?.value).data, arranged) : { was: before?.value, now: z.json().parse(JSON.parse(text)) };
+  const when = whenChanged(parts.was, parts.now, before?.when ?? {}, at);
   writeJson(fileOf(page, key), { twin: FORMAT, at, value, ...(Object.keys(when).length ? { when } : {}) });
   return null;
 }

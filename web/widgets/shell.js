@@ -279,7 +279,8 @@ function ungroup(heading) {
   const { ids } = groupsOf(shown).find((g) => g.heading === heading);
   whole = whole.filter((id) => id !== heading);
   arrange.swap(shown.filter((id) => id !== heading));
-  dock.say(`${headingText(heading)} is not a group any more.${ids.length ? " Its widgets are still here." : ""}`);
+  const above = groupsOf(shown).find((g) => g.ids.includes(ids[0]))?.heading;
+  dock.say(`${headingText(heading)} is not a group any more.${ids.length ? ` Its widgets are ${above ? `in ${headingText(above)} now` : "still here"}.` : ""}`);
   dock.el.querySelector("[data-group]").focus({ preventScroll: true });
 }
 
@@ -392,6 +393,17 @@ function place() {
   fresh?.scrollIntoView({ block: fresh.getBoundingClientRect().height > innerHeight - 160 ? "start" : "center" });
 }
 
+const QUIET_MS = 700;
+let isPressing = false, waiting = 0;
+addEventListener("pointerdown", () => { isPressing = true; }, true);
+for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => setTimeout(() => { isPressing = false; }), true);
+const isTyping = () => grid.contains(document.activeElement) && document.activeElement.matches("input,textarea,select,[contenteditable]");
+function placeWhenQuiet() {
+  clearTimeout(waiting);
+  if (placed !== null && !isArranging && (isTyping() || isPressing)) waiting = setTimeout(placeWhenQuiet, QUIET_MS);
+  else place();
+}
+
 const ACROSS = { 2: 410, 4: 834, 6: 1_280 };
 const PHONE = 600, WIDE = 1_180;
 const NEARLY = 0.9, SCROLLED = 1.15;
@@ -418,9 +430,9 @@ function fit() {
 async function start() {
   const wanted = letters.length ? letters.flatMap(layoutOf) : layout;
   await Promise.all([...new Set(wanted)].filter((id) => !isHeading(id)).map(load));
-  twin.store.on(({ key, value }) => { page.kept[key] = value ?? null; if (key === ORDER) place(); page.redraw(); });
+  twin.store.on(({ key, value }) => { page.kept[key] = value ?? null; if (key === ORDER) placeWhenQuiet(); page.redraw(); });
   for (const key of new Set([ORDER, ...[...widgets.values()].flatMap((w) => w.keeps ?? [])])) page.kept[key] = (await twin.store.get(key)) ?? null;
-  twin.on((data) => { page.data = structuredClone(data); place(); page.redraw(); });
+  twin.on((data) => { page.data = structuredClone(data); placeWhenQuiet(); page.redraw(); });
 }
 addEventListener("resize", fit);
 new ResizeObserver(() => requestAnimationFrame(fit)).observe(document.documentElement);

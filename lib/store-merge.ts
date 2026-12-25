@@ -65,9 +65,9 @@ function both({ was, now, then }: Three<Maybe>, near: Near, when: Three<Times>):
   return now;
 }
 
-function bothArranged({ was, now, then }: Three<Maybe>): Maybe {
+function bothArranged({ was, now, then }: Three<Maybe>, when: Three<Times>): Maybe {
   const [before, newest, older] = [was, now, then].map((side) => Arranged.safeParse(side).data);
-  return newest && older ? z.json().parse(bothOrdered(before, newest, older)) : now;
+  return newest && older ? z.json().parse(bothOrdered(before, newest, older, when)) : now;
 }
 
 const keptIn = (text: string | null) => {
@@ -95,7 +95,7 @@ export function bothKept(key: string, was: string | null, ours: string, theirs: 
   const near = { now: daysNear(now.at), then: daysNear(then.at) };
   const sides = { was: valueIn(was), now: now.value, then: then.value };
   const times = { was: keptIn(was)?.when ?? {}, now: now.when ?? {}, then: then.when ?? {} };
-  const value = key === ARRANGED ? bothArranged(sides) : both(sides, near, times);
+  const value = key === ARRANGED ? bothArranged(sides, times) : both(sides, near, times);
   const when = latest(times.now, times.then);
   if (value === undefined || (isSame(value, now.value) && isSame(when, times.now)) || sizeProblem(key, JSON.stringify(value))) return text;
   return JSON.stringify({ ...now, value, ...(Object.keys(when).length ? { when } : {}) });

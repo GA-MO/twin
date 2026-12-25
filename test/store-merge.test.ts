@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Arranged } from "../lib/arranged.ts";
 import { bothKept } from "../lib/store-merge.ts";
+import { placesIn } from "../lib/order-merge.ts";
 import { type Json, type Times, whenChanged } from "../lib/store-parts.ts";
 
 const kept = (value: unknown, at = 1) => JSON.stringify({ twin: 1, at, value });
@@ -125,6 +126,24 @@ test("an arrangement keeps a group made on one computer and a widget taken off o
   expect(merged("twin.order", undefined, { ...less, base: ["bills", "tax"], order: ["bills", "tax"], off: [] }, { ...grouped, off: ["budget"] })).toMatchObject({ base: ["bills", "tax"], order: ["# School", "bills", "tax"], off: ["budget"] });
   expect(merged("twin.order", undefined, { ...grouped, base: ["bills", "tax"], order: ["tax", "# Mine", "bills"] }, less)).toMatchObject({ order: ["tax", "# Mine", "bills"], off: ["budget"] });
   expect(merged("twin.order", undefined, "broken", grouped)).toBe("broken");
+});
+
+test("a widget moved on both computers stands where it was moved last, whichever computer arranged something else afterwards", () => {
+  const base = ["bills", "budget"], at = (order: string[], off: string[] = []) => ({ base, order, renamed: {}, off });
+  const start = at(["bills", "budget", "# Office", "# Later", "# Old"]);
+  const side = (steps: [number, ReturnType<typeof at>][]) => {
+    let kept = { twin: 1, at: 0, value: start, when: {} };
+    for (const [time, value] of steps) {
+      const places = placesIn(kept.value, value);
+      kept = { twin: 1, at: time, value, when: whenChanged(places.was, places.now, kept.when, time) };
+    }
+    return JSON.stringify(kept);
+  };
+  const home = side([[10, at(["bills", "# Office", "budget", "# Later", "# Old"])], [30, at(["bills", "# Office", "budget", "# Later"], ["bills"])]]);
+  const laptop = side([[20, at(["bills", "# Office", "# Later", "budget", "# Old"])]]);
+  const both = bothKept("twin.order", kept(start), home, laptop);
+  expect(both).toBe(bothKept("twin.order", kept(start), laptop, home));
+  expect(JSON.parse(both ?? "").value).toMatchObject({ order: ["bills", "# Office", "# Later", "budget"], off: ["bills"] });
 });
 
 test("a group renamed here and dissolved there keeps its widgets, and a new group is not taken for a dissolved one", () => {
