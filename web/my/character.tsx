@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Character, Mood, Who } from "../../lib/looks.ts";
 import { faceClass, FaceInside, faceVars } from "../live/FaceInside.tsx";
+import type { Lang } from "../../lib/lang.ts";
 
 export const OWN = "tw-";
 const owned = (classes: string) => classes.split(" ").map((c) => OWN + c).join(" ");
@@ -17,5 +18,5 @@ function faceOf(look: Character, who: Who, mood: Mood) {
   };
 }
 
-export const characterScript = (look: Character): string =>
-  `export const faces = ${JSON.stringify(Object.fromEntries(PEOPLE.map((who) => [who, Object.fromEntries(MOODS.map((mood) => [mood, faceOf(look, who, mood)]))])))};\n`;
+export const characterScript = (look: Character, lang: Lang): string =>
+  `export const lang = ${JSON.stringify(lang)};\nexport const faces = ${JSON.stringify(Object.fromEntries(PEOPLE.map((who) => [who, Object.fromEntries(MOODS.map((mood) => [mood, faceOf(look, who, mood)]))])))};\n`;

@@ -65,6 +65,29 @@ twin.path = "table/4";
 
 `profile/pages/tabs.json`, `{ "order": ["home", "dev"] }`, holds the order of the tabs. Pages it does not name come after, in alphabetical order. A page name may not start with `draft-`.
 
+A source reads anything `run` can read. A file on the owner's computer:
+
+```ts
+import { readFileSync } from "node:fs";
+
+sources: {
+  sales: {
+    everyMinutes: 1,
+    run: async () => {
+      const rows = readFileSync("/Users/nina/Documents/sales.csv", "utf8").trim().split("\n").slice(1).map((line) => line.split(","));
+      const good = rows.flatMap(([day = "", item = "", baht = ""]) => (day && baht.trim() && Number.isFinite(Number(baht)) ? [{ day, item, baht: Number(baht) }] : []));
+      return { rows: good, left: rows.length - good.length };
+    },
+  },
+}
+```
+
+- Ask the owner to drag the file into the chat: that gives its address. Do not search their computer for it, and do not ask them to move a file that something else writes.
+- One bad row must not stop the rest. Look at each row or record alone, count the good ones, and say on the widget how many were left out and which. Throw only when nothing can be read.
+- When a site answers in pages, compare what you got with the total it names. "14 papers" out of the first 200 hits is not a count.
+- `run` gets `now` and `secret`, not what the page remembers.
+- When the newest try failed, the widget keeps the last good value and its name says since when and why, so throw words the owner understands ("line 110 has no amount").
+
 ## Sources that look
 
 When the owner says what they want and names no site, a source holds the wish and Claude searches for it:
@@ -98,7 +121,7 @@ await twin.store.remove("cups");
 twin.store.on(({ key, value }) => draw());
 ```
 
-It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. Use one key for each thing that changes alone: when two computers changed the same key while apart, the later write is kept, whole.
+It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. To put a first value in yourself (the shifts they typed in the chat), write the bare value to that file on the draft: a key the page does not have yet comes along with `page keep`, and a key it has keeps what the owner put in. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. Use one key for each thing that changes alone: when two computers changed the same key while apart, the later write is kept, whole.
 
 ## Data
 

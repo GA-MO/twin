@@ -11,7 +11,7 @@ A page of widgets holds only what is the owner's. The grid, the turning, the for
 
 There is no `index.html`: with a `layout.js`, twin makes it. A page that has an `index.html` of its own is drawn by that file alone. It can still use `_twin/kit.js`, or show the grid somewhere in it with `<main id="grid"></main>`, `<footer id="foot"></footer>`, `_twin/base.css` and `<script type="module" src="_twin/shell.js"></script>`. To read what the kit does, open `web/widgets/kit.js`. Never copy those files into a page.
 
-The grid fills itself from the list: 6 columns on a wide screen, 4 on a tablet, 2 on a phone. `s` is 178 × 178, `m` 378 × 178 and `l` 378 × 392. A few widgets grow to fill the window. Many keep these sizes and the page scrolls, so draw for these sizes and put what matters first in the list. A medium one reads best for most wishes; large is for the one thing they open the page for.
+The grid fills itself from the list: 6 columns on a wide screen, 4 on a tablet, 2 on a phone. `s` is 178 × 178, `m` 378 × 178 and `l` 378 × 392. A few widgets grow to fill the window. Many keep these sizes and the page scrolls, so draw for these sizes and put what matters first in the list. A medium one reads best for most wishes; large is for the one thing they open the page for, and nothing is taller than large: when they ask for more, offer smaller rows, a list that scrolls, or two widgets, and show it before it goes in.
 
 A long page can have groups. A line that starts with `# ` in `layout` is a heading, and what follows belongs to it:
 
@@ -43,20 +43,21 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 }
 ```
 
-- `draw(w, data)` runs at each change. `data` is what `twin.on` gives (the names in `uses`, `sources`) and `kept`, the values of the keys named in `keeps`. It only draws: what it writes or asks for goes in `start` or behind a press, because a widget that is off the page is drawn too, small, while the owner arranges.
+- `draw(w, data)` runs at each change and every 30 seconds, so a countdown stays right by itself. `data` is what `twin.on` gives (the names in `uses`, `sources`) and `kept`, the values of the keys named in `keeps`. It only draws: what it writes or asks for goes in `start` or behind a press, because a widget that is off the page is drawn too, small, while the owner arranges.
 - `from(w, source, inputs, draw)` waits for a source, says why when it has never worked, and draws again only when its value or `inputs` changed. Without a source it is `part(w, inputs, draw)`: put in `inputs` everything the drawing shows.
-- `html` escapes every value. `fill(w.front, …)` puts it in. `press(w, ".name", act)` listens. A field keeps its caret when it has a `data-key`.
+- `html` escapes every value. `fill(w.front, …)` puts it in. `press(w, ".name", act)` listens. A field keeps its caret, and a list that scrolls keeps its place, when it has a `data-key`.
 - `run(w, action, input)` does an action, gives its outcome or `null` when it was not done, and keeps why it failed in `w.trouble`; `whyIn(w)` shows it. `ask(w, words)` opens Claude with the words.
 - `keep(key, value)` draws at once and saves, and puts the old value back when it could not; `null` removes. Names that start with `twin.` are twin's own. `page.kept` holds the values as they are now, for a press that comes after the drawing, and `page.redraw()` draws again. It answers why when it could not.
-- `form(w, { title, fields, note, save })` turns the widget over for one to two fields: `{ name, label, hint, value, type, max }`. Without `type` it takes a number above 0, up to `max` when there is one; with `"text"` or `"date"` it takes that. `save(values)` answers why it could not, or nothing.
+- `form(w, { title, fields, note, save })` turns the widget over for one to two fields: `{ name, label, hint, value, type, min, max }`. Without `type` it takes a number above 0, or from `min` when 0 is a real answer (stock), up to `max`; with `"text"` or `"date"` it takes that, up to 200 characters. What is in a field is selected when it opens, and the name under the widget says ✓ when it is saved. Give `max` a sensible limit: 24 for 2.4 is an easy slip. `save(values)` answers why it could not, or nothing.
 - `${character("look", { who, size })}` inside `html` draws the character the owner chose, with its eyes and how it moves, so never draw one from `about.look`. The moods are `look`, `work`, `ask`, `stuck`, `listen`, `quiet` and `done` (asleep); `who` is `twin` or `worker`. It changes when they choose another.
 - `come(w)` calls the one that walks on the page over to this widget with a "!", `come(w, "look")` only to look, `come(w, "glad")` for a short hop, and `come(w, null)` lets it go. Call it when the thing the widget watches needs the owner, not to decorate. It goes by itself to the widget that reads `jobs` when a job needs them.
 - An owner who does not want the character on a page: `.companion{display:none}` in its `page.css`.
 - `export const isNest = true` makes the widget the place where the character rests; leave room for it and place it with `>.companion{…}` in the CSS (`home` `twin`).
 - `start(w)`, when there is one, runs once, when the widget is first on the page, for `twin.when`.
 - Name each source a widget shows in its own `.js`, not only in a helper file: the owner can take a widget off the page, and a source that no widget on the page names is not looked up.
+- The kit's own words ("Done", "3 min", "Could not look") are in the owner's language.
 - `about: { says, reads, looks, hears, keeps, does }`, when there is one, is on the back of the widget.
-- The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `col`, `split`, `mt` (pushed down), `num`, `sub`, `strong`, `mid`, `white`, `clip1` to `clip3`, `pill`, `round`. Classes that start with `tw-` are twin's; any other name is yours.
+- The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `bg` (fills the widget), `col`, `split`, `end`, `mt` (pushed down), `right`, `grow` (may get narrower than its words), `num`, `sub`, `strong`, `mid`, `white`, `clip1`, `clip2` and `clip3` (cut after that many lines), `pill`, `round`. Classes that start with `tw-` are twin's, and so are `w`, `front`, `sorry` and `companion`; any other name is yours. Leave the `position` of `.front` as it is.
 - A widget that throws says so in its own place and the others go on. `page look` and `page try` name it.
 
 ## A drawing

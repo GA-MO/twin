@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createSocket } from "node:dgram";
 import { createServer } from "node:net";
-import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Tab } from "../lib/chrome.ts";
@@ -610,6 +610,26 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     const name = (was: string, words: string) => tab.runInside(`(() => { const i = [...document.querySelectorAll(".heading input")].find((e) => e.value === ${JSON.stringify(was)}); i.value = ${JSON.stringify(words)}; i.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     const said = () => tab.runInside(`document.querySelector(".dock [role=status]").textContent`);
     await arrange(tab);
+    await tab.runInside(`document.querySelector(".group .w .take").click()`);
+    await click("Done");
+    const isDone = () => tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false"`);
+    expect(await isDone()).toBe(true);
+    const onIt = () => tab.runInside(`[...document.querySelectorAll("#grid .w")].map((w) => w.getAttribute("aria-label")).join()`);
+    const less = await onIt();
+    await arrange(tab);
+    await tab.runInside(`document.querySelector("[data-back]").click()`);
+    expect(await onIt()).not.toBe(less);
+    await click("Cancel");
+    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    expect(await onIt()).toBe(less);
+    expect(await isDone()).toBe(true);
+    await arrange(tab);
+    await tab.runInside(`document.querySelector("[data-back]").click()`);
+    await click("New group");
+    await click("Done");
+    expect(await isDone()).toBe(true);
+    expect(JSON.parse(readFileSync(join(f.repo, "profile/pages/grouped/store/twin.order.json"), "utf8")).value.order.join()).toBe("# <b>Home</b>,two,three,# Work,one");
+    await arrange(tab);
     await click("New group");
     expect(await tab.until(`(() => { const all = document.querySelectorAll(".heading input"), last = all[all.length - 1], box = last.getBoundingClientRect(); return box.width > 60 && box.height > 20 && document.activeElement === last; })()`, true)).toBe(true);
     expect(await tab.runInside(`[...document.querySelectorAll(".heading input")].map((i) => i.value).join()`)).toBe("<b>Home</b>,Work,New group");
@@ -636,6 +656,43 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     expect(await now()).toBe("two three Job one four");
   });
 }, 60_000);
+
+inBrowser("old numbers say so and why, a form takes what was typed instead of adding to it, and a second press on Done opens nothing", async () => {
+  const beans = join(f.work, "beans.json");
+  writeFileSync(beans, "2.4");
+  f.write("profile/pages/stock/page.ts", `import { readFileSync } from "node:fs";\nimport { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Stock", sources: { beans: { everyMinutes: 60, run: async () => { const n = Number(readFileSync(${JSON.stringify(beans)}, "utf8")); if (Number.isNaN(n)) throw new Error("line 1 has no weight"); return n; } } } });\n`);
+  f.write("profile/pages/stock/layout.js", `export const layout = ["beans"];\nexport const options = {};\n`);
+  f.write("profile/pages/stock/widgets/beans.css", "");
+  f.write("profile/pages/stock/widgets/beans.js", `import { fill, form, from, html, keep, press } from "../_twin/kit.js";\nexport const title = "Beans";\nexport const size = "l";\nexport const keeps = ["left"];\nexport const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.left], (now) => {\n  fill(w.front, html\`<button class="kg" style="position:absolute;inset:0">\${kept.left ?? now}</button>\`);\n  press(w, ".kg", () => form(w, { title: "Beans", note: "", fields: [{ name: "kg", label: "Kilos", hint: "1", value: kept.left ?? now, min: 0, max: 50 }], save: ({ kg }) => keep("left", kg) }));\n});\n`);
+  f.twin(["sync", "stock.beans"]);
+  await withTab(WIDE, async (tab) => {
+    await tab.go(`${web.url}/my/stock`);
+    expect(await tab.until(`document.querySelector(".kg")?.textContent === "2.4"`, true, 15_000)).toBe(true);
+    const type = (words: string) => tab.runInside(`document.execCommand("insertText", false, ${JSON.stringify(words)})`);
+    const done = () => tab.runInside(`document.querySelector(".form .done").click()`);
+    expect(await tab.until(`getComputedStyle(document.querySelector(".my .cover")).display === "none"`)).toBe(true);
+    await Bun.sleep(300);
+    await tab.press(WIDE.width / 2, WIDE.height / 2);
+    expect(await tab.until(`document.activeElement.name === "kg"`, true)).toBe(true);
+    await type("60");
+    expect(await tab.runInside(`document.activeElement.value`)).toBe("60");
+    await done();
+    expect(await tab.until(`document.querySelector(".form [role=status]").textContent === "Kilos: 0 or more, up to 50"`, true)).toBe(true);
+    await tab.runInside(`document.activeElement.select()`);
+    await type("0");
+    await done();
+    expect(await tab.until(`document.querySelector(".kg").textContent === "0" && document.querySelector(".w-beans .name").textContent === "✓ Beans"`, true)).toBe(true);
+    expect(await tab.runInside(`document.querySelector(".w-beans .front").inert`)).toBe(true);
+    expect(await tab.until(`!document.querySelector(".w-beans .front").inert && !document.querySelector(".form")`, true)).toBe(true);
+    writeFileSync(beans, "none");
+    f.twin(["sync", "stock.beans"]);
+    expect(await tab.until(`document.querySelector(".w-beans .name.tw-old")?.textContent === "⚠ Not updated: line 1 has no weight"`, true, 15_000)).toBe(true);
+    expect(await tab.runInside(`document.querySelector(".kg").textContent`)).toBe("0");
+    writeFileSync(beans, "3");
+    f.twin(["sync", "stock.beans"]);
+    expect(await tab.until(`document.querySelector(".w-beans .name").textContent === "Beans"`, true, 15_000)).toBe(true);
+  });
+}, 90_000);
 
 inBrowser("the names of widgets and groups can be read on any background, and a widget keeps its own colours", async () => {
   page("shade", `{ title: "Shade" }`);

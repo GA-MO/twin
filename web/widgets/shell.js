@@ -306,7 +306,9 @@ function startArranging() {
   };
   finish = () => {
     if (document.activeElement.matches("[data-heading] input")) nameGroup(document.activeElement);
-    void stop({ ids: shown, whole, off, renamed });
+    const unused = new Set(groupsOf(whole).filter((g) => /^# New group( \d+)?$/.test(g.heading ?? "") && !g.ids.length).map((g) => g.heading));
+    const used = (ids) => ids.filter((id) => !unused.has(id));
+    void stop({ ids: used(shown), whole: used(whole), off, renamed });
   };
   cancel = () => void stop(before);
   grid.tabIndex = -1;
@@ -350,6 +352,7 @@ function place() {
     w.root.classList.toggle("new", letter !== null && w.id === options[letter].widget);
     if (!isGallery()) w.name.textContent = w.title;
   }
+  for (const { root } of widgets.values()) root.remove();
   grid.replaceChildren();
   if (isGallery()) grid.append(...letters.map((l) => {
     const card = document.createElement("figure"), words = document.createElement("figcaption");
@@ -373,7 +376,7 @@ const NEARLY = 0.9, SCROLLED = 1.15;
 const ROW = 214, AROUND = 60, PERCH = 44, FOOT = 74, HEADING = 54;
 function fit() {
   const wide = document.documentElement.clientWidth;
-  const groups = groupsOf(shown).map(({ heading, ids }) => {
+  const groups = groupsOf(shown).filter(({ heading, ids }) => ids.length || (isArranging && heading !== null)).map(({ heading, ids }) => {
     const sizes = ids.map((id) => widgets.get(id).size);
     const sum = (of) => sizes.reduce((all, size) => all + of[size], 0);
     return { heading, cells: sum(CELLS), across: sum(ACROSS_OF) };

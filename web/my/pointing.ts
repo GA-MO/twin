@@ -15,8 +15,10 @@ const partOf = (el: Element): string => {
 
 function placeOf(el: Element): string {
   const parts: string[] = [];
-  for (let at: Element | null = el; at && at !== document.body && at !== document.documentElement && parts.length < UP; at = at.parentElement) parts.unshift(partOf(at));
-  return parts.join(" > ");
+  const widget = el.closest(".w");
+  for (let at: Element | null = el; at && at !== widget && at !== document.body && at !== document.documentElement && parts.length < UP; at = at.parentElement) parts.unshift(partOf(at));
+  const name = [...(widget?.classList ?? [])].find((c) => c.startsWith("w-") && SHORT.test(c));
+  return [...(widget ? [name ? `${widget.localName}.${name}` : partOf(widget)] : []), ...parts].join(" > ");
 }
 
 const wordsOf = (el: Element): string => (el instanceof HTMLElement && el.innerText.trim()) || el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || el.textContent?.trim() || "";

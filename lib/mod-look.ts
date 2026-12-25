@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { type Tab, withTab } from "./chrome.ts";
 import { shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
@@ -7,6 +8,7 @@ import { readPages, refreshPages } from "./mods.ts";
 import { ROOT } from "./profile.ts";
 import type { Trial } from "./web/mods.ts";
 
+const Spot = z.tuple([z.number(), z.number()]);
 const OUT = join(ROOT, "state/pages");
 const PORT = 4760;
 const WIDTHS = [375, 768, 1280];
@@ -68,6 +70,34 @@ export async function lookAtPage(name: string, places: string[] = []): Promise<s
       }),
     );
   return lines;
+}
+
+const SAID = `[...document.querySelectorAll("dialog[open] h2, .notices .bar-line span, .problem span")].map((e) => e.textContent.trim()).filter(Boolean).join(" · ")`;
+const PRESSED_MS = 1_200;
+
+export async function pressPage(name: string, picks: string[]): Promise<string[]> {
+  await refreshPages();
+  if (!readPages().pages.some((p) => p.name === name)) throw new Error(tr(`ไม่มีหน้า ${name} หรือหน้านั้นหยุดอยู่`, `there is no page ${name}, or it is paused`));
+  mkdirSync(OUT, { recursive: true });
+  return withPages("now", (url) =>
+    withTab({ width: 1280, height: HEIGHT }, async (tab) => {
+      const wrong = await open(tab, url, name);
+      if (wrong) throw new Error(wrong);
+      const lines: string[] = [];
+      for (const [i, pick] of picks.entries()) {
+        const spot = Spot.nullable().parse(await tab.runInside(`(() => { const el = document.querySelector(${JSON.stringify(pick)}); if (!el) return null; el.scrollIntoView({ block: "center" }); const { x, y, width, height } = el.getBoundingClientRect(); return [x + width / 2, y + height / 2]; })()`));
+        if (!spot) throw new Error(tr(`ไม่มี ${pick} ในหน้า`, `there is no ${pick} on the page`));
+        const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
+        await tab.press(spot[0], spot[1] + top);
+        await Bun.sleep(PRESSED_MS);
+        const file = join(OUT, `${name}-press-${i + 1}.png`);
+        await tab.picture(file);
+        const [said, broke] = [await tab.run(SAID).catch(() => ""), await tab.runInside(BROKE).catch(() => "")];
+        lines.push([pick, shown(file), typeof said === "string" && said, typeof broke === "string" && broke && `⚠ ${broke}`].filter(Boolean).join(" · "));
+      }
+      return lines;
+    }),
+  );
 }
 
 export async function tryPages(only?: string): Promise<{ name: string; why: string }[]> {

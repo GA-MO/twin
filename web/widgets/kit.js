@@ -1,5 +1,5 @@
 import { faces } from "./character.js";
-import { page, save } from "./page.js";
+import { inLang, page, save } from "./page.js";
 
 const SAFE = Symbol("safe");
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -15,16 +15,17 @@ export const count = (n) => Math.round(n).toLocaleString("en");
 export const short = (n) => n.toLocaleString("en", n < 1_000_000 ? {} : { notation: "compact", maximumFractionDigits: 1 });
 export const signed = (n) => `${n < 0 ? "−" : "+"}${count(Math.abs(n))}`;
 export const some = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
-export const list = (names) => (names.length < 3 ? names.join(" and ") : `${names[0]}, ${names[1]} and ${names.length - 2} more`);
+export const list = (names) => (names.length < 3 ? names.join(inLang(" and ", " และ ")) : inLang(`${names[0]}, ${names[1]} and ${names.length - 2} more`, `${names[0]}, ${names[1]} และอีก ${names.length - 2}`));
 export const clock = (ms) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 export const hourText = (h) => `${String(h).padStart(2, "0")}:00`;
 export const dayOf = (d = new Date()) => d.toLocaleDateString("sv-SE");
-export const dayText = (day) => new Date(`${day}T00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+export const dayText = (day) => new Date(`${day}T00:00`).toLocaleDateString(inLang("en-GB", "th-TH"), { weekday: "short", day: "numeric", month: "short" });
 export const daysUntil = (day) => Math.round((new Date(`${day}T12:00`) - new Date(`${dayOf()}T12:00`)) / DAY_MS);
 export const daysSince = (day) => Math.max(0, -daysUntil(day));
 export const ago = (ms) => {
   const minutes = Math.round((Date.now() - ms) / 60_000);
-  return minutes < 1 ? "now" : minutes < 60 ? `${minutes} min` : minutes < 1_440 ? `${Math.round(minutes / 60)} h` : some(Math.round(minutes / 1_440), "day");
+  const hours = Math.round(minutes / 60), days = Math.round(minutes / 1_440);
+  return minutes < 1 ? inLang("now", "ตอนนี้") : minutes < 60 ? `${minutes} ${inLang("min", "นาที")}` : minutes < 1_440 ? `${hours} ${inLang("h", "ชม.")}` : inLang(some(days, "day"), `${days} วัน`);
 };
 
 export { page };
@@ -53,15 +54,19 @@ export function part(w, inputs, draw) {
   delete w.front.dataset.broke;
   const held = w.front.contains(document.activeElement) ? document.activeElement : null;
   const key = held?.dataset.key, selection = held?.selectionStart;
+  const scrolled = [...w.front.querySelectorAll("[data-key]")].flatMap((el) => (el.scrollTop ? [[el.dataset.key, el.scrollTop]] : []));
   draw();
+  for (const [name, top] of scrolled) w.front.querySelector(`[data-key="${CSS.escape(name)}"]`)?.scrollTo(0, top);
   const again = key && w.front.querySelector(`[data-key="${key}"]`);
   again?.focus({ preventScroll: true });
   if (again && typeof selection === "number") again.setSelectionRange(selection, selection);
 }
 export function from(w, source, inputs, draw) {
   if (source.value === null && !source.failed) return;
-  part(w, [source.value, source.value === null ? source.failed : null, inputs], () => (source.value === null ? sorry(w, `Could not look: ${source.failed.why}`) : draw(source.value)));
-  w.name.textContent = source.value !== null && source.failed ? `${w.title}, from ${ago(source.looked ?? source.at)} ago` : w.title;
+  part(w, [source.value, source.value === null ? source.failed : null, inputs], () => (source.value === null ? sorry(w, `${inLang("Could not look", "ดูข้อมูลไม่ได้")}: ${source.failed.why}`) : draw(source.value)));
+  const isOld = source.value !== null && source.failed !== null, since = source.looked ?? source.at, age = Date.now() - since < 60_000 ? null : ago(since);
+  w.name.classList.toggle("tw-old", isOld);
+  if (!w.isSaved) w.name.textContent = isOld ? `⚠ ${age ? inLang(`Not updated for ${age}`, `ไม่ได้อัปเดตมา ${age}`) : inLang("Not updated", "อัปเดตไม่ได้")}: ${source.failed.why}` : w.title;
 }
 
 export function character(mood = "look", { who = "twin", size = 96 } = {}) {
@@ -76,17 +81,19 @@ export function form(w, { title, fields, note, save }) {
   const opener = document.activeElement;
   const back = document.createElement("div");
   back.className = "box back form in col";
-  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt foot"><p class="sub" role="status">${note}</p><button class="done">Done</button></div>`);
+  fill(back, html`<h3>${title}</h3>${fields.map((f) => html`<label><span>${f.label}</span><input name="${f.name}" type="${f.type ?? "text"}" inputmode="${f.type ? "text" : "decimal"}" maxlength="200" autocomplete="off" value="${f.value ?? ""}" placeholder="${f.hint}"></label>`)}<div class="mt foot"><p class="sub" role="status">${note}</p><button class="done">${inLang("Done", "เสร็จ")}</button></div>`);
   w.root.querySelector(".turn").append(back);
   w.front.inert = true;
   const close = () => {
     w.closeForm = null;
     w.root.classList.remove("turned", "asks");
-    w.front.inert = false;
     back.inert = true;
-    setTimeout(() => back.remove(), TURN_MS);
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
-    else w.front.querySelector("button")?.focus({ preventScroll: true });
+    setTimeout(() => {
+      back.remove();
+      if (w.closeForm) return;
+      w.front.inert = false;
+      (opener?.isConnected ? opener : w.front.querySelector("button"))?.focus({ preventScroll: true });
+    }, TURN_MS);
   };
   w.closeForm = close;
   const input = (name) => back.querySelector(`[name=${name}]`);
@@ -96,8 +103,9 @@ export function form(w, { title, fields, note, save }) {
     for (const f of fields) {
       const typed = input(f.name).value.trim();
       const n = Number(typed.replaceAll(",", ""));
-      if (!f.type && typed && !(Number.isFinite(n) && n > 0 && n <= (f.max ?? Infinity))) {
-        say(`${f.label}: more than 0${f.max === undefined ? "" : `, up to ${count(f.max)}`}`);
+      if (!f.type && typed && !(Number.isFinite(n) && (f.min === undefined ? n > 0 : n >= f.min) && n <= (f.max ?? Infinity))) {
+        const least = f.min === undefined ? inLang("more than 0", "ต้องมากกว่า 0") : inLang(`${f.min} or more`, `ต้องตั้งแต่ ${f.min}`), most = f.max === undefined ? "" : inLang(`, up to ${count(f.max)}`, ` และไม่เกิน ${count(f.max)}`);
+        say(`${f.label}: ${least}${most}`);
         return input(f.name).focus();
       }
       values[f.name] = typed === "" ? null : f.type ? typed : n;
@@ -106,10 +114,17 @@ export function form(w, { title, fields, note, save }) {
     if (why) return say(why);
     close();
     if (!w.title) return;
+    w.isSaved = true;
     w.name.textContent = `✓ ${w.title}`;
-    setTimeout(() => { w.name.textContent = w.title; }, SAVED_MS);
+    setTimeout(() => {
+      w.isSaved = false;
+      w.name.textContent = w.title;
+      w.drawn = null;
+      page.redraw();
+    }, SAVED_MS);
   };
   back.querySelector(".done").addEventListener("click", done);
+  back.addEventListener("focusin", ({ target }) => target.matches("input") && target.select());
   back.addEventListener("keydown", (e) => {
     if (e.key === "Escape") close();
     if (e.key === "Enter" && e.target.matches("input")) void done();

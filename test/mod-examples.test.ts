@@ -123,7 +123,7 @@ test("a draft is a copy that hears nothing, and using it keeps what the page had
     expect(kept).toContain("changed: layout.js");
     expect([read("store/cups.json"), read("store/slices.json"), read("layout.js").includes("cake")]).toEqual(["3", "1", true]);
     expect(existsSync(join(s.repo, "profile/pages/draft-home"))).toBe(false);
-    expect(ok("mod", "log", "home")).toContain("use the draft");
+    expect(ok("mod", "log", "home")).toContain(`before "add cake"`);
 
     ok("page", "draft", "home");
     s.write("profile/pages/home/page.css", "html{background:#fff}");

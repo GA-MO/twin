@@ -544,7 +544,7 @@ async function readHidden(label: string): Promise<string> {
 }
 
 async function pageCmd([what, name = "", ...rest]: string[]) {
-  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]", "usage: page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]"));
+  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | press <ชื่อ> <selector>… | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]", "usage: page [data <name> | look <name> [<place>…] | press <name> <selector>… | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]"));
   if (what === "data" && !rest.length && isOpenName(name)) return console.log(JSON.stringify(await readOpen(name), null, 2));
   if ((name && !PAGE_NAME.test(name)) || (["look", "resume", "draft", "pick", "keep", "drop"].includes(what ?? "") && !name)) throw usage;
   if (what === "draft" || what === "pick" || what === "keep" || what === "drop") {
@@ -562,6 +562,11 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
     }
     const letter = rest[0] !== undefined && /^[a-z]$/i.test(rest[0]) ? rest[0].toLowerCase() : null;
     for (const line of what === "draft" ? await startDraft(name, rest[0]) : (await keepDraft(name, letter, letter ? rest.slice(1) : rest)).lines) console.log(`- ${line}`);
+    return;
+  }
+  if (what === "press") {
+    if (!name || !rest.length) throw usage;
+    for (const line of await (await import("./lib/mod-look.ts")).pressPage(name, rest)) console.log(`- ${line}`);
     return;
   }
   if (rest.length && (what !== "look" || rest.some((r) => !/^[\w-]+$/.test(r)))) throw usage;
@@ -921,7 +926,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     run: web,
   },
   page: {
-    help: tr("page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ, draft ทำสำเนาไว้ลองแก้ (หรือเริ่มหน้าใหม่จากโครงหรือตัวอย่าง), pick เลือกแบบหนึ่งในร่างแล้วทิ้งแบบอื่น, keep เอาร่างมาใช้แทนหน้าจริง (ใส่ตัวอักษรของแบบที่เลือก) โดยหยุดถ้าของเดิมจะเปลี่ยนหรือหาย, drop ทิ้งร่าง", "page [data <name> | look <name> [<place>…] | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, try opens every page and says which paused, resume lets a paused page go on, draft makes a copy to try a change on (or a new page from the starter or an example), pick settles on one option of the draft, keep uses the draft (with the letter of the option picked) and stops when something the page had would change or go, drop deletes the draft"),
+    help: tr("page [data <ชื่อ> | look <ชื่อ> [<ที่>…] | press <ชื่อ> <selector>… | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง, press กดของในหน้าทีละชิ้นแล้วถ่ายภาพ (หน้านั้นจำอะไรเพิ่มไม่ได้ แต่ action ของ twin ทำจริง), try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ, draft ทำสำเนาไว้ลองแก้ (หรือเริ่มหน้าใหม่จากโครงหรือตัวอย่าง), pick เลือกแบบหนึ่งในร่างแล้วทิ้งแบบอื่น, keep เอาร่างมาใช้แทนหน้าจริง (ใส่ตัวอักษรของแบบที่เลือก) โดยหยุดถ้าของเดิมจะเปลี่ยนหรือหาย, drop ทิ้งร่าง", "page [data <name> | look <name> [<place>…] | press <name> <selector>… | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none, press presses things on the page one after another and takes a picture of each (the page remembers nothing of it, but an action of twin is done for real), try opens every page and says which paused, resume lets a paused page go on, draft makes a copy to try a change on (or a new page from the starter or an example), pick settles on one option of the draft, keep uses the draft (with the letter of the option picked) and stops when something the page had would change or go, drop deletes the draft"),
     run: pageCmd,
   },
   look: {

@@ -191,12 +191,27 @@ export async function pickOption(name: string, letter: string): Promise<string[]
   if (!widgets) throw new Error(tr("ร่างนี้ไม่มีแบบให้เลือกใน layout.js", "this draft has no options in layout.js"));
   const drawn = filesIn(pageDir(draft));
   const { files, ids } = picked(drawn, widgets, letter, existsSync(pageDir(name)) ? filesIn(pageDir(name)) : new Map());
-  for (const file of drawn.keys()) if (!files.has(file)) rmSync(join(pageDir(draft), file), { force: true });
+  const left = [...drawn.keys()].filter((file) => !files.has(file));
+  const aside = join(ROOT, "state/drawings", name);
+  rmSync(aside, { recursive: true, force: true });
+  for (const file of left) {
+    if (isCode(file)) writeInto(aside, file, drawn.get(file) ?? "");
+    rmSync(join(pageDir(draft), file), { force: true });
+  }
   writeFileSync(join(pageDir(draft), "layout.js"), Buffer.from(files.get("layout.js") ?? "", "base64"));
   writeTaste(name, letter, widgets.options);
   await refreshPages();
   const drawings = ids.filter((id) => widgets.drawings.includes(id));
-  return [`layout: ${ids.join(", ")}`, ...(drawings.length ? [tr(`ทำ ${drawings.join(", ")} ให้ใช้ได้จริง แล้วเอาบรรทัด isDrawing ออก`, `make ${drawings.join(", ")} work, then take out its isDrawing line`)] : [])];
+  return [`layout: ${ids.join(", ")}`, ...(left.length ? [tr(`แบบที่ไม่ได้เลือกเก็บไว้ที่ state/drawings/${name}/ เผื่อเปลี่ยนใจ`, `the drawings that were not picked are in state/drawings/${name}/, in case they change their mind`)] : []), ...(drawings.length ? [tr(`ทำ ${drawings.join(", ")} ให้ใช้ได้จริง แล้วเอาบรรทัด isDrawing ออก`, `make ${drawings.join(", ")} work, then take out its isDrawing line`)] : [])];
+}
+
+const named = (files: string[]) => [...new Set(files.flatMap((f) => /^widgets\/([\w-]+)\.(?:js|css)$/.exec(f)?.[1] ?? []))].join(", ");
+function reasonOf({ added, changed, gone }: Plan): string {
+  const [more, other, less] = [added, changed, gone].map(named);
+  if (more) return tr(`เพิ่ม ${more}`, `add ${more}`);
+  if (other) return tr(`แก้ ${other}`, `change ${other}`);
+  if (less) return tr(`เอา ${less} ออก`, `take out ${less}`);
+  return tr("เอาร่างมาใช้", "use the draft");
 }
 
 export type Used = { lines: string[]; isFirst: boolean; undo: () => Promise<void> };
@@ -211,7 +226,7 @@ export async function keepDraft(name: string, letter: string | null, allowed: st
   const options = manifestOf(draft)?.widgets?.options ?? {};
   const drawn = filesIn(pageDir(draft));
   const mark = keptText(join(pageDir(draft), FROM));
-  const saved = hasPage ? await modSave(name, tr("เอาร่างมาใช้", "use the draft")) : null;
+  const saved = hasPage ? await modSave(name, reasonOf(plan)) : null;
   for (const file of gone) rmSync(join(pageDir(name), file), { force: true });
   const isLast = (file: string) => file === "page.ts";
   const isWanted = (file: string) => isCode(file) || (!now.has(file) && !from?.keys.includes(file));

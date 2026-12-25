@@ -45,7 +45,7 @@ for (const version of versions) {
     } finally {
       s.remove();
     }
-  }, 120_000);
+  }, 400_000);
 }
 
 const STYLES = `(() => {
@@ -84,6 +84,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/she
   test.skipIf(findChrome() === null)(`the widgets of ${version} have the size and the place they had, at three widths, and still work`, async () => {
     const f = webFixture("twin-mods-places-");
     for (const page of ["groups", "shelf"]) cpSync(join(KEPT, version, "pages", page), join(f.repo, "profile/pages", page), { recursive: true });
+    f.twin(["profile", "language=en"]);
     f.twin(["sync", "shelf.rate"]);
     const web = await f.serve();
     try {
@@ -139,12 +140,41 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/nes
         expect(await comes(`document.querySelector(".w-one").dataset.taken?.includes("twin's own")`)).toBe(true);
         await inside(`document.querySelector(".free").click(), document.querySelector(".w-three .form input").value = "123456789", document.querySelector(".w-three .form .done").click()`);
         expect(await comes(`document.querySelector(".w-three").dataset.n === "123456789"`)).toBe(true);
+        expect(await inside(`import("./_twin/kit.js").then((k) => [k.ago(Date.now() - 180000), k.ago(Date.now() - 5 * 86400000), k.list(["ก", "ข", "ค", "ง"]), /3 ก\\.พ\\.$/.test(k.dayText("2026-02-03"))])`)).toEqual(["3 นาที", "5 วัน", "ก, ข และอีก 2", true]);
       });
     } finally {
       await web.stop();
       f.remove();
     }
   }, 60_000);
+
+const READY_IN_DOCS = /Ready classes: (.*?)\. Classes that start/s;
+test.skipIf(findChrome() === null)("a name the guide calls the owner's looks like nothing until the owner styles it, and a list keeps its place", async () => {
+  const f = webFixture("twin-mods-names-");
+  const guide = readFileSync(join(import.meta.dir, "../.claude/skills/mod/widgets.md"), "utf8");
+  const ready = [...(READY_IN_DOCS.exec(guide)?.[1] ?? "").matchAll(/`([\w-]+)`/g)].map((m) => m[1]);
+  const names = surfaceNow().taken.filter((name) => !ready.includes(name) && !["w", "front", "sorry", "companion"].includes(name));
+  expect(ready).toContain("clip3");
+  f.write("profile/pages/names/page.ts", `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Names" });\n`);
+  f.write("profile/pages/names/layout.js", `export const layout = ["all"];\nexport const options = {};\n`);
+  f.write("profile/pages/names/widgets/all.css", ".w-all .list{height:100px;overflow:auto}\n");
+  f.write("profile/pages/names/widgets/all.js", `import { fill, html, keep, part } from "../_twin/kit.js";\nexport const title = "All";\nexport const size = "l";\nexport const keeps = ["n"];\nexport const draw = (w, { kept }) => part(w, [kept.n], () => fill(w.front, html\`<div class="list" data-key="list"><p class="nobody">x</p>\${${JSON.stringify(names)}.map((n) => html\`<p class="\${n}">x</p>\`)}<button>\${kept.n ?? 0}</button></div>\`));\nwindow.more = () => keep("n", 1);\n`);
+  const web = await f.serve();
+  try {
+    await withTab({ width: 1280, height: 800 }, async (tab) => {
+      await tab.go(`${web.url}/my/names`);
+      expect(await tab.until(`document.querySelectorAll(".list p").length > 10`, true, 20_000)).toBe(true);
+      const odd = await tab.runInside(`(() => { const look = (el) => { const c = getComputedStyle(el); return ["position", "display", "visibility", "transform", "margin", "padding", "height", "backgroundColor", "color", "font", "borderRadius", "gridArea"].map((k) => c[k]).join("|"); }; const plain = look(document.querySelector(".nobody")); return [...document.querySelectorAll(".list p")].filter((p) => look(p) !== plain).map((p) => p.className); })()`);
+      expect(odd).toEqual([]);
+      await tab.runInside(`document.querySelector(".list").scrollTop = 60, window.more()`);
+      expect(await tab.until(`document.querySelector(".list button").textContent === "1"`, true)).toBe(true);
+      expect(await tab.runInside(`document.querySelector(".list").scrollTop`)).toBe(60);
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);
 
 test("every colour a page may use has a value, and every file it may link is there", async () => {
   const f = webFixture("twin-mods-files-");

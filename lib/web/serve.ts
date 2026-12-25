@@ -94,7 +94,7 @@ function characterNow(): string {
   const own = ownLooks().looks;
   const character = faceOf(look, own) ?? faceOf(DEFAULT_LOOK, own);
   if (!character) throw new Error(`no character ${look}`);
-  return characterScript(character);
+  return characterScript(character, lang());
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: SECURITY_HEADERS });
