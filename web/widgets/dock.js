@@ -9,7 +9,7 @@ export function createDock({ widgetOf, pull, press }) {
   const el = document.createElement("aside"), minis = new Map();
   el.className = "dock";
   el.setAttribute("aria-label", "Arrange the page");
-  fill(el, html`<p role="status"></p><div class="tray"><button data-group>${GROUP}<span>New group</span></button><div class="off" role="group" aria-label="Off the page"><p class="hint"><span>${isTouch.matches ? "Hold a widget to move it." : "Drag a widget to move it."}</span> <span>Drop it here to take it off.</span></p></div><button data-undo>${CANCEL}<span>Cancel</span></button><button class="yes" data-done>${DONE}<span>Done</span></button></div>`);
+  fill(el, html`<p role="status"></p><div class="tray"><button data-group>${GROUP}<span>New group</span></button><div class="off" role="group" aria-label="Off the page"><p class="hint"><span>${isTouch.matches ? "Hold to move." : "Drag to move."}</span> <span>Drop here to take off.</span></p></div><button data-undo>${CANCEL}<span>Cancel</span></button><button class="yes" data-done>${DONE}<span>Done</span></button></div>`);
   const [said, tray, track, hint] = ["[role=status]", ".tray", ".off", ".hint"].map((pick) => el.querySelector(pick));
   let saying = 0, pressed = null, isPulled = false;
 

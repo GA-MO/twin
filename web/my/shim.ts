@@ -204,7 +204,8 @@ addEventListener("message", (e: MessageEvent<ToFrame>) => {
 addEventListener(
   "error",
   (e) => {
-    if (e instanceof ErrorEvent && !e.filename && !e.error) return post({ twin: "error", why: "A script written in index.html failed, and this browser does not say why. Chrome does", where: "index.html", isFatal: isLoading });
+    if (e instanceof ErrorEvent && e.message.startsWith("ResizeObserver loop")) return;
+    if (e instanceof ErrorEvent && !e.error && e.message.startsWith("Script error")) return post({ twin: "error", why: "A script written in index.html failed, and this browser does not say why. Chrome does", where: "index.html", isFatal: isLoading });
     if (e instanceof ErrorEvent) return post({ twin: "error", why: e.message.replace(/^Uncaught /, ""), where: e.filename.startsWith(base) ? `${e.filename.slice(base.length) || "index.html"}:${e.lineno}` : "", isFatal: isLoading });
     const el = e.target;
     const src = el instanceof HTMLScriptElement ? el.src : el instanceof HTMLLinkElement ? el.href : "";

@@ -1,17 +1,17 @@
 .add{padding:max(92px,9vh) var(--edge) 70px;display:grid;justify-items:center;text-align:center}
 .add h1{margin-top:14px;font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
 .add>p{margin-top:6px;color:var(--mut);font-size:15.5px;line-height:23px;text-wrap:balance}
-.add form,.add fieldset,.ideas{width:min(720px,100%)}
+.add form,.add .where,.ideas{width:min(720px,100%)}
 .add form{display:flex;align-items:flex-end;gap:10px;margin-top:24px}
 .add textarea{flex:1;min-width:0;min-height:52px;max-height:200px;padding:13px 17px;border:0;border-radius:13px;resize:none;field-sizing:content;background:var(--raised);box-shadow:inset 0 0 0 1.5px var(--line);font-size:16px;line-height:26px;transition:box-shadow .15s}
 .add textarea::placeholder{color:var(--mut)}
 .add textarea:focus{outline:0;box-shadow:inset 0 0 0 1.5px var(--live)}
 .add form .btn{flex:none;min-height:52px;padding:0 24px;border-radius:13px;font-size:15px}
 .add .sent{margin-top:14px;color:var(--fore)}
-.add fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 0;padding:0;border:0}
-.add legend{float:left;margin-right:6px;padding:0;color:var(--mut)}
-.add fieldset .btn{max-width:240px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.add fieldset .btn[aria-pressed=true]{background:rgb(79 179 255 / .16);background:color-mix(in srgb,var(--live) 16%,transparent);box-shadow:inset 0 0 0 1px var(--live);color:var(--fore)}
+.add .where{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+.add .where>span{margin-right:6px;color:var(--mut)}
+.add .where .btn{max-width:240px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.add .where .btn[aria-pressed=true]{background:rgb(79 179 255 / .16);background:color-mix(in srgb,var(--live) 16%,transparent);box-shadow:inset 0 0 0 1px var(--live);color:var(--fore)}
 .add h2{color:var(--mut);font-size:14px;line-height:20px;font-weight:500}
 .ideas{display:grid;gap:8px;margin-top:30px;text-align:left}
 .ideas h2{margin-bottom:2px}

@@ -67,8 +67,8 @@ export function AddPage({ to }: { to: string | null }) {
         </p>
       )}
       {pages.length > 0 && (
-        <fieldset>
-          <legend>Put it on</legend>
+        <div className="where" role="group" aria-labelledby="where">
+          <span id="where">Put it on</span>
           {pages.map((p) => (
             <button key={p.name} className="btn" aria-pressed={p === page} onClick={() => setPicked(p.name)}>
               {p.title}
@@ -77,7 +77,7 @@ export function AddPage({ to }: { to: string | null }) {
           <button className="btn" aria-pressed={!page} onClick={() => setPicked(NEW)}>
             A new page
           </button>
-        </fieldset>
+        </div>
       )}
       <section className="ideas">
         <h2>{got.state === "loading" || ideas.length > 0 ? "From what you have" : "No idea yet?"}</h2>

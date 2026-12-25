@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createSocket } from "node:dgram";
 import { createServer } from "node:net";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Tab } from "../lib/chrome.ts";
@@ -296,6 +296,13 @@ document.querySelector("button").onclick = () => twin.do("drink");
     expect(await tab.until(`heard.includes("cups=9")`, true, 8_000)).toBe(true);
     expect(await tab.runInside(`twin.store.remove("last")`)).toEqual({ state: "done" });
     expect(readdirSync(join(f.repo, "profile/pages/water/store")).sort()).toEqual(["cups.json", "tea.2026-12-25.json"]);
+
+    if (process.platform !== "win32") {
+      chmodSync(join(f.repo, "profile/pages/water/store"), 0o555);
+      expect(await tab.runInside(`twin.store.set("cups", 1)`)).toEqual({ state: "failed", why: "It could not be saved: twin may not write in this page's folder." });
+      chmodSync(join(f.repo, "profile/pages/water/store"), 0o755);
+      expect(await tab.runInside(`twin.store.get("cups")`)).toBe(9);
+    }
 
     for (const key of ["../x", "../../other/store/x", "", "A", "__proto__", "con", "a/b", "x".repeat(81)]) expect(await tab.runInside(`twin.store.set(${JSON.stringify(key)}, 1)`)).toMatchObject({ state: "failed", why: expect.stringContaining("is not a key") });
     const post = (body: object) => tab.run(`fetch("/api/mod/store", { method: "POST", headers: { "content-type": "application/json", "x-twin-act": "1" }, body: ${JSON.stringify(JSON.stringify(body))} }).then((r) => r.json())`);
@@ -680,7 +687,7 @@ inBrowser("a widget is taken off the page and put back, and the character goes w
 
     f.write("profile/pages/shelf/index.html", `<!doctype html><h1>Mine</h1><main id="grid"></main><footer id="foot"></footer><link rel="stylesheet" href="_twin/base.css"><script type="module" src="_twin/shell.js"></script>`);
     await tab.go(`${web.url}/add?to=shelf`);
-    expect(await tab.until(`document.querySelector(".add fieldset [aria-pressed=true]")?.textContent === "Shelf"`, false, 15_000)).toBe(true);
+    expect(await tab.until(`document.querySelector(".add .where [aria-pressed=true]")?.textContent === "Shelf"`, false, 15_000)).toBe(true);
     await open();
     expect(await isAt(".w-tea")).toBe(true);
     expect(await tab.until(`document.querySelector(".companion img").getBoundingClientRect().width < 80`, true)).toBe(true);
@@ -742,7 +749,7 @@ inBrowser("the page behind + fills the box with what is pressed, and knows the p
     await tab.run(`document.querySelector(".nav .plus").click()`);
     expect(await tab.until(`location.pathname === "/add" && !!document.querySelector(".add h1")`)).toBe(true);
     await tab.go(`${web.url}/add?to=spot`);
-    expect(await tab.until(`document.querySelector(".add fieldset [aria-pressed=true]")?.textContent === "Spot"`, false, 15_000)).toBe(true);
+    expect(await tab.until(`document.querySelector(".add .where [aria-pressed=true]")?.textContent === "Spot"`, false, 15_000)).toBe(true);
     await tab.run(`document.querySelector(".examples button").click()`);
     expect(await tab.until(`document.querySelector(".add textarea").value === "The gold price, and what mine is worth"`)).toBe(true);
     expect(await tab.until(`[...document.querySelectorAll(".examples img")].every((i) => i.naturalWidth > 0)`)).toBe(true);

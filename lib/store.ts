@@ -61,12 +61,19 @@ function remove(page: string, key: string): string | null {
   return problem;
 }
 
+const Refused = z.looseObject({ code: z.string() });
+const WHY: Record<string, string> = { ENOSPC: "this computer's disk is full", EDQUOT: "this computer's disk is full", EACCES: "twin may not write in this page's folder", EPERM: "twin may not write in this page's folder", EROFS: "this page's folder can only be read" };
+const whyOf = (e: unknown) => {
+  const code = Refused.safeParse(e).data?.code ?? "";
+  return WHY[code] ?? (code || String(e));
+};
+
 const outcomeOf = (work: () => string | null): Outcome => {
   try {
     const why = work();
     return why === null ? { state: "done" } : { state: "failed", why };
   } catch (e) {
-    return { state: "failed", why: `It could not be saved: ${e instanceof Error ? e.message : String(e)}` };
+    return { state: "failed", why: `It could not be saved: ${whyOf(e)}.` };
   }
 };
 
