@@ -38,7 +38,7 @@ export function renamesIn(before: string[], after: string[]): Map<string, string
     const [fresh, ...others] = between(nowNames, from, to);
     if (fresh === undefined || others.length || between(oldNames, from, to).length > 1) return [];
     const [was, is] = [idsUnder(old, name), idsUnder(now, fresh)];
-    return (was.length ? was.some((id) => is.includes(id)) : !is.length) ? [[fresh, name]] : [];
+    return (was.length ? was.filter((id) => is.includes(id)).length * 2 > was.length : !is.length) ? [[fresh, name]] : [];
   }));
 }
 
@@ -62,7 +62,11 @@ export function bothOrdered(before: Arranged | undefined, newest: Arranged, olde
   const { base } = newest;
   const start: Arranged = before ? onto(base, before) : { base, order: base, renamed: {}, off: [] };
   const sides = each({ was: start, now: { ...newest, order: arrangedOn(base, newest) }, then: onto(base, older) }, (side) => placesOf(side, start.order));
-  const ids = sides.now.ids.map((id) => ({ id, group: later(each(sides, (side) => side.groupOf.get(id) ?? TOP)) }));
+  const isNamedHere = (key: string) => sides.then.shown.get(key) === undefined && sides.now.shown.get(key) !== sides.was.shown.get(key);
+  const ids = sides.now.ids.map((id) => {
+    const groups = each(sides, (side) => side.groupOf.get(id) ?? TOP);
+    return { id, group: isNamedHere(groups.now) ? groups.now : later(groups) };
+  });
   const isUsed = (key: string) => ids.some(({ group }) => group === key);
   const shown = new Map<string, string>();
   for (const key of together(each(sides, (side) => [...side.shown.keys()]))) {

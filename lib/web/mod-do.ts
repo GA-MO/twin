@@ -246,16 +246,16 @@ export async function resumeByOwner({ id }: { id: string }): Promise<Outcome> {
   return { state: "done" };
 }
 
-const Moved = Arranged.extend({ from: Arranged.omit({ base: true }) });
+const Moved = Arranged.extend({ from: z.array(Arranged.omit({ base: true })) });
 async function arrangementFor(page: string, value: unknown): Promise<unknown> {
   const moved = Moved.safeParse(value).data;
   if (!moved) return value;
   const { from, ...saved } = moved;
   await refreshPages();
   const layout = (pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new");
-  const [before, mine] = [{ ...from, base: saved.base }, saved].map((one) => carriedLast(layout, from.order, one));
+  const steps = [...from.map((one) => ({ ...one, base: saved.base })), saved].map((one, i, all) => carriedLast(layout, (all[i - 1] ?? one).order, one));
   const here = Arranged.safeParse(getStored(page, ARRANGED)).data;
-  return mine && here ? bothOrdered(before, mine, here) : mine;
+  return here ? steps.slice(1).reduce((now, step, i) => bothOrdered(steps[i], step, now), here) : steps.at(-1);
 }
 
 export const keepForPage = async (body: StoreBody, isTrial: boolean): Promise<Record<string, Outcome>> => {

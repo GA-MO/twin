@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Arranged } from "./arranged.ts";
 import { bothOrdered, together, type Three } from "./order-merge.ts";
 import { Kept } from "./store.ts";
-import { isMap, type Json, latest, type Maybe, named, type Times } from "./store-parts.ts";
+import { isMap, isNewer, type Json, latest, type Maybe, named, type Times, timesOf } from "./store-parts.ts";
 import { ARRANGED, sizeProblem } from "./store-value.ts";
 
 const isSame = (a: unknown, b: unknown) => Bun.deepEquals(a, b);
@@ -29,19 +29,20 @@ function daysIn({ was, now, then }: { was: Maybe; now: Record<string, Json>; the
   return found.includes("different") ? "different" : (found[0] ?? "none");
 }
 
-function bothNamed({ was, now, then }: Three<Map<string, Json>>, near: Near, isList: boolean, when?: Sides<Times>): [string, Json][] {
+function bothNamed({ was, now, then }: Three<Map<string, Json>>, near: Near, isList: boolean, when: Three<Times>): [string, Json][] {
   const kept: [string, Json][] = [];
   for (const name of together({ was: [...was.keys()], now: [...now.keys()], then: [...then.keys()] })) {
-    const sides = { now: now.get(name), then: then.get(name) };
-    const isThenLater = (when?.then[name] ?? 0) > (when?.now[name] ?? Infinity);
-    const later = isThenLater ? turned(sides) : sides;
-    const value = isList && !was.has(name) && later.now !== undefined ? later.now : both({ was: was.get(name), ...later }, isThenLater ? turned(near) : near);
+    const isThenLater = (when.then[name] ?? 0) > (when.now[name] ?? Infinity);
+    const inTurn = <T>(sides: Sides<T>) => (isThenLater ? turned(sides) : sides);
+    const sides = inTurn({ now: now.get(name), then: then.get(name) });
+    const times = { was: timesOf(when.was, name), ...inTurn({ now: timesOf(when.now, name), then: timesOf(when.then, name) }) };
+    const value = isList && !was.has(name) && sides.now !== undefined ? sides.now : both({ was: was.get(name), ...sides }, inTurn(near), times);
     if (value !== undefined) kept.push([name, value]);
   }
   return kept;
 }
 
-function bothLists({ was, now, then }: Three<Json[]>, near: Near, when?: Sides<Times>): Json[] {
+function bothLists({ was, now, then }: Three<Json[]>, near: Near, when: Three<Times>): Json[] {
   const all = [was, now, then];
   const [before, newest, older] = all.map((side) => named(side));
   const isSet = before && newest && older;
@@ -53,9 +54,9 @@ function bothLists({ was, now, then }: Three<Json[]>, near: Near, when?: Sides<T
 }
 
 const mapOf = (value: Maybe) => new Map(isMap(value) ? Object.entries(value) : []);
-function both({ was, now, then }: Three<Maybe>, near: Near, when?: Sides<Times>): Maybe {
-  if (isSame(then, was) || isSame(now, then)) return now;
-  if (isSame(now, was)) return then;
+function both({ was, now, then }: Three<Maybe>, near: Near, when: Three<Times>): Maybe {
+  if (isSame(now, then) || (isSame(then, was) && !isNewer(when.then, when.was))) return now;
+  if (isSame(now, was) && !isNewer(when.now, when.was)) return then;
   if (isMap(now) && isMap(then)) {
     const days = daysIn({ was, now, then }, near);
     return days === "different" ? now : Object.fromEntries(bothNamed({ was: mapOf(days === "same" ? undefined : was), now: mapOf(now), then: mapOf(then) }, near, false, when));
@@ -93,6 +94,9 @@ export function bothKept(key: string, was: string | null, ours: string, theirs: 
   if (now.twin !== then.twin) return text;
   const near = { now: daysNear(now.at), then: daysNear(then.at) };
   const sides = { was: valueIn(was), now: now.value, then: then.value };
-  const value = key === ARRANGED ? bothArranged(sides) : both(sides, near, { now: now.when ?? {}, then: then.when ?? {} });
-  return value === undefined || isSame(value, now.value) || sizeProblem(key, JSON.stringify(value)) ? text : JSON.stringify({ ...now, value, ...(now.when || then.when ? { when: latest(now.when ?? {}, then.when ?? {}) } : {}) });
+  const times = { was: keptIn(was)?.when ?? {}, now: now.when ?? {}, then: then.when ?? {} };
+  const value = key === ARRANGED ? bothArranged(sides) : both(sides, near, times);
+  const when = latest(times.now, times.then);
+  if (value === undefined || (isSame(value, now.value) && isSame(when, times.now)) || sizeProblem(key, JSON.stringify(value))) return text;
+  return JSON.stringify({ ...now, value, ...(Object.keys(when).length ? { when } : {}) });
 }

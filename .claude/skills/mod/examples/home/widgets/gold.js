@@ -1,4 +1,4 @@
-import { count, fill, form, from, html, keep, press, signed } from "../_twin/kit.js";
+import { count, fill, form, from, html, keep, page, press, signed } from "../_twin/kit.js";
 
 export const title = "Gold";
 export const size = "m";
@@ -19,6 +19,6 @@ export const draw = (w, { sources: { gold, goldDays }, kept }) => from(w, gold, 
     title: "Your gold",
     fields: [{ name: "weight", label: "Baht weight", hint: "3", max: 10_000, value: own?.weight }, { name: "cost", label: "Paid for each", hint: "52,000", max: 10_000_000, value: own?.cost }],
     note: "Kept with your twin",
-    save: ({ weight, cost }) => keep("gold", weight === null ? null : { weight, cost }),
+    save: ({ weight }, changed) => keep("gold", weight === null ? null : { cost: null, ...page.kept.gold, ...changed }),
   }));
 });

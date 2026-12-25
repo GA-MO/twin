@@ -800,6 +800,10 @@ inBrowser("a number in a form that a twin wrote is marked by each press until so
     await press();
     await type("9");
     expect(await amount()).toBe("9");
+    await type("876");
+    await tab.runInside(`document.querySelector("[data-key=name]").focus()`);
+    const marked = await tab.runInside(`(async () => { const field = document.querySelector("[data-key=amount]"); field.focus(); field.setSelectionRange(1, 3); field.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); await new Promise((done) => setTimeout(done, 60)); return field.value.slice(field.selectionStart, field.selectionEnd); })()`);
+    expect(marked).toBe("87");
   });
 }, 60_000);
 
@@ -1327,6 +1331,21 @@ inBrowser("what is arranged while twin is out of reach stays, can be arranged ag
     for (const end = Date.now() + 15_000; Date.now() < end && saved().join() !== "one,two"; ) await Bun.sleep(200);
     expect(saved()).toEqual(["one", "two"]);
     expect(await shown()).toBe("one two");
+    const letsGo = () => tab.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Arrange" && b.getAttribute("aria-pressed") !== "true")`, false, 5_000);
+    await arrange(tab);
+    await line.cut();
+    await move("ArrowLeft");
+    await click("Done");
+    expect(await letsGo()).toBe(true);
+    await arrange(tab);
+    await tab.runInside(`(() => { const w = document.querySelector(".w-one"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })); })()`);
+    await click("Done");
+    expect(await letsGo()).toBe(true);
+    await line.mend();
+    const both = () => { const { order, off } = JSON.parse(readFileSync(file, "utf8")).value; return { order, off }; };
+    for (const end = Date.now() + 15_000; Date.now() < end && !both().off.length; ) await Bun.sleep(200);
+    expect(both()).toEqual({ order: ["two", "one"], off: ["one"] });
+    expect(await tab.until(`[...document.querySelectorAll(".w .front")].map((e) => e.textContent).join(" ") === "two"`, true, 10_000)).toBe(true);
   });
   await line.cut();
 }, 90_000);

@@ -283,7 +283,8 @@ function ungroup(heading) {
   dock.el.querySelector("[data-group]").focus({ preventScroll: true });
 }
 
-const SLOW_MS = 1_500;
+const SLOW_MS = 1_500, MOST_UNSAVED = 8;
+let unsaved = [];
 function startArranging() {
   widgetsShown().forEach((w) => { w.closeForm?.(); turn(w, false); });
   isArranging = true;
@@ -303,13 +304,18 @@ function startArranging() {
     off = next.off;
     renamed = next.renamed;
     pet.hide(false);
-    const isSame = next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
+    const isSame = !unsaved.length && next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
+    const start = { order: before.whole, renamed: before.renamed, off: before.off };
+    if (!isSame) unsaved = [...unsaved.slice(0, 1), ...unsaved.slice(1).slice(-MOST_UNSAVED), start];
     const slow = setTimeout(() => parent.postMessage({ twin: "arranging", isOn: false }, "*"), SLOW_MS);
-    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: { order: before.whole, renamed: before.renamed, off: before.off }, at: Date.now() });
+    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: unsaved, at: Date.now() });
     clearTimeout(slow);
-    if (isArranging) return;
-    placed = null;
-    place();
+    if (!why) unsaved = unsaved.slice(unsaved.indexOf(start) + 1);
+    else if (!isArranging) unsaved = [];
+    if (!isArranging) {
+      placed = null;
+      place();
+    }
     if (why) dock.say(why);
   };
   finish = () => {

@@ -330,7 +330,7 @@ test("the owner's own keeps its name when twin gets one of the same name, and fi
 
 test("a page's own code cannot touch what twin keeps for it, hears that an action waits for the owner, and what it saves can grow", () => {
   page("till", `title: "Till", can: ["chat.open"], actions: {
-    mine: { run: async (_, { twin }) => [await twin.store.set("orders", [{ at: 2 }]), await twin.store.set("twin.order", 1), await twin.store.remove("twin.order"), await twin.store.get("orders")] },
+    mine: { run: async (_, { twin }) => [await twin.store.set("orders", [{ at: 2, due: undefined }]), await twin.store.set("twin.order", 1), await twin.store.remove("twin.order"), await twin.store.get("orders")] },
     call: { run: async (_, { twin }) => twin.do("chat.open", { text: "hello" }) },
   }`);
   ok(s.twin(["page"]));

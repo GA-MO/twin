@@ -5,7 +5,7 @@ export type Maybe = Json | undefined;
 export type Times = Record<string, number>;
 
 const REMEMBERED_MS = 30 * 86_400_000;
-const REMEMBERED = 200;
+const REMEMBERED = 300;
 
 export const isMap = (value: Maybe): value is Record<string, Json> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -27,12 +27,25 @@ const partsOf = (value: Maybe) => (Array.isArray(value) ? named(value, idOf) : i
 
 const newest = (times: Times): Times => Object.fromEntries(Object.entries(times).sort(([a, at], [b, bt]) => bt - at || (a < b ? -1 : 1)).slice(0, REMEMBERED));
 
+const WITHIN = "\n";
+const NOTHING = new Map<string, Json>();
+
+const changed = (old: Map<string, Json>, now: Map<string, Json>) => [...new Set([...old.keys(), ...now.keys()])].filter((name) => !Bun.deepEquals(old.get(name), now.get(name)));
+const changedDeep = (old: Map<string, Json>, now: Map<string, Json>) =>
+  changed(old, now).flatMap((name) => {
+    const [was, is] = [old.get(name), now.get(name)];
+    return isMap(was) && isMap(is) ? [name, ...changed(new Map(Object.entries(was)), new Map(Object.entries(is))).map((field) => name + WITHIN + field)] : [name];
+  });
+
 export function whenChanged(was: Maybe, now: Json, before: Times, at: number): Times {
-  const [old, parts] = [partsOf(was), partsOf(now)];
-  if (!old || !parts) return {};
   const kept = Object.entries(before).filter(([, time]) => at - time < REMEMBERED_MS);
-  const changed = [...new Set([...old.keys(), ...parts.keys()])].filter((name) => !Bun.deepEquals(old.get(name), parts.get(name)));
-  return newest({ ...Object.fromEntries(kept), ...Object.fromEntries(changed.map((name) => [name, at])) });
+  const [old, parts] = [partsOf(was) ?? NOTHING, partsOf(now)];
+  if (!parts) return Object.fromEntries(kept);
+  const isStill = (name: string) => old.has(name) && parts.has(name);
+  const still = kept.filter(([name]) => !name.includes(WITHIN) || isStill(name.slice(0, name.lastIndexOf(WITHIN))));
+  return newest({ ...Object.fromEntries(still), ...Object.fromEntries(changedDeep(old, parts).map((name) => [name, at])) });
 }
 
+export const timesOf = (times: Times, name: string): Times => Object.fromEntries(Object.entries(times).flatMap(([key, at]) => (key === name ? [["", at]] : key.startsWith(name + WITHIN) ? [[key.slice(name.length + WITHIN.length), at]] : [])));
+export const isNewer = (times: Times, was: Times): boolean => Object.entries(times).some(([name, at]) => at > (was[name] ?? 0));
 export const latest = (a: Times, b: Times): Times => newest({ ...a, ...Object.fromEntries(Object.entries(b).filter(([name, at]) => at > (a[name] ?? 0))) });

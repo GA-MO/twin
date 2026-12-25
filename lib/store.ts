@@ -53,7 +53,7 @@ function put(page: string, key: string, value: unknown): string | null {
   if (others.length >= STORE_KEYS) return `This page remembers ${STORE_KEYS} keys already, which is the most it may.`;
   if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, bytesOf(text)) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
   const at = Date.now(), before = key.startsWith(ENGINE_KEY) ? null : readKept(page, key);
-  const when = whenChanged(before?.value, z.json().parse(value), before?.when ?? {}, at);
+  const when = whenChanged(before?.value, z.json().parse(JSON.parse(text)), before?.when ?? {}, at);
   writeJson(fileOf(page, key), { twin: FORMAT, at, value, ...(Object.keys(when).length ? { when } : {}) });
   return null;
 }

@@ -55,7 +55,21 @@ test("the later change of each thing wins, not the computer that wrote last", ()
   expect(together([[10, [paper(1_100), fan, tent]], [30, [paper(1_100), fan]]], [[20, [paper(1_200), fan, tent]]])).toEqual([paper(1_200), fan]);
   expect(whenChanged({ a: 1, b: 2 }, { a: 1, b: 3, c: 1 }, { a: 5, gone: 6 }, 40 * 86_400_000)).toEqual({ b: 40 * 86_400_000, c: 40 * 86_400_000 });
   expect(whenChanged(["x"], ["x", "y"], {}, 9)).toEqual({});
-  expect(whenChanged(undefined, { a: 1 }, {}, 9)).toEqual({});
+  expect(whenChanged(undefined, { a: 1 }, {}, 9)).toEqual({ a: 9 });
+  expect(whenChanged([{ id: 1, a: 1 }], [{ id: 1, a: 2 }, 5], { "id 1": 3 }, 9)).toEqual({ "id 1": 3 });
+
+  expect(together([[10, [fan, tent]], [50, [paper(960), fan, tent]]], [[20, [fan, tent]]])).toEqual([paper(960), fan, tent]);
+  expect(together([[10, [paper(1_000), fan, tent]], [50, [paper(960), fan, tent]]], [[20, [paper(1_020), fan, tent]]])).toEqual([paper(960), fan, tent]);
+  expect(together([[10, [fan, tent]], [50, [paper(960), fan, tent]]], [[20, [paper(1_020), fan, tent]]])).toEqual([paper(1_020), fan, tent]);
+  expect(together([[10, [paper(1_100), fan, tent]], [50, [{ ...paper(1_100), name: "A4" }, fan, tent]]], [[20, [paper(1_200), fan, tent]]])).toEqual([{ ...paper(1_200), name: "A4" }, fan, tent]);
+});
+
+test("three computers that put their changes together in any order get the same, with the later change of each thing", () => {
+  const start = [{ id: "paper", amount: 960 }, { id: "fan", amount: 850 }], [paper, fan] = start, was = kept(start);
+  const at = (value: Json, when: Times) => JSON.stringify({ twin: 1, at: Math.max(...Object.values(when)), value, when });
+  const ticked = { ...fan, paid: true };
+  const [a, b, c] = [at([ticked], { "id paper": 10, "id fan": 30 }), at([ticked], { "id paper": 20, "id fan": 30 }), at([{ ...paper, amount: 1_020 }, { ...fan }], { "id paper": 15 })];
+  for (const [x, y, z] of [[a, b, c], [a, c, b], [b, c, a], [c, a, b]] as const) expect(JSON.parse(bothKept("bills", was, bothKept("bills", was, x, y) ?? "", z) ?? "").value).toEqual([ticked]);
 });
 
 const dated = (was: unknown, now: [unknown, string], then: [unknown, string]) => {
@@ -111,6 +125,17 @@ test("an arrangement keeps a group made on one computer and a widget taken off o
   expect(merged("twin.order", undefined, { ...less, base: ["bills", "tax"], order: ["bills", "tax"], off: [] }, { ...grouped, off: ["budget"] })).toMatchObject({ base: ["bills", "tax"], order: ["# School", "bills", "tax"], off: ["budget"] });
   expect(merged("twin.order", undefined, { ...grouped, base: ["bills", "tax"], order: ["tax", "# Mine", "bills"] }, less)).toMatchObject({ order: ["tax", "# Mine", "bills"], off: ["budget"] });
   expect(merged("twin.order", undefined, "broken", grouped)).toBe("broken");
+});
+
+test("a group renamed here and dissolved there keeps its widgets, and a new group is not taken for a dissolved one", () => {
+  const base = ["bills", "water", "plants", "mail"];
+  const at = (...order: string[]) => ({ base, order, renamed: {}, off: [], at: 1 });
+  const home = at("bills", "# Home", "water", "plants", "mail");
+  const orderOf = (now: unknown, then: unknown) => Arranged.parse(merged("twin.order", home, now, then)).order;
+  expect(orderOf(at("bills", "# House", "water", "plants", "mail"), at(...base))).toEqual(["bills", "# House", "water", "plants", "mail"]);
+  const garden = at("bills", "water", "mail", "# Garden", "plants"), used = at("# Home", "water", "plants", "mail", "bills");
+  expect(orderOf(used, garden)).toEqual(["water", "mail", "# Garden", "plants", "# Home", "bills"]);
+  expect(orderOf(garden, used).toSorted()).toEqual(["# Garden", "# Home", "bills", "mail", "plants", "water"]);
 });
 
 test("groups made, emptied, moved and renamed on two computers all stay, whichever pressed Done last", () => {
