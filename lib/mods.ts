@@ -8,7 +8,7 @@ import { type BadLook, ownLooks } from "./look-file.ts";
 import { changeState, modOf, OPEN_DIR, type Pause, readJson, readState, writeJson } from "./mod-state.ts";
 import { inside } from "./paths.ts";
 import { PROFILE_DIR, READ_ROOT, ROOT } from "./profile.ts";
-import { VERSION } from "./version.ts";
+import { VERSION, versionOnDisk } from "./version.ts";
 
 export const PAGES_DIR = join(PROFILE_DIR, "pages");
 export const PAGE_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -96,7 +96,7 @@ async function refresh(): Promise<boolean> {
   const before = known();
   const names = pageFolders();
   if (!names.length && !Object.keys(before).length) return false;
-  if (Object.values(before).some((k) => Bun.semver.order(k.version, VERSION) > 0)) return false;
+  if (versionOnDisk() !== VERSION) return false;
   const { paused } = readState();
   let hasChanged = Object.keys(before).some((n) => !names.includes(n));
   const next: Known = {};
@@ -129,7 +129,7 @@ export function refreshPages(): Promise<boolean> {
 }
 
 function fileIn(name: string, why: string): string {
-  const said = /\(([^()]+?)(?::\d+){1,2}\)$/.exec(why)?.[1];
+  const said = /\(([^()]+?)(?::\d+){0,2}\)$/.exec(why)?.[1];
   const file = said === undefined ? null : join(pageDir(name), said);
   return file !== null && filesIn(pageDir(name)).includes(file) ? file : pageFile(name);
 }
@@ -178,8 +178,7 @@ export const isAskSource = (collector: string) => pageSources().some((s) => s.id
 export const pageSources = (): PageSource[] =>
   readPages().pages.flatMap(({ name, manifest }) => manifest.sources.map((s) => ({ id: `${name}.${s.name}`, page: name, source: s.name, title: `${manifest.title}: ${s.name}`, everyMinutes: s.everyMinutes, timeoutSeconds: s.timeoutSeconds, isAsk: s.isAsk, file: pageFile(name) })));
 
-const SURFACE = ["lib/command.ts", "lib/collector.ts", "lib/page.ts"];
-const SURFACE_DIR = "lib/open/";
+const SURFACE = ["lib/command.ts", "lib/collector.ts", "lib/page.ts", "lib/open/index.ts"];
 export type OutsideImport = { file: string; line: number; imports: string };
 
 const codeFiles = () => ["pages", "commands", "collectors"].map((d) => join(PROFILE_DIR, d)).filter(existsSync).flatMap(filesIn).filter((f) => /\.(ts|tsx|js|mjs)$/.test(f));
@@ -192,7 +191,7 @@ export function outsideImports(): OutsideImport[] {
       const target = resolve(dirname(file), m[1]!);
       if (!inside(ROOT, target) || inside(PROFILE_DIR, target)) return [];
       const rel = shown(target);
-      return SURFACE.includes(rel) || rel.startsWith(SURFACE_DIR) ? [] : [{ file: shown(file), line: text.slice(0, m.index).split("\n").length, imports: rel }];
+      return SURFACE.includes(rel) ? [] : [{ file: shown(file), line: text.slice(0, m.index).split("\n").length, imports: rel }];
     });
   });
 }

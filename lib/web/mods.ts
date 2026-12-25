@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import { z } from "zod";
 import { foundAt } from "../ask.ts";
 import { isDue as isCollectorDue, loadCollector, runIsolated } from "../collector.ts";
@@ -6,10 +5,11 @@ import { collected } from "../open/collected.ts";
 import { isEvent } from "../events.ts";
 import { type LoggedEvent, readJson, readState } from "../mod-state.ts";
 import { deliver, look } from "../mod-turn.ts";
-import { DRAFT, isDraft, type Manifest, pageNamed, PAGES_DIR, readPages, refreshPages } from "../mods.ts";
+import { DRAFT, isDraft, type Manifest, pageNamed, readPages, refreshPages } from "../mods.ts";
 import type { OpenContext } from "../open/define.ts";
 import { isOpenName, readOpen, sourceOf } from "../open/index.ts";
 import { READ_ROOT } from "../profile.ts";
+import { readTabs } from "../tabs.ts";
 import { draftOf } from "./drafts.ts";
 import { createFeed, type Feed } from "./feed.ts";
 import type { SourceValue } from "../page.ts";
@@ -19,14 +19,13 @@ import type { ModMessage, ModTab } from "./types.ts";
 const SOURCE_MS = 5_000;
 const EVENTS_MS = 2_000;
 const EARLY_MS = 500;
-const ORDER_FILE = join(PAGES_DIR, "order.json");
 const isLive = READ_ROOT === null;
 
 const asksFor = (m: Manifest | null) => ({ uses: m ? [...m.uses, ...m.sources.map((s) => s.name)] : [], can: m ? [...m.can, ...m.actions.map((a) => a.name)] : [] });
 
 export function modTabs(): ModTab[] {
   const { pages, paused } = readPages();
-  const order = readJson(ORDER_FILE, z.array(z.string())) ?? [];
+  const { order } = readTabs();
   const titled = (name: string, title: string) => (isDraft(name) ? `${title}, draft` : title);
   const own = (name: string) => (isDraft(name) ? name.slice(DRAFT.length) : name);
   const at = (name: string) => (order.includes(own(name)) ? order.indexOf(own(name)) : order.length);

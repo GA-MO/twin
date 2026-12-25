@@ -8,6 +8,9 @@ import { keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "
 
 export type Changes = { set: Record<string, unknown>; gone: string[] };
 
+const FORMAT = 1;
+export const Kept = z.looseObject({ twin: z.number(), at: z.number(), value: z.json() });
+
 const storeDir = (page: string) => join(pageDir(page), "store");
 const fileOf = (page: string, key: string) => join(storeDir(page), `${key}.json`);
 const bytesOf = (text: string) => Buffer.byteLength(text);
@@ -25,7 +28,9 @@ export const storeSign = (page: string): string =>
 export function getStored(page: string, key: string): unknown {
   if (keyProblem(key) !== null || !existsSync(fileOf(page, key))) return undefined;
   try {
-    return z.json().parse(JSON.parse(readFileSync(fileOf(page, key), "utf8")));
+    const raw = z.json().parse(JSON.parse(readFileSync(fileOf(page, key), "utf8")));
+    const kept = Kept.safeParse(raw);
+    return kept.success ? kept.data.value : raw;
   } catch {
     return undefined;
   }
@@ -46,7 +51,7 @@ function put(page: string, key: string, value: unknown): string | null {
   const others = storeKeys(page).filter((k) => k !== key);
   if (others.length >= STORE_KEYS) return `This page remembers ${STORE_KEYS} keys already, which is the most it may.`;
   if (others.reduce((sum, k) => sum + statSync(fileOf(page, k)).size, bytesOf(text)) > STORE_BYTES) return "This page remembers 1 MB already, which is the most it may.";
-  writeJson(fileOf(page, key), value);
+  writeJson(fileOf(page, key), { twin: FORMAT, at: Date.now(), value });
   return null;
 }
 

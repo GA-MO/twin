@@ -164,14 +164,14 @@ export const WATCHES: Record<string, AnyWatch> = {
     everyMs: 15 * SECONDS,
     seen: z.array(z.object({ id: z.string(), times: z.number(), isLearned: z.boolean() })),
     read: async (ctx) => (await readOpen("growth", ctx)).lessons,
-    keep: (now) => now.map((l) => ({ id: l.id, times: l.times.length, isLearned: l.isLearned })),
+    keep: (now) => now.map((l) => ({ id: l.id, times: l.saidAt.length, isLearned: l.isLearned })),
     diff(before, now) {
       const was = new Map(before.map((l) => [l.id, l]));
-      const event = (name: EventName, lesson: Lesson): Happened => ({ name, key: `${lesson.id}:${lesson.times.length}`, about: `lesson:${lesson.id}`, data: { lesson } });
+      const event = (name: EventName, lesson: Lesson): Happened => ({ name, key: `${lesson.id}:${lesson.saidAt.length}`, about: `lesson:${lesson.id}`, data: { lesson } });
       return now.flatMap((l) => {
         const old = was.get(l.id);
         if (!old) return [];
-        return [...(l.times.length > old.times ? [event("lesson.again", l)] : []), ...(l.isLearned && !old.isLearned ? [event("lesson.held", l)] : [])];
+        return [...(l.saidAt.length > old.times ? [event("lesson.again", l)] : []), ...(l.isLearned && !old.isLearned ? [event("lesson.held", l)] : [])];
       });
     },
   }),

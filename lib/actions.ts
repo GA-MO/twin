@@ -19,7 +19,7 @@ export const ACTIONS = {
   send: { level: "free", input: z.strictObject({ name: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,59}$/), data: z.unknown() }) },
   "note.add": { level: "undo", input: z.strictObject({ title: Short, kind: z.enum(["idea", "todo", "decision", "fact", "meeting"]).default("todo"), project: Short.optional(), due: DayText.optional(), text: Text.optional() }) },
   "note.status": { level: "undo", input: z.strictObject({ file: Short, status: z.enum(NOTE_STATUSES) }) },
-  "note.step": { level: "undo", input: z.strictObject({ file: Short, at: z.number().int().min(0).max(10_000), line: Text }) },
+  "note.step": { level: "undo", input: z.strictObject({ file: Short, index: z.number().int().min(0).max(10_000), line: Text }) },
   "collector.run": { level: "undo", input: z.strictObject({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(60) }) },
   "source.refresh": { level: "undo", input: z.strictObject({ source: Id }) },
   "job.answer": { level: "ask", input: z.strictObject({ job: Id, text: Text }) },
@@ -33,7 +33,7 @@ export const ACTIONS = {
 
 export type ActionName = keyof typeof ACTIONS;
 export type ActionInput<A extends ActionName> = z.input<(typeof ACTIONS)[A]["input"]>;
-export type Outcome = { state: "done"; value?: unknown } | { state: "declined" } | { state: "failed"; why: string };
+export type Outcome = { state: "done"; value?: unknown } | { state: "asked" } | { state: "declined" } | { state: "failed"; why: string };
 export type Do = { <A extends ActionName>(action: A, ...input: Record<string, never> extends ActionInput<A> ? [ActionInput<A>?] : [ActionInput<A>]): Promise<Outcome>; (action: string, input?: unknown): Promise<Outcome> };
 
 export const isAction = (name: string): name is ActionName => Object.hasOwn(ACTIONS, name);

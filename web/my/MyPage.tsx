@@ -3,7 +3,7 @@ import { oneLine } from "../../lib/web/plain.ts";
 import { heardFrom, type FrameError, type FrameEvent, type ToFrame } from "../../lib/web/frame-talk.ts";
 import type { Outcome } from "../../lib/actions.ts";
 import { type ModMessage, type ModTab, type OpenTo, PAGES } from "../../lib/web/types.ts";
-import { followNews, isRestarting, LOST, useNews } from "../feed.ts";
+import { followNews, isRestarting, LOST, reloadIfNew, useNews } from "../feed.ts";
 import { dayName, plural } from "../format.ts";
 import { claudeLink, useMe } from "../me.ts";
 import { useGo, useGoMy } from "../route.ts";
@@ -13,6 +13,7 @@ import { DraftBar } from "./DraftBar.tsx";
 import { useAsks } from "./useAsks.tsx";
 
 const SLOW_MS = 10_000;
+const UNHEARD_MS = 1_500;
 const WHY_MAX = 500;
 const GATHER_MS = 500;
 const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
@@ -143,7 +144,7 @@ function useStore(page: string, answer: (id: number, outcome: Outcome) => void):
 export type Pointing = { isOn: boolean; end(): void };
 export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void };
 
-function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string): void }) {
+function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void }) {
   const { mods, folder } = useMe();
   const go = useGo();
   const goMy = useGoMy();
@@ -169,9 +170,9 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
     location.href = claudeLink(folder, changeText(tab, picked));
   };
   const keep = useStore(tab.name, (id, outcome) => say({ twin: "answer", id, outcome }));
-  const wrong = ({ why, where, isFatal }: FrameError) => {
+  const wrong = ({ why, where, isFatal, isLost = false }: FrameError) => {
     const words = where ? `${why.slice(0, WHY_MAX - where.length - 3)} (${where})` : why;
-    if (isFatal) onBroken(words);
+    if (isFatal) onBroken(words, isLost);
     else setNotice(words);
   };
 
@@ -193,8 +194,8 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
     else if ("project" in to) go("projects");
     else {
       const own = PAGES.find((p) => p === to.page);
-      if (own) go(own);
-      else if (mods.tabs.some((t) => t.name === to.page)) goMy(to.page, to.path);
+      if (mods.tabs.some((t) => t.name === to.page)) goMy(to.page, to.path);
+      else if (own) go(own);
       else return { state: "failed", why: `There is no page named ${to.page}.` };
     }
     return { state: "done" };
@@ -256,6 +257,12 @@ function Frame({ tab, path, pointing, arranging, onBroken }: { tab: ModTab; path
       clearTimeout(t);
     };
   }, []);
+
+  useEffect(() => {
+    if (events !== null) return;
+    const t = setInterval(() => void reloadIfNew(), UNHEARD_MS);
+    return () => clearInterval(t);
+  }, [events === null]);
 
   useEffect(() => {
     if (data && events) say({ twin: "data", data });
@@ -381,9 +388,12 @@ function Missing({ name }: { name: string }) {
   );
 }
 
+const AGAIN_MS = 800;
+
 export function MyPage({ name, tab, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
   const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
   const [round, setRound] = useState(0);
+  const again = useRef<{ stamp: string; timer: ReturnType<typeof setTimeout> | null }>({ stamp: "", timer: null });
   const { canAct, mods: { at } } = useMe();
   const { ask, say, bars, dialog } = useAsks();
   const goMy = useGoMy();
@@ -402,15 +412,25 @@ export function MyPage({ name, tab, path, pointing, arranging }: { name: string;
     };
     say(undo ? { text, label: "Undo", press: () => void back(undo) } : { text });
   }, []);
+  useEffect(() => () => clearTimeout(again.current.timer ?? undefined), []);
   if (!tab) return <Missing name={name} />;
-  const stopped = (why: string) => {
+  const stopped = (why: string, isLost: boolean) => {
+    if (again.current.timer) return;
+    if (isLost && again.current.stamp !== tab.stamp) {
+      const next = () => {
+        again.current.timer = null;
+        setRound((n) => n + 1);
+      };
+      again.current = { stamp: tab.stamp, timer: setTimeout(next, AGAIN_MS) };
+      return;
+    }
     setBroken({ stamp: tab.stamp, why });
     if (canAct) void breakAct(tab.name, tab.stamp, why);
   };
   const retry = async () => {
     await resumeAct(tab.name);
     setBroken(null);
-    setRound(round + 1);
+    setRound((n) => n + 1);
   };
   const here = broken?.stamp === tab.stamp ? broken : null;
   const stop: Broken | null = tab.paused ? { why: tab.paused.why, since: tab.paused.since } : here && { why: here.why, since: null };

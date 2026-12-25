@@ -208,7 +208,7 @@ addEventListener(
     if (e instanceof ErrorEvent) return post({ twin: "error", why: e.message.replace(/^Uncaught /, ""), where: e.filename.startsWith(base) ? `${e.filename.slice(base.length) || "index.html"}:${e.lineno}` : "", isFatal: isLoading });
     const el = e.target;
     const src = el instanceof HTMLScriptElement ? el.src : el instanceof HTMLLinkElement ? el.href : "";
-    if (src) post({ twin: "error", why: `${src.startsWith(base) ? src.slice(base.length) : src} could not be loaded`, where: "index.html", isFatal: isLoading });
+    if (src) post({ twin: "error", why: `${src.startsWith(base) ? src.slice(base.length) : src} could not be loaded`, where: "index.html", isFatal: isLoading, isLost: true });
   },
   true,
 );

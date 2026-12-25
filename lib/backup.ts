@@ -4,6 +4,7 @@ import { type Lang, tr } from "./lang.ts";
 import { type Entry, MACHINE_REL, type Machine, newMachine, readMachine, writeMachine } from "./machine.ts";
 import { readProfile, ROOT } from "./profile.ts";
 import { z } from "zod";
+import { Kept } from "./store.ts";
 
 export const BACKUP_REF = "refs/twin/backup";
 export const BACKUP_REMOTE = "backup";
@@ -201,12 +202,11 @@ async function mergeText(path: string, base: Entry | undefined, ours: Entry, the
 }
 
 const REMEMBERED = /^profile\/pages\/[^/]+\/store\/[^/]+\.json$/;
-const Dated = z.looseObject({ at: z.number() });
 async function newerOf(path: string, ours: Entry, theirs: Entry): Promise<Entry | null> {
   if (!REMEMBERED.test(path) || !isRegular(ours) || !isRegular(theirs)) return null;
   const at = async (e: Entry) => {
     try {
-      return Dated.safeParse(JSON.parse(new TextDecoder().decode(await blobOf(e)))).data?.at ?? null;
+      return Kept.safeParse(JSON.parse(new TextDecoder().decode(await blobOf(e)))).data?.at ?? null;
     } catch {
       return null;
     }

@@ -8,6 +8,8 @@ export const BROWSER = z.enum(["chrome", "firefox", "webkit"]).default("chrome")
 const DRAG_STEPS = 12;
 const START_MS = 40_000;
 const ANSWER_MS = 30_000;
+const LOOK_MS = 3_000;
+const FRAME_MS = 5_000;
 type Point = readonly [number, number];
 type Driver = Omit<Tab, "until">;
 
@@ -19,7 +21,7 @@ const between = (from: Point, to: Point): Point[] => Array.from({ length: DRAG_S
 const tabOf = (driver: Driver): Tab => ({
   ...driver,
   async until(code, isInside = false, limitMs = 10_000) {
-    for (const end = Date.now() + limitMs; Date.now() < end; await Bun.sleep(100)) if (await (isInside ? driver.runInside(code) : driver.run(code)).catch(() => false)) return true;
+    for (const end = Date.now() + limitMs; Date.now() < end; await Bun.sleep(100)) if (await Promise.race([(isInside ? driver.runInside(code) : driver.run(code)).catch(() => false), Bun.sleep(LOOK_MS).then(() => false)])) return true;
     return false;
   },
 });
@@ -66,6 +68,7 @@ async function emptied(dir: string) {
 }
 
 const PREFS = { "remote.active-protocols": 1, "focusmanager.testmode": true, "datareporting.policy.dataSubmissionEnabled": false, "app.update.enabled": false, "network.protocol-handler.external.claude": false, "network.protocol-handler.external-default": false, "browser.shell.checkDefaultBrowser": false, "browser.aboutwelcome.enabled": false };
+const Away = z.looseObject({ method: z.literal("browsingContext.navigationStarted"), params: z.looseObject({ url: z.string().startsWith("claude:") }) });
 const Bidi = z.looseObject({ id: z.number().nullish(), type: z.string(), result: z.unknown().optional(), message: z.string().optional() });
 const Tree = z.object({ contexts: z.tuple([z.looseObject({ context: z.string(), children: z.array(z.looseObject({ context: z.string() })).nullish() })]) });
 const Evaluated = z.discriminatedUnion("type", [z.looseObject({ type: z.literal("success"), result: z.unknown() }), z.looseObject({ type: z.literal("exception"), exceptionDetails: z.looseObject({ text: z.string() }) })]);
@@ -84,7 +87,10 @@ async function withFirefox<T>(size: Size, work: (tab: Tab) => Promise<T>): Promi
     await new Promise((done, fail) => Object.assign(socket, { onopen: done, onerror: fail }));
     const mail = mailbox("Firefox");
     socket.onmessage = (e) => {
-      const m = Bidi.parse(JSON.parse(String(e.data)));
+      const said: unknown = JSON.parse(String(e.data));
+      const away = Away.safeParse(said);
+      if (away.success) void evaluate(`void window.opened?.push(${JSON.stringify(away.data.params.url)})`, context);
+      const m = Bidi.parse(said);
       if (typeof m.id === "number") mail.heard(m.id, m.result, m.type === "error" ? (m.message ?? "it failed") : undefined);
     };
     const send = (method: string, params: object = {}) => mail.ask((id) => socket.send(JSON.stringify({ id, method, params })));
@@ -96,6 +102,7 @@ async function withFirefox<T>(size: Size, work: (tab: Tab) => Promise<T>): Promi
       if (said.type === "exception") throw new Error(said.exceptionDetails.text);
       return plain(said.result);
     };
+    await send("session.subscribe", { events: ["browsingContext.navigationStarted"] });
     const pointer = (actions: object[]) => send("input.performActions", { context, actions: [{ type: "pointer", id: "mouse", actions }] });
     const down = { type: "pointerDown", button: 0 }, up = { type: "pointerUp", button: 0 };
     const move = ([x, y]: Point) => ({ type: "pointerMove", x: Math.round(x), y: Math.round(y), duration: 16 });
@@ -104,9 +111,11 @@ async function withFirefox<T>(size: Size, work: (tab: Tab) => Promise<T>): Promi
       resize: async (viewport) => void (await send("browsingContext.setViewport", { context, viewport })),
       run: (code) => evaluate(code, context),
       async runInside(code) {
-        const inside = (await tree()).children?.at(-1);
-        if (!inside) throw new Error("there is no frame on this page");
-        return evaluate(code, inside.context);
+        for (const end = Date.now() + FRAME_MS; ; await Bun.sleep(50)) {
+          const inside = (await tree()).children?.at(-1);
+          if (inside) return evaluate(code, inside.context);
+          if (Date.now() > end) throw new Error("there is no frame on this page");
+        }
       },
       press: async (x, y) => void (await pointer([move([x, y]), down, up])),
       async drag(from, to) {

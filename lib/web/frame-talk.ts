@@ -1,6 +1,6 @@
 import type { Outcome } from "../actions.ts";
 
-export type FrameError = { why: string; where: string; isFatal: boolean };
+export type FrameError = { why: string; where: string; isFatal: boolean; isLost?: boolean };
 export type FromFrame =
   | { twin: "ready" }
   | { twin: "loaded" }
@@ -46,7 +46,7 @@ export function heardFrom(raw: unknown): FromFrame | null {
     case "path":
       return { twin: "path", path: text(m["path"], 500) };
     case "error":
-      return { twin: "error", why: text(m["why"]), where: text(m["where"], 300), isFatal: m["isFatal"] === true };
+      return { twin: "error", why: text(m["why"]), where: text(m["where"], 300), isFatal: m["isFatal"] === true, isLost: m["isLost"] === true };
     default:
       return null;
   }

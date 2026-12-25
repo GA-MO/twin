@@ -191,7 +191,7 @@
        }
       ]
      },
-     "helpers": {
+     "helperCount": {
       "type": "number"
      },
      "startedAt": {
@@ -216,7 +216,7 @@
      "now",
      "steps",
      "needs",
-     "helpers",
+     "helperCount",
      "startedAt",
      "activeAt",
      "finishedAt"
@@ -256,12 +256,6 @@
        "string",
        "null"
       ]
-     },
-     "work": {
-      "type": "array",
-      "items": {
-       "type": "number"
-      }
      }
     },
     "required": [
@@ -271,8 +265,7 @@
      "unpushed",
      "lastCommitDays",
      "isOpen",
-     "next",
-     "work"
+     "next"
     ],
     "additionalProperties": false
    }
@@ -371,7 +364,7 @@
           "cut"
          ]
         },
-        "at": {
+        "index": {
          "type": "number"
         },
         "line": {
@@ -382,7 +375,7 @@
         "name",
         "detail",
         "state",
-        "at",
+        "index",
         "line"
        ],
        "additionalProperties": false
@@ -437,7 +430,7 @@
        "null"
       ]
      },
-     "people": {
+     "peopleCount": {
       "type": "number"
      }
     },
@@ -449,7 +442,7 @@
      "calendar",
      "place",
      "link",
-     "people"
+     "peopleCount"
     ],
     "additionalProperties": false
    }
@@ -496,7 +489,7 @@
        "title": {
         "type": "string"
        },
-       "times": {
+       "saidAt": {
         "type": "array",
         "items": {
          "type": "number"
@@ -512,7 +505,7 @@
       "required": [
        "id",
        "title",
-       "times",
+       "saidAt",
        "days",
        "isLearned"
       ],
@@ -1382,7 +1375,7 @@
         }
        ]
       },
-      "helpers": {
+      "helperCount": {
        "type": "number"
       },
       "startedAt": {
@@ -1407,7 +1400,7 @@
       "now",
       "steps",
       "needs",
-      "helpers",
+      "helperCount",
       "startedAt",
       "activeAt",
       "finishedAt"
@@ -1574,7 +1567,7 @@
         }
        ]
       },
-      "helpers": {
+      "helperCount": {
        "type": "number"
       },
       "startedAt": {
@@ -1599,7 +1592,7 @@
       "now",
       "steps",
       "needs",
-      "helpers",
+      "helperCount",
       "startedAt",
       "activeAt",
       "finishedAt"
@@ -1766,7 +1759,7 @@
         }
        ]
       },
-      "helpers": {
+      "helperCount": {
        "type": "number"
       },
       "startedAt": {
@@ -1791,7 +1784,7 @@
       "now",
       "steps",
       "needs",
-      "helpers",
+      "helperCount",
       "startedAt",
       "activeAt",
       "finishedAt"
@@ -1958,7 +1951,7 @@
         }
        ]
       },
-      "helpers": {
+      "helperCount": {
        "type": "number"
       },
       "startedAt": {
@@ -1983,7 +1976,7 @@
       "now",
       "steps",
       "needs",
-      "helpers",
+      "helperCount",
       "startedAt",
       "activeAt",
       "finishedAt"
@@ -2150,7 +2143,7 @@
         }
        ]
       },
-      "helpers": {
+      "helperCount": {
        "type": "number"
       },
       "startedAt": {
@@ -2175,7 +2168,7 @@
       "now",
       "steps",
       "needs",
-      "helpers",
+      "helperCount",
       "startedAt",
       "activeAt",
       "finishedAt"
@@ -2283,7 +2276,7 @@
            "cut"
           ]
          },
-         "at": {
+         "index": {
           "type": "number"
          },
          "line": {
@@ -2294,7 +2287,7 @@
          "name",
          "detail",
          "state",
-         "at",
+         "index",
          "line"
         ],
         "additionalProperties": false
@@ -2419,7 +2412,7 @@
            "cut"
           ]
          },
-         "at": {
+         "index": {
           "type": "number"
          },
          "line": {
@@ -2430,7 +2423,7 @@
          "name",
          "detail",
          "state",
-         "at",
+         "index",
          "line"
         ],
         "additionalProperties": false
@@ -2555,7 +2548,7 @@
            "cut"
           ]
          },
-         "at": {
+         "index": {
           "type": "number"
          },
          "line": {
@@ -2566,7 +2559,7 @@
          "name",
          "detail",
          "state",
-         "at",
+         "index",
          "line"
         ],
         "additionalProperties": false
@@ -2715,7 +2708,7 @@
         "null"
        ]
       },
-      "people": {
+      "peopleCount": {
        "type": "number"
       }
      },
@@ -2727,7 +2720,7 @@
       "calendar",
       "place",
       "link",
-      "people"
+      "peopleCount"
      ],
      "additionalProperties": false
     }
@@ -2770,12 +2763,6 @@
         "string",
         "null"
        ]
-      },
-      "work": {
-       "type": "array",
-       "items": {
-        "type": "number"
-       }
       }
      },
      "required": [
@@ -2785,8 +2772,7 @@
       "unpushed",
       "lastCommitDays",
       "isOpen",
-      "next",
-      "work"
+      "next"
      ],
      "additionalProperties": false
     }
@@ -2829,12 +2815,6 @@
         "string",
         "null"
        ]
-      },
-      "work": {
-       "type": "array",
-       "items": {
-        "type": "number"
-       }
       }
      },
      "required": [
@@ -2844,8 +2824,7 @@
       "unpushed",
       "lastCommitDays",
       "isOpen",
-      "next",
-      "work"
+      "next"
      ],
      "additionalProperties": false
     }
@@ -2868,7 +2847,7 @@
       "title": {
        "type": "string"
       },
-      "times": {
+      "saidAt": {
        "type": "array",
        "items": {
         "type": "number"
@@ -2884,7 +2863,7 @@
      "required": [
       "id",
       "title",
-      "times",
+      "saidAt",
       "days",
       "isLearned"
      ],
@@ -2909,7 +2888,7 @@
       "title": {
        "type": "string"
       },
-      "times": {
+      "saidAt": {
        "type": "array",
        "items": {
         "type": "number"
@@ -2925,7 +2904,7 @@
      "required": [
       "id",
       "title",
-      "times",
+      "saidAt",
       "days",
       "isLearned"
      ],
@@ -3347,7 +3326,7 @@
      "minLength": 1,
      "maxLength": 300
     },
-    "at": {
+    "index": {
      "type": "integer",
      "minimum": 0,
      "maximum": 10000
@@ -3360,7 +3339,7 @@
    },
    "required": [
     "file",
-    "at",
+    "index",
     "line"
    ],
    "additionalProperties": false
@@ -3924,8 +3903,7 @@
     "on",
     "label",
     "say"
-   ],
-   "additionalProperties": false
+   ]
   },
   "file theme.json": {
    "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3984,8 +3962,20 @@
       "pattern": "^#[0-9a-f]{6}$"
      }
     }
-   },
-   "additionalProperties": false
+   }
+  },
+  "file tabs.json": {
+   "$schema": "https://json-schema.org/draft/2020-12/schema",
+   "type": "object",
+   "properties": {
+    "order": {
+     "default": [],
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
   }
  },
  "levels": {
@@ -4022,15 +4012,11 @@
   "--twin-rain",
   "--twin-line",
   "--twin-fill",
-  "--twin-fill-hover",
-  "--twin-card",
-  "--twin-drop",
-  "--twin-out"
+  "--twin-fill-hover"
  ],
  "kit": [
   "ago",
   "ask",
-  "broke",
   "character",
   "clock",
   "come",
@@ -4058,14 +4044,86 @@
   "whyIn"
  ],
  "files": [
-  "arrange.js",
   "base.css",
-  "dock.js",
+  "face.css",
   "kit.js",
-  "label.js",
-  "order.js",
-  "pet.js",
-  "shell.js"
+  "shell.js",
+  "twin.css",
+  "twin.js"
+ ],
+ "taken": [
+  "alone",
+  "arranging",
+  "asks",
+  "asleep",
+  "back",
+  "bg",
+  "box",
+  "cells",
+  "clip1",
+  "clip2",
+  "clip3",
+  "col",
+  "companion",
+  "dock",
+  "docked",
+  "does",
+  "done",
+  "empty",
+  "end",
+  "flip",
+  "foot",
+  "form",
+  "front",
+  "gallery",
+  "glad",
+  "group",
+  "grouped",
+  "grow",
+  "halo",
+  "heading",
+  "hears",
+  "held",
+  "hint",
+  "hole",
+  "in",
+  "keeps",
+  "l",
+  "leaving",
+  "looks",
+  "m",
+  "mid",
+  "mini",
+  "move",
+  "mt",
+  "name",
+  "new",
+  "none",
+  "num",
+  "off",
+  "perched",
+  "pick",
+  "picks",
+  "pill",
+  "plain",
+  "relabelled",
+  "right",
+  "round",
+  "s",
+  "says",
+  "sorry",
+  "speaks",
+  "split",
+  "strong",
+  "sub",
+  "take",
+  "tray",
+  "turn",
+  "turned",
+  "w",
+  "wait",
+  "white",
+  "yes"
  ],
  "classes": [
   "back",

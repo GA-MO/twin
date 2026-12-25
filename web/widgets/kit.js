@@ -1,4 +1,5 @@
 import { faces } from "./character.js";
+import { page, save } from "./page.js";
 
 const SAFE = Symbol("safe");
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -26,23 +27,15 @@ export const ago = (ms) => {
   return minutes < 1 ? "now" : minutes < 60 ? `${minutes} min` : minutes < 1_440 ? `${Math.round(minutes / 60)} h` : some(Math.round(minutes / 1_440), "day");
 };
 
-export const page = { data: null, kept: {}, redraw() {} };
-export async function keep(key, value) {
-  page.kept[key] = value;
-  page.redraw();
-  const saved = value === null ? await twin.store.remove(key) : await twin.store.set(key, value);
-  if (saved.state !== "failed") return null;
-  if (page.kept[key] === value) page.kept[key] = (await twin.store.get(key)) ?? null;
-  page.redraw();
-  return saved.why;
-}
+export { page };
+export const keep = async (key, value) => (key.startsWith("twin.") ? `Keys that start with twin. are twin's own, so pick another name for ${key}.` : save(key, value));
 export const did = (kind, text, open = null) => document.dispatchEvent(new CustomEvent("did", { detail: { kind, text, open } }));
 
 export async function run(w, action, input) {
   const outcome = await twin.do(action, input);
   w.trouble = outcome.state === "failed" ? outcome.why : null;
   page.redraw();
-  return outcome.state === "done";
+  return outcome.state === "done" ? outcome : null;
 }
 export const ask = (w, words) => run(w, "chat.open", { text: words });
 export const whyIn = (w) => w.trouble && html`<p class="why" role="alert">${w.trouble}</p>`;
@@ -51,12 +44,6 @@ export const press = (w, pick, act) => w.front.querySelectorAll(pick).forEach((e
 export function sorry(w, why) {
   w.front.classList.add("sorry");
   fill(w.front, html`<div class="in col"><h3>${w.title}</h3><p class="sub mt clip3">${why}</p></div>`);
-}
-export function broke(w, e) {
-  console.error(w.id, e);
-  w.drawn = null;
-  sorry(w, "This widget broke. The others still work.");
-  w.front.dataset.broke = `${w.title}: ${e instanceof Error ? e.message : e}`;
 }
 export function part(w, inputs, draw) {
   const now = JSON.stringify([inputs, w.trouble]);
@@ -108,8 +95,8 @@ export function form(w, { title, fields, note, save }) {
     for (const f of fields) {
       const typed = input(f.name).value.trim();
       const n = Number(typed.replaceAll(",", ""));
-      if (!f.type && typed && !(Number.isFinite(n) && n > 0 && n <= f.max)) {
-        say(`${f.label}: more than 0, up to ${count(f.max)}`);
+      if (!f.type && typed && !(Number.isFinite(n) && n > 0 && n <= (f.max ?? Infinity))) {
+        say(`${f.label}: more than 0${f.max === undefined ? "" : `, up to ${count(f.max)}`}`);
         return input(f.name).focus();
       }
       values[f.name] = typed === "" ? null : f.type ? typed : n;

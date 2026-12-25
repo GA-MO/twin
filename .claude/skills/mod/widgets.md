@@ -46,9 +46,9 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `draw(w, data)` runs at each change. `data` is what `twin.on` gives (the names in `uses`, `sources`) and `kept`, the values of the keys named in `keeps`. It only draws: what it writes or asks for goes in `start` or behind a press, because a widget that is off the page is drawn too, small, while the owner arranges.
 - `from(w, source, inputs, draw)` waits for a source, says why when it has never worked, and draws again only when its value or `inputs` changed. Without a source it is `part(w, inputs, draw)`: put in `inputs` everything the drawing shows.
 - `html` escapes every value. `fill(w.front, …)` puts it in. `press(w, ".name", act)` listens. A field keeps its caret when it has a `data-key`.
-- `run(w, action, input)` does an action and keeps why it failed in `w.trouble`; `whyIn(w)` shows it. `ask(w, words)` opens Claude with the words.
-- `keep(key, value)` draws at once and saves, and puts the old value back when it could not (`order` is taken by the shell); `null` removes. It answers why when it could not.
-- `form(w, { title, fields, note, save })` turns the widget over for one to two fields.
+- `run(w, action, input)` does an action, gives its outcome or `null` when it was not done, and keeps why it failed in `w.trouble`; `whyIn(w)` shows it. `ask(w, words)` opens Claude with the words.
+- `keep(key, value)` draws at once and saves, and puts the old value back when it could not; `null` removes. Names that start with `twin.` are twin's own. `page.kept` holds the values as they are now, for a press that comes after the drawing, and `page.redraw()` draws again. It answers why when it could not.
+- `form(w, { title, fields, note, save })` turns the widget over for one to two fields: `{ name, label, hint, value, type, max }`. Without `type` it takes a number above 0, up to `max` when there is one; with `"text"` or `"date"` it takes that. `save(values)` answers why it could not, or nothing.
 - `${character("look", { who, size })}` inside `html` draws the character the owner chose, with its eyes and how it moves, so never draw one from `about.look`. The moods are `look`, `work`, `ask`, `stuck`, `listen`, `quiet` and `done` (asleep); `who` is `twin` or `worker`. It changes when they choose another.
 - `come(w)` calls the one that walks on the page over to this widget with a "!", `come(w, "look")` only to look, `come(w, "glad")` for a short hop, and `come(w, null)` lets it go. Call it when the thing the widget watches needs the owner, not to decorate. It goes by itself to the widget that reads `jobs` when a job needs them.
 - An owner who does not want the character on a page: `.companion{display:none}` in its `page.css`.
@@ -56,7 +56,7 @@ export const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.cu
 - `start(w)`, when there is one, runs once, when the widget is first on the page, for `twin.when`.
 - Name each source a widget shows in its own `.js`, not only in a helper file: the owner can take a widget off the page, and a source that no widget on the page names is not looked up.
 - `about: { says, reads, looks, hears, keeps, does }`, when there is one, is on the back of the widget.
-- The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `col`, `split`, `mt` (pushed down), `num`, `sub`, `strong`, `mid`, `white`, `clip1` to `clip3`, `pill`, `round`.
+- The CSS sits inside `.w-<name>{ }`, with `@keyframes` outside it. Ready classes: `in` (the padding), `col`, `split`, `mt` (pushed down), `num`, `sub`, `strong`, `mid`, `white`, `clip1` to `clip3`, `pill`, `round`. Classes that start with `tw-` are twin's; any other name is yours.
 - A widget that throws says so in its own place and the others go on. `page look` and `page try` name it.
 
 ## A drawing

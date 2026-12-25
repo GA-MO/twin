@@ -207,7 +207,7 @@ inBrowser("a page that breaks pauses alone and comes back once it is mended, a j
       expect(await tab.run(`document.querySelector(".state .err").textContent`)).toMatch(where);
       expect(await tab.until(`decodeURIComponent(document.querySelector(".state a.btn").href).includes("in profile/pages/${name}/${file}. It stopped")`)).toBe(true);
     };
-    await stops("ticks", "<!doctype html><script>twin.on((d) => { d.nothing.here.x })</script>", /reading 'here'\) \(index\.html:1:\d+\)$/, "index.html");
+    await stops("ticks", "<!doctype html><script>twin.on((d) => { d.nothing.here.x })</script>", { chrome: /reading 'here'\) \(index\.html:1:\d+\)$/, firefox: /d\.nothing is undefined \(index\.html:1:\d+\)$/, webkit: /d\.nothing\.here'?\) \(index\.html:1:\d+\)$/ }[BROWSER], "index.html");
     f.write("profile/pages/beads/draw.js", "twin.on((d) => {\n  d.nothing.here.x\n});");
     await stops("beads", `<!doctype html><script src="draw.js"></script>`, /\(draw\.js:2:\d+\)$/, "draw.js");
     await stops("wordy", `<!doctype html><script>twin.on(() => { throw new Error("long ".repeat(200)) })</script>`, /long \(index\.html:1:\d+\)$/, "index.html");
@@ -239,7 +239,6 @@ inBrowser("a page that breaks pauses alone and comes back once it is mended, a j
     await web.stop();
     f.twin(["sync", "notes"]);
     web = await f.serve(Number(port));
-    await Bun.sleep(5_000);
     await tab.run(`document.querySelector(".nav a[href='/my/calm']").click()`);
     expect(await tab.until(`document.body.textContent.includes("calm")`, true)).toBe(true);
   });
@@ -248,6 +247,26 @@ inBrowser("a page that breaks pauses alone and comes back once it is mended, a j
   expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([...new Set(readFileSync(log, "utf8").trim().split("\n"))]);
   expect(readFileSync(log, "utf8")).toContain("Ledger");
 }, 150_000);
+
+inBrowser("leaving a page while it loads does not pause it, and a page that asks for a file that is not there does pause", async () => {
+  page("busy", `{ title: "Busy" }`, `<!doctype html>${Array.from({ length: 30 }, (_, i) => `<script src="part${i}.js"></script>`).join("")}<p>all here</p>`);
+  for (let i = 0; i < 30; i++) f.write(`profile/pages/busy/part${i}.js`, `window.parts = ${i + 1};\n//${"x".repeat(200_000)}`);
+  page("gap", `{ title: "Gap" }`, `<!doctype html><script src="none.js"></script>`);
+  const paused = () => Object.keys(z.object({ paused: z.record(z.string(), z.unknown()).default({}) }).parse(JSON.parse(readFileSync(join(f.repo, "state/open/state.json"), "utf8"))).paused);
+  await withTab(WIDE, async (tab) => {
+    for (let i = 0; i < 12; i++) {
+      await tab.go(`${web.url}/my/busy`);
+      await tab.until(`!!document.querySelector("iframe")`);
+      await Bun.sleep(i * 12);
+    }
+    await tab.go(`${web.url}/my/busy`);
+    expect(await tab.until("window.parts === 30", true)).toBe(true);
+    expect(paused()).not.toContain("busy");
+    await tab.go(`${web.url}/my/gap`);
+    expect(await tab.until(`document.querySelector(".state h2")?.textContent === "Gap is paused."`)).toBe(true);
+    expect(await tab.run(`document.querySelector(".state .err").textContent`)).toBe("none.js could not be loaded (index.html)");
+  });
+}, 60_000);
 
 inBrowser("a page remembers after a reload and a restart, hears what its own handlers and another tab change, reaches only its own memory and says when it is full", async () => {
   page("water", `{ title: "Water", actions: { drink: { run: async (_, { twin }) => { const n = Number((await twin.store.get("cups")) ?? 0); return twin.store.set("cups", n + 1); } } } }`, `<!doctype html><button style="position:fixed;inset:0">Drink</button><script>
@@ -260,11 +279,12 @@ document.querySelector("button").onclick = () => twin.do("drink");
     const open = async () => {
       await tab.go(`${web.url}/my/water`);
       expect(await tab.until("window.heard !== undefined", true)).toBe(true);
+      expect(await tab.until(`document.querySelector(".my .cover.gone") !== null`)).toBe(true);
     };
     await open();
     expect(await tab.runInside(`twin.store.get("cups")`)).toBeUndefined();
     expect(await tab.runInside(`Promise.all([twin.store.set("cups", 4), twin.store.set("cups", 5), twin.store.set("tea.2026-12-25", { milk: true })])`)).toEqual([{ state: "done" }, { state: "done" }, { state: "done" }]);
-    expect(readFileSync(file("cups"), "utf8")).toBe("5");
+    expect(JSON.parse(readFileSync(file("cups"), "utf8"))).toEqual({ twin: 1, at: expect.any(Number), value: 5 });
     expect(await tab.runInside("heard")).toEqual([]);
 
     await tab.runInside(`void twin.store.set("last", "word")`);
@@ -289,7 +309,7 @@ document.querySelector("button").onclick = () => twin.do("drink");
     await tab.runInside(`void ["a", "b", "c"].map((k) => twin.store.set(k, "ก".repeat(10_000)))`);
     await tab.run(`[...document.querySelectorAll(".nav a")].find((a) => a.textContent === "Projects").click()`);
     for (let i = 0; i < 40 && !existsSync(file("c")); i++) await Bun.sleep(100);
-    expect(["a", "b", "c"].map((k) => JSON.parse(readFileSync(file(k), "utf8")).length)).toEqual([10_000, 10_000, 10_000]);
+    expect(["a", "b", "c"].map((k) => JSON.parse(readFileSync(file(k), "utf8")).value.length)).toEqual([10_000, 10_000, 10_000]);
     for (const k of ["a", "b", "c", "small"]) rmSync(file(k));
     await open();
     const full = await tab.runInside(`Promise.all(Array.from({ length: 40 }, (_, i) => twin.store.set("part" + i, "x".repeat(32000)))).then((all) => [all.filter((o) => o.state === "done").length, all.at(-1).why])`);
@@ -318,7 +338,7 @@ document.querySelector("button").onclick = () => { presses++; twin.do("note.add"
       await tab.go(`${web.url}/my/prices`);
       expect(await tab.until("window.presses === 0", true)).toBe(true);
       expect(await tab.until(`document.querySelector(".edit") !== null`)).toBe(true);
-      await tab.run(`window.opened = []; navigation.addEventListener("navigate", (e) => { opened.push(e.destination.url); e.preventDefault(); })`);
+      await tab.run(`window.opened = []; ${BROWSER === "firefox"} || navigation.addEventListener("navigate", (e) => { opened.push(e.destination.url); e.preventDefault(); })`);
       await Bun.sleep(400);
       await edit();
       expect(await tab.until(`document.querySelector(".bar-line.point") !== null`)).toBe(true);
@@ -332,7 +352,7 @@ document.querySelector("button").onclick = () => { presses++; twin.do("note.add"
       await edit();
       await tab.press(60, top + 170);
       expect(await tab.until("opened.length === 2")).toBe(true);
-      expect(await tab.runInside("[presses, window.said]")).toEqual([0, null]);
+      expect(await tab.runInside("[presses, window.said ?? null]")).toEqual([0, null]);
       await edit();
       await tab.run(`[...document.querySelectorAll(".bar-line.point button")].find((b) => b.textContent === "The whole page").click()`);
       expect(String(await tab.run("decodeURIComponent(opened[2])"))).toContain("I mean the whole page.");
@@ -725,6 +745,6 @@ inBrowser("the page behind + fills the box with what is pressed, and knows the p
     expect(await tab.until(`document.querySelector(".add fieldset [aria-pressed=true]")?.textContent === "Spot"`, false, 15_000)).toBe(true);
     await tab.run(`document.querySelector(".examples button").click()`);
     expect(await tab.until(`document.querySelector(".add textarea").value === "The gold price, and what mine is worth"`)).toBe(true);
-    expect(await tab.run(`[...document.querySelectorAll(".examples img")].every((i) => i.naturalWidth > 0)`)).toBe(true);
+    expect(await tab.until(`[...document.querySelectorAll(".examples img")].every((i) => i.naturalWidth > 0)`)).toBe(true);
   });
 }, 60_000);

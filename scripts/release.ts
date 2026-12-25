@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { $ } from "bun";
 import { findChrome } from "../lib/chrome.ts";
 import { CHANGELOG, compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
+import { surfaceNow } from "../test/surface.ts";
 import { type ChangedSince, CiJobs, Gates, missingSystems, openGates } from "./gates.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -46,6 +47,14 @@ if (existsSync(join(ROOT, `${plan}.md`))) {
   const open = await openGates(Gates.parse(JSON.parse(readFileSync(join(ROOT, plan, "gates.json"), "utf8"))), changedSince);
   if (open.length) fail(`${open.length} gates of ${plan}.md are open\n  ${open.join("\n  ")}`, "close each one, write its commit in gates.json, commit, then release again");
 }
+
+const older = latest ? (await git("diff", "--name-only", `v${latest}`, "HEAD", "--", "test/mods")).split("\n").filter((f) => tags.some((t) => f.startsWith(`test/mods/${t}/`))) : [];
+if (older.length) fail(`the pages kept from released versions were changed: ${older.join(", ")}`, "put them back as they were released, and mend the engine instead");
+const surfaceFile = join(ROOT, "test/mods", version, "surface.json");
+const kept = existsSync(surfaceFile) ? readFileSync(surfaceFile, "utf8") : null;
+const newestKept = tags.toReversed().find((t) => existsSync(join(ROOT, "test/mods", t, "surface.json")));
+const surface = `${JSON.stringify(surfaceNow(), null, 1)}\n`;
+if (kept === null ? surface !== (newestKept ? readFileSync(join(ROOT, "test/mods", newestKept, "surface.json"), "utf8") : null) : kept !== surface) fail(`what a mod may use changed, and test/mods/${version} does not hold it`, `bun scripts/surface.ts ${version}, add a page that uses what is new, commit, then release again`);
 
 const runs = await $`gh run list --workflow test.yml --commit ${head} --json databaseId --jq ${".[].databaseId"}`.cwd(ROOT).quiet().nothrow();
 if (runs.exitCode !== 0) fail(`CI could not be read: ${runs.stderr.toString().trim()}`, "sign in with gh auth login, then release again");

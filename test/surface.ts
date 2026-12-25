@@ -9,7 +9,8 @@ import { Collected } from "../lib/open/collectors.ts";
 import { OPEN } from "../lib/open/index.ts";
 import { SourceValue } from "../lib/page.ts";
 import { ThemeFile } from "../lib/theme.ts";
-import { FRAME_TOKENS, WIDGET_FILES } from "../lib/web/frame.ts";
+import { TabsFile } from "../lib/tabs.ts";
+import { FRAME_TOKENS, PROMISED_FILES } from "../lib/web/frame.ts";
 
 export const Surface = z.object({
   gives: z.record(z.string(), z.json()),
@@ -18,6 +19,7 @@ export const Surface = z.object({
   tokens: z.array(z.string()),
   kit: z.array(z.string()),
   classes: z.array(z.string()),
+  taken: z.array(z.string()),
   files: z.array(z.string()),
 });
 export type Surface = z.infer<typeof Surface>;
@@ -27,14 +29,17 @@ const named = (kind: string, all: Record<string, z.ZodType>, io: "input" | "outp
 
 export const READY = ["back", "bg", "clip1", "clip2", "clip3", "col", "end", "form", "front", "grow", "in", "mid", "mt", "name", "num", "pill", "right", "round", "sorry", "split", "strong", "sub", "white"];
 const WIDGETS = join(import.meta.dir, "../web/widgets");
+const TWINS = "tw-";
+const plainClasses = (css: string) => [...new Set([...css.matchAll(/([^{}]*)\{/g)].flatMap(([, selector = ""]) => (selector.includes("@") ? [] : [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name = ""]) => name))))].filter((name) => !name.startsWith(TWINS)).sort();
 
 export const surfaceNow = (): Surface => ({
   gives: Object.fromEntries([...named("data", Object.fromEntries(Object.entries(OPEN).map(([name, s]) => [name, s.schema])), "output"), ...named("data", { "collector:<name>": Collected }, "output"), ...named("event", EVENTS, "output"), ...named("source", { "<name>": SourceValue }, "output")]),
-  takes: Object.fromEntries([...named("action", Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.input])), "input"), ...named("file", { "look.json": LookFile, "buttons.json": Button, "theme.json": ThemeFile }, "input")]),
+  takes: Object.fromEntries([...named("action", Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.input])), "input"), ...named("file", { "look.json": LookFile, "buttons.json": Button, "theme.json": ThemeFile, "tabs.json": TabsFile }, "input")]),
   levels: Object.fromEntries(Object.entries(ACTIONS).map(([name, a]) => [name, a.level])),
   tokens: FRAME_TOKENS.map((t) => `--twin-${t}`),
   kit: new Bun.Transpiler({ loader: "js" }).scan(readFileSync(join(WIDGETS, "kit.js"), "utf8")).exports.sort(),
-  files: [...WIDGET_FILES].sort(),
+  files: [...PROMISED_FILES].sort(),
+  taken: plainClasses(readFileSync(join(WIDGETS, "base.css"), "utf8")),
   classes: READY.filter((name) => new RegExp(`\\.${name}\\b`).test(readFileSync(join(WIDGETS, "base.css"), "utf8"))),
 });
 
@@ -46,10 +51,25 @@ const Shape = z.looseObject({
   prefixItems: z.array(z.unknown()).optional(),
   anyOf: z.array(z.unknown()).optional(),
   enum: z.array(z.unknown()).optional(),
+  maxLength: z.number().optional(),
+  maxItems: z.number().optional(),
+  maximum: z.number().optional(),
+  minLength: z.number().optional(),
+  minItems: z.number().optional(),
+  minimum: z.number().optional(),
+  pattern: z.string().optional(),
+  format: z.string().optional(),
   $ref: z.string().optional(),
   $defs: z.record(z.string(), z.unknown()).optional(),
 });
 type Way = "gives" | "takes";
+
+function tighter(old: z.infer<typeof Shape>, now: z.infer<typeof Shape>, at: string): string[] {
+  const most = (["maxLength", "maxItems", "maximum"] as const).filter((k) => (now[k] ?? Infinity) < (old[k] ?? Infinity));
+  const least = (["minLength", "minItems", "minimum"] as const).filter((k) => (now[k] ?? -Infinity) > (old[k] ?? -Infinity));
+  const spelt = (["pattern", "format"] as const).filter((k) => now[k] !== undefined && now[k] !== old[k]);
+  return [...most, ...least, ...spelt].map((k) => `${at} takes less: ${k} was ${old[k] ?? "free"} and is ${now[k]}`);
+}
 
 function compare(oldRaw: unknown, newRaw: unknown, at: string, way: Way, defs: { old: Record<string, unknown>; now: Record<string, unknown> }): string[] {
   const open = (raw: unknown, all: Record<string, unknown>) => {
@@ -79,7 +99,7 @@ function compare(oldRaw: unknown, newRaw: unknown, at: string, way: Way, defs: {
   const needed = way === "takes" ? (now.required ?? []).filter((n) => !old.required?.includes(n)).map((n) => `${at}.${n} must be given now`) : [];
   const items = old.items !== undefined && now.items !== undefined ? next(old.items, now.items, `${at}[]`) : [];
   const places = (old.prefixItems ?? []).flatMap((p, i) => (now.prefixItems?.[i] === undefined ? [`${at}[${i}] is gone`] : next(p, now.prefixItems[i], `${at}[${i}]`)));
-  return [...lost, ...fields, ...needed, ...items, ...places];
+  return [...lost, ...(way === "takes" ? tighter(old, now, at) : []), ...fields, ...needed, ...items, ...places];
 }
 
 export function brokenSince(kept: Surface, now: Surface): string[] {
@@ -90,5 +110,5 @@ export function brokenSince(kept: Surface, now: Surface): string[] {
       return compare(shape, here, name, way, { old: Shape.parse(shape).$defs ?? {}, now: Shape.parse(here).$defs ?? {} });
     });
   const levels = Object.entries(kept.levels).filter(([name, level]) => now.levels[name] !== undefined && now.levels[name] !== level).map(([name, level]) => `action ${name} was ${level} and is ${now.levels[name]}`);
-  return [...each("gives"), ...each("takes"), ...levels, ...kept.tokens.filter((t) => !now.tokens.includes(t)).map((t) => `${t} is gone`), ...kept.kit.filter((n) => !now.kit.includes(n)).map((n) => `kit ${n} is gone`), ...kept.classes.filter((c) => !now.classes.includes(c)).map((c) => `class ${c} is gone`), ...kept.files.filter((f) => !now.files.includes(f)).map((f) => `_twin/${f} is gone`)];
+  return [...each("gives"), ...each("takes"), ...levels, ...kept.tokens.filter((t) => !now.tokens.includes(t)).map((t) => `${t} is gone`), ...kept.kit.filter((n) => !now.kit.includes(n)).map((n) => `kit ${n} is gone`), ...now.taken.filter((c) => !kept.taken.includes(c)).map((c) => `class ${c} is new and can be a name of the owner's: start it with ${TWINS}`), ...kept.classes.filter((c) => !now.classes.includes(c)).map((c) => `class ${c} is gone`), ...kept.files.filter((f) => !now.files.includes(f)).map((f) => `_twin/${f} is gone`)];
 }

@@ -27,7 +27,7 @@ const KEPT = /^\s*(--rain|(-webkit-)?mask(-image)?):/;
 const DRAWN_ON_FACES = ".face";
 
 const Colour = z.string().regex(/^#[0-9a-f]{6}$/i, { error: () => tr("ต้องเป็นสีแบบ #rrggbb", "must be a colour like #rrggbb") });
-export const ThemeFile = z.strictObject({ ink: Colour, panel: Colour, raised: Colour, selected: Colour, asleep: Colour, mut: Colour, body: Colour, fore: Colour, live: Colour, late: Colour, wait: Colour, rain: z.array(Colour).min(2).max(12) }).partial();
+export const ThemeFile = z.object({ ink: Colour, panel: Colour, raised: Colour, selected: Colour, asleep: Colour, mut: Colour, body: Colour, fore: Colour, live: Colour, late: Colour, wait: Colour, rain: z.array(Colour).min(2).max(12) }).partial();
 type ThemeFile = z.infer<typeof ThemeFile>;
 
 type Lab = { l: number; a: number; b: number };
@@ -170,5 +170,7 @@ export function readTheme(): { theme: Theme | null; bad: string | null } {
   if (!file) return { theme: null, bad: tr("ไม่ใช่ JSON", "is not JSON") };
   if (!file.success) return { theme: null, bad: file.error.issues.map((i) => `${i.path.join(".")} ${i.message}`.trim()).join("; ") };
   const theme = build(file.data, text);
-  return typeof theme === "string" ? { theme: null, bad: theme } : { theme, bad: null };
+  if (typeof theme === "string") return { theme: null, bad: theme };
+  const unknown = Object.keys(z.record(z.string(), z.unknown()).parse(JSON.parse(text))).filter((name) => !Object.hasOwn(ThemeFile.shape, name));
+  return { theme, bad: unknown.length ? tr(`ไม่รู้จัก ${unknown.join(", ")} จึงข้ามไป สีอื่นใช้ตามปกติ`, `${unknown.join(", ")} is not a colour here, so it was left out; the others are used`) : null };
 }

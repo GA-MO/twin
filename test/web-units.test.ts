@@ -961,7 +961,7 @@ test("no class in the styles of the owner's pages is styled by another page too,
 
 const NOTHING: Seen = { projects: [], notes: [], meetings: [], packages: [] };
 const CHRISTMAS = new Date(2026, 11, 25, 12).getTime();
-const project = (name: string, unpushed: number): Seen["projects"][number] => ({ name, unpushed, branch: "main", changed: 0, lastCommitDays: 1, isOpen: false, next: null, work: [] });
+const project = (name: string, unpushed: number): Seen["projects"][number] => ({ name, unpushed, branch: "main", changed: 0, lastCommitDays: 1, isOpen: false, next: null });
 const noted = (title: string, more: Partial<Seen["notes"][number]> = {}): Seen["notes"][number] => ({ file: `${title}.md`, title, kind: "todo", status: "open", project: null, due: null, waiting: null, next: null, steps: [], changedAt: 0, ...more });
 
 test("ideas for a widget are made of what the owner has, one of each kind first, and nothing is made up", () => {

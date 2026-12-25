@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { shown } from "./extensions.ts";
 import { tr } from "./lang.ts";
-import { isBuiltIn, LOOK_ID, type OwnLook, type Who } from "./looks.ts";
+import { LOOK_ID, type OwnLook, type Who } from "./looks.ts";
 import { PROFILE_DIR } from "./profile.ts";
 
 export const LOOKS_DIR = join(PROFILE_DIR, "looks");
@@ -52,7 +52,6 @@ export function readLook(id: string): { ok: true; look: OwnLook } | { ok: false;
   const file = join(LOOKS_DIR, id, "look.json");
   const bad = (why: string) => ({ ok: false as const, bad: { id, file: shown(file), why } });
   if (!LOOK_ID.test(id)) return bad(tr(`ชื่อโฟลเดอร์ ${id} ต้องเป็น a-z 0-9 -`, `the folder name ${id} may use only a-z 0-9 -`));
-  if (isBuiltIn(id)) return bad(tr(`ชื่อ ${id} เป็นตัวละครของ engine: เปลี่ยนชื่อโฟลเดอร์`, `${id} is a character of the engine: rename the folder`));
   if (!existsSync(file)) return bad(tr(`ไม่มี ${shown(file)}`, `${shown(file)} is missing`));
   let raw: unknown;
   try {

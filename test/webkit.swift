@@ -1,4 +1,5 @@
 import AppKit
+import ObjectiveC
 import WebKit
 
 struct Order: Decodable {
@@ -6,6 +7,17 @@ struct Order: Decodable {
   let what: String
   var text: String?
   var points: [[Double]]?
+}
+
+nonisolated(unsafe) var held = 0
+
+extension NSEvent {
+  @objc class func heldByTest() -> Int { held }
+}
+
+func useOwnMouse() {
+  guard let real = class_getClassMethod(NSEvent.self, #selector(getter: NSEvent.pressedMouseButtons)), let own = class_getClassMethod(NSEvent.self, #selector(NSEvent.heldByTest)) else { return }
+  method_exchangeImplementations(real, own)
 }
 
 final class Window: NSWindow {
@@ -49,6 +61,7 @@ final class Window: NSWindow {
   func mouse(_ type: NSEvent.EventType, _ point: [Double]) {
     let at = NSPoint(x: point[0], y: web.frame.height - point[1])
     guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: type == .mouseMoved ? 0 : 1, pressure: type == .leftMouseDown || type == .leftMouseDragged ? 1 : 0) else { return }
+    held = type == .leftMouseDown || type == .leftMouseDragged ? 1 : 0
     switch type {
     case .leftMouseDown: web.mouseDown(with: e)
     case .leftMouseUp: web.mouseUp(with: e)
@@ -59,11 +72,23 @@ final class Window: NSWindow {
 
   func pause(_ ms: Int) async { try? await Task.sleep(for: .milliseconds(ms)) }
 
+  func call(_ body: String, in frame: WKFrameInfo?) async throws -> Any? {
+    typealias Call = @convention(c) (WKWebView, Selector, NSString, NSDictionary, WKFrameInfo?, WKContentWorld, Bool, @escaping @convention(block) (Any?, (any Error)?) -> Void) -> Void
+    let withoutPress = NSSelectorFromString("_callAsyncJavaScript:arguments:inFrame:inContentWorld:withUserGesture:completionHandler:")
+    guard let found = web.method(for: withoutPress), web.responds(to: withoutPress) else { throw NSError(domain: "this WebKit runs a script only as a press", code: 1) }
+    let run = unsafeBitCast(found, to: Call.self)
+    return try await withCheckedThrowingContinuation { done in
+      run(web, withoutPress, body as NSString, [:], frame, .page, false) { value, wrong in
+        if let wrong { done.resume(throwing: wrong) } else { done.resume(returning: value as? String) }
+      }
+    }
+  }
+
   func evaluate(_ code: String, in frame: WKFrameInfo?) async throws -> Any? {
     do {
-      return try await web.callAsyncJavaScript("const said = await (\(code)\n); return said === undefined ? null : JSON.stringify(said)", arguments: [:], in: frame, contentWorld: .page)
+      return try await call("const __said = await (\(code)\n); return __said === undefined ? null : JSON.stringify(__said)", in: frame)
     } catch where message(error).hasPrefix("SyntaxError") {
-      _ = try await web.callAsyncJavaScript("\(code)\n; return null", arguments: [:], in: frame, contentWorld: .page)
+      _ = try await call("\(code)\n; return null", in: frame)
       return nil
     }
   }
@@ -76,6 +101,7 @@ final class Window: NSWindow {
       if let url = URL(string: order.text ?? "") { web.load(URLRequest(url: url)) }
     case "run": return try await evaluate(order.text ?? "", in: nil)
     case "inside":
+      for _ in 0..<100 where inside == nil { await pause(50) }
       guard let frame = inside else { throw NSError(domain: "there is no frame on this page", code: 1) }
       return try await evaluate(order.text ?? "", in: frame)
     case "resize": place(NSSize(width: points[0][0], height: points[0][1]))
@@ -117,11 +143,14 @@ func answer(_ id: Int, _ value: Any?, _ wrong: String?) {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.prohibited)
+useOwnMouse()
 let reading = Task { @MainActor in
   let browser = Browser(width: Double(CommandLine.arguments[1]) ?? 1280, height: Double(CommandLine.arguments[2]) ?? 800)
   for try await line in FileHandle.standardInput.bytes.lines {
     let order = try JSONDecoder().decode(Order.self, from: Data(line.utf8))
-    do { answer(order.id, try await browser.follow(order), nil) } catch { answer(order.id, nil, message(error)) }
+    Task { @MainActor in
+      do { answer(order.id, try await browser.follow(order), nil) } catch { answer(order.id, nil, message(error)) }
+    }
   }
   exit(0)
 }

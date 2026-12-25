@@ -472,13 +472,20 @@ test("what a page remembers reaches the other computer, and different keys chang
     y.write("profile/pages/water/store/tea.json", "7");
     settles(x, y);
     for (const s of [x, y]) expect([read(s, "profile/pages/water/store/cups.json"), read(s, "profile/pages/water/store/tea.json")]).toEqual(["5", "7"]);
+    const step = (line: string, at: number, written: number) => JSON.stringify({ twin: 1, at: written, value: { at, line } });
+    x.write("profile/pages/water/store/step.json", step("first", 1, 100));
+    settles(x, y);
+    x.write("profile/pages/water/store/step.json", step("newest", 2, 300));
+    y.write("profile/pages/water/store/step.json", step("older", 7, 200));
+    settles(x, y);
+    for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/water/store/step.json")).value.line).toBe("newest");
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
   }), 120_000);
 
 test("widgets arranged on two computers keep the newest order, and what was picked on each is kept", () =>
   pair((x, y) => {
-    const order = "profile/pages/home/store/order.json", taste = "profile/pages/taste.md";
-    const saved = (ids: string[], at: number) => JSON.stringify({ base: ["a", "b", "c"], order: ids, at });
+    const order = "profile/pages/home/store/twin.order.json", taste = "profile/pages/taste.md";
+    const saved = (ids: string[], at: number) => JSON.stringify({ twin: 1, at, value: { base: ["a", "b", "c"], order: ids } });
     x.write(order, saved(["a", "b", "c"], 1));
     x.write(taste, "# Taste\n\n- one\n");
     settles(x, y);
@@ -488,7 +495,7 @@ test("widgets arranged on two computers keep the newest order, and what was pick
     y.write(taste, "# Taste\n\n- one\n- from y\n");
     settles(x, y);
     for (const s of [x, y]) {
-      expect(JSON.parse(read(s, order)).order).toEqual(["c", "a", "b"]);
+      expect(JSON.parse(read(s, order)).value.order).toEqual(["c", "a", "b"]);
       expect(read(s, taste).split("\n").filter((l) => l.startsWith("- ")).sort()).toEqual(["- from x", "- from y", "- one"]);
     }
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);

@@ -17,8 +17,10 @@ export const parseVersion = (packageJson: string): string | null => {
   }
 };
 
+export const versionOnDisk = (): string | null => parseVersion(readFileSync(join(CODE_ROOT, "package.json"), "utf8"));
+
 function ownVersion(): string {
-  const version = parseVersion(readFileSync(join(CODE_ROOT, "package.json"), "utf8"));
+  const version = versionOnDisk();
   if (!version) throw new Error(tr("package.json ของ twin ไม่มี version แบบ x.y.z: git checkout -- package.json แล้วลองใหม่", "twin's package.json has no x.y.z version: git checkout -- package.json, then try again"));
   return version;
 }

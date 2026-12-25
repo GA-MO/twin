@@ -3,12 +3,13 @@ import { join } from "node:path";
 import { z } from "zod";
 import { isHeading, pageDir, pageNamed } from "./mods.ts";
 import { getStored } from "./store.ts";
+import { ARRANGED } from "./store-value.ts";
 
 const Saved = z.object({ off: z.array(z.string()) });
 
 function sides(page: string): { on: string[]; off: string[] } {
   const widgets = (pageNamed(page)?.manifest.widgets?.layout ?? []).filter((id) => !isHeading(id));
-  const taken = Saved.safeParse(getStored(page, "order")).data?.off ?? [];
+  const taken = Saved.safeParse(getStored(page, ARRANGED)).data?.off ?? [];
   return { on: widgets.filter((id) => !taken.includes(id)), off: widgets.filter((id) => taken.includes(id)) };
 }
 

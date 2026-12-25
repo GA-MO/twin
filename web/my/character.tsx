@@ -17,5 +17,5 @@ function faceOf(look: Character, who: Who, mood: Mood) {
   };
 }
 
-export const characterScript = (look: Character, name: string): string =>
-  `export const name = ${JSON.stringify(name)};\nexport const faces = ${JSON.stringify(Object.fromEntries(PEOPLE.map((who) => [who, Object.fromEntries(MOODS.map((mood) => [mood, faceOf(look, who, mood)]))])))};\n`;
+export const characterScript = (look: Character): string =>
+  `export const faces = ${JSON.stringify(Object.fromEntries(PEOPLE.map((who) => [who, Object.fromEntries(MOODS.map((mood) => [mood, faceOf(look, who, mood)]))])))};\n`;

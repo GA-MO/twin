@@ -307,3 +307,40 @@ test("going back never writes over what the backup does not hold", () => {
   rmSync(at(""), { recursive: true });
   expect(ok(s.twin(["identity", "log"], "", { TWIN_LANG: "en" }))).not.toContain("pages/");
 }, 120_000);
+
+test("the owner's own keeps its name when twin gets one of the same name, and files from a later twin lose only what is unknown", () => {
+  const face = readFileSync(join(import.meta.dir, "../web/live/faces/star-twin.webp"));
+  const part = { at: [[24, 34], [40, 34]], w: 3.4, h: 6.6 };
+  s.write("profile/looks/cat/look.json", JSON.stringify({ name: "My cat", helper: "Kitten", shine: "#f0b48a", skin: "fur", twin: part, worker: part }));
+  for (const who of ["twin", "worker"]) writeFileSync(join(s.repo, `profile/looks/cat/${who}.webp`), face);
+  ok(s.twin(["profile", "look=cat"]));
+  expect(JSON.parse(ok(s.twin(["page", "data", "about"]))).look.name).toBe("My cat");
+
+  s.write("profile/buttons.json", JSON.stringify([{ on: "note", label: "Ask", say: "About {title}", colour: "red" }]));
+  s.write("profile/theme.json", JSON.stringify({ ink: "#ffffff", fore: "#111111", glow: "#ff0000" }));
+  s.write("profile/pages/tabs.json", JSON.stringify(["a"]));
+  const said = s.twin(["page", "try"], "", { TWIN_LANG: "en" });
+  for (const line of ["profile/buttons.json: button 1: colour is not known here", "profile/theme.json: glow is not a colour here", "profile/pages/tabs.json: must be"]) expect(said.out + said.err).toContain(line);
+  for (const gone of ["profile/buttons.json", "profile/theme.json", "profile/pages/tabs.json"]) rmSync(join(s.repo, gone));
+}, 60_000);
+
+test("a page's own code cannot touch what twin keeps for it, hears that an action waits for the owner, and what it saves can grow", () => {
+  page("till", `title: "Till", can: ["chat.open"], actions: {
+    mine: { run: async (_, { twin }) => [await twin.store.set("orders", [{ at: 2 }]), await twin.store.set("twin.order", 1), await twin.store.remove("twin.order"), await twin.store.get("orders")] },
+    call: { run: async (_, { twin }) => twin.do("chat.open", { text: "hello" }) },
+  }`);
+  ok(s.twin(["page"]));
+  const act = (name: string) => JSON.parse(ok(s.twin(["_mod", "act", "till", name], "null"))).value;
+  expect(act("mine")).toEqual([{ state: "done" }, { state: "failed", why: expect.stringContaining("twin's own") }, { state: "failed", why: expect.stringContaining("twin's own") }, [{ at: 2 }]]);
+  expect(JSON.parse(readFileSync(join(s.repo, "profile/pages/till/store/orders.json"), "utf8"))).toEqual({ twin: 1, at: expect.any(Number), value: [{ at: 2 }] });
+  expect(act("call")).toEqual({ state: "asked" });
+}, 60_000);
+
+test("pages are read again after going back from a later version", () => {
+  ok(s.twin(["sync", "notes"]));
+  const file = join(s.repo, "state/open/pages.json");
+  writeFileSync(file, readFileSync(file, "utf8").replaceAll(/"version": ?"[^"]+"/g, '"version":"99.0.0"').replaceAll(/"sign": ?"[^"]+"/g, '"sign":"later"'));
+  page("fresh", `title: "Fresh"`);
+  ok(s.twin(["sync", "notes"]));
+  expect(ok(s.twin(["page"], "", { TWIN_LANG: "en" }))).toContain("Fresh");
+}, 60_000);

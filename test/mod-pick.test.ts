@@ -41,7 +41,7 @@ async function desk(work: (s: Sandbox, page: (...args: string[]) => { code: numb
 test("what only a widget off the page shows is not looked up until it is back, unless the owner asks", () =>
   desk((s, page) => {
     const sync = (...args: string[]) => s.twin(["sync", ...args], "", { TWIN_LANG: "en" }).out;
-    const order = (off: string[]) => s.write("profile/pages/desk/store/order.json", JSON.stringify({ base: ["roll", "list"], order: ["roll", "list"], off, at: 1 }));
+    const order = (off: string[]) => s.write("profile/pages/desk/store/twin.order.json", JSON.stringify({ twin: 1, at: 1, value: { base: ["roll", "list"], order: ["roll", "list"], off, at: 1 } }));
     const file = join(s.repo, "state/brief/desk.rate.json");
     s.write("profile/pages/desk/widgets/list.js", `export const title = "List";\nexport const size = "s";\nexport const draw = () => {};\n`);
     s.write("profile/pages/desk/layout.js", `export const layout = ["roll", "list"];\nexport const options = {};\n`);

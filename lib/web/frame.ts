@@ -9,7 +9,8 @@ import { CODE_ROOT } from "../profile.ts";
 
 const WEB = join(CODE_ROOT, "web");
 const WIDGETS = join(WEB, "widgets");
-export const WIDGET_FILES = new Set(["shell.js", "kit.js", "pet.js", "arrange.js", "dock.js", "label.js", "order.js", "base.css"]);
+export const WIDGET_FILES = new Set(["shell.js", "kit.js", "page.js", "pet.js", "arrange.js", "dock.js", "label.js", "order.js", "base.css"]);
+export const PROMISED_FILES = ["shell.js", "kit.js", "base.css", "twin.js", "twin.css", "face.css"] as const;
 export const MADE_FILES = { "twin.js": "text/javascript", "twin.css": "text/css", "character.js": "text/javascript", "face.css": "text/css" } as const;
 type MadeFile = keyof typeof MADE_FILES;
 const isMade = (name: string): name is MadeFile => Object.hasOwn(MADE_FILES, name);
@@ -17,7 +18,7 @@ const HIDDEN = new Set([".ts", ".tsx", ".mts", ".cts"]);
 const WIDGET_STYLE = /^(page|widgets\/[^/]+)\.css$/;
 const FACE = /^[a-z0-9-]+\.webp$/;
 const FONT = /^[A-Za-z0-9-]+\.woff2$/;
-export const FRAME_TOKENS = ["ink", "panel", "raised", "selected", "fore", "body", "mut", "live", "late", "wait", "asleep", "rain", "line", "fill", "fill-hover", "card", "drop", "out"] as const;
+export const FRAME_TOKENS = ["ink", "panel", "raised", "selected", "fore", "body", "mut", "live", "late", "wait", "asleep", "rain", "line", "fill", "fill-hover"] as const;
 
 const frameCsp = (here: string) =>
   [

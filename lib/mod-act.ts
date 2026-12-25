@@ -105,7 +105,8 @@ async function perform({ name: page, manifest }: PageMod, action: ActionName, ra
       return { about: [`note:${file}`], undo: () => setNoteStatus([{ file, from: status, to: from }]) };
     }
     case "note.step": {
-      const step = ACTIONS["note.step"].input.parse(input);
+      const { file, index, line } = ACTIONS["note.step"].input.parse(input);
+      const step = { file, at: index, line };
       setStep(step);
       return { about: [`note:${step.file}`], undo: () => setStep({ ...step, line: flippedLine(step.line) }) };
     }
@@ -185,7 +186,7 @@ export async function askOwner(page: string, action: ActionName, input: unknown)
     const same = JSON.stringify(checked.data);
     if (!state.asks.some((a) => a.page === page && a.action === action && JSON.stringify(a.input) === same)) state.asks.push({ id: crypto.randomUUID().slice(0, 8), page, action, input: checked.data, at: Date.now(), turn });
   });
-  return { state: "done", value: "asked" };
+  return { state: "asked" };
 }
 
 export const dropAsk = (id: string) => changeState((state) => void (state.asks = state.asks.filter((a) => a.id !== id)));

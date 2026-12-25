@@ -95,7 +95,7 @@ const ownCharacter = (look: OwnLook): Character => ({
 });
 
 export function faceOf(id: string, own: OwnLook[]): Character | null {
-  if (isBuiltIn(id)) return isFirst(id) ? firstLook(id) : pairedLook(id);
   const mine = own.find((l) => l.id === id);
-  return mine ? ownCharacter(mine) : null;
+  if (mine) return ownCharacter(mine);
+  return isBuiltIn(id) ? (isFirst(id) ? firstLook(id) : pairedLook(id)) : null;
 }

@@ -12,6 +12,7 @@ import { isHeading, isWidgetPage, Layout, type Widgets, type Manifest, pageDir, 
 import { isOpenName, OPEN } from "./open/index.ts";
 import type { ModContext, Page, Store } from "./page.ts";
 import { getStored, removeStored, setStored } from "./store.ts";
+import { ownKeyProblem } from "./store-value.ts";
 import { getSecret } from "./secrets.ts";
 import { changeLook, syncNow } from "./web/act.ts";
 
@@ -109,7 +110,7 @@ function contextFor(name: string, page: Page, chain: number, did: { has(n: numbe
     if (action === "source.refresh") return { state: "failed", why: tr("ต้องให้เจ้าของกดเอง", "it needs the owner's press") };
     const own = page.actions?.[action];
     const outcome: Outcome = own ? { state: "done", value: await own.run(input, ctx) } : isAction(action) ? (ACTIONS[action].level === "ask" ? await askOwner(name, action, input) : (await act(mod, action, input, chain, engine)).outcome) : { state: "failed", why: action };
-    if (outcome.state === "done") await did.add(n);
+    if (outcome.state === "done" || outcome.state === "asked") await did.add(n);
     return outcome;
   };
   const keep = async (work: () => Outcome): Promise<Outcome> => {
@@ -119,7 +120,11 @@ function contextFor(name: string, page: Page, chain: number, did: { has(n: numbe
     if (outcome.state === "done") await did.add(n);
     return outcome;
   };
-  const store: Store = { get: async (key) => getStored(name, key), set: (key, value) => keep(() => setStored(name, key, value)), remove: (key) => keep(() => removeStored(name, key)) };
+  const own = (key: string, work: () => Outcome): Promise<Outcome> => {
+    const why = ownKeyProblem(key);
+    return why === null ? keep(work) : Promise.resolve({ state: "failed", why });
+  };
+  const store: Store = { get: async (key) => getStored(name, key), set: (key, value) => own(key, () => setStored(name, key, value)), remove: (key) => own(key, () => removeStored(name, key)) };
   const ctx: ModContext = { now: new Date(), secret: getSecret, twin: { store, do: run, send: (event, data) => run("send", { name: event, data }) } };
   return ctx;
 }

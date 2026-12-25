@@ -5,7 +5,7 @@ import { readShape } from "../note-shape.ts";
 import { bodyOf, NOTE_STATUSES, NOTES_DIR, readNotes } from "../notes.ts";
 import { defineOpen, SECONDS } from "./define.ts";
 
-const Step = z.object({ name: z.string(), detail: z.string(), state: z.enum(["done", "open", "cut"]), at: z.number(), line: z.string() });
+const Step = z.object({ name: z.string(), detail: z.string(), state: z.enum(["done", "open", "cut"]), index: z.number(), line: z.string() });
 export const Note = z.object({
   file: z.string(),
   title: z.string(),
@@ -25,7 +25,7 @@ const read = new Map<string, { stamp: number; steps: Note["steps"] }>();
 function stepsIn(file: string, stamp: number): Note["steps"] {
   const known = read.get(file);
   if (known?.stamp === stamp) return known.steps;
-  const steps = readShape(bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"))).steps.map((s, at) => ({ ...s, at }));
+  const steps = readShape(bodyOf(readFileSync(join(NOTES_DIR, file), "utf8"))).steps.map((s, index) => ({ ...s, index }));
   read.set(file, { stamp, steps });
   return steps;
 }

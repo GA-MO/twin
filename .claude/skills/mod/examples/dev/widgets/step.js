@@ -18,7 +18,7 @@ export function draw(w, { notes }) {
     press(w, ".do", async (el) => {
       isTicking = true;
       el.querySelector(".tickbox").classList.add("on");
-      const [outcome] = await Promise.all([twin.do("note.step", { file: note.file, at: step.at, line: step.line }), new Promise((go) => setTimeout(go, TICK_MS))]);
+      const [outcome] = await Promise.all([twin.do("note.step", { file: note.file, index: step.index, line: step.line }), new Promise((go) => setTimeout(go, TICK_MS))]);
       isTicking = false;
       if (outcome.state !== "done") w.drawn = null;
       w.trouble = outcome.state === "failed" ? outcome.why : null;

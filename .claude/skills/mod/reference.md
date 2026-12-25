@@ -1,6 +1,6 @@
 # What a mod may use
 
-Everything here keeps its name and meaning across updates. Anything else in the engine may change, and the brief names each import from it.
+Everything here keeps its name and meaning across updates. Anything else in the engine may change, and the brief names each file of the engine that a mod imports from outside the list here. A later version may add a field, and a value to `state`, `kind`, `status` or `how`: draw something for one you do not know.
 
 ## A page
 
@@ -52,17 +52,18 @@ twin.send("table.ready", { table: 4 });
 twin.path = "table/4";
 ```
 
-- `twin.on(fn)` calls `fn` at once and each time something changes. A source is `{ value, at, looked, failed }`: `value` is the last good one or `null`, `at` its time in ms, `looked` when it last worked (later than `at` when it found nothing new), `failed` is `null` or `{ why, since }`.
+- `twin.on(fn)` calls `fn` as soon as there is data and each time something changes. A source is `{ value, at, looked, failed }`: `value` is the last good one or `null`, `at` its time in ms, `looked` when it last worked (later than `at` when it found nothing new), `failed` is `null` or `{ why, since }`.
 - `twin.when(event, fn)` hears an event while the page is open.
-- `twin.do(action, input)` answers `{ state: "done", value? }`, `{ state: "declined" }` or `{ state: "failed", why }`. Show `why`.
+- `twin.do(action, input)` answers `{ state: "done", value? }`, `{ state: "declined" }` or `{ state: "failed", why }`. Show `why`. In `page.ts`, an action that needs the owner answers `{ state: "asked" }`: nothing has happened yet.
+- Words from anywhere else (a title, a search result, a note) go in with `textContent`, or through `html` of `_twin/kit.js`, never with `innerHTML`: they can hold a script. There is no `document.write`.
 - `twin.send(name, data)` reaches the owner's other pages as `my:<name>`.
 - `twin.store` is what the page remembers, see Memory.
 - `twin.path` is the place inside the page. Setting it changes the address, so Back and a reload work; the new value also arrives in `twin.on`.
-- Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-wait`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-card`, `--twin-drop`, `--twin-out` (easing), `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
+- Colours: `--twin-ink` (the background), `--twin-panel`, `--twin-raised`, `--twin-selected`, `--twin-fore`, `--twin-body`, `--twin-mut`, `--twin-live`, `--twin-late`, `--twin-wait`, `--twin-asleep`, `--twin-rain`, `--twin-line`, `--twin-fill`, `--twin-fill-hover`, `--twin-font` (Latin and Thai). The page starts dark in that font; its own CSS wins over every default.
 - The owner's character: `character(mood)` from `_twin/kit.js` draws it whole (`widgets.md`); a page with an `index.html` of its own also links `_twin/face.css`. To draw it yourself, `about.look.twin.picture` goes straight into `<img src>`. It has no eyes: draw them at `at` (two points), `w` wide and `h` high, on a square of 64 × 64.
 - An error while the page loads or inside a `twin.on` or `twin.when` function pauses the page. An error after a press shows a line above it.
 
-`profile/pages/order.json` is a list of page names in tab order. Without it they are in alphabetical order.
+`profile/pages/tabs.json`, `{ "order": ["home", "dev"] }`, holds the order of the tabs. Pages it does not name come after, in alphabetical order. A page name may not start with `draft-`.
 
 ## Sources that look
 
@@ -97,7 +98,7 @@ await twin.store.remove("cups");
 twin.store.on(({ key, value }) => draw());
 ```
 
-It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. No press and no entry in `can` is needed. Use one key for each thing that changes alone, so that two computers do not change the same one. When both can change it, keep an object with `at: Date.now()` in it: the newer one is kept, where otherwise the owner is asked.
+It is there after a reload, on another day and on the owner's other computers. `on` hears a change made in another tab or by `page.ts`, whose handlers and actions have the same `get`, `set` and `remove`. Keys are a-z 0-9 . _ - in lower case, up to 80. Values are text, finite numbers, true and false, null, lists and plain objects: up to 32 KB for a key, 200 keys and 1 MB for a page. `set` answers once the file is written, `store/<key>.json` in the page's folder. No press and no entry in `can` is needed. Keys that start with `twin.` are twin's own. Use one key for each thing that changes alone: when two computers changed the same key while apart, the later write is kept, whole.
 
 ## Data
 
@@ -107,7 +108,7 @@ It is there after a reload, on another day and on the owner's other computers. `
 |---|---|
 | `todo` | what is pending, ranked as in the brief |
 | `jobs` | open jobs: project, title, `state` (working, asking, stuck, paused, ship, done), what it does now, steps, what it needs |
-| `projects` | branch, changed files, commits not pushed, last commit, next step, 30 days of work |
+| `projects` | branch, changed files, commits not pushed, days since the last commit, next step |
 | `notes` | title, kind, status, project, due, waiting, next, steps |
 | `meetings` | the next 7 days |
 | `growth` | weeks, and lessons with the days each came back |
@@ -139,7 +140,7 @@ An open page hears them within seconds, `on` in `page.ts` at the next `sync` whe
 | `send` | `{ name, data }` | the same as `twin.send` |
 | `note.add` | `{ title, kind?, project?, due?, text? }` | adds a note, with Undo |
 | `note.status` | `{ file, status }` | with Undo |
-| `note.step` | `{ file, at, line }` from the note's `steps` | ticks or unticks it, with Undo |
+| `note.step` | `{ file, index, line }` from the note's `steps` | ticks or unticks it, with Undo |
 | `collector.run` | `{ name }` | runs a collector now |
 | `source.refresh` | `{ source }` with a wish | looks again now, up to three minutes |
 | `job.answer` | `{ job, text }` | asks the owner first |
@@ -149,7 +150,7 @@ An open page hears them within seconds, `on` in `page.ts` at the next `sync` whe
 | `chat.open` | `{ text }` | asks first, then fills in a message in Claude |
 | `link.open` | `{ url }` | asks first, then opens a new tab |
 
-The first five run at once. The next five and the page's own actions need a real press inside the page. The rest open twin's own window over the page, in twin's words, and the owner presses there. From `on` nobody is pressing: those that ask are kept as a line for the owner until the job moves on, `source.refresh` is refused, and the others run. Text that looks like a password or a key is refused. A page that does more than 30 things an hour by itself pauses.
+The first five run at once. The next five and the page's own actions need a real press inside the page. The rest open twin's own window over the page, in twin's words, and the owner presses there. From `on` nobody is pressing: those that ask are kept as a line for the owner until the job moves on, `source.refresh` and `open` are refused, and the others run. Text that looks like a password or a key is refused. A page that does more than 30 things an hour by itself pauses.
 
 ## Buttons
 
@@ -186,7 +187,7 @@ The first five run at once. The next five and the page's own actions need a real
 
 ## Characters
 
-`profile/looks/<name>/` holds `look.json`, `twin.webp` and `worker.webp` (384 × 384, no eyes), and an optional `agent.webp`. `look draw` makes all three from `draw.json`:
+`profile/looks/<name>/` holds `look.json`, `twin.webp` and `worker.webp` (384 × 384, no eyes), and an optional `agent.webp`. `look draw` makes them from `draw.json`, `agent` only when it is in there:
 
 ```json
 {

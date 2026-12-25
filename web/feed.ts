@@ -40,7 +40,7 @@ export function useNews() {
   }, []);
 }
 
-async function reloadIfNew() {
+export async function reloadIfNew() {
   const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
   if (!me) return;
   hearMe?.(me);

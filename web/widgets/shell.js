@@ -1,7 +1,8 @@
 import { layout, options } from "../layout.js";
 import { createArranging } from "./arrange.js";
 import { createDock } from "./dock.js";
-import { broke, character, fill, html, keep, page } from "./kit.js";
+import { character, fill, html } from "./kit.js";
+import { broke, page, save } from "./page.js";
 import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
 import { labelOn } from "./label.js";
 import { createPet } from "./pet.js";
@@ -11,7 +12,7 @@ const BEHIND = ["reads", "looks", "hears", "keeps", "does"];
 const letters = Object.keys(options);
 const grid = document.getElementById("grid"), foot = document.getElementById("foot");
 const widgets = new Map(), sections = new Map();
-const ORDER = "order";
+const ORDER = "twin.order";
 const isDraft = /\/draft-[^/]+\/$/.test(location.pathname);
 let shown = [], whole = [], renamed = {};
 const widgetsShown = () => shown.filter((id) => !isHeading(id)).map((id) => widgets.get(id));
@@ -26,7 +27,7 @@ async function load(id) {
   const root = document.createElement("section");
   const w = { id, root, title: id, size: "s", front: null, back: null, name: null, drawn: null, trouble: null, draw: null };
   const [module] = await Promise.allSettled([import(`../widgets/${id}.js`), styled(`widgets/${id}.css`)]);
-  if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: module.value.size, draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
+  if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: Object.hasOwn(CELLS, module.value.size) ? module.value.size : "s", draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
   root.className = `w ${w.size} w-${id}`;
   root.setAttribute("aria-label", w.title);
   fill(root, html`<div class="turn"><div class="box front wait"></div>${w.about && html`<div class="box back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${name}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="name"></button>` : html`<p class="name"></p>`}<button class="take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
@@ -297,7 +298,7 @@ function startArranging() {
     renamed = next.renamed;
     pet.hide(false);
     const isSame = next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
-    const why = isSame ? null : await keep(ORDER, { base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, at: Date.now() });
+    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, at: Date.now() });
     placed = null;
     place();
     if (why) dock.say(why);
