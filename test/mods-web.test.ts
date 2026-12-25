@@ -696,7 +696,7 @@ inBrowser("the names of widgets and groups can be read on any background, and a 
   });
 }, 120_000);
 
-inBrowser("a widget is taken off the page and put back, and the character goes where it is called", async () => {
+inBrowser("a widget is taken off the page and put back, and the character comes only where it is called", async () => {
   page("shelf", `{ title: "Shelf" }`);
   rmSync(join(f.repo, "profile/pages/shelf/index.html"));
   f.write("profile/pages/shelf/layout.js", `export const layout = ["tea", "# More", "cake", "bell"];\nexport const options = {};\n`);
@@ -711,28 +711,33 @@ inBrowser("a widget is taken off the page and put back, and the character goes w
     const press = (pick: string) => tab.runInside(`document.querySelector(${JSON.stringify(pick)}).click()`);
     const open = async () => {
       await tab.go(`${web.url}/my/shelf`);
-      expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === document.querySelectorAll(".w").length && !!document.querySelector(".companion")`, true, 15_000)).toBe(true);
+      expect(await tab.until(`document.querySelectorAll(".w").length > 0 && !document.querySelector(".front.wait")`, true, 15_000)).toBe(true);
     };
+    const isAway = () => tab.until(`!document.querySelector(".companion")`, true);
     const shown = () => tab.runInside(`[...document.querySelectorAll("#grid .w")].map((w) => w.className.match(/w-(\\w+)/)[1]).join(" ")`);
     const isAt = (pick: string) => tab.until(`document.querySelector(".companion")?.parentElement?.matches(${JSON.stringify(pick)}) ?? false`, true);
 
     await open();
     expect(await tab.until(`document.querySelector(".w-cake .tw-worker img").naturalWidth > 0`, true)).toBe(true);
     expect(await tab.runInside(`document.querySelector(".w-cake .tw-face").offsetWidth`)).toBe(40);
-    expect(await isAt(".w-tea")).toBe(true);
+    await Bun.sleep(1_500);
+    expect(await tab.runInside(`!!document.querySelector(".companion")`)).toBe(false);
     await tab.runInside(`ring("ask")`);
     expect(await isAt(".w-bell")).toBe(true);
     expect(await tab.until(`!!document.querySelector(".companion .tw-face.tw-ask")`, true)).toBe(true);
     await tab.runInside(`ring(null)`);
-    expect(await tab.until(`!document.querySelector(".companion .tw-face.tw-ask")`, true)).toBe(true);
+    expect(await isAway()).toBe(true);
     await tab.runInside(`ring("glad")`);
     expect(await tab.until(`!!document.querySelector(".companion.glad")`, true)).toBe(true);
-    expect(await tab.until(`!document.querySelector(".companion.glad")`, true)).toBe(true);
+    expect(await isAway()).toBe(true);
+    await tab.runInside(`ring("look")`);
+    expect(await isAt(".w-bell")).toBe(true);
+    expect(await tab.runInside(`document.querySelector(".companion .tw-ask")`)).toBe(null);
     await tab.runInside(`for (let i = 0; i < 5; i++) document.querySelector(".cup").click()`);
     expect(await tab.until(`document.querySelector(".cup").textContent === "5"`, true)).toBe(true);
 
     await arrange(tab);
-    expect(await tab.until(`!document.querySelector(".companion")`, true)).toBe(true);
+    expect(await isAway()).toBe(true);
     await press(".w-cake .tw-take");
     await press(".w-bell .tw-take");
     expect(await shown()).toBe("tea");
@@ -756,17 +761,47 @@ inBrowser("a widget is taken off the page and put back, and the character goes w
     for (const id of ["bell", "cake", "tea"]) await press(`[data-back="${id}"]`);
     expect(await shown()).toBe("tea cake bell");
     await press("[data-done]");
-    expect(await isAt(".w-tea")).toBe(true);
+    await tab.runInside(`ring("ask")`);
+    expect(await isAt(".w-bell")).toBe(true);
 
     f.write("profile/pages/shelf/index.html", `<!doctype html><h1>Mine</h1><main id="grid"></main><footer id="foot"></footer><link rel="stylesheet" href="_twin/base.css"><script type="module" src="_twin/shell.js"></script>`);
     await tab.go(`${web.url}/add?to=shelf`);
     expect(await tab.until(`document.querySelector(".add .where [aria-pressed=true]")?.textContent === "Shelf"`, false, 15_000)).toBe(true);
     await open();
-    expect(await isAt(".w-tea")).toBe(true);
+    await tab.runInside(`ring("ask")`);
+    expect(await isAt(".w-bell")).toBe(true);
     expect(await tab.until(`document.querySelector(".companion img").getBoundingClientRect().width < 80`, true)).toBe(true);
     expect(await tab.runInside(`(() => { const box = document.createElement("div"); box.innerHTML = '<div class="tray"></div><div class="off"></div><div class="turn"></div><div class="box"></div><div class="back"></div><div class="form"></div><div class="done"></div><div class="name"></div><div class="take"></div><div class="heading"></div><div class="mini"></div>'; document.querySelector(".w-tea .front").append(box); return [...box.children].map((e) => getComputedStyle(e)).map((s) => s.display + " " + s.position); })()`)).toEqual(Array(11).fill("block static"));
   });
 }, 60_000);
+
+inBrowser("the character goes to what asked last, a job or a widget, and stays until it is answered", async () => {
+  const project = f.project("bakery");
+  page("oven", `{ title: "Oven", uses: ["jobs"] }`);
+  rmSync(join(f.repo, "profile/pages/oven/index.html"));
+  f.write("profile/pages/oven/layout.js", `export const layout = ["bell", "work"];\nexport const options = {};\n`);
+  f.write("profile/pages/oven/widgets/bell.js", `import { come, fill, html } from "../_twin/kit.js";\nexport const title = "Bell";\nexport const size = "s";\nexport const start = (w) => { window.ring = (mood) => come(w, mood); };\nexport const draw = (w) => fill(w.front, html\`<p>bell</p>\`);\n`);
+  f.write("profile/pages/oven/widgets/work.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "Work";\nexport const size = "s";\nexport const draw = (w, { jobs }) => { fill(w.front, html\`<p>\${jobs.length}</p>\`); };\n`);
+  await withTab(WIDE, async (tab) => {
+    const isAt = (pick: string) => tab.until(`document.querySelector(".companion .tw-ask")?.closest(".w")?.matches(${JSON.stringify(pick)}) ?? false`, true, 20_000);
+    await tab.go(`${web.url}/my/oven`);
+    expect(await tab.until("window.ring !== undefined", true, 15_000)).toBe(true);
+    await tab.runInside(`ring("ask")`);
+    expect(await isAt(".w-bell")).toBe(true);
+    const run = f.dispatch(project, "sourdough", f.brief("Sourdough"));
+    f.finish("sourdough", { commits: 1, outcome: "needs-approval", question: "Push it?", gates_requested: ["push"] });
+    await f.reviewed(run);
+    expect(await isAt(".w-work")).toBe(true);
+    await tab.runInside(`ring(null), ring("ask")`);
+    expect(await isAt(".w-bell")).toBe(true);
+    await tab.runInside(`ring(null)`);
+    expect(await isAt(".w-work")).toBe(true);
+    expect(f.twin(["followup", run, "--take", "Go on"]).code).toBe(0);
+    expect(await tab.until(`!document.querySelector(".companion")`, true, 20_000)).toBe(true);
+    f.finish("sourdough", { did: "Went on" });
+    await f.reviewed(run);
+  });
+}, 120_000);
 
 inBrowser("a widget is dragged into the bar at the foot and out again, and the bar never hides Done", async () => {
   page("drag", `{ title: "Drag" }`);

@@ -94,7 +94,7 @@ const pet = createPet({ rootOf: (id) => widgets.get(id).root });
 let off = [];
 const placePet = () => {
   const here = letters.length ? [] : widgetsShown(), nest = here.find((w) => w.isNest);
-  pet.place({ ids: here.map((w) => w.id), nest: nest?.id ?? null, stage: (here.find((w) => w.size !== "s") ?? here[0])?.id ?? null, jobsAt: (here.find((w) => w.readsJobs && w !== nest) ?? here.find((w) => w.readsJobs))?.id ?? null });
+  pet.place({ ids: here.map((w) => w.id), nest: nest?.id ?? null, jobsAt: (here.find((w) => w.readsJobs && w !== nest) ?? here.find((w) => w.readsJobs))?.id ?? null });
 };
 
 const layoutOf = (letter) => wholeOf(letter).filter((id) => id === options[letter]?.widget || !off.includes(id));

@@ -1,4 +1,4 @@
-import { ask, fill, from, html, press, run } from "../_twin/kit.js";
+import { ask, come, fill, from, html, press, run } from "../_twin/kit.js";
 
 export const title = "Checks";
 export const size = "s";
@@ -12,8 +12,9 @@ function wheel(checks) {
 }
 
 export const draw = (w, { sources: { checks } }) => from(w, checks, [], (all) => {
-  if (!all.length) return fill(w.front, html`<div class="in col"><h3>Checks</h3><p class="sub mt">None of your public repos on GitHub ran one.</p></div>`);
   const red = all.filter((c) => c.state === "red"), going = all.filter((c) => c.state === "running").length, [first] = red;
+  come(w, first ? "ask" : null);
+  if (!all.length) return fill(w.front, html`<div class="in col"><h3>Checks</h3><p class="sub mt">None of your public repos on GitHub ran one.</p></div>`);
   fill(w.front, html`<button class="in checks">${wheel(all)}<span class="mid ${first ? "red" : ""}"><b>${first ? red.length : going || all.length}</b>${first ? "red" : going ? "running" : "green"}</span><span class="words clip1">${w.trouble ?? (first ? `${first.repo}, ${first.name}` : "Everything passes")}</span></button>`);
   press(w, ".checks", () => (first ? ask(w, `The check "${first.name}" of ${first.repo} failed on the branch ${first.branch}: ${first.title}\n${first.url}\n\nRead the log, tell me the cause in one or two sentences, then fix it on that branch and run the same check here. Do not push.`) : all[0] && run(w, "link.open", { url: all[0].url })));
 });

@@ -1,6 +1,7 @@
 import { character, fill } from "./kit.js";
 
 const AWAKE_MS = 20_000, GLAD_MS = 2_600, JOURNEY_MS = 3_000, REST_MS = 1_600, FAR_PX = 160;
+const JOBS = Symbol("jobs");
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 const CLIP = "inset(-200% -200% var(--dip,0px) -200%)";
 const DIVE = {
@@ -26,7 +27,7 @@ export function createPet({ rootOf }) {
   el.className = "companion";
   const body = el.appendChild(document.createElement("div"));
   const calls = new Map();
-  let ids = [], isHidden = false, nest = null, stage = null, jobsAt = null, jobs = [];
+  let ids = [], isHidden = false, nest = null, jobsAt = null, jobs = [];
   let glad = null, mood = null, move = null, awakeUntil = Date.now() + AWAKE_MS, frame = 0, rest = 0;
 
   const wear = (next) => {
@@ -41,15 +42,21 @@ export function createPet({ rootOf }) {
     el.classList.toggle("asleep", next === "sleep");
   };
 
+  function call(id, asked) {
+    if (calls.get(id) === asked) return;
+    calls.delete(id);
+    if (asked) calls.set(id, asked);
+  }
+  const callerOf = (mood) => [...calls].map(([id, asked]) => (asked === mood ? (id === JOBS ? jobsAt : id) : null)).findLast((id) => ids.includes(id));
+
   function wanted() {
-    const caller = [...calls].findLast(([id, call]) => call === "ask" && ids.includes(id))?.[0];
-    const home = nest ?? ids.find((id) => rootOf(id) === el.parentElement) ?? stage;
-    if (caller) return { slot: rootOf(caller), mood: "ask" };
-    if (jobs.some((job) => job.needs)) return { slot: rootOf(jobsAt ?? home), mood: "ask" };
+    const asker = callerOf("ask");
+    if (asker) return { slot: rootOf(asker), mood: "ask" };
     if (glad && glad.until > Date.now() && ids.includes(glad.id)) return { slot: rootOf(glad.id), mood: "glad" };
-    const looker = [...calls].findLast(([id, call]) => call === "look" && ids.includes(id))?.[0];
-    const isBusy = looker !== undefined || jobs.some((job) => job.state === "working") || awakeUntil > Date.now();
-    return { slot: rootOf(looker ?? home), mood: isBusy ? "look" : "sleep" };
+    const looker = callerOf("look");
+    if (looker) return { slot: rootOf(looker), mood: "look" };
+    if (!nest) return null;
+    return { slot: rootOf(nest), mood: jobs.some((job) => job.state === "working") || awakeUntil > Date.now() ? "look" : "sleep" };
   }
 
   function play({ ms, wait, clip, path }, then) {
@@ -68,9 +75,12 @@ export function createPet({ rootOf }) {
     move = null;
   }
 
+  const seat = () => (isHidden ? null : wanted());
+
   function rise() {
-    if (!ids.length || isHidden) return lift();
-    wanted().slot.append(el);
+    const next = seat();
+    if (!next) return lift();
+    next.slot.append(el);
     wear("look");
     play(RISE, settle);
   }
@@ -78,16 +88,13 @@ export function createPet({ rootOf }) {
   function settle() {
     if (!ids.length) return lift();
     if (move) return;
-    const isStill = isCalm.matches || document.hidden;
-    if (isHidden) return el.isConnected && !isStill ? play(DIVE, lift) : lift();
-    const next = wanted();
-    if (el.parentElement === next.slot) return wear(next.mood);
-    if (isStill) {
-      next.slot.append(el);
-      return wear(next.mood);
-    }
-    if (el.isConnected) play(DIVE, rise);
-    else rise();
+    const next = seat(), isStill = isCalm.matches || document.hidden;
+    if (next && el.parentElement === next.slot) return wear(next.mood);
+    if (el.isConnected && !isStill) return play(DIVE, rise);
+    if (!next) return lift();
+    if (!isStill) return rise();
+    next.slot.append(el);
+    wear(next.mood);
   }
 
   function lift() {
@@ -100,11 +107,9 @@ export function createPet({ rootOf }) {
     settle();
   }
 
-  document.addEventListener("come", ({ detail: { id, mood: call } }) => {
-    if (call === "glad") return cheer(id);
-    if (calls.get(id) === (call ?? undefined)) return;
-    calls.delete(id);
-    if (call) calls.set(id, call);
+  document.addEventListener("come", ({ detail: { id, mood: asked } }) => {
+    if (asked === "glad") return cheer(id);
+    call(id, asked);
     settle();
   });
   addEventListener("pointermove", ({ clientX, clientY, pointerType }) => {
@@ -126,12 +131,15 @@ export function createPet({ rootOf }) {
       settle();
     },
     place(next) {
-      ({ ids, nest, stage, jobsAt } = next);
+      ({ ids, nest, jobsAt } = next);
       settle();
     },
     hear(now) {
       const working = new Set(jobs.filter((job) => job.state === "working").map((job) => job.id));
       const isDone = now.some((job) => working.has(job.id) && (job.state === "done" || job.state === "ship"));
+      const waiting = new Set(jobs.filter((job) => job.needs).map((job) => job.id)), needy = now.filter((job) => job.needs);
+      if (needy.some((job) => !waiting.has(job.id))) calls.delete(JOBS);
+      call(JOBS, needy.length ? "ask" : null);
       jobs = now;
       if (isDone && jobsAt) cheer(jobsAt);
       else settle();
