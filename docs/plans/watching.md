@@ -1,6 +1,6 @@
 # Watching: tell your twin what to look out for, and it tells you
 
-ยังไม่ได้สร้าง · รอเจ้าของอ่านแล้วตอบคำถามข้อเดียวท้ายไฟล์
+ยังไม่ได้สร้าง · ไปรุ่นถัดจาก 0.9.0 (เจ้าของตัดสิน 25 ธ.ค.) · มีคำถามหนึ่งข้อท้ายไฟล์
 
 Owner, 25 Dec: "ถ้าผมบอกให้ twin เฝ้าดูอะไรบางอย่างแล้วมาแจ้งเตือนด้วย", "ต้องเช็คได้ว่ามีเรื่องอะไรที่ twin เฝ้าดูให้อยู่", "มันควรเป็น list ไม่ต้องมีรูปแต่ต้องลบได้หยุดได้". The drawings were picked the same day: the notification with a character on it, and the list.
 

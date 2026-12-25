@@ -1,6 +1,6 @@
 # Testing 0.9.0 before it goes out
 
-ยังไม่ได้เริ่ม · รอเจ้าของอ่านและตอบคำถามท้ายไฟล์
+เริ่มแล้ว 25 ธ.ค. · Watching ไปรุ่นถัดไป (เจ้าของตัดสิน) · ด่านไหนปิดแล้วดูที่ `release-0.9.0/gates.json`
 
 Owner, 25 Dec: "release feature นี้ต้องห้ามพลาดเพราะย้อนไม่ได้", "วางแผนทดสอบแบบหลากหลาย usecase และทุก features ต้องใช้งานได้ห้ามมีบัก", "ผู้ใช้งานต้องหลากหลายอาชีพ ด่านทดสอบจึงสำคัญมากๆ".
 
@@ -27,7 +27,7 @@ A bad release is mended by a newer one, never by moving the tag back.
 
 ## The gates, in order
 
-Each closes with evidence in `docs/plans/release-0.9.0/<gate>.md`: what was done, on which commit, a picture or an output. A change to the code after a gate opens again every gate that covers what it touched.
+Each closes with evidence in `docs/plans/release-0.9.0/<gate>.md`: what was done and what it showed. `gates.json` beside it holds the commit each gate was closed on and the folders it covers. `bun run release` reads it: a change in a folder that a gate covers opens that gate again by itself.
 
 ### 1. Freeze
 
@@ -68,6 +68,8 @@ Each is played by an agent of its own that has the person's card and the public 
 
 All twelve do the same round after their wish: put it on the page, use it, arrange, take it off and back, make a group, point and change, break it and mend it, go back to yesterday, update. A person passes when the wish is on the page and works, every number on it is true, and they never needed a path, a command or a word from the maker.
 
+**Everything they get is kept**, because the examples in the docs are only what we could think of (owner, 25 Dec). For each person a folder outside the repo: the words of the wish, the three drawings, the one that was built in use at 1280 and 375, the files of all of them, and what the person said about it. The people and their numbers are made up, so nothing private is in it. At the end the owner gets one page with all of them side by side and picks what becomes an example, in the docs, in `examples/` or on the + page. An example that is picked is new content, not a new feature, and passes gate 2 before it goes in.
+
 ### 5. Updates
 
 - From 0.8.1, 0.7.1 and 0.6.1 with a real profile, on Mac, Linux and Windows: everything that was there is there, looks the same, and the first page can be made at once.
@@ -85,7 +87,7 @@ The commit goes to `develop`. The owner's own twin runs on it for seven days wit
 
 ### 8. The door
 
-`bun run release` refuses unless CI is green on Mac, Linux and Windows for this very commit, all tests pass here, and each gate has its file with this commit or a later one that touched nothing of it. Then the owner orders it. The day after, the installer and an update from 0.8.1 are run once more from the public address.
+`bun run release` refuses unless CI is green on Mac, Linux and Windows for this very commit, all tests pass here, and every gate in `gates.json` is closed on a commit after which nothing it covers changed. Then the owner orders it. The day after, the installer and an update from 0.8.1 are run once more from the public address.
 
 ## What stops the release
 
@@ -109,6 +111,6 @@ Every bug of kind 1 or 2 gets a test that failed before it was mended.
 
 All eight gates are closed on one commit, no bug of kind 1 or 2 is open, and the owner has seen each of kind 3.
 
-## One question for the owner
+## Decided
 
-Does Watching (`watching.md`) go into 0.9.0? Recommended: no. It is a second large thing with its own files and names to keep for ever, it would open gates 1 to 6 again, and everything it needs can be added to 0.9.0 later without breaking a page.
+Watching (`watching.md`) goes into the version after this one (owner, 25 Dec). It is a second large thing with its own files and names to keep for ever, and it would open gates 1 to 6 again.

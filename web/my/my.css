@@ -75,7 +75,7 @@
 @starting-style{.ask-owner[open]::backdrop{opacity:0}}
 .ask-owner h2{margin-top:16px;font-size:23px;line-height:30px;font-weight:600;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
 .ask-owner p{margin-top:6px;color:var(--mut);font-size:15px;line-height:23px;text-wrap:balance;overflow-wrap:anywhere}
-.ask-owner blockquote{justify-self:stretch;max-height:26vh;overflow-y:auto;margin:16px 0 0;padding:12px 16px;border-radius:12px;background:rgb(0 0 0 / .28);color:var(--body);font-size:14px;line-height:22px;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
+.ask-owner blockquote{justify-self:stretch;max-height:26vh;overflow-y:auto;margin:16px 0 0;padding:12px 16px;border-radius:12px;--under:color-mix(in srgb,var(--selected) 72%,#000);background:linear-gradient(var(--under) 40%,transparent) top/100% 34px no-repeat local,linear-gradient(transparent,var(--under) 60%) bottom/100% 34px no-repeat local,linear-gradient(var(--line),transparent) top/100% 18px no-repeat scroll,linear-gradient(transparent,var(--mut)) bottom/100% 18px no-repeat scroll var(--under);color:var(--body);font-size:14px;line-height:22px;text-align:left;white-space:pre-line;overflow-wrap:anywhere}
 .ask-owner .why{color:var(--late)}
 .ask-owner footer{justify-self:stretch;display:flex;gap:10px;margin-top:24px}
 .ask-owner footer .btn{flex:1;min-height:44px;font-size:14.5px}

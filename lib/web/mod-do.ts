@@ -11,6 +11,7 @@ import { engineNow } from "./engine.ts";
 import { approveLabel, gateWords } from "./gates.ts";
 import { savedCopies } from "./git.ts";
 import type { OpenRun, Reader } from "./read.ts";
+import { seenOnly } from "./plain.ts";
 import type { AskWindow, DoResult, ModAsking, StoreBody } from "./types.ts";
 
 const OWN_MS = 60_000;
@@ -121,14 +122,14 @@ async function windowFor(action: ActionName, raw: unknown, reader: Reader): Prom
     case "job.answer": {
       const input = ACTIONS[action].input.parse(raw);
       const open = job(input.job);
-      return open ? answerWindow(open, input.text) : GONE;
+      return open ? answerWindow(open, seenOnly(input.text)) : GONE;
     }
     case "code.push":
       return pushWindow();
     case "update":
       return updateWindow();
     case "chat.open": {
-      const { text } = ACTIONS[action].input.parse(raw);
+      const text = seenOnly(ACTIONS[action].input.parse(raw).text);
       return { face: null, title: "Open this in Claude?", body: "It fills in the message. Nothing is sent until you send it there.", quote: text, yes: "Open Claude", then: { kind: "chat", text } };
     }
     case "link.open": {

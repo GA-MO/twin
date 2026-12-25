@@ -5,7 +5,7 @@ import { LOST, pushAct, reply, settled, updateAct } from "../feed.ts";
 import { claudeLink } from "../me.ts";
 
 const HOST_PRESS_MS = 5_000;
-const pressed = { at: 0, leftAt: 0 };
+const pressed = { at: -Infinity, leftAt: 0 };
 for (const type of ["pointerdown", "keydown"] as const) addEventListener(type, () => (pressed.at = performance.now()), true);
 addEventListener("blur", () => (pressed.leftAt = performance.now()));
 
@@ -18,6 +18,21 @@ export function forgetPress() {
   pressed.at = performance.now();
   pressed.leftAt = 0;
 }
+
+const CALM_MS = 600;
+let calmUntil = 0;
+for (const type of ["pointerdown", "click", "keydown"] as const)
+  addEventListener(
+    type,
+    (e) => {
+      if (performance.now() > calmUntil) return;
+      calmUntil = performance.now() + CALM_MS;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+export const calmPresses = () => void (calmUntil = performance.now() + CALM_MS);
 
 async function post<T>(kind: "do" | "undo" | "ask" | "drop" | "resume" | "broke" | "draft" | "drop-draft", body: DoBody | DraftBody | { page: string } | { id: string } | { id: string; stamp: string; why: string }): Promise<T | Outcome> {
   try {

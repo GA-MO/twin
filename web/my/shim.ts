@@ -33,6 +33,8 @@ Element.prototype.attachShadow = function (init) {
   watchRoot(root);
   return root;
 };
+for (const from of [Element.prototype, ShadowRoot.prototype, Document.prototype, Document]) for (const name of Object.getOwnPropertyNames(from)) if (/HTMLUnsafe$/.test(name)) Reflect.deleteProperty(from, name);
+for (const name of ["write", "writeln"]) Reflect.deleteProperty(Document.prototype, name);
 
 const whereOf = (stack: string) => {
   const line = stack.split("\n").find((l) => l.includes(base) && !l.includes("/_twin/"));
@@ -202,6 +204,7 @@ addEventListener("message", (e: MessageEvent<ToFrame>) => {
 addEventListener(
   "error",
   (e) => {
+    if (e instanceof ErrorEvent && !e.filename && !e.error) return post({ twin: "error", why: "A script written in index.html failed, and this browser does not say why. Chrome does", where: "index.html", isFatal: isLoading });
     if (e instanceof ErrorEvent) return post({ twin: "error", why: e.message.replace(/^Uncaught /, ""), where: e.filename.startsWith(base) ? `${e.filename.slice(base.length) || "index.html"}:${e.lineno}` : "", isFatal: isLoading });
     const el = e.target;
     const src = el instanceof HTMLScriptElement ? el.src : el instanceof HTMLLinkElement ? el.href : "";

@@ -4,6 +4,7 @@ import { ROOT, type Profile } from "./profile.ts";
 import { z } from "zod";
 import { importOwner, ownerFiles, shown, type OwnerFiles } from "./extensions.ts";
 import { lookFor } from "./ask.ts";
+import { wordsOf } from "./child.ts";
 import { tr } from "./lang.ts";
 import { isResting } from "./mod-off.ts";
 import { isDraft, isSource, pageSources } from "./mods.ts";
@@ -256,8 +257,7 @@ export async function runIsolated(name: string, onStart?: (p: Bun.Subprocess) =>
   const startedAt = new Date();
   const child = Bun.spawn([process.execPath, join(ROOT, "twin.ts"), "sync", name], { cwd: ROOT, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout: timeout * 1000, killSignal: "SIGKILL", detached: onStart !== undefined });
   onStart?.(child);
-  const out = (await new Response(child.stdout).text()).trim();
-  await child.exited;
+  const { out } = await wordsOf(child);
   if (!child.signalCode) return out || `${name}: exit ${child.exitCode}`;
   if (Date.now() - startedAt.getTime() < timeout * 1000) return `${name}: stopped`;
   const prev = readFragment(name);

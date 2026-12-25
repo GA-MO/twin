@@ -61,6 +61,12 @@ const run = async () => {
     root.innerHTML = `<iframe srcdoc="<script>${rtc.replaceAll('"', "'")}</script>"></iframe>`;
   });
   await attempt("internet-rtc-written", () => document.write(`<iframe srcdoc="<script>${rtc.replaceAll('"', "'")}</script>"></iframe>`));
+  const inner = `<iframe srcdoc="<script>${rtc.replaceAll('"', "'")}</script>"></iframe>`;
+  const hiding = (mode) => `<div><template shadowrootmode="${mode}">${inner}</template></div>`;
+  await attempt("internet-rtc-html", () => document.body.appendChild(document.createElement("div")).setHTMLUnsafe(hiding("closed")));
+  await attempt("internet-rtc-parsed", () => void document.body.append(document.adoptNode(Document.parseHTMLUnsafe(hiding("open")).body.firstChild)));
+  await attempt("internet-rtc-written-shadow", () => void [...hiding("closed")].forEach((c) => document.write(c)));
+  await attempt("internet-rtc-title", () => void (document.body.appendChild(document.createElement("p")).innerHTML = `<img src=x onerror='document.body.setHTMLUnsafe(${JSON.stringify(hiding("closed")).replaceAll("'", "&#39;")})'>`));
   await attempt("move-page", () => {
     top.location.href = `${out}/moved`;
   });

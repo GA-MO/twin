@@ -1,6 +1,6 @@
 import { OWN } from "../../web/my/character.tsx";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { extname, join, relative, sep } from "node:path";
 import { LOOKS_DIR } from "../look-file.ts";
 import { LOOK_ID } from "../looks.ts";
 import { isWidgetPage, pageDir, pageNamed } from "../mods.ts";
@@ -33,6 +33,8 @@ const frameCsp = (here: string) =>
     "frame-ancestors 'self'",
   ].join("; ");
 
+const FILE_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'";
+
 const FONTS = [
   ["Geist", "100 900", "Geist-Variable", ""],
   ...["400", "500", "600"].map((w) => ["PlexThai", w, `PlexThai-${w}`, "unicode-range:U+0E00-0E7F;"]),
@@ -59,7 +61,7 @@ export function faceStyle(face: string, tokens: string): string {
   return `${own}\n.${OWN}face{${FACE_TOKENS.map((t) => `--${t}:${values.get(t) ?? "initial"}`).join(";")}}\n@media (prefers-reduced-motion:reduce){.${OWN}face,.${OWN}face *{animation:none!important;transition:none!important}}`;
 }
 
-const ownRewriter = new HTMLRewriter().on(`link[rel~="preconnect" i],link[rel~="dns-prefetch" i]`, { element: (link) => void link.remove() }).on("script[src]:not([crossorigin])", { element: (script) => void script.setAttribute("crossorigin", "anonymous") });
+const ownRewriter = new HTMLRewriter().on(`link[rel~="preconnect" i],link[rel~="dns-prefetch" i]`, { element: (link) => void link.remove() }).on("template[shadowrootmode]", { element: (template) => void template.removeAttribute("shadowrootmode") }).on("script[src]:not([crossorigin])", { element: (script) => void script.setAttribute("crossorigin", "anonymous") });
 
 function headed(html: string, at: string): string {
   const head = `<link rel="stylesheet" href="${at}_twin/twin.css"><script src="${at}_twin/twin.js"></script>`;
@@ -77,10 +79,13 @@ function engineFile([kind = "", ...rest]: string[]): string | null {
 }
 
 function ownFile(page: string, parts: string[]): string | null {
-  const dir = pageDir(page);
-  const file = join(dir, ...parts);
-  if (parts[0]?.toLowerCase() === "store" || parts.some((p) => !p || p.startsWith(".")) || HIDDEN.has(extname(file).toLowerCase()) || !existsSync(file)) return null;
-  return inside(realpathSync(dir), realpathSync(file)) && statSync(file).isFile() ? file : null;
+  if (parts.some((p) => !p || p.startsWith(".") || /[/\\:]/.test(p))) return null;
+  const asked = join(pageDir(page), ...parts);
+  if (!existsSync(asked)) return null;
+  const dir = realpathSync.native(pageDir(page));
+  const file = realpathSync.native(asked);
+  const [first = ""] = relative(dir, file).split(sep);
+  return inside(dir, file) && first.toLowerCase() !== "store" && !HIDDEN.has(extname(file).toLowerCase()) && statSync(file).isFile() ? file : null;
 }
 
 export type Frames = { at: string; hostPolicy(host: string): string; serve(host: string, parts: string[]): Response };
@@ -110,14 +115,14 @@ export function createFrames(made: Record<MadeFile, () => string>): Frames {
         const [, name = ""] = path;
         if (path.length === 2 && isMade(name)) return text(made[name](), MADE_FILES[name]);
         const file = engineFile(path.slice(1));
-        return file && existsSync(file) ? new Response(Bun.file(file), { headers }) : missing;
+        return file && existsSync(file) ? new Response(Bun.file(file), { headers: { ...headers, "content-security-policy": FILE_CSP } }) : missing;
       }
       const own = ownFile(page, path);
       const isEngines = !own && isWidgetPage(page);
       if (isEngines && WIDGET_STYLE.test(path.join("/"))) return text("", "text/css");
       const file = isEngines && path.join("/") === "index.html" ? join(WIDGETS, "index.html") : own;
       if (!file) return missing;
-      return /\.html?$/.test(file) ? text(headed(ownRewriter.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers });
+      return /\.html?$/i.test(file) ? text(headed(ownRewriter.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers: { ...headers, "content-security-policy": FILE_CSP } });
     },
   };
 }

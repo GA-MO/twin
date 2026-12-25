@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Outcome } from "./actions.ts";
 import { writeJson } from "./mod-state.ts";
-import { pageDir } from "./mods.ts";
+import { pageDir, pageFile } from "./mods.ts";
 import { keyProblem, sizeProblem, STORE_BYTES, STORE_KEYS, valueProblem } from "./store-value.ts";
 
 export type Changes = { set: Record<string, unknown>; gone: string[] };
@@ -39,6 +39,7 @@ export const readStore = (page: string): Map<string, unknown> => new Map(storeKe
 function put(page: string, key: string, value: unknown): string | null {
   const problem = keyProblem(key) ?? valueProblem(value);
   if (problem) return problem;
+  if (!existsSync(pageFile(page))) return "This page is gone.";
   const text = JSON.stringify(value);
   const tooBig = sizeProblem(key, text);
   if (tooBig) return tooBig;

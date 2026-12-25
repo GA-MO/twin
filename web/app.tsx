@@ -105,6 +105,7 @@ function App() {
   const isReady = me.state === "ready";
   const arrangeButton = useRef<HTMLButtonElement>(null);
   const setArrangingFromPage = (isOn: boolean | null) => {
+    if (isOn && !isArranging) return setArranging(false);
     if (isArranging && isOn === false && document.activeElement?.tagName === "IFRAME") arrangeButton.current?.focus();
     setArranging(isOn);
   };

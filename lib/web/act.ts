@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { readFragments } from "../collector.ts";
+import { readFragments, runIsolated } from "../collector.ts";
 import { approvedNote } from "../contract.ts";
 import { followup, hasQueued, MovedOn, readRun } from "../dispatch.ts";
 import { setDeclined } from "../fixes.ts";
 import { setRemoved } from "../lessons.ts";
 import { tr } from "../lang.ts";
+import { isSource } from "../mods.ts";
 import { NOTE_STATUSES, NotesMoved, setNoteStatus, setStep, type StepFlip } from "../notes.ts";
 import { LOOK_ID } from "../looks.ts";
 import { CODE_ROOT } from "../profile.ts";
@@ -156,8 +157,11 @@ export async function runCollectorAct({ name, act }: CollectorBody): Promise<Act
     const on = await saveSetting(`collector.${name}=on`);
     if (!on.ok) return on;
   }
-  const ran = await twin("sync", name);
-  if (!ran.ok) return ran;
+  if (isSource(name) && !isStopping) await runIsolated(name, tracked);
+  else {
+    const ran = await twin("sync", name);
+    if (!ran.ok) return ran;
+  }
   const [row] = readFragments([name]);
   return row?.status === "error" ? { ok: false, why: row.why ?? "", moved: false } : { ok: true };
 }

@@ -26,4 +26,5 @@ export const useGo = () => useContext(GoContext);
 export const GoMyContext = createContext<GoMy>(() => {});
 export const useGoMy = () => useContext(GoMyContext);
 
-export const myPath = (name: string, path = "") => `/my/${encodeURIComponent(name)}${path ? `/${encodeURIComponent(path).replaceAll("%2F", "/")}` : ""}`;
+export const myPath = (name: string, path = "") =>
+  ["/my", name, ...path.split("/").filter((part) => part !== "." && part !== "..")].map((part, i) => (i ? encodeURIComponent(part) : part)).join("/").replace(/\/+$/, "");
