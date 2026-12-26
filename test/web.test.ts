@@ -719,7 +719,7 @@ test("an empty Growth page follows the first job from running to counted, says w
     writeFileSync(auditFile, audit);
     writeFileSync(ledger, days);
   }
-}, 60_000);
+}, 60_000 * SLOW);
 
 test("Growth counts the week, shows each lesson with its fix and the feedback nobody handled yet, and a skipped fix, a removed lesson and a removed note stay away until undone", async () => {
   const run = (id: string, touch: "none" | "more" | "fix", kind: string) => ({ id, project: "harbor", kind, touch, settled: true, dropped: false });
