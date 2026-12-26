@@ -13,16 +13,27 @@ const HERE = import.meta.dir;
 const WIDE = { width: 1280, height: 800 };
 const inBrowser = test.skipIf(!hasBrowser);
 const NOTHING_IN_FRONT = `!document.querySelector("dialog[open]") && [...document.querySelectorAll(".my .cover")].every((c) => getComputedStyle(c).display === "none")`;
+const COUNTS = `(window.reached ??= (addEventListener("pointerdown", () => reached.presses++, true), addEventListener("blur", () => reached.blurs++), { presses: 0, blurs: 0 }))`;
+const STATE = `JSON.stringify({ ...${COUNTS}, on: document.activeElement?.tagName, focus: document.hasFocus(), active: navigator.userActivation?.isActive })`;
 const withTab = <T>(size: { width: number; height: number }, work: (tab: Tab) => Promise<T>) =>
-  openTab(size, (tab) =>
-    work({
-      ...tab,
-      press: async (x, y) => {
-        await tab.until(NOTHING_IN_FRONT, false, 3_000);
-        await tab.press(x, y);
-      },
-    }),
-  );
+  openTab(size, async (tab) => {
+    const presses: string[] = [];
+    const stateOf = async () => `page ${await tab.run(STATE).catch(String)} frame ${await tab.runInside(STATE).catch(String)}`;
+    try {
+      return await work({
+        ...tab,
+        press: async (x, y) => {
+          await tab.until(NOTHING_IN_FRONT, false, 3_000);
+          const before = await stateOf();
+          await tab.press(x, y);
+          presses.push(`${Math.round(x)},${Math.round(y)} ${before} -> ${await stateOf()}`);
+        },
+      });
+    } catch (e) {
+      console.log(`the last presses:\n${presses.slice(-4).join("\n")}`);
+      throw e;
+    }
+  });
 
 let f: WebFixture;
 let web: WebServer;
