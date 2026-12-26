@@ -527,6 +527,33 @@ test("a bill corrected on one computer after it was deleted on the other stays, 
     for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/home/store/bills.json")).value).toEqual([{ ...paper, amount: 1_020 }, { ...fan, paid: true }]);
   }), 120_000);
 
+test("an amount and a widget's place changed on both computers follow the later change, though the first computer did something else to the same thing afterwards", () =>
+  pair((x, y) => {
+    x.write("profile/pages/home/page.ts", 'import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Home" });\n');
+    x.write("profile/pages/home/index.html", "<!doctype html><p>Home</p>");
+    const keep = (s: Sandbox, key: string, value: unknown) => {
+      const said = Bun.spawnSync([process.execPath, "-e", `const { setStored } = await import("./lib/store.ts"); console.log(setStored("home", ${JSON.stringify(key)}, ${JSON.stringify(value)}).state);`], { cwd: s.repo });
+      expect(said.stdout.toString().trim()).toBe("done");
+    };
+    const paper = { id: "paper", name: "Paper", amount: 960 }, base = ["bills", "budget"];
+    const at = (order: string[]) => ({ base, order, renamed: {}, off: [] });
+    keep(x, "bills", [paper]);
+    keep(x, "twin.order", at(["bills", "budget", "# Office", "# Later", "# Old"]));
+    settles(x, y);
+    keep(x, "bills", [{ ...paper, amount: 1_000 }]);
+    keep(x, "twin.order", at(["bills", "# Office", "budget", "# Later", "# Old"]));
+    keep(y, "bills", [{ ...paper, amount: 1_020 }]);
+    keep(y, "twin.order", at(["bills", "# Office", "# Later", "budget", "# Old"]));
+    keep(x, "bills", [{ ...paper, amount: 1_000, name: "Paper A4" }]);
+    keep(x, "twin.order", at(["bills", "# Office", "budget", "# Later"]));
+    settles(x, y);
+    const valueOf = (s: Sandbox, key: string) => JSON.parse(read(s, `profile/pages/home/store/${key}.json`)).value;
+    for (const s of [x, y]) {
+      expect(valueOf(s, "bills")).toEqual([{ ...paper, amount: 1_020, name: "Paper A4" }]);
+      expect(valueOf(s, "twin.order").order).toEqual(["bills", "# Office", "# Later", "budget"]);
+    }
+  }), 120_000);
+
 test("widgets arranged on two computers keep the group made on one and the newest order, and what was picked on each is kept", () =>
   pair((x, y) => {
     const order = "profile/pages/home/store/twin.order.json", taste = "profile/pages/taste.md";

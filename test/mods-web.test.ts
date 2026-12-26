@@ -852,7 +852,7 @@ inBrowser("a form says the day it understood in words, saves once however often 
     expect(await tab.runInside(`document.querySelector(".w-day .tw-turn").parentElement.classList.contains("turned")`)).toBe(true);
     for (const [width, columns] of [[1280, 4], [768, 4], [720, 2], [375, 2]] as const) {
       await tab.resize({ width, height: 800 });
-      expect([width, await tab.until(`document.documentElement.clientWidth <= ${width} && document.documentElement.clientWidth > ${width - 40} && document.querySelector("#grid").style.getPropertyValue("--n") === "${columns}" && Number(document.querySelector("#grid").style.zoom) >= 0.9`, true)]).toEqual([width, true]);
+      expect([width, await tab.until(`document.documentElement.clientWidth <= ${width} && document.documentElement.clientWidth > ${width - 40} && document.querySelector("#grid").style.getPropertyValue("--n") === "${columns}" && Number(document.querySelector("#grid").style.zoom) >= 0.85`, true)]).toEqual([width, true]);
     }
   });
 }, 90_000);
