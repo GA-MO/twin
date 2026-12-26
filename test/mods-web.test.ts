@@ -13,8 +13,9 @@ const HERE = import.meta.dir;
 const WIDE = { width: 1280, height: 800 };
 const inBrowser = test.skipIf(!hasBrowser);
 const NOTHING_IN_FRONT = `!document.querySelector("dialog[open]") && [...document.querySelectorAll(".my .cover")].every((c) => getComputedStyle(c).display === "none")`;
-const COUNTS = `(window.reached ??= (addEventListener("pointerdown", () => reached.presses++, true), addEventListener("blur", () => reached.blurs++), { presses: 0, blurs: 0 }))`;
+const COUNTS = `(window.reached ??= (addEventListener("pointerdown", () => reached.presses++, true), addEventListener("click", () => reached.clicks++, true), addEventListener("blur", () => reached.blurs++), { presses: 0, clicks: 0, blurs: 0 }))`;
 const STATE = `JSON.stringify({ ...${COUNTS}, on: document.activeElement?.tagName, focus: document.hasFocus(), active: navigator.userActivation?.isActive })`;
+const SHOWN = `JSON.stringify({ at: Math.round(performance.now()), words: document.querySelector("dialog[open]")?.innerText ?? document.body.innerText.slice(-300), said: window.said, calls: performance.getEntriesByType("resource").filter((r) => r.name.includes("/api/mod/")).map((r) => [r.name.split("/").at(-1), Math.round(r.startTime), Math.round(r.duration)]) })`;
 const withTab = <T>(size: { width: number; height: number }, work: (tab: Tab) => Promise<T>) =>
   openTab(size, async (tab) => {
     const presses: string[] = [];
@@ -30,7 +31,7 @@ const withTab = <T>(size: { width: number; height: number }, work: (tab: Tab) =>
         },
       });
     } catch (e) {
-      console.log(`the last presses:\n${presses.slice(-4).join("\n")}`);
+      console.log(`the last presses:\n${presses.slice(-4).join("\n")}\nshown: page ${await tab.run(SHOWN).catch(String)} frame ${await tab.runInside(SHOWN).catch(String)}`);
       throw e;
     }
   });
