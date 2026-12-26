@@ -20,7 +20,7 @@ async function targetOf(): Promise<Target | null> {
   return remote && merge && upstream ? { remote, branch: merge.replace(/^refs\/heads\//, ""), upstream } : null;
 }
 
-export const repoName = (url: string) => url.replace(/\.git$/, "").split(/[/:]/).filter(Boolean).slice(-2).join("/");
+export const repoName = (url: string) => url.replace(/\.git$/, "").split(/[/\\:]/).filter(Boolean).slice(-2).join("/");
 
 async function codeCopy(): Promise<CodeCopy> {
   const target = await targetOf();

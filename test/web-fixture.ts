@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
+import { stopWeb } from "../lib/web/serve.ts";
+import { isWindows, SLOW, stub, systemPath } from "./system.ts";
 
 const STUB = `
 import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
@@ -10,6 +12,7 @@ const args = process.argv.slice(2);
 const print = (x) => process.stdout.write(typeof x === "string" ? x : JSON.stringify(x));
 if (args[0] === "agents") print(existsSync(join(ctl, "agents.json")) ? readFileSync(join(ctl, "agents.json"), "utf8") : "[]");
 else if (args[0] === "auth") print({ loggedIn: true });
+else if (basename(process.cwd()) === "twin-reflect") print({ is_error: false, structured_output: { tags: [], proposals: [], names: [], changes: [] } });
 else if (args.includes("--json-schema") && !args.includes("dontAsk")) {
   const slug = basename(process.cwd()).replace(/^nova-/, "");
   const prompt = await Bun.stdin.text();
@@ -66,7 +69,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
   const ctl = join(s.work, "ctl");
   mkdirSync(ctl);
   writeFileSync(join(s.work, "claude-stub.ts"), STUB);
-  writeFileSync(join(s.bin, "claude"), `#!/bin/sh\nFIXTURE_CTL='${ctl}' exec '${process.execPath}' '${join(s.work, "claude-stub.ts")}' "$@"\n`, { mode: 0o755 });
+  stub(s.bin, "claude", `FIXTURE_CTL='${ctl}' exec '${process.execPath}' '${join(s.work, "claude-stub.ts")}' "$@"`);
   const setup = s.twin(["setup", "nova", "--no-schedule", "--no-doctor"]);
   if (setup.code) throw new Error(setup.err || setup.out);
   const transcripts = join(s.home, ".claude/projects/fixture");
@@ -97,7 +100,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
     async reviewed(run) {
       const turns = join(s.repo, "runs", run);
       const exit = () => readdirSync(turns).filter((f) => f.startsWith("turn-")).sort().map((f) => join(turns, f, "exit")).at(-1)!;
-      for (const end = Date.now() + 10_000; !existsSync(exit()); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`${run} never finished`);
+      for (const end = Date.now() + 10_000 * SLOW; !existsSync(exit()); await Bun.sleep(50)) if (Date.now() > end) throw new Error(`${run} never finished`);
       await Bun.sleep(300);
       const old = new Date(Date.now() - 3_600_000);
       utimesSync(exit(), old, old);
@@ -141,7 +144,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
     async serve(port = freePort()) {
       const p = Bun.spawn([process.execPath, "twin.ts", "web", "--port", String(port)], {
         cwd: s.repo,
-        env: { ...process.env, HOME: s.home, PATH: `${s.bin}:/usr/bin:/bin`, CLAUDE_CODE_SESSION_ID: "someone-elses-session", ...GIT_ID },
+        env: { ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "someone-elses-session", TWIN_LANG: "", ...GIT_ID },
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -152,7 +155,7 @@ export function webFixture(prefix = "twin-web-"): WebFixture {
       return {
         url,
         async stop() {
-          p.kill("SIGTERM");
+          if (!isWindows || !(await stopWeb(url))) p.kill("SIGTERM");
           return p.exited;
         },
       };

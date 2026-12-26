@@ -84,6 +84,7 @@ export default defineCollector({
       ...(today.length ? today.map(line) : [tr("- วันนี้ไม่มีนัดเหลือ", "- nothing left today")]),
       ...(next.length ? [`${tr("พรุ่งนี้", "Tomorrow")}: ${next.slice(0, TOMORROW_LINES).map((e) => (e.allDay ? e.title : `${hm(e.start)} ${e.title}`)).join(" · ")}`] : []),
     ].join("\n");
-    return { kind: "ok", files: { "index.md": index.join("\n") }, brief, items };
+    const data = sorted.map((e) => ({ title: e.title, start: Date.parse(e.start), end: Date.parse(e.end), isAllDay: e.allDay, calendar: e.calendar, place: e.location, link: joinLink(e), peopleCount: e.attendees }));
+    return { kind: "ok", data, files: { "index.md": index.join("\n") }, brief, items };
   },
 });

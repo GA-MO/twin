@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { localeLang } from "../lib/lang.ts";
 import { bossExport, devTranscripts } from "../evals/fixtures/history.ts";
+import { linkDir, removeDir, stub, systemPath, workDir } from "./system.ts";
 
 const SOURCE = dirname(import.meta.dir);
 let work = "";
@@ -11,18 +11,18 @@ let repo = "";
 let home = "";
 
 function twin(args: string[], stdin = "", extra: Record<string, string> = {}) {
-  const r = Bun.spawnSync([process.execPath, join(repo, "twin.ts"), ...args], { cwd: repo, env: { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "AppData/Local"), PATH: "/usr/bin:/bin", CLAUDE_CODE_SESSION_ID: "", TWIN_PORT: "", TWIN_LANG: "th", TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...extra }, stdin: new Blob([stdin]) });
+  const r = Bun.spawnSync([process.execPath, join(repo, "twin.ts"), ...args], { cwd: repo, env: { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "AppData/Local"), PATH: systemPath(), CLAUDE_CODE_SESSION_ID: "", TWIN_PORT: "", TWIN_LANG: "th", TZ: Intl.DateTimeFormat().resolvedOptions().timeZone, ...extra }, stdin: new Blob([stdin]) });
   return { code: r.exitCode, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
 beforeAll(() => {
-  work = mkdtempSync(join(tmpdir(), "twin-setup-"));
+  work = workDir("twin-setup-");
   repo = join(work, "repo");
   home = join(work, "home");
   const files = Bun.spawnSync(["git", "-C", SOURCE, "ls-files", "--cached", "--others", "--exclude-standard"]).stdout.toString().split("\n").filter((f) => f && f !== "node_modules");
   for (const f of files) if (existsSync(join(SOURCE, f)) && !lstatSync(join(SOURCE, f)).isSymbolicLink()) cpSync(join(SOURCE, f), join(repo, f), { recursive: true });
-  symlinkSync(join(SOURCE, "node_modules"), join(repo, "node_modules"));
-  mkdirSync(join(home, ".claude"), { recursive: true });
+  linkDir(join(SOURCE, "node_modules"), join(repo, "node_modules"));
+  for (const dir of [".claude", "AppData/Local", "AppData/Roaming"]) mkdirSync(join(home, dir), { recursive: true });
   writeFileSync(join(home, ".claude/CLAUDE.md"), "my own rules\n");
   writeFileSync(
     join(home, ".claude/settings.json"),
@@ -30,7 +30,7 @@ beforeAll(() => {
   );
 });
 
-afterAll(() => rmSync(work, { recursive: true, force: true }));
+afterAll(() => removeDir(work));
 
 test("setup names the agent, installs its mode skill and hook, and keeps the owner's settings", () => {
   const r = twin(["setup", "nok", "--no-schedule", "--no-doctor"]);
@@ -46,7 +46,7 @@ test("setup names the agent, installs its mode skill and hook, and keeps the own
   const commands = settings.hooks.SessionStart.flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((h) => h.command));
   expect(commands).toContain("echo mine");
   expect(commands.filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
-  expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe(`my own rules\n\n@${join(realpathSync(repo), "state/mode.md")}\n`);
+  expect(readFileSync(join(home, ".claude/CLAUDE.md"), "utf8")).toBe(`my own rules\n\n@${join(realpathSync(repo), "state/mode.md").replaceAll("\\", "/")}\n`);
 }, 120_000);
 
 test("setup speaks English on a computer set to English, and Thai on one set to the Thai language or region", () => {
@@ -152,8 +152,8 @@ test("setup forgets only the twin marketplaces Claude registered for this checko
     { name: "other-mods", path: join(work, "gone/other") },
     { name: marketplace(), path: realpathSync(join(repo, "mods")) },
   ];
-  writeFileSync(join(bin, "claude"), `#!/bin/sh\nif [ "$3" = list ]; then echo '${JSON.stringify(listed)}'; elif [ "$3" = remove ]; then echo "$4" >> ${removed}; fi\n`, { mode: 0o755 });
-  expect(twin(["setup", "--no-schedule", "--no-doctor"], "", { PATH: `${bin}:/usr/bin:/bin` }).code).toBe(0);
+  stub(bin, "claude", `if [ "$3" = list ]; then echo '${JSON.stringify(listed)}'; elif [ "$3" = remove ]; then echo "$4" >> '${removed}'; fi`);
+  expect(twin(["setup", "--no-schedule", "--no-doctor"], "", { PATH: systemPath(bin) }).code).toBe(0);
   expect(readFileSync(removed, "utf8").trim().split("\n")).toEqual(["twin-mods", "twin-mods-deadbeef"]);
 }, 120_000);
 
@@ -340,7 +340,7 @@ test("the mode hooks send Explore and Plan to read the mode, remind a long sessi
   expect(commands("SessionStart").filter((c: string) => c.endsWith('twin.ts" mode'))).toHaveLength(1);
   for (const event of ["UserPromptSubmit", "PreToolUse"]) expect(commands(event).filter((c: string) => c.endsWith('mode-hook.ts"'))).toHaveLength(1);
   expect(settings.hooks.PreToolUse.at(-1).matcher).toBe("Agent|Task");
-  expect(settings.permissions).toEqual({ defaultMode: "auto", allow: ["Bash(ls)", `Read(/${modeFile})`], deny: ["Bash(rm)"] });
+  expect(settings.permissions).toEqual({ defaultMode: "auto", allow: ["Bash(ls)", `Read(/${modeFile.replaceAll("\\", "/")})`], deny: ["Bash(rm)"] });
   expect(settings.hooks.PreToolUse[0]).toEqual({ matcher: "Bash", hooks: [{ type: "command", command: "echo guard" }] });
 
   const lent = JSON.parse(hook({ session_id: "s", hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: "Explore", description: "d", prompt: "find x" } })).hookSpecificOutput;
@@ -440,12 +440,12 @@ test("a run whose session has closed belongs to whoever picks it up next", () =>
   writeFileSync(join(repo, "runs", id, "owner"), "gone");
   const bin = join(work, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "claude"), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
-  const env = { CLAUDE_CODE_SESSION_ID: "me", PATH: `${bin}:/usr/bin:/bin` };
+  stub(bin, "claude", 'echo "[]"');
+  const env = { CLAUDE_CODE_SESSION_ID: "me", PATH: systemPath(bin) };
   expect(twin(["brief"], "", env).out).not.toContain("session อื่น: proj/x");
   expect(twin(["runs"], "", env).out).not.toContain("จาก session อื่น");
   expect(JSON.parse(twin(["runs", "--json"], "", env).out).runs[0].ownerSession).toEqual({ state: "closed" });
-  expect(twin(["take", id], "", { PATH: "/usr/bin:/bin", CLAUDE_CODE_SESSION_ID: "" }).code).toBe(1);
+  expect(twin(["take", id], "", { PATH: systemPath(), CLAUDE_CODE_SESSION_ID: "" }).code).toBe(1);
 }, 120_000);
 
 test("uninstall removes the hook, the skill link, the mod and the schedule files, and keeps the owner's data", () => {

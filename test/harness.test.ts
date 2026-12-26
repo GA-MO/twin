@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox } from "./harness.ts";
+import { workDir } from "./system.ts";
 
 test("a sandbox built from a checkout whose profile is a symlink to a real profile never writes through to it", () => {
-  const outside = mkdtempSync(join(tmpdir(), "twin-real-profile-"));
-  const checkout = mkdtempSync(join(tmpdir(), "twin-linked-checkout-"));
+  const outside = workDir("twin-real-profile-");
+  const checkout = workDir("twin-linked-checkout-");
   writeFileSync(join(outside, "rules.json"), "real");
   Bun.spawnSync(["git", "init", "-q", checkout]);
   writeFileSync(join(checkout, ".gitignore"), "profile/\n");

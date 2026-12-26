@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GIT_ID, sandbox } from "./harness.ts";
+import { stub } from "./system.ts";
 
 const sb = sandbox("twin-reflect-");
 afterAll(() => sb.remove());
@@ -15,10 +16,7 @@ const miss = (key: string, days: number, said: string, project: string | null = 
 function fakeClaude(answer: unknown, naming: unknown = { names: [], changes: [] }) {
   const calls = join(sb.work, "claude-calls.log");
   const says = (body: unknown) => `printf '%s' '${JSON.stringify({ is_error: false, structured_output: body })}'`;
-  writeFileSync(
-    join(sb.bin, "claude"),
-    `#!/bin/sh
-cat > ${JSON.stringify(join(sb.work, "asked.txt"))}
+  stub(sb.bin, "claude", `cat > ${JSON.stringify(join(sb.work, "asked.txt"))}
 if grep -q '^## To name' ${JSON.stringify(join(sb.work, "asked.txt"))}; then
   mv ${JSON.stringify(join(sb.work, "asked.txt"))} ${JSON.stringify(join(sb.work, "naming.txt"))}
   echo call >> ${JSON.stringify(join(sb.work, "naming-calls.log"))}
@@ -28,9 +26,7 @@ fi
 mv ${JSON.stringify(join(sb.work, "asked.txt"))} ${JSON.stringify(join(sb.work, "prompt.txt"))}
 echo call >> ${JSON.stringify(calls)}
 ${says(answer)}
-`,
-    { mode: 0o755 },
-  );
+`);
   return () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").length : 0);
 }
 
@@ -133,7 +129,7 @@ test("each mistake gets a plain name once, with the owner's words kept for as lo
     const asked = join(box.work, "naming.txt");
     const answers = (names: string[], changes: unknown[]) => {
       const body = JSON.stringify({ is_error: false, structured_output: { names: names.map((id) => ({ id, mistake: `Did ${id}`, short: id, habit: `Avoid ${id}` })), changes } });
-      writeFileSync(join(box.bin, "claude"), `#!/bin/sh\ncat > ${JSON.stringify(asked)}\necho x >> ${JSON.stringify(`${asked}.log`)}\nprintf '%s' '${body}'\n`, { mode: 0o755 });
+      stub(box.bin, "claude", `cat > ${JSON.stringify(asked)}\necho x >> ${JSON.stringify(`${asked}.log`)}\nprintf '%s' '${body}'`);
     };
     const calls = () => (existsSync(`${asked}.log`) ? readFileSync(`${asked}.log`, "utf8").trim().split("\n").length : 0);
 
@@ -166,7 +162,7 @@ test("each mistake gets a plain name once, with the owner's words kept for as lo
     expect(box.twin(["sync", "reflect"]).err).toBe("");
     expect(calls()).toBe(2);
 
-    writeFileSync(join(box.bin, "claude"), "#!/bin/sh\necho no network >&2\nexit 1\n", { mode: 0o755 });
+    stub(box.bin, "claude", "echo no network >&2\nexit 1\n");
     commit("improve: one more", 0);
     expect(box.twin(["sync", "reflect"]).err).toBe("");
     expect(stored().names).toHaveLength(3);

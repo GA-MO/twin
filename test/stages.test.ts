@@ -1,13 +1,13 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readShape } from "../lib/note-shape.ts";
 import { branchesWith, buildOf, fetchedAt, type Reach, stagesOf, type Stop, usualRoute } from "../lib/stages.ts";
 import { GIT_ID } from "./harness.ts";
+import { removeDir, workDir } from "./system.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "twin-stages-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const dir = workDir("twin-stages-");
+afterAll(() => removeDir(dir));
 
 const git = (...args: string[]) => Bun.spawnSync(["git", "-C", dir, ...args], { env: { ...process.env, ...GIT_ID } }).stdout.toString().trim();
 const commit = (name: string) => {

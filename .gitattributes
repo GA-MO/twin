@@ -1,0 +1,4 @@
+* text=auto eol=lf
+/profile/** -text
+/notes/** -text
+/journal/** -text

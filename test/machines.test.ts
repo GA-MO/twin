@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { isWindows, REAL_GIT, stub, systemPath, unstub } from "./system.ts";
 
 let a: Sandbox;
 let b: Sandbox;
@@ -176,7 +177,7 @@ test("a replacement computer takes the main one's place", () => {
 }, 120_000);
 
 const note = (text: string) => `---\nkind: fact\n---\n# ${text}\n`;
-const everything = (s: Sandbox) => readdirSync(s.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\/(notes|profile|journal)(\/|$)/.test(f.parentPath)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join("\n");
+const everything = (s: Sandbox) => readdirSync(s.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /[\\/](notes|profile|journal)([\\/]|$)/.test(f.parentPath)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join("\n");
 
 function pair(work: (x: Sandbox, y: Sandbox, url: string) => void) {
   const [x, y] = [boot("twin-x-", "nok"), boot("twin-y-", "nok")];
@@ -201,7 +202,10 @@ function pair(work: (x: Sandbox, y: Sandbox, url: string) => void) {
 }
 
 const settles = (x: Sandbox, y: Sandbox) => {
-  for (const s of [x, y, x, y]) expect(sync(s).code).toBe(0);
+  for (const s of [x, y, x, y]) {
+    const { code, out, err } = sync(s);
+    expect([code, code ? `${out}${err}` : ""]).toEqual([0, ""]);
+  }
   const at = head(x);
   for (const s of [y, x]) expect(sync(s).code).toBe(0);
   expect([head(x), head(y)]).toEqual([at, at]);
@@ -213,12 +217,12 @@ test("an edit made while a sync is writing is never overwritten", () =>
     expect(sync(x).code).toBe(0);
     y.write("notes/other.md", note("other"));
     const target = join(y.repo, "notes/base.md");
-    writeFileSync(join(y.bin, "git"), `#!/bin/sh\ncase "$*" in *commit-tree*-p*-p*) printf 'typed during sync' > '${target}';; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+    stub(y.bin, "git", `case "$*" in *commit-tree*-p*-p*) printf 'typed during sync' > '${target}';; esac\nexec "${REAL_GIT}" "$@"`);
     const r = sync(y);
     expect(r.code).toBe(1);
     expect(r.out).toContain("ถูกแก้ระหว่าง sync");
     expect(read(y, "notes/base.md")).toBe("typed during sync");
-    rmSync(join(y.bin, "git"));
+    unstubGit(y);
     settles(x, y);
     for (const s of [x, y]) for (const text of ["from x", "typed during sync"]) expect(everything(s)).toContain(text);
   }), 120_000);
@@ -232,8 +236,10 @@ test("files that cannot be read, a folder that went missing and a repo inside no
       undo();
       expect(sync(y).code).toBe(0);
     };
-    chmodSync(join(y.repo, "notes/sub"), 0);
-    refused(() => chmodSync(join(y.repo, "notes/sub"), 0o755));
+    if (!isWindows) {
+      chmodSync(join(y.repo, "notes/sub"), 0);
+      refused(() => chmodSync(join(y.repo, "notes/sub"), 0o755));
+    }
     renameSync(join(y.repo, "notes"), join(y.work, "notes"));
     refused(() => renameSync(join(y.work, "notes"), join(y.repo, "notes")));
     y.git(join(y.repo, "notes/sub"), "init", "-q");
@@ -256,7 +262,7 @@ test("names that differ only by case, and a file named like a folder, keep every
     for (const s of [x, y]) for (const text of ["todo x", "todo y", "dir x", "dir y", "plan folder", "plan file", "swap folder", "swap file"]) expect(everything(s)).toContain(text);
   }), 120_000);
 
-test("a sync that stops half way still leaves the conflict copy", () =>
+test.skipIf(isWindows)("a sync that stops half way still leaves the conflict copy", () =>
   pair((x, y) => {
     x.write("notes/base.md", note("x wins"));
     x.write("notes/sub/one.md", note("one from x"));
@@ -339,13 +345,13 @@ test("a joined computer can become the main one, and the old main steps down", (
 
 test("syncs started together take turns", async () => {
   a.write("notes/together.md", note("together"));
-  const env = { ...process.env, HOME: a.home, PATH: "/usr/bin:/bin", TWIN_LANG: "th" };
+  const env = { ...process.env, HOME: a.home, PATH: systemPath(), TWIN_LANG: "th" };
   const runs = [1, 2, 3].map(() => Bun.spawn([process.execPath, join(a.repo, "twin.ts"), "machines"], { cwd: a.repo, env, stdout: "ignore", stderr: "ignore" }).exited);
   expect(await Promise.all(runs)).toEqual([0, 0, 0]);
 }, 120_000);
 
-const stubGit = (s: Sandbox, body: string) => writeFileSync(join(s.bin, "git"), `#!/bin/sh\n${body}\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
-const unstubGit = (s: Sandbox) => rmSync(join(s.bin, "git"));
+const stubGit = (s: Sandbox, body: string) => stub(s.bin, "git", `${body}\nexec "${REAL_GIT}" "$@"`);
+const unstubGit = (s: Sandbox) => unstub(s.bin, "git");
 
 test("a promotion whose push fails is finished by the next sync, and one main is left", () =>
   pair((x, y, url) => {
@@ -399,7 +405,7 @@ test("files put where another computer has its own git repo stay here and do not
     for (const s of [x, y]) for (const text of ["from x", "from y"]) expect(everything(s)).toContain(text);
   }), 120_000);
 
-test("a sync stopped while a folder is respelled loses nothing", () =>
+test.skipIf(isWindows)("a sync stopped while a folder is respelled loses nothing", () =>
   pair((x, y) => {
     x.write("notes/proj/a.md", note("a"));
     x.write("notes/sub/one.md", note("one changed"));
@@ -464,3 +470,119 @@ test("a backup kept on this computer is said in the owner's language, and still 
     s.remove();
   }
 }, 120_000);
+
+test("what a page remembers reaches the other computer, and different keys changed on both lose nothing", () =>
+  pair((x, y) => {
+    x.write("profile/pages/water/store/cups.json", "1");
+    x.write("profile/pages/water/store/tea.json", "1");
+    settles(x, y);
+    expect(read(y, "profile/pages/water/store/cups.json")).toBe("1");
+    x.write("profile/pages/water/store/cups.json", "5");
+    y.write("profile/pages/water/store/tea.json", "7");
+    settles(x, y);
+    for (const s of [x, y]) expect([read(s, "profile/pages/water/store/cups.json"), read(s, "profile/pages/water/store/tea.json")]).toEqual(["5", "7"]);
+    const step = (line: string, at: number, written: number) => JSON.stringify({ twin: 1, at: written, value: { at, line } });
+    x.write("profile/pages/water/store/step.json", step("first", 1, 100));
+    settles(x, y);
+    x.write("profile/pages/water/store/step.json", step("newest", 2, 300));
+    y.write("profile/pages/water/store/step.json", step("older", 7, 200));
+    settles(x, y);
+    for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/water/store/step.json")).value.line).toBe("newest");
+    expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
+  }), 120_000);
+
+test("one bill paid on one computer and corrected on the other keeps both, and a bill taken off does not come back from a draft", () =>
+  pair((x, y) => {
+    const bill = (name: string) => `profile/pages/home/store/bill.${name}.json`, draft = "profile/pages/draft-home/store/bill.bin.json";
+    const saved = (value: object, at: number) => JSON.stringify({ twin: 1, at, value });
+    const paper = { name: "Paper", amount: 655, paid: null };
+    x.write(bill("paper"), saved(paper, 1));
+    x.write(bill("bin"), saved({ name: "Bin", amount: 300 }, 1));
+    x.write("notes/2026-12-26-one.md", "one\n");
+    settles(x, y);
+    x.write(draft, saved({ name: "Bin", amount: 300 }, 1));
+    x.write(bill("paper"), saved({ ...paper, paid: "2026-12-26" }, 2));
+    y.write(bill("paper"), saved({ ...paper, amount: 680 }, 3));
+    rmSync(join(y.repo, bill("bin")));
+    settles(x, y);
+    for (const s of [x, y]) {
+      expect(JSON.parse(read(s, bill("paper")))).toEqual({ twin: 1, at: 3, value: { ...paper, amount: 680, paid: "2026-12-26" } });
+      expect([bill("bin"), draft].filter((file) => existsSync(join(s.repo, file)))).toEqual([]);
+    }
+    expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
+  }), 120_000);
+
+test("a bill corrected on one computer after it was deleted on the other stays, whichever computer was used last", () =>
+  pair((x, y) => {
+    x.write("profile/pages/home/page.ts", 'import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Home" });\n');
+    x.write("profile/pages/home/index.html", "<!doctype html><p>Home</p>");
+    const keep = (s: Sandbox, bills: unknown) => {
+      const said = Bun.spawnSync([process.execPath, "-e", `const { setStored } = await import("./lib/store.ts"); console.log(setStored("home", "bills", ${JSON.stringify(bills)}).state);`], { cwd: s.repo });
+      expect(said.stdout.toString().trim()).toBe("done");
+    };
+    const paper = { id: "paper", amount: 960 }, fan = { id: "fan", amount: 850 };
+    keep(x, [paper, fan]);
+    settles(x, y);
+    keep(x, [fan]);
+    keep(y, [{ ...paper, amount: 1_020 }, fan]);
+    keep(x, [{ ...fan, paid: true }]);
+    settles(x, y);
+    for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/home/store/bills.json")).value).toEqual([{ ...paper, amount: 1_020 }, { ...fan, paid: true }]);
+  }), 120_000);
+
+test("an amount and a widget's place changed on both computers follow the later change, though the first computer did something else to the same thing afterwards", () =>
+  pair((x, y) => {
+    x.write("profile/pages/home/page.ts", 'import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Home" });\n');
+    x.write("profile/pages/home/index.html", "<!doctype html><p>Home</p>");
+    const keep = (s: Sandbox, key: string, value: unknown) => {
+      const said = Bun.spawnSync([process.execPath, "-e", `const { setStored } = await import("./lib/store.ts"); console.log(setStored("home", ${JSON.stringify(key)}, ${JSON.stringify(value)}).state);`], { cwd: s.repo });
+      expect(said.stdout.toString().trim()).toBe("done");
+    };
+    const paper = { id: "paper", name: "Paper", amount: 960 }, base = ["bills", "budget"];
+    const at = (order: string[]) => ({ base, order, renamed: {}, off: [] });
+    keep(x, "bills", [paper]);
+    keep(x, "twin.order", at(["bills", "budget", "# Office", "# Later", "# Old"]));
+    settles(x, y);
+    keep(x, "bills", [{ ...paper, amount: 1_000 }]);
+    keep(x, "twin.order", at(["bills", "# Office", "budget", "# Later", "# Old"]));
+    keep(y, "bills", [{ ...paper, amount: 1_020 }]);
+    keep(y, "twin.order", at(["bills", "# Office", "# Later", "budget", "# Old"]));
+    keep(x, "bills", [{ ...paper, amount: 1_000, name: "Paper A4" }]);
+    keep(x, "twin.order", at(["bills", "# Office", "budget", "# Later"]));
+    settles(x, y);
+    const valueOf = (s: Sandbox, key: string) => JSON.parse(read(s, `profile/pages/home/store/${key}.json`)).value;
+    for (const s of [x, y]) {
+      expect(valueOf(s, "bills")).toEqual([{ ...paper, amount: 1_020, name: "Paper A4" }]);
+      expect(valueOf(s, "twin.order").order).toEqual(["bills", "# Office", "# Later", "budget"]);
+    }
+  }), 120_000);
+
+test("widgets arranged on two computers keep the group made on one and the newest order, and what was picked on each is kept", () =>
+  pair((x, y) => {
+    const order = "profile/pages/home/store/twin.order.json", taste = "profile/pages/taste.md";
+    const saved = (ids: string[], at: number) => JSON.stringify({ twin: 1, at, value: { base: ["a", "b", "c"], order: ids } });
+    x.write(order, saved(["a", "b", "c"], 1));
+    x.write(taste, "# Taste\n\n- one\n");
+    settles(x, y);
+    x.write(order, saved(["c", "a", "b"], 3));
+    y.write(order, saved(["a", "# Mine", "b", "c"], 2));
+    x.write(taste, "# Taste\n\n- one\n- from x\n");
+    y.write(taste, "# Taste\n\n- one\n- from y\n");
+    settles(x, y);
+    for (const s of [x, y]) {
+      expect(JSON.parse(read(s, order)).value.order).toEqual(["a", "# Mine", "c", "b"]);
+      expect(read(s, taste).split("\n").filter((l) => l.startsWith("- ")).sort()).toEqual(["- from x", "- from y", "- one"]);
+    }
+    expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
+  }), 120_000);
+
+test("the backup keeps every byte of the owner's files, the line ends of Windows included", () => {
+  const attributes = readFileSync(join(import.meta.dir, "../.gitattributes"), "utf8");
+  a.write(".gitattributes", attributes);
+  for (const file of ["notes/2026-12-03-list.csv", "profile/pages/taste.md", "journal/2026-12-03.md"]) {
+    a.write(file, "one\r\ntwo\r\n");
+    expect(sync(a).code).toBe(0);
+    expect(a.git(a.repo, "cat-file", "-s", `refs/twin/backup:${file}`)).toBe("10");
+    rmSync(join(a.repo, file));
+  }
+}, 60_000);

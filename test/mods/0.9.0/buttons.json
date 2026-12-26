@@ -1,0 +1,5 @@
+[
+  { "on": "project", "label": "Check the release", "say": "Is {project} ready to release?", "only": ["shop"] },
+  { "on": "note", "label": "Turn into a job", "say": "Send notes/{note} ({title}, {kind}) in {project} to a worker", "only": ["todo"] },
+  { "on": "job", "label": "Explain it", "say": "Explain {title} ({job}, {state}) in {project} in plain words" }
+]

@@ -1,15 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Case, grade, parseOptions, readCases } from "../evals/triggers.ts";
 import { firstSkill } from "../lib/triggers.ts";
+import { removeDir, workDir } from "./system.ts";
 
 let dir = "";
-afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
+afterEach(() => dir && removeDir(dir));
 
 const file = (text: string) => {
-  dir = mkdtempSync(join(tmpdir(), "twin-triggers-"));
+  dir = workDir("twin-triggers-");
   const at = join(dir, "triggers.json");
   writeFileSync(at, text);
   return at;

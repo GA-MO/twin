@@ -67,9 +67,10 @@ When the owner asks for a command, a data source, a skill or a standing instruct
 - A command is `profile/commands/<name>.ts` exporting `defineCommand({ usage?, help, run(args, { profile, secret }) })` from `../../lib/command.ts`. `bun twin.ts <name>` runs it at once and `bun twin.ts` lists it.
 - A collector is `profile/collectors/<name>.ts` exporting `defineCollector(...)` from `../../lib/collector.ts`, the same shape as `collectors/`. Its files go to `state/<name>/` and its brief section shows next sync: `bun twin.ts sync <name>`.
 - A skill is `profile/skills/<name>/SKILL.md`; run `bun twin.ts setup` so Claude Code sees it.
+- A page of their own in the web page, with its own tab, is `profile/pages/<name>/` (`page.ts`, with widgets or an `index.html` of its own). A character is `profile/looks/<name>/`. Buttons on projects, notes and jobs are `profile/buttons.json`, and the colours of the web page `profile/theme.json`. `bun twin.ts mod log <name>` lists earlier versions of a page or character and `mod restore` brings one back. Use the `mod` skill for all of them: its `reference.md` holds every name they may use.
 - Standing instructions for this repo go in `profile/CLAUDE.md`, which `CLAUDE.md` imports.
 
-Names are a-z 0-9 -; a file starting with `_` is a helper, not a command. A name the engine already uses is the engine's, and the brief says so. A broken file breaks only itself: run it once and fix what its error names. Import only from `lib/command.ts` and `lib/collector.ts`; the rest of the engine may change on any pull.
+Names are a-z 0-9 -; a file starting with `_` is a helper, not a command. A name the engine already uses is the engine's, and the brief says so. A broken file breaks only itself: run it once and fix what its error names. Import only from `lib/command.ts`, `lib/collector.ts`, `lib/page.ts` and `lib/open/index.ts` (`readOpen("todo")` reads engine data); the rest of the engine may change on any pull, and the brief names each import from it. A collector that also returns `data` gives its numbers to the owner's pages.
 
 ## Backup
 

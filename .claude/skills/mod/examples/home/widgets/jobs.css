@@ -1,0 +1,24 @@
+.w-jobs{
+.lead{max-width:212px}h2.long{font-size:22px;line-height:27px}
+.cap{font-weight:600;color:#ffcfae}.soft{color:#e6e0f2}
+.job{display:flex;align-items:center;gap:10px;width:190px;min-height:44px;color:#d6d8ee}
+.job span{min-width:0}.job b{display:block;color:#fff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ring{width:26px;height:26px;flex:none}
+.trouble{max-width:200px;margin:4px 0 2px;color:#ffd6c2;font-weight:500}
+.pill{height:44px;min-width:132px;padding:0 24px;margin-top:6px;border-radius:22px;color:#1a1d3d;font-size:15px;text-align:center}
+.fire{opacity:0}.steam{transform-origin:288px 345px}
+.warm .ship{animation:shake .18s linear infinite}.warm .fire{opacity:.8;transform:scaleY(.35);transform-origin:288px 322px}.warm .steam{animation:breathe .5s ease-in-out infinite alternate}
+.fly .ship{animation:rise 2.5s cubic-bezier(.6,0,.85,.4) forwards}
+.fly .fire{animation:burn .3s ease-out forwards}
+.fly .steam{animation:puff 2.2s ease-out forwards}
+.fly .glow{animation:fade 1.4s .9s ease-in forwards}
+.fly .pill{opacity:0;transition:opacity .2s}
+@media (hover:hover){.job:hover b{text-decoration:underline;text-underline-offset:3px}}
+@media (prefers-reduced-motion:reduce){.fly .ship{opacity:0}}
+}
+@keyframes breathe{to{transform:scale(1.07);opacity:.86}}
+@keyframes shake{25%{transform:translate(.7px,0)}75%{transform:translate(-.7px,.4px)}}
+@keyframes rise{0%{transform:none}8%{transform:translate(1px,0)}12%{transform:translate(-1px,0)}16%{transform:translate(1px,-1px)}20%{transform:translate(0,-2px)}100%{transform:translate(0,-470px)}}
+@keyframes burn{to{opacity:1}}
+@keyframes puff{40%{transform:scale(1.7,1.9);opacity:1}100%{transform:scale(2.3,1.6);opacity:0}}
+@keyframes fade{to{opacity:0}}

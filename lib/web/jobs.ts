@@ -87,6 +87,7 @@ function nowIn(f: RunFacts): string {
 
 export function toJob(f: RunFacts, now: number, image: (run: string, lock: string, option: number) => string | null): Job {
   const v = f.view;
+  const activeAt = Math.max(f.summary.activeAt, f.turnNow?.startedAt ?? 0);
   const need = isWorking(f) ? null : (needOf(v, (lock, option) => image(v.id, lock, option)) ?? landing(f));
   return {
     id: v.id,
@@ -100,9 +101,9 @@ export function toJob(f: RunFacts, now: number, image: (run: string, lock: strin
     answers: f.answers,
     need,
     startedAt: f.startedAt,
-    activeAt: f.summary.activeAt,
+    activeAt,
     finishedAt: isWorking(f) ? null : f.finishedAt,
-    isQuiet: isQuiet(f.summary, now),
+    isQuiet: isQuiet({ ...f.summary, activeAt }, now),
     pace: f.pace,
     subs: f.subs,
     landing: v.landing,

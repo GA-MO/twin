@@ -50,14 +50,14 @@ export function Trend({ data, now }: { data: GrowthData; now: number }) {
           <svg key={String(isGlow)} className={isGlow ? "glow" : "line"} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <defs>
               <linearGradient id={`${id}line${isGlow}`} gradientUnits="userSpaceOnUse" x1={0} x2={100} y1={0} y2={0}>
-                <stop stopColor="#2d608c" />
-                <stop offset={0.7} stopColor="#4fb3ff" />
-                <stop offset={0.87} stopColor="#8fd0ff" />
+                <stop stopColor="var(--live-deep)" />
+                <stop offset={0.7} stopColor="var(--live)" />
+                <stop offset={0.87} stopColor="var(--live-lit)" />
                 <stop offset={1} className="end" />
               </linearGradient>
               <linearGradient id={`${id}fill`} x1={0} x2={0} y1={0} y2={1}>
-                <stop stopColor="#4fb3ff" stopOpacity={0.26} />
-                <stop offset={1} stopColor="#4fb3ff" stopOpacity={0} />
+                <stop stopColor="var(--live)" stopOpacity={0.26} />
+                <stop offset={1} stopColor="var(--live)" stopOpacity={0} />
               </linearGradient>
             </defs>
             {!isGlow && points.length > 1 && <path d={`${line}V100H${points[0]!.x}Z`} fill={`url(#${id}fill)`} />}

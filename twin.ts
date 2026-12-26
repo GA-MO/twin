@@ -9,11 +9,11 @@ import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
 import { loadOwnerCommand, runOwnerCommand } from "./lib/command.ts";
 import { ORDER_FLAG } from "./lib/decisions.ts";
-import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, unmetRequirement } from "./lib/collector.ts";
+import { clearCollector, collectorNames, enabledCollectors, type Fragment, isDue, isEnabled, loadCollector, ownerCollectors, readFragments, runCollector, runIsolated, unmetRequirement } from "./lib/collector.ts";
 import { approvedNote, GATES, type Gate } from "./lib/contract.ts";
 import { claim, close, claudeProblem, describe, drain, followup, handle, listRuns, markTold, markVerify, notifyDone, parsePick, queueChecks, readRun, start, summarize, thisSession, verifyTurn, waitFor } from "./lib/dispatch.ts";
 import { before as evalBefore, evalNow, full as evalFull, gate as evalGate } from "./lib/evalgate.ts";
-import { ownerFiles } from "./lib/extensions.ts";
+import { ownerFiles, shown as shownFile } from "./lib/extensions.ts";
 import { readIdentity, renderIdentity } from "./lib/identity.ts";
 import { isMainMachine, readMachine } from "./lib/machine.ts";
 import { MODE_CROWDED_SHARE, MODE_MAX_CHARS, crowded, longestSections, markLoaded, outsideNotice, oversize, refreshMode, writeMode } from "./lib/mode.ts";
@@ -21,7 +21,16 @@ import { faultsIn, NOTES_DIR, notesSince, saidOf } from "./lib/notes.ts";
 import { notify, scheduleInstalled } from "./lib/os.ts";
 import { firstSegment, inside } from "./lib/paths.ts";
 import { draftDuePlans } from "./lib/plans.ts";
-import { LOOKS } from "./lib/looks.ts";
+import { badFiles } from "./lib/bad-files.ts";
+import { findChrome } from "./lib/chrome.ts";
+import { ownLooks } from "./lib/look-file.ts";
+import { isOpenName, OPEN, readOpen } from "./lib/open/index.ts";
+import { faceOf, LOOKS } from "./lib/looks.ts";
+import { runMod } from "./lib/mod-run.ts";
+import { modLog, modNames, modRestore, modSave } from "./lib/mod-versions.ts";
+import { turn } from "./lib/mod-turn.ts";
+import { offWidgets } from "./lib/mod-off.ts";
+import { badLooks, isAskSource, isDraft, isSource, PAGE_NAME, readPages, refreshPages, resumePage } from "./lib/mods.ts";
 import { MAX_RUNS_CEILING, PROFILE_FILE, READ_ROOT, ROOT, defaultSources, loadProfile, readProfile, writeProfile, Profile } from "./lib/profile.ts";
 import { scaffold, templates } from "./lib/scaffold.ts";
 import { SECRET_NAME, setSecret } from "./lib/secrets.ts";
@@ -153,7 +162,6 @@ async function closeCmd(args: string[]) {
   console.log(await close(id, { discard, stop, take, dropUnmergedRemote: discard }));
 }
 
-const DEFAULT_TIMEOUT_SECONDS = 120;
 const GUARDED_DIRS = ["state", "runs", "journal"].map((d) => join(ROOT, d));
 
 function consentLine({ sources }: Profile): string {
@@ -172,33 +180,47 @@ function consentLine({ sources }: Profile): string {
 }
 
 async function syncIsolated(names: string[]) {
-  await Promise.all(
-    names.map(async (name) => {
-      const timeout = (await loadCollector(name)).timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
-      const child = Bun.spawn([process.execPath, join(ROOT, "twin.ts"), "sync", name], { stdout: "pipe", stderr: "pipe", timeout: timeout * 1000, killSignal: "SIGKILL" });
-      const out = (await new Response(child.stdout).text()).trim();
-      await child.exited;
-      console.log(child.signalCode ? `${name}: timeout ${timeout}s` : out || `${name}: exit ${child.exitCode}`);
-    }),
-  );
+  await Promise.all(names.map(async (name) => console.log(await runIsolated(name))));
+}
+
+async function syncNow(names: string[]) {
+  const now = new Date();
+  const wanted: string[] = [];
+  for (const name of names) if (!isSource(name) || isDue(await loadCollector(name), name, now)) wanted.push(name);
+  await syncIsolated(wanted);
+}
+
+async function guarded(work: () => Promise<unknown>) {
+  try {
+    await work();
+  } catch (e) {
+    console.log(`mods: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 async function sync(names: string[]) {
   const profile = loadProfile();
   if (names.length) {
+    if (names.some(isSource)) await refreshPages();
     for (const n of names) console.log(`${n}: ${await runCollector(n, profile)}`);
     return;
   }
+  await guarded(refreshPages);
   const now = new Date();
   const due: string[] = [];
   const enabled = await enabledCollectors(profile);
   for (const name of collectorNames()) if (!enabled.includes(name)) await clearCollector(name);
   for (const name of enabled) if (isDue(await loadCollector(name), name, now)) due.push(name);
-  if (due.length) await syncIsolated(due);
-  else console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
+  const asks = due.filter(isAskSource);
+  const rest = due.filter((name) => !asks.includes(name));
+  if (rest.length) await syncIsolated(rest);
+  else if (!asks.length) console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
+  await guarded(() => turn(MOD_WAIT_MS));
   if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) for (const line of linesOf(await backup())) console.log(`backup: ${line}`);
+  if (asks.length) await syncIsolated(asks);
 }
 
+const MOD_WAIT_MS = 30_000;
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 type Backup = Snapshot & { files: FilesSync };
 async function backup(options: SyncOptions = {}): Promise<Backup> {
@@ -212,8 +234,9 @@ const linesOf = ({ line, files }: Backup) => [line, ...(files.state === "none" ?
 
 async function daily() {
   const profile = loadProfile();
+  await guarded(refreshPages);
   const enabled = await enabledCollectors(profile);
-  await syncIsolated(enabled);
+  await syncNow(enabled);
   console.log(await clean(false, profile.devRoot, profile.autoClean ? "all" : "runs"));
   for (const line of linesOf(await backup())) console.log(line);
   trimLogs();
@@ -425,9 +448,10 @@ async function profileCmd(args: string[]): Promise<HistoryRefresh | null> {
       if (!language && value !== "auto") throw new Error(`language must be ${LANGS.join(", ")} or auto (got "${value}")`);
       next.language = language;
     } else if (key === "look") {
-      const look = LOOKS.find((l) => l === value);
-      if (!look) throw new Error(tr(`look ต้องเป็น ${LOOKS.join(" หรือ ")} (ได้ "${value}")`, `look must be ${LOOKS.join(" or ")} (got "${value}")`));
-      next.look = look;
+      const { looks } = ownLooks();
+      const all = [...looks.map((l) => l.id), ...LOOKS];
+      if (!faceOf(value, looks)) throw new Error(tr(`look ต้องเป็น ${all.join(" หรือ ")} (ได้ "${value}")`, `look must be ${all.join(" or ")} (got "${value}")`));
+      next.look = value;
     } else if (key.startsWith("collector.")) {
       const name = key.slice("collector.".length);
       if (!collectorNames().includes(name)) throw new Error(tr(`ไม่มี collector ${name} (มี: ${collectorNames().join(", ")})`, `no collector ${name} (there are: ${collectorNames().join(", ")})`));
@@ -527,6 +551,76 @@ async function readHidden(label: string): Promise<string> {
   }
 }
 
+async function pageCmd([what, name = "", ...rest]: string[]) {
+  const usage = new Error(tr("ใช้: page [data <ชื่อ> | look <ชื่อ> [<ที่>…] [size:480x800] | press <ชื่อ> [size:480x800] <selector>… | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]", "usage: page [data <name> | look <name> [<place>…] [size:480x800] | press <name> [size:480x800] <selector>… | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]"));
+  if (what === "data" && !rest.length && isOpenName(name)) return console.log(JSON.stringify(await readOpen(name), null, 2));
+  if ((name && !PAGE_NAME.test(name)) || (["look", "resume", "draft", "pick", "keep", "drop"].includes(what ?? "") && !name)) throw usage;
+  if (what === "draft" || what === "pick" || what === "keep" || what === "drop") {
+    const { draftOf, dropDraft, keepDraft, pickOption, startDraft } = await import("./lib/mod-draft.ts");
+    if (what === "draft" ? rest.length > 1 : what === "drop" && rest.length) throw usage;
+    if (what === "drop") return void (await dropDraft(name));
+    if (what === "pick") {
+      if (rest.length !== 1 || !rest[0]) throw usage;
+      for (const line of await pickOption(name, rest[0].toLowerCase())) console.log(`- ${line}`);
+      return;
+    }
+    if (what === "keep" && findChrome()) {
+      const [wrong] = await (await import("./lib/mod-look.ts")).tryPages(draftOf(name));
+      if (wrong) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${wrong.why}`, `the draft does not work yet: ${wrong.why}`));
+    }
+    const letter = rest[0] !== undefined && /^[a-z]$/i.test(rest[0]) ? rest[0].toLowerCase() : null;
+    for (const line of what === "draft" ? await startDraft(name, rest[0]) : await keepDraft(name, letter, letter ? rest.slice(1) : rest)) console.log(`- ${line}`);
+    return;
+  }
+  if (what === "press") {
+    if (!name || !rest.length) throw usage;
+    for (const line of await (await import("./lib/mod-look.ts")).pressPage(name, rest)) console.log(`- ${line}`);
+    return;
+  }
+  if (rest.length && (what !== "look" || rest.some((r) => !/^(?:[\w-]+|at:[\dT:-]+|size:\w+)$/.test(r)))) throw usage;
+  const broken = new Set<string>();
+  if (what === "resume") await resumePage(name);
+  else if (what === "look" || what === "try") {
+    const { lookAtPage, tryPages } = await import("./lib/mod-look.ts");
+    if (what === "look") for (const line of await lookAtPage(name, rest)) console.log(`- ${line}`);
+    else if (findChrome()) for (const wrong of await tryPages()) {
+      broken.add(wrong.name);
+      console.log(`⚠ ${wrong.why}`);
+    }
+    else console.log(tr("⚠ ไม่พบ Chrome จึงดูได้แค่ว่าไฟล์โหลดได้", "⚠ there is no Chrome here, so only the files were checked"));
+  } else if (what === "data") throw new Error(tr(`ไม่มีข้อมูลชื่อ "${name}" · มี: ${Object.keys(OPEN).join(", ")}, collector:<ชื่อ>`, `there is no data named "${name}" · there are: ${Object.keys(OPEN).join(", ")}, collector:<name>`));
+  else if (what !== undefined) throw usage;
+  await refreshPages();
+  if (what === "look") return;
+  const { pages, paused } = readPages();
+  const list = (words: string[]) => words.join(", ") || "-";
+  for (const { name: page, manifest: m } of pages) if (!broken.has(page)) console.log(what === "try" ? `- ${tr("ใช้ได้", "works")}: ${m.title}${isDraft(page) ? tr(" (ร่าง)", " (draft)") : ""}` : `- ${page} · ${m.title} · uses: ${list([...m.uses, ...m.sources.map((s) => s.name)])} · can: ${list([...m.can, ...m.actions.map((a) => a.name)])}${offLine(page)}`);
+  for (const p of paused) console.log(`⚠ ${tr("หยุดอยู่", "paused")}: ${p.title} · ${p.why} · ${p.file}`);
+  if (what === "try") for (const b of [...badLooks().map((l) => l.why), ...badFiles()]) console.log(`⚠ ${b}`);
+  if (what === undefined && !pages.length && !paused.length) console.log(tr("ยังไม่มีหน้าของเจ้าของ", "The owner has no pages yet"));
+}
+
+function offLine(page: string): string {
+  const off = offWidgets(page);
+  return off.length ? tr(` · เจ้าของเอาออกจากหน้า: ${off.join(", ")}`, ` · taken off the page by the owner: ${off.join(", ")}`) : "";
+}
+
+async function modCmd([what, name = "", ...rest]: string[]) {
+  const usage = new Error(tr('ใช้: mod log [<ชื่อ>] · mod save <ชื่อ> "<กำลังจะแก้อะไร>" · mod restore <ชื่อ> <รุ่น> [--memory]', 'usage: mod log [<name>] · mod save <name> "<what you are about to change>" · mod restore <name> <version> [--memory]'));
+  if (what === "log" && !rest.length) return console.log(name ? await modLog(name) : (await modNames()).join("\n") || tr("ยังไม่มีรุ่นที่เก็บไว้", "no version kept yet"));
+  if (what === "save" && name && rest.join(" ").trim()) return console.log((await modSave(name, rest.join(" "))).line);
+  const [version, flag, ...more] = rest;
+  if (what !== "restore" || !version || more.length || (flag !== undefined && flag !== "--memory")) throw usage;
+  const back = await modRestore(name, version, flag !== undefined);
+  for (const line of back.lines) console.log(line);
+  if (back.kind === "looks") return badLooks().filter((l) => l.id === back.name).forEach((l) => console.log(`⚠ ${l.why}`));
+  await refreshPages();
+  const hasChrome = findChrome() !== null;
+  if (hasChrome) await (await import("./lib/mod-look.ts")).tryPages(back.name);
+  const stopped = readPages().paused.find((p) => p.name === back.name);
+  console.log(stopped ? `⚠ ${tr("รุ่นนั้นใช้กับโค้ดวันนี้ไม่ได้", "that version does not work with today's code")}: ${stopped.why} · ${stopped.file}` : hasChrome ? tr("ลองเปิดแล้วใช้ได้", "tried, and it works") : tr("ยังไม่ได้ลองเปิด เพราะไม่พบ Chrome", "not tried, because there is no Chrome here"));
+}
+
 const SETUP_TIERS: Tier[] = [1, 2];
 
 async function web(args: string[]) {
@@ -589,7 +683,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       const { profile, log } = await setup({ name, devRoot, schedule, scope });
       for (const l of log) console.log(`- ${l}`);
       if (args.includes("--no-sync")) return;
-      await syncIsolated(await enabledCollectors(profile));
+      await syncNow(await enabledCollectors(profile));
       console.log(`\n${consentLine(profile)}`);
       if (!args.includes("--no-doctor")) {
         console.log("");
@@ -633,11 +727,11 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
         saved.offsite === "pushed" && files.state !== "none" && files.state !== "synced"
           ? tr(`สำรองโน้ตไปที่ ${remote} แล้ว แต่ยังลบโฟลเดอร์นี้ไม่ได้ · ${files.line} · ย้ายไฟล์พวกนี้เก็บเอง หรือแก้ ${again}`, `Your notes are backed up to ${remote}, but do not delete this folder yet · ${files.line} · move those files yourself, or fix it, ${again}`)
           : saved.offsite === "pushed"
-          ? tr(`สำรองครั้งสุดท้ายไปที่ ${remote} (branch twin-backup) แล้ว · ถ้าไม่ใช้แล้วลบทั้งโฟลเดอร์นี้ได้ ติดตั้งใหม่วันหลังแล้วดึงข้อมูลคืนจาก backup ได้`, `Backed up one last time to ${remote} (branch twin-backup) · if you are done, this folder is safe to delete, and a later install can restore from the backup`) +
-            (existsSync(join(ROOT, "profile", "imports")) ? tr(" · ยกเว้นไฟล์ export ประวัติใน profile/imports/ ที่ไม่ถูกสำรอง ย้ายเก็บเองก่อนถ้ายังต้องใช้", " · except the history exports in profile/imports/, which are not backed up: move them first if you still need them") : "")
-          : saved.offsite === "failed"
-            ? tr(`สำรองครั้งสุดท้ายไม่สำเร็จ (${saved.line}) อย่าเพิ่งลบโฟลเดอร์นี้ · แก้ ${again}`, `The last backup failed (${saved.line}), so do not delete this folder yet · fix it, ${again}`)
-            : tr(`ยังไม่มีสำเนานอกเครื่อง ลบโฟลเดอร์นี้แล้วข้อมูลหายถาวร · ถ้าจะเก็บไว้: git remote add backup <private repo> ${again}`, `There is no copy off this computer, so deleting this folder loses your data for good · to keep it: git remote add backup <private repo>, ${again}`),
+            ? tr(`สำรองครั้งสุดท้ายไปที่ ${remote} (branch twin-backup) แล้ว · ถ้าไม่ใช้แล้วลบทั้งโฟลเดอร์นี้ได้ ติดตั้งใหม่วันหลังแล้วดึงข้อมูลคืนจาก backup ได้`, `Backed up one last time to ${remote} (branch twin-backup) · if you are done, this folder is safe to delete, and a later install can restore from the backup`) +
+              (existsSync(join(ROOT, "profile", "imports")) ? tr(" · ยกเว้นไฟล์ export ประวัติใน profile/imports/ ที่ไม่ถูกสำรอง ย้ายเก็บเองก่อนถ้ายังต้องใช้", " · except the history exports in profile/imports/, which are not backed up: move them first if you still need them") : "")
+            : saved.offsite === "failed"
+              ? tr(`สำรองครั้งสุดท้ายไม่สำเร็จ (${saved.line}) อย่าเพิ่งลบโฟลเดอร์นี้ · แก้ ${again}`, `The last backup failed (${saved.line}), so do not delete this folder yet · fix it, ${again}`)
+              : tr(`ยังไม่มีสำเนานอกเครื่อง ลบโฟลเดอร์นี้แล้วข้อมูลหายถาวร · ถ้าจะเก็บไว้: git remote add backup <private repo> ${again}`, `There is no copy off this computer, so deleting this folder loses your data for good · to keep it: git remote add backup <private repo>, ${again}`),
       );
     },
   },
@@ -842,6 +936,30 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     help: tr("web [--open | --stop | --port <n>]  หน้าเว็บของ twin ในเครื่อง (Live, Projects, Notes, Growth, Profile): --open เปิดใน browser ให้เลยและปิด server เองเมื่อไม่มีหน้าไหนเปิดอยู่ 30 นาที, --stop ปิดตอนนี้, ไม่ใส่ = บอก address แล้วรันจนกด Ctrl+C", "web [--open | --stop | --port <n>]  twin's web page on this computer (Live, Projects, Notes, Growth, Profile): --open opens it in a browser and stops the server once no page has been open for 30 minutes, --stop stops it now, nothing = print the address and run until Ctrl+C"),
     run: web,
   },
+  page: {
+    help: tr("page [data <ชื่อ> | look <ชื่อ> [<ที่>…] [size:480x800] | press <ชื่อ> [size:480x800] <selector>… | try | resume <ชื่อ> | draft <ชื่อ> [<ตัวอย่าง>] | pick <ชื่อ> <ตัวอักษร> | keep <ชื่อ> [<ตัวอักษร>] [<ไฟล์>…] | drop <ชื่อ>]  หน้าของเจ้าของใน profile/pages/: ไม่ใส่ = มีหน้าไหน ใช้และทำอะไรได้บ้าง, data พิมพ์ข้อมูลจริงตอนนี้ของชื่อใน uses (เช่น todo, jobs), look ถ่ายภาพที่ 375 768 1280 ทั้งข้อมูลจริงและตอนว่าง (look live projects notes ถ่ายหน้าของ twin เองที่ 1280 ไว้ดูสี), press กดของในหน้าทีละชิ้นแล้วถ่ายภาพ (หน้านั้นจำอะไรเพิ่มไม่ได้ แต่ action ของ twin ทำจริง), try เปิดทุกหน้าดูว่าหน้าไหนหยุด, resume ให้หน้าที่หยุดไปทำงานต่อ, draft ทำสำเนาไว้ลองแก้ (หรือเริ่มหน้าใหม่จากโครงหรือตัวอย่าง), pick เลือกแบบหนึ่งในร่างแล้วทิ้งแบบอื่น, keep เอาร่างมาใช้แทนหน้าจริง (ใส่ตัวอักษรของแบบที่เลือก) โดยหยุดถ้าของเดิมจะเปลี่ยนหรือหาย, drop ทิ้งร่าง", "page [data <name> | look <name> [<place>…] [size:480x800] | press <name> [size:480x800] <selector>… | try | resume <name> | draft <name> [<example>] | pick <name> <letter> | keep <name> [<letter>] [<file>…] | drop <name>]  the owner's pages in profile/pages/: nothing = list them with what they use and may do, data prints what a name in uses holds right now (todo, jobs, …), look takes pictures at 375, 768 and 1280 with the data now and with none (look live projects notes takes twin's own pages at 1280, to see colours), press presses things on the page one after another and takes a picture of each (the page remembers nothing of it, but an action of twin is done for real), try opens every page and says which paused, resume lets a paused page go on, draft makes a copy to try a change on (or a new page from the starter or an example), pick settles on one option of the draft, keep uses the draft (with the letter of the option picked) and stops when something the page had would change or go, drop deletes the draft"),
+    run: pageCmd,
+  },
+  look: {
+    help: tr("look [draw|check <ชื่อ>]  ตัวละครของเจ้าของใน profile/looks/: draw วาดภาพจาก draw.json (และ shape.glsl) ด้วย renderer ของ engine, check ตรวจไฟล์แล้วถ่ายภาพทุกอารมณ์ให้ดูว่าตาอยู่ตรงไหน, ไม่ใส่ = บอกว่ามีตัวไหนบ้าง", "look [draw|check <name>]  the owner's characters in profile/looks/: draw makes the pictures from draw.json (and shape.glsl) with the engine's renderer, check reads the files and takes a picture of every mood to show where the eyes land, nothing = list them"),
+    run: async ([what, name, ...rest]) => {
+      if (what === undefined) {
+        const { looks, bad } = ownLooks();
+        for (const l of looks) console.log(`- ${l.id} · ${l.name}, ${l.helper}`);
+        for (const b of bad) console.log(`⚠ ${b.why}`);
+        if (!looks.length && !bad.length) console.log(tr("ยังไม่มีตัวละครใน profile/looks/", "No characters in profile/looks/ yet"));
+        return;
+      }
+      if ((what !== "draw" && what !== "check") || !name || rest.length) throw new Error(tr("ใช้: look · look draw <ชื่อ> · look check <ชื่อ>", "usage: look · look draw <name> · look check <name>"));
+      const lines = what === "draw" ? await (await import("./lib/draw.ts")).drawLook(name) : await (await import("./lib/look-check.ts")).checkLook(name);
+      for (const l of lines) console.log(l);
+    },
+  },
+  mod: {
+    help: tr('mod log [<ชื่อ>] · mod save <ชื่อ> "<กำลังจะแก้อะไร>" · mod restore <ชื่อ> <รุ่น> [--memory]  รุ่นก่อนๆ ของหน้าหรือตัวละคร: log ดูตามวันและเหตุผล (รวมที่ลบไปแล้ว), save เก็บก่อนแก้, restore เอารุ่นนั้นกลับมาโดยเก็บของปัจจุบันไว้ก่อน สิ่งที่หน้าจำไว้ไม่ถูกย้อนเว้นแต่ใส่ --memory', 'mod log [<name>] · mod save <name> "<what you are about to change>" · mod restore <name> <version> [--memory]  earlier versions of a page or a character: log lists them by date and reason (deleted ones too), save keeps one before a change, restore brings one back and keeps the present one first; what a page remembers stays unless --memory is given'),
+    run: modCmd,
+  },
+  _mod: { help: "_mod read|on|act|live <page>", run: runMod },
   guard: { help: tr("guard  PreToolUse hook: กันการเขียน state/ runs/ journal/ profile/twin.json และ project อื่น", "guard  PreToolUse hook: stops writes to state/ runs/ journal/ profile/twin.json and other projects"), run: guard },
   "note-check": { help: tr("note-check  PostToolUse hook: ตรวจรูปแบบโน้ตที่เพิ่งเขียน แล้วบอก agent ว่าต้องแก้ตรงไหน", "note-check  PostToolUse hook: checks the shape of a note just written and tells the agent what to fix"), run: noteCheck },
   "band-hook": { help: tr("band-hook  UserPromptSubmit hook: ปุ่มของ band (Answer, Approve, Take) ส่งเข้า run เอง ไม่ต้องรอ agent", "band-hook  UserPromptSubmit hook: the band's buttons (Answer, Approve, Take) go to the run by themselves, without waiting for the agent"), run: bandHook },
@@ -862,7 +980,7 @@ async function help(): Promise<string> {
 
 async function main(cmd: string | undefined, args: string[]) {
   if (cmd === "--version" || cmd === "-v") return console.log(VERSION);
-  if (READ_ROOT !== null && cmd !== "web") throw new Error(tr(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`, "TWIN_READ_ROOT is read only and works only with bun twin.ts web"));
+  if (READ_ROOT !== null && cmd !== "web" && !(cmd === "_mod" && args[0] === "read")) throw new Error(tr(`TWIN_READ_ROOT อ่านอย่างเดียว ใช้ได้กับ bun twin.ts web เท่านั้น`, "TWIN_READ_ROOT is read only and works only with bun twin.ts web"));
   const engine = cmd ? COMMANDS[cmd] : undefined;
   if (engine) {
     if (mine().problems.some((p) => p.startsWith(`profile/commands/${cmd}.ts `))) console.error(tr(`⚠ profile/commands/${cmd}.ts ชื่อซ้ำกับคำสั่งของ engine จึงใช้ของ engine: เปลี่ยนชื่อไฟล์`, `⚠ profile/commands/${cmd}.ts has the name of an engine command, so the engine's is used: rename the file`));
@@ -879,7 +997,7 @@ async function main(cmd: string | undefined, args: string[]) {
   try {
     await runOwnerCommand(loaded.command, args);
   } catch (e) {
-    throw new Error(tr(`คำสั่ง ${cmd} (${relative(ROOT, file)}) ล้ม: ${e instanceof Error ? e.message : String(e)}`, `the command ${cmd} (${relative(ROOT, file)}) failed: ${e instanceof Error ? e.message : String(e)}`));
+    throw new Error(tr(`คำสั่ง ${cmd} (${shownFile(file)}) ล้ม: ${e instanceof Error ? e.message : String(e)}`, `the command ${cmd} (${shownFile(file)}) failed: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 

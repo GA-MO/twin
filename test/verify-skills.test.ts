@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attention, type Row } from "../collectors/verify.ts";
 import { VERIFY_SKILL, verifySkillAt } from "../lib/steps.ts";
+import { workDir } from "./system.ts";
 
 const row = (name: string, skill: Row["skill"], runs = 1): Row => ({ name, runs, skill });
 
@@ -26,7 +26,7 @@ test("skills far behind the code and projects driven again and again with none r
 });
 
 test("a verify skill counts only when the commit asked about has it", () => {
-  const repo = mkdtempSync(join(tmpdir(), "twin-verify-"));
+  const repo = workDir("twin-verify-");
   const git = (...a: string[]) => Bun.spawnSync(["git", "-C", repo, "-c", "user.email=t@t", "-c", "user.name=t", ...a]);
   git("init", "-q");
   git("commit", "-q", "--allow-empty", "-m", "base");

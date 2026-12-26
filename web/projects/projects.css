@@ -34,6 +34,7 @@
 .repos{margin-top:16px;border-radius:16px;background:var(--panel);padding:6px 20px;animation:in .3s var(--out)}
 .repos li{display:grid;grid-template-columns:minmax(140px,260px) 1fr auto;gap:18px;align-items:center;min-height:43px;padding:8px 0}
 .repos li+li{border-top:1px solid rgb(255 255 255 / .05)}
+.repos li[aria-current] b,.month li[aria-current] b{color:var(--live)}
 .repos b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .repos span{color:var(--body)}
 .repos em{font-style:normal;color:var(--mut)}

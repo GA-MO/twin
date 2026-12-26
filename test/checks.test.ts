@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseAsks } from "../lib/briefs.ts";
 import { sandbox, STUB_LEDGER, type Sandbox } from "./harness.ts";
+import { stub } from "./system.ts";
 
 let s: Sandbox;
 let project = "";
@@ -40,10 +41,7 @@ const TICKET_BRIEF = UI_BRIEF.replace("ชนิด: ui-redo", "ชนิด: ui
 beforeAll(() => {
   s = sandbox("twin-checks-");
   const json = JSON.stringify({ subtype: "success", is_error: false, result: "ok", structured_output: REPORT });
-  writeFileSync(
-    join(s.bin, "claude"),
-    [
-      "#!/bin/sh",
+  stub(s.bin, "claude", [
       'if [ "$1" = agents ]; then echo "[]"; exit 0; fi',
       'case "$*" in *dontAsk*) cat > "\${STUB_VERIFY_OUT:-/dev/null}"; echo "$*" > "\${STUB_VERIFY_OUT:-/dev/null}.args"; printf \'{"is_error":false,"structured_output":{"rows":[%s]}}\' "${STUB_VERDICT:-}"; exit 0;; esac',
       STUB_LEDGER,
@@ -52,9 +50,7 @@ beforeAll(() => {
       'if [ -n "$STUB_UPSTREAM" ]; then env -u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0 sh -c "$STUB_UPSTREAM" >/dev/null 2>&1; git fetch -q origin; git -c user.email=t@t -c user.name=t merge -q --no-edit origin/develop >/dev/null 2>&1; fi',
       `printf '%s' '${json.slice(0, -2)},"inputs_tried":'"\${STUB_TRIED:-[]}"',"design":'"\${STUB_DESIGN:-[]}"',"ledger":['"\${STUB_LEDGER_ROWS:-$ledger}"']}}' | sed "s/\\"outcome\\":\\"done\\"/\\"outcome\\":\\"\${STUB_OUTCOME:-done}\\"/"`,
       "",
-    ].join("\n"),
-    { mode: 0o755 },
-  );
+    ].join("\n"));
   project = join(s.work, "proj");
   mkdirSync(project, { recursive: true });
   s.git(project, "init", "-q", "-b", "main");
@@ -161,7 +157,7 @@ test("files a turn brought in by merging the base branch do not count as the wor
   s.git(project, "remote", "add", "origin", remote);
   s.git(project, "push", "-q", "origin", "main:develop");
   s.git(s.work, "clone", "-q", "-b", "develop", remote, other);
-  const upstream = `cd ${other} && mkdir -p src && echo 'export const y = 2;' > src/upstream.ts && git add -A && git -c user.email=t@t -c user.name=t commit -qm up && git push -q origin develop`;
+  const upstream = `cd '${other}' && mkdir -p src && echo 'export const y = 2;' > src/upstream.ts && git add -A && git -c user.email=t@t -c user.name=t commit -qm up && git push -q origin develop`;
   const r = run("parse-merge", { STUB_FILES: "test/parse.test.ts", STUB_UPSTREAM: upstream });
   expect(s.git(join(project, ".claude/worktrees/gamo-parse-merge"), "log", "--format=%s", "-3")).toContain("up");
   expect(r.done).toContain("turn 1");

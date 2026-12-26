@@ -1,17 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { covers, describe, ownerMessages, recent, repeats, skillUses, unused, type Group, type Proposal } from "../collectors/patterns.ts";
 import { briefOf, decline, memberKey, readDeclined } from "../lib/patterns.ts";
 import type { Skill } from "../lib/skills.ts";
+import { removeDir, workDir } from "./system.ts";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 const at = (daysAgo: number) => new Date(NOW.getTime() - daysAgo * 86_400_000).toISOString();
 const line = (text: string, daysAgo = 1, extra: Record<string, unknown> = {}) => JSON.stringify({ at: at(daysAgo), source: "claude-code", where: "gamo", text, ...extra });
 
 let dir = "";
-afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
+afterEach(() => dir && removeDir(dir));
 
 test("only the owner's own recent task messages are kept: no commits, acks, slash commands, system text, old, future or broken lines", () => {
   const kept = ownerMessages(
@@ -82,7 +82,7 @@ test("each proposal reads as one question for the owner", () => {
 });
 
 test("skill uses come from Skill tool calls and slash commands in recent transcripts only", async () => {
-  dir = mkdtempSync(join(tmpdir(), "twin-patterns-"));
+  dir = workDir("twin-patterns-");
   mkdirSync(join(dir, "proj"));
   writeFileSync(
     join(dir, "proj/a.jsonl"),
@@ -103,7 +103,7 @@ test("skill uses come from Skill tool calls and slash commands in recent transcr
 });
 
 test("only the owner's own skills are offered as unused: never engine skills or the mode, and only when nothing used them and they are older than the window", () => {
-  dir = mkdtempSync(join(tmpdir(), "twin-patterns-"));
+  dir = workDir("twin-patterns-");
   const file = join(dir, "SKILL.md");
   writeFileSync(file, "x");
   const s = (name: string, over: Partial<Skill> = {}): Skill => ({ file, folder: name, source: "profile", name, description: "d", invocable: true, yaml: true, body: "", ...over });
@@ -114,7 +114,7 @@ test("only the owner's own skills are offered as unused: never engine skills or 
 });
 
 test("declining by number or key stores it once, drops it from the brief at once, and a bad argument says what to type", () => {
-  dir = mkdtempSync(join(tmpdir(), "twin-patterns-"));
+  dir = workDir("twin-patterns-");
   const fragment = join(dir, "fragment.json");
   expect(() => decline("1", NOW, dir, fragment)).toThrow("ยังไม่มีข้อเสนอ");
   const entries = [
@@ -161,7 +161,7 @@ test("the prompt keeps the newest messages that fit the budget, in order", () =>
 });
 
 test("an owner who writes English is asked, answered and refused in English", () => {
-  dir = mkdtempSync(join(tmpdir(), "twin-patterns-"));
+  dir = workDir("twin-patterns-");
   process.env.TWIN_LANG = "en";
   try {
     const base = { title: "Record a test video", count: 4, days: 3, project: null, quotes: [], members: [], example: "", steps: "", why: "", fired: null };

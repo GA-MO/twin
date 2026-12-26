@@ -1,3 +1,4 @@
+import type { Outcome } from "../lib/actions.ts";
 import type { StepFlip } from "../lib/notes.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ACT_HEADER } from "../lib/web/guard.ts";
@@ -5,13 +6,14 @@ import type { ActResult, AnswerBody, CollectorBody, FeedMessage, FixBody, Lesson
 
 export type Loaded<T> = { state: "loading" } | { state: "failed"; why: string; retry(): void } | { state: "ready"; data: T; problem: string | null; retry(): void };
 
-const LOST = "The page lost its connection to twin. Press Web on the band in Claude, or type /twin-web there, to start it again.";
+export const LOST = "The page lost its connection to twin. If it does not come back by itself, say “open the web page” in Claude.";
 const STILL_HERE_MS = 5 * 60_000;
 const RESTART_MS = 30_000;
 const RECHECK_MS = 3_000;
 const last = new Map<Page, unknown>();
 let build: string | null = null;
 let restartingUntil = 0;
+export const isRestarting = () => Date.now() < restartingUntil;
 let isUpdated = false;
 let recheck: Timer | null = null;
 let hearMe: ((me: Me) => void) | null = null;
@@ -20,15 +22,40 @@ export const onMe = (hear: typeof hearMe) => {
   hearMe = hear;
 };
 
-async function reloadIfNew() {
+export function followNews(source: EventSource) {
+  source.addEventListener("me", (e: MessageEvent<string>) => {
+    const message = JSON.parse(e.data) as { ok: true; data: Me } | { ok: false };
+    if (!message.ok) return;
+    hearMe?.(message.data);
+    if (build !== null && message.data.build !== build) void reloadIfNew();
+  });
+  source.addEventListener("open", () => void reloadIfNew());
+}
+
+export function useNews() {
+  useEffect(() => {
+    const source = new EventSource("/api/news");
+    followNews(source);
+    return () => source.close();
+  }, []);
+}
+
+const busy: (() => boolean)[] = [() => [...document.querySelectorAll("textarea")].some((t) => t.value)];
+export const waitToReload = (isBusy: () => boolean) => void busy.push(isBusy);
+
+export async function reloadIfNew(): Promise<boolean> {
   const me = await fetch("/api/me").then((r) => r.json() as Promise<Me>, () => null);
-  if (!me) return;
+  if (!me) return false;
   hearMe?.(me);
   build ??= me.build;
-  if (me.build === build && !isUpdated) return;
-  if (![...document.querySelectorAll("textarea")].some((t) => t.value)) return location.reload();
+  if (me.build === build && !isUpdated) return true;
+  if (!busy.some((isBusy) => isBusy())) {
+    location.reload();
+    return true;
+  }
   if (recheck) clearTimeout(recheck);
   recheck = setTimeout(() => void reloadIfNew(), RECHECK_MS);
+  return true;
 }
 
 setInterval(() => {
@@ -51,9 +78,9 @@ export function useFeed<P extends Page>(page: P): Loaded<PageData[P]> {
         setData(message.data);
         setProblem(null);
       };
-      source.onopen = () => void reloadIfNew();
+      followNews(source);
       source.onerror = () => {
-        if (Date.now() >= restartingUntil) setProblem(LOST);
+        if (!isRestarting()) setProblem(LOST);
       };
     };
     const follow = () => {
@@ -177,6 +204,23 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
+
+export const settled = (run: string): Promise<Outcome> =>
+  new Promise((resolve) => {
+    const look = () => {
+      const sent = answers.get(run);
+      if (sent && sent.state !== "sent" && sent.state !== "failed") return;
+      listeners.delete(look);
+      resolve(!sent ? { state: "declined" } : sent.state === "failed" ? { state: "failed", why: sent.why } : { state: "done" });
+    };
+    listeners.add(look);
+    look();
+  });
+
+export function useHeld(run: string | null): Sent | null {
+  useSyncExternalStore(subscribe, () => version);
+  return run === null ? null : (answers.get(run) ?? null);
+}
 
 export function useSent(): (job: { id: string; turn: number }) => Sent | null {
   useSyncExternalStore(subscribe, () => version);

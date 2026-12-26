@@ -1,0 +1,3 @@
+.w-push{
+.front:not(.sorry){background:linear-gradient(170deg,#ff9d4d,#f4702a);color:#331300}.huge{font-size:58px;letter-spacing:-3px;margin:-2px 0 4px -3px}.huge.many{font-size:40px;letter-spacing:-2px;margin:4px 0 6px}.stack{display:flex;gap:3px;height:9px;margin-top:6px;width:100%}.stack i{border-radius:5px;background:#331300;opacity:.85}.stack i+i{opacity:.55}.stack i+i+i{opacity:.32}
+}

@@ -7,27 +7,31 @@ import "./profile/profile.css";
 import "./notes/notes.css";
 import "./growth/growth.css";
 import "./growth/sky.css";
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import "./my/my.css";
+import "./add/add.css";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { FaceLook } from "../lib/looks.ts";
-import { type Me, type Page, PAGES } from "../lib/web/types.ts";
+import { AddPage } from "./add/AddPage.tsx";
+import type { Me } from "../lib/web/types.ts";
 import { lookAct, onMe, useGet, useNow } from "./feed.ts";
 import { clock } from "./format.ts";
 import { GrowthPage } from "./growth/GrowthPage.tsx";
 import { Face } from "./live/Face.tsx";
 import { LivePage } from "./live/LivePage.tsx";
-import { type ChooseLook, ChooseLookContext, MeContext } from "./me.ts";
+import { type ChooseLook, ChooseLookContext, MeContext, NOBODY } from "./me.ts";
+import { ClosedAsks } from "./my/ClosedAsks.tsx";
+import { MyPage } from "./my/MyPage.tsx";
+import { Nav, TITLES } from "./my/Nav.tsx";
 import { NotesPage } from "./notes/NotesPage.tsx";
 import { ProfilePage } from "./profile/ProfilePage.tsx";
 import { ProjectsPage } from "./projects/ProjectsPage.tsx";
-import { type Go, GoContext } from "./route.ts";
+import { type Go, GoContext, type GoMy, GoMyContext, myPath, type Place, placeOf } from "./route.ts";
 import { Failed } from "./ui/States.tsx";
 import { Version } from "./ui/Version.tsx";
 
-const TITLES: Record<Page, string> = { live: "Live", projects: "Projects", notes: "Notes", growth: "Growth", profile: "Profile" };
-const pageAt = (path: string): Page => PAGES.find((p) => path === `/${p}`) ?? "live";
+type Route = { place: Place; query: URLSearchParams; go: Go; goMy: GoMy };
 
-function useRoute(): [Page, URLSearchParams, Go] {
+function useRoute(): Route {
   const [at, setAt] = useState(() => location.pathname + location.search);
   useEffect(() => {
     const back = () => setAt(location.pathname + location.search);
@@ -35,38 +39,23 @@ function useRoute(): [Page, URLSearchParams, Go] {
     return () => removeEventListener("popstate", back);
   }, []);
   const url = new URL(at, location.origin);
+  const to = (path: string) => {
+    if (path !== location.pathname + location.search) history.pushState(null, "", path);
+    setAt(path);
+  };
   const go: Go = (page, query = {}) => {
     const search = new URLSearchParams(query).toString();
-    const to = `/${page}${search ? `?${search}` : ""}`;
-    if (to !== location.pathname + location.search) history.pushState(null, "", to);
     scrollTo(0, 0);
-    setAt(to);
+    to(`/${page}${search ? `?${search}` : ""}`);
   };
-  return [pageAt(url.pathname), url.searchParams, go];
+  return { place: placeOf(url.pathname), query: url.searchParams, go, goMy: (name, path) => to(myPath(name, path)) };
 }
 
-function Nav({ page, go }: { page: Page; go: Go }) {
-  const press = (p: Page) => (e: MouseEvent) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
-    e.preventDefault();
-    go(p);
-  };
-  return (
-    <nav className="nav" aria-label="Pages">
-      {PAGES.map((p) => (
-        <a key={p} href={`/${p}`} aria-current={p === page ? "page" : undefined} onClick={press(p)}>
-          {TITLES[p]}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
-function Header({ name, look, children }: { name: string; look: FaceLook | null; children: ReactNode }) {
+function Header({ name, isReady, children }: { name: string; isReady: boolean; children: ReactNode }) {
   const now = useNow(1_000);
   return (
     <header className="bar">
-      <span className="logo">{look && <Face who="twin" mood="look" size={30} id="logo" look={look} />}</span>
+      <span className="logo">{isReady && <Face who="twin" mood="look" size={30} id="logo" />}</span>
       <b>{name}</b>
       {children}
       <time>{clock(now)}</time>
@@ -76,22 +65,30 @@ function Header({ name, look, children }: { name: string; look: FaceLook | null;
 
 function App() {
   const got = useGet<Me>("/api/me");
-  const [picked, setPicked] = useState<FaceLook | null>(null);
-  const saving = useRef<{ open: number; saved: FaceLook | null }>({ open: 0, saved: null });
-  const me = got.state === "ready" && picked ? { ...got, data: { ...got.data, look: picked } } : got;
-  const [page, query, go] = useRoute();
-  const name = me.state === "ready" ? me.data.name : "";
+  const [fresh, setFresh] = useState<Me | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const saving = useRef<{ open: number; saved: string | null }>({ open: 0, saved: null });
+  const now = got.state === "ready" ? { ...(fresh ?? got.data), ...(picked ? { look: picked } : {}) } : null;
+  const me = got.state === "ready" && now ? { ...got, data: now } : got;
+  const [pointedAt, setPointedAt] = useState<string | null>(null);
+  const [isArranging, setArranging] = useState<boolean | null>(null);
+  const { place, query, go, goMy } = useRoute();
+  const page = "page" in place ? place.page : null;
+  const mine = "my" in place ? (now?.mods.tabs.find((t) => t.name === place.my) ?? null) : null;
+  const name = now?.name ?? "";
+  const title = page ? TITLES[page] : "add" in place ? "Add a widget" : (mine?.title ?? "Page");
 
   useEffect(() => {
-    onMe((now) => {
-      if (!saving.current.open) setPicked(now.look);
+    onMe((next) => {
+      setFresh(next);
+      if (!saving.current.open) setPicked(next.look);
     });
     return () => onMe(null);
   }, []);
 
   useEffect(() => {
-    document.title = name ? `${TITLES[page]}, ${name}` : TITLES[page];
-  }, [page, name]);
+    document.title = name ? `${title}, ${name}` : title;
+  }, [title, name]);
 
   const chooseLook: ChooseLook = async (look) => {
     const s = saving.current;
@@ -105,30 +102,56 @@ function App() {
     return result.ok ? null : result.why;
   };
 
+  const isReady = me.state === "ready";
+  const arrangeButton = useRef<HTMLButtonElement>(null);
+  const setArrangingFromPage = (isOn: boolean | null) => {
+    if (isOn && !isArranging) return setArranging(false);
+    if (isArranging && isOn === false && document.activeElement?.tagName === "IFRAME") arrangeButton.current?.focus();
+    setArranging(isOn);
+  };
+  const arranging = { isOn: isArranging, set: setArrangingFromPage };
+  const pointing = { isOn: pointedAt !== null && pointedAt === mine?.name, end: () => setPointedAt(null) };
   return (
     <GoContext value={go}>
-      <Header name={name} look={me.state === "ready" ? me.data.look : null}>
-        <Nav page={page} go={go} />
-        {me.state === "ready" && (
-          <MeContext value={me.data}>
-            <Version />
-          </MeContext>
-        )}
-      </Header>
-      {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
-      {me.state === "ready" && (
-        <MeContext value={me.data}>
-          {page === "live" && <LivePage job={query.get("job")} />}
-          {page === "projects" && <ProjectsPage />}
-          {page === "notes" && <NotesPage note={query.get("note")} />}
-          {page === "growth" && <GrowthPage lesson={query.get("lesson")} isTeach={query.has("teach")} did={query.get("did")} at={query.get("at")} />}
-          {page === "profile" && (
+      <GoMyContext value={goMy}>
+        <MeContext value={isReady ? me.data : NOBODY}>
+          <Header name={name} isReady={isReady}>
+            <Nav place={place} />
+            {mine && !mine.paused && isArranging !== null && (
+              <button
+                ref={arrangeButton}
+                className="edit"
+                aria-pressed={isArranging}
+                onClick={() => {
+                  pointing.end();
+                  setArranging(!isArranging);
+                }}
+              >
+                Arrange
+              </button>
+            )}
+            {mine && !mine.paused && (
+              <button className="edit" disabled={isArranging === true} aria-pressed={pointing.isOn} onClick={() => setPointedAt(pointing.isOn ? null : mine.name)}>
+                Edit
+              </button>
+            )}
+            {isReady && <Version />}
+          </Header>
+          {me.state === "failed" && <Failed why={me.why} retry={me.retry} />}
+          {isReady && page === "live" && <LivePage job={query.get("job")} hasDetails={query.has("details")} />}
+          {isReady && page === "projects" && <ProjectsPage asked={query.get("project")} />}
+          {isReady && page === "notes" && <NotesPage note={query.get("note")} />}
+          {isReady && page === "growth" && <GrowthPage lesson={query.get("lesson")} isTeach={query.has("teach")} did={query.get("did")} at={query.get("at")} />}
+          {isReady && page === "profile" && (
             <ChooseLookContext value={chooseLook}>
               <ProfilePage read={query.get("read")} />
             </ChooseLookContext>
           )}
+          {isReady && "add" in place && <AddPage to={query.get("to")} />}
+          {isReady && "my" in place && <MyPage key={place.my} name={place.my} tab={mine} path={place.path} pointing={pointing} arranging={arranging} />}
+          <ClosedAsks />
         </MeContext>
-      )}
+      </GoMyContext>
     </GoContext>
   );
 }

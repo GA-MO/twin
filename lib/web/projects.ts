@@ -41,7 +41,7 @@ export function nextStep(project: string, notes: Note[], plans: Map<string, stri
   return idea ? { text: withoutProject(idea.title, project), tag: "Idea", days: null, note: idea.file } : null;
 }
 
-export function rowsOf(starts: RunStart[], working: string[], notes: Note[], plans: Map<string, string>, now: number): ProjectRow[] {
+export function workDays(starts: RunStart[], now: number): Map<string, number[]> {
   const days = new Map<string, number[]>();
   for (const { project, startedAt } of starts) {
     const day = DAYS - 1 - daysBetween(Date.parse(startedAt), now);
@@ -50,9 +50,13 @@ export function rowsOf(starts: RunStart[], working: string[], notes: Note[], pla
     row[day]!++;
     days.set(project, row);
   }
+  return days;
+}
+
+export function rowsOf(starts: RunStart[], working: string[], notes: Note[], plans: Map<string, string>, now: number): ProjectRow[] {
   const isWorking = (project: string) => Number(working.includes(project));
   const total = (row: number[]) => row.reduce((a, b) => a + b, 0);
-  return [...days]
+  return [...workDays(starts, now)]
     .sort(([a, x], [b, y]) => isWorking(b) - isWorking(a) || total(y) - total(x) || a.localeCompare(b))
     .slice(0, ROWS)
     .map(([project, row]) => ({ project, days: row, next: nextStep(project, notes, plans, now) }));

@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { sandbox, STUB_LEDGER, STUB_NO_VERIFIER, withLedger, type Sandbox } from "./harness.ts";
+import { isWindows, stub, systemPath } from "./system.ts";
 
 let s: Sandbox;
 let project = "";
@@ -25,11 +26,7 @@ const BRIEF = `title: Fix the button
 beforeAll(() => {
   s = sandbox("twin-dispatch-");
   calls = join(s.work, "claude-calls.log");
-  writeFileSync(
-    join(s.bin, "claude"),
-    `#!/bin/sh\nif [ "$1" = agents ]; then echo "[]"; exit 0; fi\nif [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi\n${STUB_NO_VERIFIER}\n${STUB_LEDGER}\n[ -f ${JSON.stringify(slowFlag())} ] && sleep 3\necho "$PWD $*" >> ${JSON.stringify(calls)}\necho "$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL> $GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" > ${JSON.stringify(identityLog())}\n[ -f ${JSON.stringify(pushScript())} ] && sh ${JSON.stringify(pushScript())} >> ${JSON.stringify(pushLog())} 2>&1\nprintf '%s' '${withLedger(JSON.stringify({ subtype: "success", is_error: false, result: "ok", structured_output: REPORT }))}'\n`,
-    { mode: 0o755 },
-  );
+  stub(s.bin, "claude", `if [ "$1" = agents ]; then echo "[]"; exit 0; fi\nif [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi\n${STUB_NO_VERIFIER}\n${STUB_LEDGER}\n[ -f ${JSON.stringify(slowFlag())} ] && sleep 3\necho "$PWD $*" >> ${JSON.stringify(calls)}\necho "$GIT_AUTHOR_NAME <$GIT_AUTHOR_EMAIL> $GIT_COMMITTER_NAME <$GIT_COMMITTER_EMAIL>" > ${JSON.stringify(identityLog())}\n[ -f ${JSON.stringify(pushScript())} ] && sh ${JSON.stringify(pushScript())} >> ${JSON.stringify(pushLog())} 2>&1\nprintf '%s' '${withLedger(JSON.stringify({ subtype: "success", is_error: false, result: "ok", structured_output: REPORT }))}'`);
   project = join(s.work, "proj");
   mkdirSync(project, { recursive: true });
   s.git(project, "init", "-q", "-b", "main");
@@ -185,7 +182,7 @@ test("a brief naming a secret the store does not have is refused before any work
 }, 120_000);
 
 test("without the claude command, dispatch says how to install it before any worktree exists, and the brief warns first", () => {
-  const noClaude = { PATH: "/usr/bin:/bin" };
+  const noClaude = { PATH: systemPath() };
   const r = s.twin(["dispatch", project, "no-claude"], BRIEF, noClaude);
   expect(r.code).toBe(1);
   expect(r.err).toContain("ไม่พบคำสั่ง claude");
@@ -198,8 +195,8 @@ test("without the claude command, dispatch says how to install it before any wor
 test("a claude command that is not signed in is refused the same way, with how to sign in", () => {
   const bin = join(s.work, "bin-signed-out");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "claude"), `#!/bin/sh\necho '{"loggedIn": false, "authMethod": "none"}'\nexit 1\n`, { mode: 0o755 });
-  const signedOut = { PATH: `${bin}:/usr/bin:/bin` };
+  stub(bin, "claude", `echo '{"loggedIn": false, "authMethod": "none"}'\nexit 1`);
+  const signedOut = { PATH: systemPath(bin) };
   const r = s.twin(["dispatch", project, "signed-out"], BRIEF, signedOut);
   expect(r.code).toBe(1);
   expect(r.err).toContain("ยังไม่ได้ล็อกอิน");
@@ -344,7 +341,7 @@ test("a worker outlives the scheduled job that dispatched it, the way launchd en
   try {
     const job = spawn(process.execPath, [join(s.repo, "twin.ts"), "dispatch", project, "outlive"], {
       cwd: s.repo,
-      env: { ...process.env, HOME: s.home, PATH: `${s.bin}:/usr/bin:/bin`, CLAUDE_CODE_SESSION_ID: "" },
+      env: { ...process.env, HOME: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "" },
       detached: true,
       stdio: ["pipe", "pipe", "ignore"],
     });
@@ -485,7 +482,7 @@ test("a finished run asks for develop, then for the test branch once develop has
   s.twin(["close", id]);
 }, 60_000);
 
-test("close leaves nothing behind: processes in the worktree stop and a merged remote branch goes; clean sweeps what older runs left", async () => {
+test.skipIf(isWindows)("close leaves nothing behind: processes in the worktree stop and a merged remote branch goes; clean sweeps what older runs left", async () => {
   const origin = join(s.work, "tidy-origin.git");
   s.git(s.work, "init", "-q", "--bare", origin);
   s.git(project, "remote", "add", "origin", origin);

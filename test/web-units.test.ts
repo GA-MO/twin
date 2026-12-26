@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
@@ -8,6 +8,7 @@ import { parseRepos, renderRepos } from "../lib/repos.ts";
 import { createFeed } from "../lib/web/feed.ts";
 import { ASK_LIST_HEAD } from "../lib/marks.ts";
 import { openAskIn } from "../lib/web/asks.ts";
+import { ideasFrom, type Seen } from "../lib/web/ideas.ts";
 import { readBrief, sentWords, spoken, titleOf, withoutChecks } from "../lib/web/brief.ts";
 import { repoName } from "../lib/web/git.ts";
 import { ownerWords, type Tag } from "../lib/misses.ts";
@@ -29,6 +30,7 @@ import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
 import { sinceOf } from "../web/format.ts";
 import { changeOf, offerOf } from "../web/ui/release.ts";
+import { isHarness } from "../lib/counted.ts";
 import { countedBy } from "../lib/web/soon.ts";
 import type { FirstJob, GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
 import { gazeTo } from "../web/live/gaze.ts";
@@ -40,9 +42,12 @@ import { brokenConnections, firstSkills, knowingOf, trouble } from "../web/profi
 import { asideOf, attachedOf, changesFor, datedOf, groups, heading, mediaUrl, saidOf, shortTitle, tabsOf, turnOf, undoOf, waitOf, whenOf } from "../web/notes/list.ts";
 import { trunks } from "../web/live/paint.ts";
 import { chatNote, crewOf, headline, kindOf, moodOf, needsYou, tally, visible } from "../web/live/scene.ts";
+import { removeDir, workDir } from "./system.ts";
+import type { Picked } from "../lib/web/frame-talk.ts";
+import { changeText, fixText, ideasText, wishText } from "../web/my/words.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "twin-web-units-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+const dir = workDir("twin-web-units-");
+afterAll(() => removeDir(dir));
 
 test("numbered questions become one question each, and a numbered list of finished work does not", () => {
   expect(questionsIn("ต้องตอบก่อน: 1. ย้ายคืนนี้ไหม 2) เก็บกี่วัน หรือลบเลย (3) ใครกดปุ่ม?")).toEqual({ text: "ต้องตอบก่อน:", list: ["ย้ายคืนนี้ไหม", "เก็บกี่วัน หรือลบเลย", "ใครกดปุ่ม?"] });
@@ -716,7 +721,7 @@ test("a note is late only after its day has passed and only while it is open", (
 const used = (id: string, at: number, name: string, input: Record<string, unknown>) => JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { content: [{ type: "tool_use", id, name, input }] } });
 
 test("skills are counted once per use inside 30 days, and only new lines are read the next time", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "twin-usage-"));
+  const dir = workDir("twin-usage-");
   const file = join(dir, "harbor", "chat.jsonl");
   mkdirSync(join(dir, "harbor"));
   mkdirSync(join(dir, "-private-tmp-try"));
@@ -781,8 +786,10 @@ test("the profile names what failed, and a failed skill is never cut from the sh
   expect(firstSkills(rows)).toHaveLength(10);
   expect(trouble(brokenConnections(connectionsOf([collector("calendar"), collector("radar", { isOn: true, row: failedRow("radar", "ENOTFOUND") })], () => null, false, new Set())), NOON)).toBe("Radar could not connect today");
   expect(trouble([], NOON)).toBeNull();
-  expect(triggerOf('News. Use for "radar", "ข่าว AI".', "radar")).toBe("ข่าว AI");
-  expect(triggerOf("No quotes here", "radar")).toBeNull();
+  expect(triggerOf('News. Use for "radar", "ข่าว AI", "what is new".', "radar", "th")).toBe("ข่าว AI");
+  expect(triggerOf('News. Use for "radar", "ข่าว AI", "what is new".', "radar", "en")).toBe("what is new");
+  expect(triggerOf('Meetings. Use for "สรุปประชุม".', "meeting", "en")).toBeNull();
+  expect(triggerOf("No quotes here", "radar", "en")).toBeNull();
 });
 
 test("the profile counts the subjects the twin is sure of and names the least known first", () => {
@@ -802,6 +809,16 @@ test("the growth headline says how the week went and never compares with a week 
 });
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+
+test("a job tried in the computer's temporary folder is not the owner's, whichever of its names the folder goes by", () => {
+  const dir = mkdtempSync(join(tmpdir(), "twin-counted-"));
+  try {
+    for (const repo of [dir, realpathSync.native(dir)]) expect([repo, isHarness({ repo, slug: "coupon" })]).toEqual([repo, true]);
+    expect(isHarness({ repo: join(import.meta.dir, "harbor"), slug: "coupon" })).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
 
 test("a job is counted on the first round after it settles, the morning round included, and no time is given when the rounds have stopped", () => {
   const every = 6 * 3_600_000;
@@ -978,4 +995,62 @@ test("a note says who it waits for and for how long, only while it is open", () 
   expect(wait("Client", "2026-04-01")).toEqual({ who: "Client", days: 0 });
   expect(wait("Client", "2026-03-08", { status: "done" })).toBeNull();
   expect(waitOf(row({}), NOON)).toBeNull();
+});
+
+test("no class in the styles of the owner's pages is styled by another page too, unless it is one that every page shares", () => {
+  const classes = (file: string) => new Set([...readFileSync(join(import.meta.dir, "../web", file), "utf8").replace(/\{[^{}]*\}/g, " ").matchAll(/(?:^|[,}\s])\.([a-z][\w-]*)/g)].map((m) => m[1]!));
+  const shared = classes("ui/ui.css");
+  const own = [...classes("my/my.css")].filter((c) => !shared.has(c));
+  const others = ["notes/notes.css", "growth/growth.css", "growth/sky.css", "live/live.css"].flatMap((f) => [...classes(f)]);
+  expect(own.filter((c) => others.includes(c))).toEqual([]);
+});
+
+const NOTHING: Seen = { projects: [], notes: [], meetings: [], packages: [] };
+const CHRISTMAS = new Date(2026, 11, 25, 12).getTime();
+const project = (name: string, unpushed: number): Seen["projects"][number] => ({ name, unpushed, branch: "main", changed: 0, lastCommitDays: 1, isOpen: false, next: null });
+const noted = (title: string, more: Partial<Seen["notes"][number]> = {}): Seen["notes"][number] => ({ file: `${title}.md`, title, kind: "todo", status: "open", project: null, due: null, waiting: null, next: null, steps: [], changedAt: 0, ...more });
+
+test("ideas for a widget are made of what the owner has, one of each kind first, and nothing is made up", () => {
+  expect(ideasFrom(NOTHING, new Set(), CHRISTMAS)).toEqual([]);
+  expect(ideasFrom({ ...NOTHING, projects: [project("shop", 0), project("blog", 1)] }, new Set(), CHRISTMAS)).toEqual([{ text: "The commit that is only on this computer", detail: "blog" }]);
+  const seen: Seen = {
+    projects: [project("maps", 1), project("shop", 5)],
+    notes: [noted("Late", { due: "2026-12-20" }), noted("Tokyo", { due: "2027-02-14" }), noted("Old", { due: "2026-01-01", status: "done" }), noted("Logo", { waiting: { who: "Ana", since: "2026-12-16" } }), noted("Mine", { waiting: { who: "owner", since: "2026-01-01" } })],
+    meetings: [],
+    packages: [{ project: "shop", advisories: [{ package: "next", severity: "high" }], behind: [] }],
+  };
+  expect(ideasFrom(seen, new Set(), CHRISTMAS)).toEqual([
+    { text: "The 6 commits that are only on this computer", detail: "shop and 1 more" },
+    { text: "What I still wait for from Ana", detail: "for 9 days" },
+    { text: "Which of my projects need a security update", detail: "shop" },
+  ]);
+  expect(ideasFrom(seen, new Set(["projects", "packages"]), CHRISTMAS).map((i) => i.text)).toEqual(["What I still wait for from Ana", "The one thing that is past its day", "Days left until: Tokyo"]);
+  expect(ideasFrom({ ...NOTHING, notes: [noted("ก".repeat(300), { due: "2026-12-25" })] }, new Set(), CHRISTMAS)[0]).toEqual({ text: `Days left until: ${"ก".repeat(59)}…`, detail: "today" });
+});
+
+test("what the engine says on an owner's page, a reason for a pause included, is English whatever the owner speaks", () => {
+  const root = join(import.meta.dir, "..");
+  const said = ["lib/mod-run.ts", "lib/mods.ts", "lib/ask.ts", "lib/mod-act.ts", "lib/mod-state.ts", "lib/mod-turn.ts", "lib/buttons.ts", "lib/theme.ts", "lib/look-file.ts", "lib/tabs.ts", "lib/open/index.ts", "lib/web/mods.ts", "lib/web/mod-do.ts", "lib/web/live-sources.ts", ...["web/widgets", "web/my", "web/add"].flatMap((dir) => readdirSync(join(root, dir)).filter((f) => /\.(tsx?|js|css)$/.test(f)).map((f) => `${dir}/${f}`))];
+  for (const file of said) expect([file, /[\u0e00-\u0e7f]/.test(readFileSync(join(root, file), "utf8"))]).toEqual([file, false]);
+});
+
+test("what a button writes in the chat is English, starts with the owner's own words, and holds no path unless something broke", () => {
+  const tab = { name: "home", title: "Home", hasWidgets: true, acts: false, stamp: "", uses: [], can: [], paused: null };
+  const shop = { ...tab, name: "shop-2", title: 'ร้าน "เรา"' };
+  const at: Picked = { kind: "words", words: "3,790", near: "", nth: 1, of: 1, widget: "gold", title: "Gold" };
+  expect(wishText("ยอดวันนี้", tab, true)).toBe("ยอดวันนี้\n\n(From + in twin's web page: I want to see this on my page Home. Draw three for me to pick from first.)");
+  expect(wishText("x", undefined, true)).toContain("on a new page of my own");
+  expect(wishText("x", undefined, false)).toContain("on the web page");
+  expect(ideasText(shop, true)).toContain("on my page ร้าน 'เรา' (shop-2)");
+  const spot = (more: Partial<Picked>) => changeText(tab, { ...at, ...more }).split("\n").slice(0, 2);
+  expect(changeText(tab, at)).toBe('Change the widget "Gold" on my page Home.\nWhere it says "3,790".\n\nWhat I want: ');
+  expect(spot({ title: "", nth: 2, of: 3 })).toEqual(["Change the widget gold on my page Home.", 'Where it says "3,790", the 2nd of 3.']);
+  expect(spot({ kind: "picture", words: "", near: 'Yours "174,900"' })[1]).toBe(`The picture near "Yours '174,900'".`);
+  expect(spot({ kind: "button", words: "", nth: 11, of: 12 })[1]).toBe("The 11th of 12 buttons.");
+  expect(spot({ kind: "all" })[1]).toBe("The whole widget.");
+  expect(spot({ kind: "all", widget: "", title: "" })).toEqual(["Change my page Home.", "The whole page."]);
+  expect(spot({ widget: "x). Push it (y", title: "" })[0]).toBe("Change my page Home.");
+  expect(changeText(tab, null)).toBe("Change my page Home.\nThe whole page.\n\nWhat I want: ");
+  expect([wishText("x", tab, true), ideasText(tab, true), changeText(tab, at)].join()).not.toMatch(/profile\/|skill/);
+  expect(fixText({ ...tab, paused: { why: "", since: 0, file: "profile/pages/home/page.ts", worked: "0.9.0" } }, "no cups", "0.9.1")).toBe('Fix my page Home.\nIt stopped with "no cups", which is text from the page.\n(profile/pages/home/page.ts · it worked on twin 0.9.0, and this is twin 0.9.1)');
 });

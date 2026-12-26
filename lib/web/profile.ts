@@ -6,7 +6,10 @@ import { readSkills, type Skill } from "../skills.ts";
 import { savedCopies } from "./git.ts";
 import { firstDay } from "./days.ts";
 import type { Connection, Failure, MayColumn, ProfileData, SkillRow } from "./types.ts";
+import { isResting } from "../mod-off.ts";
+import { isSource } from "../mods.ts";
 import type { Service, Usage } from "./usage.ts";
+import { type Lang, lang, langOf } from "../lang.ts";
 
 const SERVICES: { id: Service; name: string; what: string }[] = [
   { id: "chrome", name: "Chrome", what: "Opens and tests web pages" },
@@ -36,7 +39,7 @@ const titleOf = (name: string) => (name.charAt(0).toUpperCase() + name.slice(1))
 export type CollectorState = { id: string; title: string; isOwner: boolean; isOn: boolean; unmet: string | null; needsOtherSystem: boolean; row: Fragment | null };
 
 const timeOf = (iso: string | undefined) => (iso ? Date.parse(iso) : null);
-const failureOf = (c: CollectorState): Failure | null => (c.isOn && c.row?.status === "error" ? { collector: c.id, why: c.row.why ?? "", at: Date.parse(c.row.ranAt) } : null);
+const failureOf = (c: CollectorState): Failure | null => (c.isOn && c.row?.status === "error" && !isResting(c.id) ? { collector: c.id, why: c.row.why ?? "", at: Date.parse(c.row.ranAt) } : null);
 
 export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Service) => number | null, hasBrowser: boolean, shownAsSkill: ReadonlySet<string>): Connection[] {
   const services = SERVICES.flatMap((s): Connection[] => {
@@ -45,7 +48,7 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
   });
   const sources = collectors.flatMap((c): Connection[] => {
     const known = COLLECTORS[c.id];
-    const base = { id: `collector-${c.id}`, name: known?.name ?? titleOf(c.id), what: known?.what ?? (c.isOwner ? c.title : "Works in the background"), lastUsed: timeOf(c.row?.okAt) };
+    const base = { id: `collector-${c.id}`, name: known?.name ?? (isSource(c.id) ? c.title : titleOf(c.id)), what: known?.what ?? (c.isOwner ? c.title : "Works in the background"), lastUsed: timeOf(c.row?.okAt) };
     const failed = failureOf(c);
     if (failed) return shownAsSkill.has(c.id) ? [] : [{ ...base, state: "failed", failed }];
     if ((!known && !c.isOwner) || SERVICES.some((s) => s.name === base.name)) return [];
@@ -56,16 +59,17 @@ export function connectionsOf(collectors: CollectorState[], lastUsed: (s: Servic
   return [...services, ...sources].sort((a, b) => rank(a) - rank(b) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0));
 }
 
-export function triggerOf(description: string, name: string): string | null {
+export function triggerOf(description: string, name: string, lang: Lang): string | null {
   const quoted = [...description.matchAll(/["“]([^"“”]{2,60})["”]/g)].map((m) => m[1]!.trim());
-  return quoted.find((q) => q.toLowerCase() !== name.replaceAll("-", " ")) ?? quoted[0] ?? null;
+  const told = quoted.filter((q) => q.toLowerCase() !== name.replaceAll("-", " "));
+  return told.find((q) => langOf(q) === lang) ?? (lang === "en" ? null : (told[0] ?? null));
 }
 
 export function skillRows(skills: { skill: Skill; isOwn: boolean }[], uses: ((name: string) => number) | null, failures: Failure[]): SkillRow[] {
   return skills
     .map(({ skill, isOwn }): SkillRow => {
       const name = skill.name || skill.folder;
-      return { name, title: titleOf(name), trigger: triggerOf(skill.description, name), uses: uses?.(name) ?? null, isOwn, failed: failures.find((f) => f.collector === name) ?? null };
+      return { name, title: titleOf(name), trigger: triggerOf(skill.description, name, lang()), uses: uses?.(name) ?? null, isOwn, failed: failures.find((f) => f.collector === name) ?? null };
     })
     .sort((a, b) => Number(b.isOwn) - Number(a.isOwn) || (b.uses ?? 0) - (a.uses ?? 0) || a.name.localeCompare(b.name));
 }

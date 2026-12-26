@@ -9,6 +9,8 @@ import { ROOT } from "./profile.ts";
 const Entry = z.looseObject({ id: z.string().min(1) });
 type Entry = z.infer<typeof Entry>;
 
+const OF_A_MOD = /^(pages|looks)\//;
+
 const LISTS = {
   rule: { file: "rules.json", key: "rules", label: { th: HEADINGS.th.rules, en: HEADINGS.en.rules }, loaded: ["rule", "status"] },
   redline: { file: "red-lines.json", key: "redLines", label: { th: "เส้นห้าม", en: HEADINGS.en.redLines }, loaded: ["never"] },
@@ -39,7 +41,7 @@ const live = (): Files =>
     return statSync(path, { throwIfNoEntry: false })?.isFile() ? new Uint8Array(readFileSync(path)) : null;
   });
 
-async function readBlobs(names: string[]): Promise<Files[File][]> {
+export async function readBlobs(names: string[]): Promise<(Uint8Array<ArrayBuffer> | null)[]> {
   if (!names.length) return [];
   const { bytes } = await must("cat-file", ["cat-file", "--batch"], { stdin: names.map((n) => `${n}\n`).join("") });
   let at = 0;
@@ -68,7 +70,8 @@ async function history(): Promise<{ versions: Version[]; at: Map<string, Files> 
   const isChange = new Set(changed.text.split("\n"));
   const rows = all.text.split("\n").filter(Boolean).flatMap((line) => {
     const [hash = "", parents = "", at = "", ...subject] = line.split("\t");
-    const name = UNNAMED.test(subject.join("\t")) ? null : subject.join("\t");
+    const said = subject.join("\t");
+    const name = UNNAMED.test(said) || OF_A_MOD.test(said) ? null : said;
     return isChange.has(hash) || name ? [{ hash, at, name, parents: parents.split(" ").filter(Boolean) }] : [];
   });
   const at = await filesAt([...new Set(rows.flatMap((r) => [r.hash, ...r.parents.slice(0, 1)]))]);
@@ -162,8 +165,8 @@ const isRepeated = (parts: Part[], part: Part) => {
   return parts.some((p) => p.kind === part.kind && p.id === `${name} #2`);
 };
 
-const short = (hash: string) => hash.slice(0, 7);
-const when = (at: string) => new Date(at).toLocaleString("sv-SE").slice(0, 16);
+export const shortHash = (hash: string) => hash.slice(0, 7);
+export const whenOf = (at: string) => new Date(at).toLocaleString("sv-SE").slice(0, 16);
 
 export async function log(): Promise<string> {
   const { versions, at } = await history();
@@ -173,19 +176,20 @@ export async function log(): Promise<string> {
     .map((v, i) => {
       const before = at.get(v.parents[0] ?? "") ?? empty;
       const twin = isSame(before, v.files) ? versions.slice(i + 1).find((older) => isSame(older.files, v.files)) : undefined;
-      const change = twin ? tr(`ตัวตนเดียวกับ ${short(twin.hash)}`, `the same identity as ${short(twin.hash)}`) : `${v.parents.length > 1 ? tr("รวมจาก 2 เครื่อง · ", "merged from 2 computers · ") : ""}${describe(before, v.files)}`;
+      const change = twin ? tr(`ตัวตนเดียวกับ ${shortHash(twin.hash)}`, `the same identity as ${shortHash(twin.hash)}`) : `${v.parents.length > 1 ? tr("รวมจาก 2 เครื่อง · ", "merged from 2 computers · ") : ""}${describe(before, v.files)}`;
       const reason = [...(v.name ? [v.name] : []), change].join(" · ");
       const prose = v.files[PROSE];
-      return `${when(v.at)} · ${short(v.hash)} · ${reason}${prose ? ` · ${textOf(prose).length.toLocaleString()} ${tr("ตัวอักษร", "characters")}` : ""}`;
+      return `${whenOf(v.at)} · ${shortHash(v.hash)} · ${reason}${prose ? ` · ${textOf(prose).length.toLocaleString()} ${tr("ตัวอักษร", "characters")}` : ""}`;
     })
     .join("\n");
 }
 
-function find(versions: Version[], ref: string): Version {
+export function findVersion<T extends { hash: string }>(versions: T[], ref: string, see = "bun twin.ts identity log"): T {
   const wanted = ref.toLowerCase();
   const found = /^[0-9a-f]{4,40}$/.test(wanted) ? versions.filter((v) => v.hash.startsWith(wanted)) : [];
   if (found.length === 1) return found[0]!;
-  throw new Error(found.length ? tr(`${ref} ตรงกับหลายรุ่น: ${found.map((v) => v.hash.slice(0, 12)).join(", ")}`, `${ref} matches more than one version: ${found.map((v) => v.hash.slice(0, 12)).join(", ")}`) : tr(`ไม่มีรุ่น ${ref}: ดูรุ่นที่มีด้วย bun twin.ts identity log`, `there is no version ${ref}: see them with bun twin.ts identity log`));
+  const names = found.map((v) => v.hash.slice(0, 12)).join(", ");
+  throw new Error(found.length ? tr(`${ref} ตรงกับหลายรุ่น: ${names}`, `${ref} matches more than one version: ${names}`) : tr(`ไม่มีรุ่น ${ref}: ดูรุ่นที่มีด้วย ${see}`, `there is no version ${ref}: see them with ${see}`));
 }
 
 const shown = (value: unknown) => (value === undefined ? tr("(ไม่มี)", "(none)") : typeof value === "string" ? value : JSON.stringify(value));
@@ -211,16 +215,16 @@ function detail(c: Change): string[] {
 
 export async function diff(from: string, to?: string): Promise<string> {
   const { versions } = await history();
-  const a = find(versions, from);
-  const b = to ? find(versions, to) : null;
+  const a = findVersion(versions, from);
+  const b = to ? findVersion(versions, to) : null;
   const target = b?.files ?? live();
   const [before, after] = [partsOf(a.files), partsOf(target)];
   const changes = changesBetween(before.parts, after.parts);
-  const title = (v: Version) => `${short(v.hash)} (${when(v.at)})`;
+  const title = (v: Version) => `${shortHash(v.hash)} (${whenOf(v.at)})`;
   return [
     `${title(a)} → ${b ? title(b) : tr("ที่ใช้อยู่ตอนนี้", "the one in use now")}`,
-    ...before.unreadable.map((f) => tr(`⚠ ${f} ของ ${short(a.hash)} อ่านไม่ได้ จึงไม่ได้เทียบ`, `⚠ ${f} of ${short(a.hash)} cannot be read, so it was not compared`)),
-    ...after.unreadable.map((f) => tr(`⚠ ${f} ของ${b ? ` ${short(b.hash)}` : "ที่ใช้อยู่"} อ่านไม่ได้ จึงไม่ได้เทียบ`, `⚠ ${f} ${b ? `of ${short(b.hash)}` : "in use"} cannot be read, so it was not compared`)),
+    ...before.unreadable.map((f) => tr(`⚠ ${f} ของ ${shortHash(a.hash)} อ่านไม่ได้ จึงไม่ได้เทียบ`, `⚠ ${f} of ${shortHash(a.hash)} cannot be read, so it was not compared`)),
+    ...after.unreadable.map((f) => tr(`⚠ ${f} ของ${b ? ` ${shortHash(b.hash)}` : "ที่ใช้อยู่"} อ่านไม่ได้ จึงไม่ได้เทียบ`, `⚠ ${f} ${b ? `of ${shortHash(b.hash)}` : "in use"} cannot be read, so it was not compared`)),
     ...KINDS.flatMap((kind) => {
       const own = changes.filter((c) => partOf(c).kind === kind);
       return own.length ? ["", labelOf(kind), ...own.flatMap((c) => [`  ${c.sign} ${partOf(c).id}`, ...detail(c)])] : [];
@@ -275,10 +279,10 @@ function restorePart(version: Version, name: string, current: Files): { files: W
   if (found.length > 1) throw new Error(tr(`${name} มีหลายที่ เลือกหนึ่ง: ${found.map(keyOf).join(", ")}`, `${name} is in more than one place, pick one: ${found.map(keyOf).join(", ")}`));
   const part = found[0];
   if (!part) {
-    if (old.unreadable.length) throw new Error(tr(`ไม่เจอ ${name} ในรุ่น ${short(version.hash)} และ ${old.unreadable.join(", ")} ของรุ่นนั้นอ่านไม่ได้: เลือกรุ่นอื่น`, `${name} is not found in version ${short(version.hash)}, and ${old.unreadable.join(", ")} of that version cannot be read: pick another version`));
+    if (old.unreadable.length) throw new Error(tr(`ไม่เจอ ${name} ในรุ่น ${shortHash(version.hash)} และ ${old.unreadable.join(", ")} ของรุ่นนั้นอ่านไม่ได้: เลือกรุ่นอื่น`, `${name} is not found in version ${shortHash(version.hash)}, and ${old.unreadable.join(", ")} of that version cannot be read: pick another version`));
     const isNewer = matches(now.parts, name).length > 0;
     const known = old.parts.map((p) => (p.kind === "prose" ? `"${p.id}"` : p.id)).join(", ");
-    throw new Error(isNewer ? tr(`${name} เพิ่มเข้ามาหลังรุ่น ${short(version.hash)} จึงไม่มีอะไรให้ย้อน · ถ้าไม่ต้องการแล้วให้ลบผ่าน improve`, `${name} was added after version ${short(version.hash)}, so there is nothing to restore · to drop it, use improve`) : tr(`ไม่มี ${name} ในรุ่น ${short(version.hash)} · มี: ${known}`, `there is no ${name} in version ${short(version.hash)} · it has: ${known}`));
+    throw new Error(isNewer ? tr(`${name} เพิ่มเข้ามาหลังรุ่น ${shortHash(version.hash)} จึงไม่มีอะไรให้ย้อน · ถ้าไม่ต้องการแล้วให้ลบผ่าน improve`, `${name} was added after version ${shortHash(version.hash)}, so there is nothing to restore · to drop it, use improve`) : tr(`ไม่มี ${name} ในรุ่น ${shortHash(version.hash)} · มี: ${known}`, `there is no ${name} in version ${shortHash(version.hash)} · it has: ${known}`));
   }
   if (part.kind !== "prose" && now.unreadable.includes(LISTS[part.kind].file)) throw new Error(tr(`${LISTS[part.kind].file} ที่ใช้อยู่อ่านไม่ได้ จึงย้อนทีละข้อไม่ได้: แก้ไฟล์นั้นก่อน หรือย้อนทั้งฉบับด้วย --all`, `the ${LISTS[part.kind].file} in use cannot be read, so one item cannot be restored: fix that file first, or restore everything with --all`));
   if (part.kind === "prose" && !current[PROSE]) throw new Error(tr(`ไม่มี ${PROSE} ที่ใช้อยู่ให้ใส่หัวข้อกลับเข้าไป: ย้อนทั้งฉบับด้วย --all`, `there is no ${PROSE} in use to put the section back into: restore everything with --all`));
@@ -292,13 +296,13 @@ export type Restored = { state: "restored"; lines: string[] } | { state: "same" 
 
 export const restore = (ref: string, target: { part: string } | { all: true; isSure: boolean }): Promise<Restored> =>
   withSave(async (saveHere) => {
-    const version = find((await history()).versions, ref);
-    const from = `${when(version.at).slice(0, 10)} (${short(version.hash)})`;
+    const version = findVersion((await history()).versions, ref);
+    const from = `${whenOf(version.at).slice(0, 10)} (${shortHash(version.hash)})`;
     const now = live();
     const plan = (() => {
       if ("part" in target) return restorePart(version, target.part, now);
       const missing = FILES.filter((f) => !version.files[f]);
-      if (missing.length) throw new Error(tr(`รุ่น ${short(version.hash)} ไม่มี ${missing.join(", ")} จึงย้อนทั้งฉบับไม่ได้: ย้อนทีละข้อแทน`, `version ${short(version.hash)} has no ${missing.join(", ")}, so it cannot be restored whole: restore one item at a time instead`));
+      if (missing.length) throw new Error(tr(`รุ่น ${shortHash(version.hash)} ไม่มี ${missing.join(", ")} จึงย้อนทั้งฉบับไม่ได้: ย้อนทีละข้อแทน`, `version ${shortHash(version.hash)} has no ${missing.join(", ")}, so it cannot be restored whole: restore one item at a time instead`));
       if (isSame(version.files, now)) return null;
       const files = FILES.flatMap((file) => (version.files[file] ? [{ file, bytes: version.files[file] }] : []));
       return { files, what: tr("ทั้งฉบับ", "everything"), notes: [leftOut()] };
@@ -316,7 +320,7 @@ export const restore = (ref: string, target: { part: string } | { all: true; isS
     for (const { file, bytes } of plan.files) writeFile(inBackup(file), "100644", bytes);
     const reason = tr(`ย้อน ${plan.what} จาก ${from}`, `restored ${plan.what} from ${from}`);
     try {
-      const saved = short(await saveHere(reason));
+      const saved = shortHash(await saveHere(reason));
       return { state: "restored", lines: [tr(`${reason} แล้ว · เก็บเป็นรุ่น ${saved}`, `${reason} · kept as version ${saved}`), ...plan.notes] };
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
@@ -331,5 +335,5 @@ export const keepVersion = (reason: string): Promise<string | null> =>
     const now = live();
     if (!now[PROSE]) return null;
     const last = (await history()).versions.find((v) => v.name !== null);
-    return last && isSame(last.files, now) ? null : short(await saveHere(reason));
+    return last && isSame(last.files, now) ? null : shortHash(await saveHere(reason));
   }, HOOK_WAIT_MS);

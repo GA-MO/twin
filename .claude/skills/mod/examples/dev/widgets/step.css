@@ -1,0 +1,4 @@
+.w-step{
+.do b{font-size:16px;line-height:20px;font-weight:600}.tickbox{width:36px;height:36px;border-radius:12px;display:block;border:3px solid #c9ced9;background:#fff;transition:background .2s,border-color .2s,transform .2s;flex:none}.tickbox svg{display:block;width:30px;height:30px}.tick path{stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .35s .08s ease-out}.on{background:#22b573;border-color:#22b573;transform:scale(1.06)}.on path{stroke-dashoffset:0}.soft2{color:#5d626e}
+@media (hover:hover){.do:hover .tickbox:not(.on){border-color:#22b573}}
+}

@@ -31,6 +31,9 @@
 .picker-choices header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
 .picker .picker-choices h2{font-size:18px;line-height:26px;font-weight:600}
 .picker-choices .why{width:100%;margin-top:4px}
+.picker-choices h3{margin:0 0 10px;font-size:13.5px;line-height:20px;font-weight:400;color:var(--mut)}
+.picker-tiles+h3{margin-top:22px}
+.picker-tiles b{max-width:100%;padding:0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
 .picker-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .picker-tiles button{display:grid;justify-items:center;gap:12px;padding:16px 4px 13px;border-radius:18px;text-align:center;font-size:14px;line-height:20px;font-weight:500;color:var(--body);background:rgb(255 255 255 / .035);transition:background .15s,color .15s,box-shadow .15s,scale .12s}
 .picker-tiles span{position:relative;display:block}
@@ -96,7 +99,7 @@
 .skills span{color:var(--body);font-size:15px;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .skills em{font-style:normal;color:var(--mut)}
 .skills .unused :is(b,span,em){color:var(--mut)}
-.tile>.link{margin-top:10px;color:var(--mut)}
+.tile>.link{display:inline-block;margin-top:14px;color:var(--mut)}
 
 @media (max-width:1180px){
   .self{grid-template-columns:320px minmax(0,1fr)}
@@ -141,3 +144,12 @@
 .paper header h1{margin-top:0;color:var(--fore)}
 .paper .prose{margin-top:18px;font-size:15px;line-height:27px}
 .begin{margin-top:22px}
+.first-page{display:flex;align-items:center;justify-content:space-between;gap:14px 28px;margin-top:10px}
+.first-page p{color:var(--body);font-size:14.5px;line-height:22px;text-wrap:pretty}
+.first-page .btn{flex:none}
+.pages{display:grid;gap:12px;margin-top:12px}
+.pages li{display:grid;grid-template-columns:minmax(112px,200px) minmax(0,1fr);gap:4px 18px;align-items:baseline}
+.pages .link{justify-self:start;font-weight:500;font-size:15px;overflow-wrap:anywhere}
+.pages p{color:var(--body);font-size:14.5px;line-height:22px;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.pages .late{color:var(--late)}
+@media (max-width:720px){.pages li{grid-template-columns:minmax(0,1fr)}.first-page{flex-direction:column;align-items:flex-start}}

@@ -163,13 +163,62 @@ Removes regenerable files: git-ignored build folders such as `node_modules` in r
 bun twin.ts web [--open | --stop | --port <n>]
 ```
 
-Serves the web page (Live, Projects, Notes, Growth, Profile) from this computer. With no flag it prints the address and runs until you press Ctrl+C.
+Serves the web page (Live, Projects, Notes, Growth, Profile, and your own pages) from this computer. With no flag it prints the address and runs until you press Ctrl+C.
 
 | Flag | Effect |
 |---|---|
 | `--open` | Starts the server in the background if it is not running, and opens the page in your browser. The server closes 30 minutes after the last page closes. |
 | `--stop` | Closes the server, however it was started. |
 | `--port <n>` | Uses this port. |
+
+### `page`
+
+```bash
+bun twin.ts page [data <name> | look <name> [<place>…] | try | resume <name>]
+bun twin.ts page draft <name> [<example>]
+bun twin.ts page pick <name> <letter>
+bun twin.ts page keep <name> [<letter>] [<file>…]
+bun twin.ts page drop <name>
+```
+
+Your own pages in `profile/pages/`. With nothing after it, the command lists them with what each one uses and may do, which widgets you took off, and which pages are paused.
+
+| Argument | Effect |
+|---|---|
+| `data <name>` | Prints what a name in `uses` holds now, such as `todo` or `jobs`. |
+| `look <name>` | Takes pictures of the page at 375, 768, and 1280 pixels, with the data now and with none, in `state/pages/`. Needs Chrome. With places after the name, such as `a` or `b`, it takes those parts of the page. A draft that still holds drawings is taken at 1280 pixels only. |
+| `try` | Opens every page and says which paused and why. `update` does this for you. |
+| `resume <name>` | Lets a paused page go on. A page whose file changed goes on by itself. |
+| `draft <name>` | Copies the page to `draft-<name>` to try a change on. If there is no such page, it starts one from an empty starter, or from the example `home` or `dev`. A draft hears no events and does not fetch on a schedule. |
+| `pick <name> <letter>` | Settles on one option of the draft and takes the others out. The page itself does not change yet. |
+| `keep <name>` | Uses the draft in place of the page, and keeps the version before it. If the draft has options, give the letter of the one you picked. It stops if something the page had would change or go, unless you name it. It also stops if the page changed after the draft was made. |
+| `drop <name>` | Deletes the draft. |
+
+### `mod`
+
+```bash
+bun twin.ts mod log [<name>]
+bun twin.ts mod save <name> "<reason>"
+bun twin.ts mod restore <name> <version> [--memory]
+```
+
+Earlier versions of your own pages and characters, kept in the backup.
+
+| Argument | Effect |
+|---|---|
+| `log [<name>]` | Lists the versions of one page or character, newest first, with the date and the reason. With no name, lists every one there has been, including deleted ones. |
+| `save <name> "<reason>"` | Keeps it as it is now, before a change. The agent does this for you. |
+| `restore <name> <version>` | Brings that version back, and keeps the present one first. What the page remembers stays as it is, unless you add `--memory`. |
+
+When a page and a character share a name, write `pages/<name>` or `looks/<name>`.
+
+### `look`
+
+```bash
+bun twin.ts look [draw <name> | check <name>]
+```
+
+Your own characters in `profile/looks/`. `draw` makes the pictures from `draw.json`, and `check` takes a picture of every mood, so you can see where the eyes land. Both need Chrome.
 
 ## Work in other projects
 

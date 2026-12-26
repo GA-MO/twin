@@ -1,0 +1,448 @@
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { oneLine } from "../../lib/web/plain.ts";
+import { heardFrom, type FrameError, type FrameEvent, type Picked, type ToFrame } from "../../lib/web/frame-talk.ts";
+import type { Outcome } from "../../lib/actions.ts";
+import { type ModMessage, type ModTab, type OpenTo, PAGES } from "../../lib/web/types.ts";
+import { followNews, isRestarting, LOST, reloadIfNew, useNews, waitToReload } from "../feed.ts";
+import { dayName, plural } from "../format.ts";
+import { claudeLink, useMe } from "../me.ts";
+import { useGo, useGoMy } from "../route.ts";
+import { Bone, Problem } from "../ui/States.tsx";
+import { breakAct, calmPresses, doAct, forgetPress, isPressedIn, resumeAct, undoAct } from "./doing.ts";
+import { onOutbox, outboxOf } from "./outbox.ts";
+import { useAsks } from "./useAsks.tsx";
+import { changeText, fixText } from "./words.ts";
+
+const SLOW_MS = 10_000;
+const UNHEARD_MS = 1_500;
+const UNPRESSED_MS = 250;
+const WHY_MAX = 500;
+const KEPT_HERE = "What you changed is kept here and saved when it is back, so leave this page open.";
+const DID: Partial<Record<string, string>> = { "note.add": "The note is added.", "note.status": "The note is changed.", "note.step": "The step is changed." };
+
+type Broken = { why: string; since: number | null };
+
+function Fix({ tab, why, look = "btn main", children }: { tab: ModTab; why: string; look?: string; children: string }) {
+  const { folder, version } = useMe();
+  const text = fixText(tab, oneLine(why, WHY_MAX), version);
+  return (
+    <a className={look} href={claudeLink(folder, text)}>
+      {children}
+    </a>
+  );
+}
+
+function Stopped({ tab, broken, retry }: { tab: ModTab; broken: Broken; retry(): void }) {
+  const { canAct } = useMe();
+  useNews();
+  return (
+    <div className="state" role="alert">
+      <h2>{tab.title} is paused.</h2>
+      <p>{broken.since === null ? "" : `Something in it failed ${sinceWords(broken.since)}. `}Everything else works as before.</p>
+      <pre className="err">{broken.why}</pre>
+      <div className="row">
+        <Fix tab={tab} why={broken.why}>
+          Fix in Claude
+        </Fix>
+        {canAct && (
+          <button className="btn" onClick={retry}>
+            Try again
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function sinceWords(at: number): string {
+  const day = dayName(at, Date.now());
+  const time = new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return day === "Today" ? `today at ${time}` : day === "Yesterday" ? `yesterday at ${time}` : `on ${day}`;
+}
+
+function useModFeed(name: string, events: string[] | null, hear: (message: ModMessage) => void): { problem: string | null; retry(): void } {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const since = useRef<number | null>(null);
+  const heard = useRef(new Set<string>());
+  const onMessage = useEffectEvent((message: ModMessage) => {
+    if ("ok" in message) setProblem(message.ok ? null : message.why);
+    else if (message.kind === "from") since.current ??= message.at;
+    else if (message.kind === "event") {
+      if (heard.current.has(message.event.id)) return;
+      heard.current.add(message.event.id);
+    }
+    hear(message);
+  });
+  const wanted = events?.toSorted().join("\n") ?? null;
+
+  useEffect(() => {
+    if (wanted === null) return;
+    let source: EventSource | null = null;
+    const open = () => {
+      const query = new URLSearchParams(wanted.split("\n").flatMap((e) => (e ? [["when", e]] : [])));
+      if (since.current !== null) query.set("since", String(since.current));
+      if (document.hidden) query.set("hidden", "1");
+      source = new EventSource(`/api/mod/feed/${encodeURIComponent(name)}?${query}`);
+      source.onmessage = (e: MessageEvent<string>) => onMessage(JSON.parse(e.data) as ModMessage);
+      source.onerror = () => {
+        if (!isRestarting()) setProblem(LOST);
+      };
+      followNews(source);
+    };
+    const follow = () => {
+      source?.close();
+      source = null;
+      if (!document.hidden || wanted) open();
+    };
+    follow();
+    document.addEventListener("visibilitychange", follow);
+    return () => {
+      document.removeEventListener("visibilitychange", follow);
+      source?.close();
+    };
+  }, [name, wanted, attempt]);
+
+  return { problem, retry: () => setAttempt((n) => n + 1) };
+}
+
+export type Pointing = { isOn: boolean; end(): void };
+export type Arranging = { isOn: boolean | null; set(isOn: boolean | null): void };
+
+const isUnclaimed = () => document.activeElement === null || document.activeElement === document.body || document.activeElement.closest(".nav") !== null;
+
+function Frame({ tab, path, pointing, arranging, onBroken, onAgain, onWriting }: { tab: ModTab; path: string; pointing: Pointing; arranging: Arranging; onBroken(why: string, isLost: boolean): void; onAgain(): void; onWriting(isOn: boolean): void }) {
+  const { mods, folder } = useMe();
+  const go = useGo();
+  const goMy = useGoMy();
+  const { ask, say: sayBar, bars, dialog } = useAsks();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [src] = useState(() => `${mods.at}${encodeURIComponent(tab.name)}/`);
+  const [first] = useState(path);
+  const [events, setEvents] = useState<string[] | null>(null);
+  const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [isLoaded, setLoaded] = useState(false);
+  const [isSlow, setSlow] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const framePath = useRef(path);
+  const early = useRef<FrameEvent[]>([]);
+
+  const say = (message: ToFrame) => frame.current?.contentWindow?.postMessage(message, "*");
+  const endPointing = () => {
+    forgetPress();
+    pointing.end();
+  };
+  const change = (picked: Picked | null) => {
+    endPointing();
+    location.href = claudeLink(folder, changeText(tab, picked));
+    sayBar({ text: `Claude has your words${picked ? ", with what you pointed at" : ""}. Write what you want there, and press send.` });
+  };
+  const outbox = outboxOf(tab.name);
+  const isUnsaved = useSyncExternalStore(onOutbox, outbox.isLost);
+  const wrong = ({ why, where, isFatal, isLost = false }: FrameError) => {
+    const words = where ? `${why.slice(0, WHY_MAX - where.length - 3)} (${where})` : why;
+    if (isFatal) onBroken(words, isLost);
+    else setNotice(words);
+  };
+
+  const { problem, retry } = useModFeed(tab.name, events, (message) => {
+    if ("ok" in message) {
+      if (message.ok) setData(message.data);
+    } else if (message.kind === "notice") setNotice(message.why);
+    else if (message.kind === "store") say({ twin: "store", set: message.set, gone: message.gone, isAll: message.isAll });
+    else if (message.kind === "event") {
+      if (isLoaded) say({ twin: "event", event: message.event });
+      else early.current.push(message.event);
+    }
+  });
+
+  const openPlace = (to: OpenTo): Outcome => {
+    calmPresses();
+    if ("job" in to) go("live", { job: to.job, details: "" });
+    else if ("note" in to) go("notes", { note: to.note });
+    else if ("project" in to) go("projects", { project: to.project });
+    else {
+      const own = PAGES.find((p) => p === to.page);
+      if (mods.tabs.some((t) => t.name === to.page)) goMy(to.page, to.path);
+      else if (own) go(own);
+      else return { state: "failed", why: `There is no page named ${to.page}.` };
+    }
+    return { state: "done" };
+  };
+
+  const undone = async (id: string) => {
+    const outcome = await undoAct(id);
+    if (outcome.state === "failed") sayBar({ text: outcome.why });
+  };
+
+  const act = async (action: string, input: unknown): Promise<Outcome> => {
+    const isPressed = !pointing.isOn && frame.current !== null && isPressedIn(frame.current);
+    const result = await doAct({ page: tab.name, action, input, isPressed, isConfirmed: false });
+    if (result.kind === "ask") return ask(result.ask);
+    if (result.kind === "open") return openPlace(result.to);
+    if (result.kind === "toast") {
+      sayBar({ text: result.text });
+      return { state: "done" };
+    }
+    const { outcome, undo } = result;
+    if (result.isRefused && outcome.state === "failed") setNotice(outcome.why);
+    if (undo) sayBar({ text: DID[undo.action] ?? "Done.", label: "Undo", press: () => void undone(undo.id) });
+    return outcome;
+  };
+
+  const onMessage = useEffectEvent((e: MessageEvent<unknown>) => {
+    if (e.source !== frame.current?.contentWindow) return;
+    const message = heardFrom(e.data);
+    if (message?.twin === "ready") setEvents((now) => now ?? []);
+    else if (message?.twin === "loaded") {
+      setLoaded(true);
+      for (const event of early.current.splice(0)) say({ twin: "event", event });
+    } else if (message?.twin === "when") setEvents(message.events);
+    else if (message?.twin === "do") {
+      const { id, action, input } = message;
+      void act(action, input).then((outcome) => say({ twin: "answer", id, outcome }));
+    } else if (message?.twin === "keep") {
+      const { id, key, value } = message;
+      outbox.put(key, value, (outcome) => say({ twin: "answer", id, outcome }));
+    } else if (message?.twin === "picked") {
+      if (pointing.isOn) change(message);
+    } else if (message?.twin === "unpointed") endPointing();
+    else if (message?.twin === "writing") onWriting(message.isOn);
+    else if (message?.twin === "arranging") arranging.set(message.isOn);
+    else if (message?.twin === "add") {
+      if (!pointing.isOn && frame.current && isPressedIn(frame.current)) {
+        calmPresses();
+        go("add", { to: tab.name });
+      }
+    } else if (message?.twin === "error") wrong(message);
+    else if (message?.twin === "path") {
+      framePath.current = message.path;
+      goMy(tab.name, message.path);
+    }
+  });
+
+  useEffect(() => {
+    addEventListener("message", onMessage);
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      removeEventListener("message", onMessage);
+      clearTimeout(t);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    const take = () => {
+      if (!isUnclaimed()) return clearInterval(t);
+      if (navigator.userActivation.isActive) return;
+      clearInterval(t);
+      frame.current?.focus({ preventScroll: true });
+    };
+    const t = setInterval(take, UNPRESSED_MS);
+    return () => clearInterval(t);
+  }, [isLoaded]);
+
+  useEffect(() => {
+    if (events !== null) return;
+    let wasAway = false;
+    const look = async () => {
+      const isThere = await reloadIfNew();
+      if (isThere && wasAway) onAgain();
+      wasAway = !isThere;
+    };
+    const t = setInterval(() => void look(), UNHEARD_MS);
+    return () => clearInterval(t);
+  }, [events === null]);
+
+  useEffect(() => {
+    if (data && events) say({ twin: "data", data });
+  }, [data, events === null]);
+
+  useEffect(() => {
+    if (path === framePath.current) return;
+    framePath.current = path;
+    say({ twin: "path", path });
+  }, [path]);
+
+  useEffect(() => {
+    if (!isLoaded) return;
+    say({ twin: "point", isOn: pointing.isOn });
+    if (!pointing.isOn) return;
+    const stop = (e: KeyboardEvent) => e.key === "Escape" && pointing.end();
+    addEventListener("keydown", stop);
+    return () => removeEventListener("keydown", stop);
+  }, [pointing.isOn, isLoaded]);
+
+  useEffect(() => {
+    if (arranging.isOn === null) return;
+    if (arranging.isOn) {
+      frame.current?.focus();
+      forgetPress();
+    }
+    say({ twin: "arrange", isOn: arranging.isOn, acts: tab.acts });
+  }, [arranging.isOn]);
+
+  useEffect(
+    () => () => {
+      pointing.end();
+      arranging.set(null);
+      onWriting(false);
+      outbox.flush();
+    },
+    [],
+  );
+
+  const isShown = isLoaded && (data !== null || problem !== null);
+  return (
+    <>
+      <iframe ref={frame} title={tab.title} src={src} name={first} sandbox="allow-scripts" />
+      <div className={isShown ? "cover gone" : "cover"} aria-hidden={isShown}>
+        {isSlow && !isShown ? (
+          <div className="state" role="alert">
+            <h2>{events === null ? `${tab.title} did not come.` : `${tab.title} is still loading.`}</h2>
+            <p>{events === null ? "The page lost its connection to twin. It comes back by itself when twin answers again." : `It did not finish in ${plural(SLOW_MS / 1000, "second")}. Something in it may never end.`}</p>
+            <div className="row">
+              <button className="btn main" onClick={onAgain}>
+                Try again
+              </button>
+              {events !== null && (
+                <Fix tab={tab} why="it never finished loading" look="btn">
+                  Fix in Claude
+                </Fix>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <Bone w={220} h={26} />
+            <div className="cards">
+              {[0, 1, 2].map((i) => (
+                <Bone key={i} w="100%" h={150} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+      <div className="notices">
+        {pointing.isOn && <PointBar pickAll={() => change(null)} end={pointing.end} />}
+        {bars}
+      </div>
+      {dialog}
+      {problem || (isUnsaved && !isRestarting()) ? <Problem why={isUnsaved ? `${LOST} ${KEPT_HERE}` : (problem ?? LOST)} retry={retry} /> : notice && <Notice tab={tab} why={notice} close={() => setNotice(null)} />}
+    </>
+  );
+}
+
+function PointBar({ pickAll, end }: { pickAll(): void; end(): void }) {
+  const isTouch = matchMedia("(hover:none)").matches;
+  return (
+    <div className="bar-line point" role="status">
+      <span>{isTouch ? "Tap what to change, then tap it again." : "Press what you want to change."}</span>
+      <button className="link" onClick={pickAll}>
+        The whole page
+      </button>
+      <button className="link quiet" onClick={end}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+function Notice({ tab, why, close }: { tab: ModTab; why: string; close(): void }) {
+  return (
+    <div className="problem" role="alert">
+      <span>{why}</span>
+      <Fix tab={tab} why={why} look="link">
+        Fix
+      </Fix>
+      <button className="link" onClick={close}>
+        Hide
+      </button>
+    </div>
+  );
+}
+
+function Missing() {
+  useNews();
+  return (
+    <main className="my">
+      <div className="state">
+        <h2>This page is not here any more.</h2>
+        <p>It was deleted, or given another name. Say so in the chat, and your twin can bring it back.</p>
+      </div>
+    </main>
+  );
+}
+
+const AGAIN_MS = 800;
+let isInUse = false;
+waitToReload(() => isInUse);
+
+export function MyPage({ name, tab: newest, path, pointing, arranging }: { name: string; tab: ModTab | null; path: string; pointing: Pointing; arranging: Arranging }) {
+  const [broken, setBroken] = useState<{ stamp: string; why: string } | null>(null);
+  const [round, setRound] = useState(0);
+  const again = useRef<{ stamp: string; timer: ReturnType<typeof setTimeout> | null }>({ stamp: "", timer: null });
+  const { canAct, name: twinName, mods: { at: atNow } } = useMe();
+  const { bars, dialog } = useAsks();
+  const [isWriting, setWriting] = useState(false);
+  const [held, setHeld] = useState({ tab: newest, at: atNow });
+  useEffect(() => () => clearTimeout(again.current.timer ?? undefined), []);
+  const isArranging = arranging.isOn === true;
+  useEffect(() => {
+    isInUse = isWriting || isArranging;
+    return () => void (isInUse = false);
+  }, [isWriting, isArranging]);
+  if (!newest) return <Missing />;
+  const isHeld = (isWriting || isArranging) && held.tab?.name === newest.name;
+  if (!isHeld && (held.tab !== newest || held.at !== atNow)) setHeld({ tab: newest, at: atNow });
+  const { tab, at } = isHeld && held.tab ? { tab: held.tab, at: held.at } : { tab: newest, at: atNow };
+  const stopped = (why: string, isLost: boolean) => {
+    if (again.current.timer) return;
+    if (tab.stamp !== newest.stamp) {
+      arranging.set(null);
+      return setWriting(false);
+    }
+    if (isLost && again.current.stamp !== tab.stamp) {
+      const next = () => {
+        again.current.timer = null;
+        setRound((n) => n + 1);
+      };
+      again.current = { stamp: tab.stamp, timer: setTimeout(next, AGAIN_MS) };
+      return;
+    }
+    setBroken({ stamp: tab.stamp, why });
+    if (canAct) void breakAct(tab.name, tab.stamp, why);
+  };
+  const retry = async () => {
+    await resumeAct(tab.name);
+    setBroken(null);
+    setRound((n) => n + 1);
+  };
+  const here = broken?.stamp === tab.stamp ? broken : null;
+  const stop: Broken | null = tab.paused ? { why: tab.paused.why, since: tab.paused.since } : here && { why: here.why, since: null };
+  return (
+    <main className="my">
+      {stop ? (
+        <Stopped tab={tab} broken={stop} retry={() => void retry()} />
+      ) : (
+        <Frame key={`${tab.stamp} ${round} ${at}`} tab={tab} path={path} pointing={pointing} arranging={arranging} onBroken={stopped} onAgain={() => setRound((n) => n + 1)} onWriting={setWriting} />
+      )}
+      <div className={isArranging ? "notices over-dock" : "notices"}>
+        {tab.stamp !== newest.stamp && (
+          <div className="bar-line" role="status">
+            <span>
+              {twinName} changed this page. {isArranging ? "What you arrange is kept, and the new page comes when you are done." : "What you are writing is still here."}
+            </span>
+            {!isArranging && (
+              <button className="link" onClick={() => setWriting(false)}>
+                Discard it, show the new page
+              </button>
+            )}
+          </div>
+        )}
+        {bars}
+      </div>
+      {dialog}
+    </main>
+  );
+}

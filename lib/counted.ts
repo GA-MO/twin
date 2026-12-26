@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { ROOT } from "./profile.ts";
 export const SETTLE_HOURS = 12;
 const HOUR = 3_600_000;
 const EVAL_SLUG = "eval-";
-const TEMP_ROOTS = [tmpdir(), "/tmp", "/var/folders"].flatMap((root) => [root, join("/private", root)]);
+const TEMP_ROOTS = [tmpdir(), "/tmp", "/var/folders"].flatMap((root) => (existsSync(root) ? [root, realpathSync.native(root)] : [root]));
 
 const RunJson = z.looseObject({ kind: z.string().optional(), session: z.string().optional(), isolated: z.boolean().optional(), project: z.string().optional(), slug: z.string().optional(), repo: z.string().optional(), startedAt: z.string().optional() });
 export type RunFile = z.infer<typeof RunJson>;

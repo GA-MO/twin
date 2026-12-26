@@ -61,6 +61,12 @@ Press **Web** above the prompt, or type `/twin-web`. One page shows every chat, 
 
 **Projects** shows what waits in each project, and **Profile** shows what your agent may do and who it thinks you are, and lets you pick its character from nineteen. The page runs on your computer only. [Every page, with pictures →](https://ga-mo.github.io/twin/docs/web-page)
 
+### Add what you want to see
+
+Press **+** in the bar and type it: the dollar rate, days until your trip, commits you forgot to push. Your agent draws three widgets, you pick one, and it lands on a page of your own. You can drag widgets, take them off, and ask for a character or a button the same way. [An update does not break them](https://ga-mo.github.io/twin/docs/own-pages).
+
+<a href="https://ga-mo.github.io/twin/docs/own-pages"><img alt="A page of the owner's own with nine widgets, among them a rocket for the job that is ready to push, the gold price, the air in Bangkok, and small gigs. The agent stands on the rocket, because a job needs an answer." src="site/public/web/own-page.webp"></a>
+
 ## Every session starts with a brief
 
 Small collectors (calendar, projects, notes, runs, dependency advisories, disk, a daily news radar, a daily look at its own repeated mistakes) read your day in the background. When a session opens, one hook ranks what they found into a short list, so the first answer comes from your day instead of an empty context. Turn each collector on or off.

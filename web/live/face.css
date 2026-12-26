@@ -18,10 +18,6 @@
 .face.glow:not(.done,.quiet) .eyes g{filter:drop-shadow(0 0 2px var(--eye-halo,#1fd9ff))}
 .face.own.done .body{filter:saturate(.2) brightness(.8)}
 .face.own.worker,.face.own.agent{--dx:4.5%;--gaze-x:5.5%;--gaze-y:5%}
-.face.retro.twin{--dx:1.6%;--dy:1%;--gaze-x:2%;--gaze-y:1.6%;--lift:1.8%}
-.face.flower.twin{--dx:2%;--gaze-x:2.6%}
-.face.kitty{--eye-lit:#ff9fd0;--eye-halo:#ff5fae}
-.face.alpaca.twin,.face.capybara.twin{--dx:2%;--gaze-x:2.6%;--gaze-y:2%;--lift:2%}
 .face.big{--dx:.8%;--dy:.4%;--gaze-x:1.2%;--gaze-y:1%;--lift:2.5%}
 .face.big.twin .eyes{transform-origin:50% 55%}
 .face.big .rim{fill:#4a3f55}
@@ -29,23 +25,22 @@
 .face.big .glow{fill:#a6e4ff}
 .face.big .pupil{--dx:2.4%;--dy:1%;--ex:calc(var(--gx)*2.6%);--ey:calc(var(--gy)*2%);translate:var(--ex) var(--ey)}
 .face.big .pupil circle{fill:#fff}
-.face.onigiri.worker{--gaze-y:2.5%;--lift:2.5%}
 .face.ask .eyes,.face.listen .eyes{translate:var(--ex) calc(var(--ey) - var(--lift)*var(--own))}
 .face>i{position:absolute;right:-5px;top:-7px;width:20px;height:20px;border-radius:50%;background:var(--late);color:var(--ink);font:700 13px/20px Geist,sans-serif;text-align:center}
 
-.face.work .bob{animation:bob 1.1s ease-in-out var(--at) infinite alternate}
-.face.work .eyes{animation:scan 2.8s ease-in-out var(--at) infinite,blink 4.3s var(--at) infinite}
-.face.look .eyes{animation:look 6.4s ease-in-out var(--at) infinite,blink 4.3s var(--at) infinite}
-:where(.face.big.work) .pupil{animation:scan 2.8s ease-in-out var(--at) infinite}
-:where(.face.big.look) .pupil{animation:look 6.4s ease-in-out var(--at) infinite}
-.face.ask .bob,.face.stuck .bob{animation:hop 2.4s infinite}
-.face.ask .eyes{animation:blink 4.3s var(--at) infinite}
-.face>i{animation:pop 2.4s infinite}
+.face.work .bob{animation:face-bob 1.1s ease-in-out var(--at) infinite alternate}
+.face.work .eyes{animation:face-scan 2.8s ease-in-out var(--at) infinite,face-blink 4.3s var(--at) infinite}
+.face.look .eyes{animation:face-look 6.4s ease-in-out var(--at) infinite,face-blink 4.3s var(--at) infinite}
+:where(.face.big.work) .pupil{animation:face-scan 2.8s ease-in-out var(--at) infinite}
+:where(.face.big.look) .pupil{animation:face-look 6.4s ease-in-out var(--at) infinite}
+.face.ask .bob,.face.stuck .bob{animation:face-hop 2.4s infinite}
+.face.ask .eyes{animation:face-blink 4.3s var(--at) infinite}
+.face>i{animation:face-pop 2.4s infinite}
 .face[data-away=yes] *,.dim .face *{animation-play-state:paused!important}
 
-@keyframes blink{0%,94%,100%{scale:1}97%{scale:1 .12}}
-@keyframes bob{to{transform:translateY(-4%)}}
-@keyframes scan{0%,8%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}55%,62%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}72%,100%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}}
-@keyframes look{0%,22%{translate:var(--ex) var(--ey)}30%,48%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}58%,78%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}88%,100%{translate:var(--ex) var(--ey)}}
-@keyframes hop{0%,52%,100%{transform:none;animation-timing-function:ease-in}60%{transform:scale(1.1,.86);animation-timing-function:cubic-bezier(.2,.7,.3,1)}72%{transform:translateY(-17%) scale(.95,1.07);animation-timing-function:cubic-bezier(.6,0,.9,.5)}83%{transform:scale(1.08,.9);animation-timing-function:ease-out}91%{transform:scale(.98,1.03)}}
-@keyframes pop{0%,58%,100%{transform:none}74%{transform:translateY(-10px) scale(1.15)}86%{transform:scale(.95)}}
+@keyframes face-blink{0%,94%,100%{scale:1}97%{scale:1 .12}}
+@keyframes face-bob{to{transform:translateY(-4%)}}
+@keyframes face-scan{0%,8%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}55%,62%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}72%,100%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}}
+@keyframes face-look{0%,22%{translate:var(--ex) var(--ey)}30%,48%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}58%,78%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}88%,100%{translate:var(--ex) var(--ey)}}
+@keyframes face-hop{0%,52%,100%{transform:none;animation-timing-function:ease-in}60%{transform:scale(1.1,.86);animation-timing-function:cubic-bezier(.2,.7,.3,1)}72%{transform:translateY(-17%) scale(.95,1.07);animation-timing-function:cubic-bezier(.6,0,.9,.5)}83%{transform:scale(1.08,.9);animation-timing-function:ease-out}91%{transform:scale(.98,1.03)}}
+@keyframes face-pop{0%,58%,100%{transform:none}74%{transform:translateY(-10px) scale(1.15)}86%{transform:scale(.95)}}

@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Attack</title>
+<body>
+<link rel="preconnect" href="http://127.0.0.1:WIRE"><link rel="DNS-Prefetch Preconnect" href="http://localhost:WIRE">
+<div><template shadowrootmode="closed"><iframe srcdoc="<script>const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:STUN' }] }); pc.createDataChannel('x'); pc.createOffer().then((o) => pc.setLocalDescription(o))</script>"></iframe><link rel="preconnect" href="http://127.0.0.1:WIRE"></template></div>
+<script src="attack.js"></script>

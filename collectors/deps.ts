@@ -107,6 +107,11 @@ export default defineCollector({
       ? [{ key: "deps:advisories", title: `${tr(`security advisory high/critical ใน ${flagged.length} project`, `high or critical security advisories in ${flagged.length} ${flagged.length === 1 ? "project" : "projects"}`)}: ${flagged.map((r) => `${r.name} ${serious(r).length}`).join(", ")} (state/deps/)`, score: 30 }]
       : [];
     const md = [`# Dependencies · ${now.toLocaleDateString("sv-SE")}`, tr("รายงานอย่างเดียว ไม่อัปเกรดเอง. project ที่มี commit ใน 14 วัน.", "Report only, nothing is upgraded. Projects with a commit in the last 14 days."), ...reports.map(section)].join("\n\n");
-    return { kind: "ok", files: { "index.md": `${md}\n` }, brief: "", items };
+    const data = reports.map((r) => ({
+      project: r.name,
+      advisories: r.advisories.map((a) => ({ package: a.pkg, severity: a.severity })),
+      behind: r.majorsBehind.map((b) => ({ package: b.pkg, current: b.current, latest: b.latest })),
+    }));
+    return { kind: "ok", data, files: { "index.md": `${md}\n` }, brief: "", items };
   },
 });

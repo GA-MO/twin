@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { classifyFetch, parseTiers } from "../lib/doctor.ts";
 import { VERSION } from "../lib/version.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { isWindows, stub, systemPath } from "./system.ts";
 
 process.env.TWIN_LANG = "th";
 
@@ -13,12 +14,11 @@ let calls = "";
 const noCommit = () => join(s.work, "no-commit");
 const slow = () => join(s.work, "slow");
 const crash = () => join(s.work, "crash");
-const withClaude = () => ({ PATH: `${s.bin}:/usr/bin:/bin` });
-const noClaude = { PATH: "/usr/bin:/bin" };
+const withClaude = () => ({ PATH: systemPath(s.bin) });
+const noClaude = { PATH: systemPath() };
 const probes = () => readdirSync(tmpdir()).filter((d) => d.startsWith("twin-doctor-"));
 
-const STUB = (log: string, flag: string, slowFlag: string, crashFlag: string) => `#!/bin/sh
-if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
+const STUB = (log: string, flag: string, slowFlag: string, crashFlag: string) => `if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 if [ "$1" = agents ]; then echo "[]"; exit 0; fi
 prompt=$(cat)
 echo "$*" >> ${JSON.stringify(log)}
@@ -54,7 +54,7 @@ esac
 beforeAll(() => {
   s = sandbox("twin-doctor-test-");
   calls = join(s.work, "claude-calls.log");
-  writeFileSync(join(s.bin, "claude"), STUB(calls, noCommit(), slow(), crash()), { mode: 0o755 });
+  stub(s.bin, "claude", STUB(calls, noCommit(), slow(), crash()));
   expect(s.twin(["setup", "nok", "--no-schedule", "--no-doctor"]).code).toBe(0);
 }, 120_000);
 
@@ -133,10 +133,10 @@ test("a worker that ends in an error shows a plain sentence, never the raw JSON 
   expect(line).not.toMatch(/[{}]|subtype|is_error/);
 }, 120_000);
 
-const twinEnv = () => ({ ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: `${s.bin}:/usr/bin:/bin`, CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th" });
+const twinEnv = () => ({ ...process.env, HOME: s.home, USERPROFILE: s.home, PATH: systemPath(s.bin), CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "th" });
 const runDirs = () => (existsSync(join(s.repo, "runs")) ? readdirSync(join(s.repo, "runs")) : []);
 
-test("Ctrl-C during tier 2 still removes the probe run, the temp repo and the worker", async () => {
+test.skipIf(isWindows)("Ctrl-C during tier 2 still removes the probe run, the temp repo and the worker", async () => {
   writeFileSync(slow(), "");
   const before = probes();
   const child = Bun.spawn([process.execPath, join(s.repo, "twin.ts"), "doctor", "2"], { cwd: s.repo, env: twinEnv(), stdout: "pipe", stderr: "pipe" });
@@ -163,16 +163,14 @@ test("a probe left by a doctor that was killed outright does not stop worktree s
 }, 120_000);
 
 test("a stale probe whose pid now belongs to another process is removed without touching that process", () => {
-  const bystander = Bun.spawn(["sleep", "60"]);
+  const bystander = Bun.spawn([process.execPath, "-e", "await Bun.sleep(100_000)"]);
   const id = "0101-0001-repo-doctor-probe-cafebabe";
   s.write(`runs/${id}/run.json`, JSON.stringify({ id, project: "repo", repo: "/nonexistent/repo", slug: "doctor-probe-cafebabe", worktree: "/nonexistent/wt", branch: "nok/doctor-probe-cafebabe", base: "origin/HEAD", session: "00000000-0000-0000-0000-000000000001", port: 4101, startedAt: "2026-01-01T00:00:00.000Z", isolated: true, probe: true }));
   s.write(`runs/${id}/turn-1/pid`, String(bystander.pid));
   try {
     expect(s.twin(["doctor", "2"], "", withClaude()).code).toBe(0);
     expect(runDirs()).toEqual([]);
-    const state = Bun.spawnSync(["ps", "-o", "stat=", "-p", String(bystander.pid)]).stdout.toString().trim();
-    expect(state).not.toBe("");
-    expect(state.startsWith("Z")).toBe(false);
+    expect([bystander.exitCode, bystander.signalCode]).toEqual([null, null]);
   } finally {
     bystander.kill();
   }

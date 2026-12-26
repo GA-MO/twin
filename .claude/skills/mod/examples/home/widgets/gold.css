@@ -1,0 +1,7 @@
+.w-gold{
+.front:not(.sorry){background:linear-gradient(160deg,#25211a,#0f0d0a)}
+.tall{height:100%;width:156px}.price{font-size:36px;color:#ffd978}.price.long{font-size:27px}
+.own{display:block;margin-top:7px;padding:0;min-height:36px}.own b{display:block;font-weight:600}.up{color:#5fdc8a}.down{color:#ff9a86}
+.line{position:absolute;right:16px;top:24px;width:190px;height:136px}
+@media (hover:hover){.own:hover b{text-decoration:underline;text-underline-offset:3px}}
+}

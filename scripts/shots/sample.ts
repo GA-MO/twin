@@ -194,7 +194,7 @@ export function sampleAt(now: number): Sample {
   };
 
   return {
-    me: { name: "nok", folder: "/my-twin", canAct: true, build: "sample", look: "glass" },
+    me: { name: "nok", version: "", folder: "/my-twin", canAct: true, build: "sample", look: "glass", looks: [], mods: { at: "", tabs: [], asks: [], buttons: [] } },
     engine: { version: "0.4.0", changes: [], next: null, check: { at: ago(12 * MINUTE), failed: false } },
     pages: { live, projects, notes, growth, profile },
     jobs,

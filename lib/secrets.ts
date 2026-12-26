@@ -64,7 +64,7 @@ export async function workerEnv(names: string[], get: (name: string) => Promise<
   const env: Record<string, string> = {};
   for (const name of names) {
     const value = await get(name);
-    if (!value) throw new Error(tr(`ไม่มี secret ${name}: ตั้งด้วย bun twin.ts secret ${name}`, `there is no secret ${name}: set it with bun twin.ts secret ${name}`));
+    if (!value) throw new Error(`there is no secret ${name}: set it with bun twin.ts secret ${name}`);
     env[secretEnv(name)] = value;
   }
   return env;

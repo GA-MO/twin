@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { REAL_GIT, stub, unstub } from "./system.ts";
 
 const today = new Date().toLocaleDateString("sv-SE");
 const MODE = "profile/mode/SKILL.md";
@@ -182,13 +183,12 @@ test("an edit made while a restore is saving is kept, and a restore whose own sa
   const rulesFile = join(s.repo, "profile/rules.json");
   const during = `${JSON.stringify({ rules: [rule("thai", "ตอบไทย"), rule("meanwhile", "แก้ระหว่างนั้น")] }, null, 1)}\n`;
   writeFileSync(join(s.work, "during.json"), during);
-  const stub = join(s.bin, "git");
-  writeFileSync(stub, `#!/bin/sh\ncase "$*" in *commit-tree*) cp "${join(s.work, "during.json")}" "${rulesFile}";; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+  stub(s.bin, "git", `case "$*" in *commit-tree*) cp "${join(s.work, "during.json")}" "${rulesFile}";; esac\nexec "${REAL_GIT}" "$@"`);
   expect(identity(s, "restore", old, "video").code).toBe(1);
   expect(read(s, "profile/rules.json")).toBe(during);
-  writeFileSync(stub, `#!/bin/sh\ncase "$*" in *commit-tree*ย้อน*) exit 1;; esac\nexec /usr/bin/git "$@"\n`, { mode: 0o755 });
+  stub(s.bin, "git", `case "$*" in *commit-tree*ย้อน*) exit 1;; esac\nexec "${REAL_GIT}" "$@"`);
   const r = identity(s, "restore", old, "video");
-  rmSync(stub);
+  unstub(s.bin, "git");
   expect(r.code).toBe(0);
   expect(r.out).toContain("ยังเก็บเป็นรุ่นไม่ได้");
   expect(rules(s).map((x) => x.id)).toEqual(["video", "thai", "meanwhile"]);

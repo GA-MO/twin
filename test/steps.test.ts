@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promptContext, readUses, skillAsks, type StepContext, type StepRun, stepLines, stepName, summarize, type Task } from "../lib/steps.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
+import { removeDir, workDir } from "./system.ts";
 
 let root = "";
 let s: Sandbox;
@@ -31,7 +31,7 @@ function session(name: string, tasks: object[]) {
 }
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "twin-steps-"));
+  root = workDir("twin-steps-");
   session("a", [
     task(1, "1. `how` over the affected subsystem.", "completed"),
     task(2, "2. `architect` for parallel design exploration.", "completed", "skip: Size (one agent)"),
@@ -49,7 +49,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  removeDir(root);
   s.remove();
 });
 

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { readFlow } from "./flow.ts";
@@ -192,4 +192,28 @@ export function setStep({ file, at, line }: StepFlip): void {
   const text = isOpen ? flipStep(readFileSync(join(NOTES_DIR, file), "utf8"), at, line) : null;
   if (text === null) throw new NotesMoved(tr(`โน้ตเปลี่ยนไปแล้ว: ${file}`, `This note has changed: ${file}`));
   rewrite([{ file, text }]);
+}
+
+export type NewNote = { title: string; kind: Note["kind"]; project?: string | undefined; due?: string | undefined; text?: string | undefined; source: string };
+
+const SLUG_CHARS = 48;
+const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+export function addNote({ title, kind, project, due, text, source }: NewNote, now = new Date()): { file: string; written: string } {
+  mkdirSync(NOTES_DIR, { recursive: true });
+  const words = title.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").slice(0, SLUG_CHARS).replace(/^-+|-+$/g, "");
+  const stem = `${now.toLocaleDateString("sv-SE")}-${words || kind}`;
+  const names = [`${stem}.md`, ...Array.from({ length: 98 }, (_, i) => `${stem}-${i + 2}.md`)];
+  const file = names.find((name) => !existsSync(join(NOTES_DIR, name)));
+  if (!file) throw new Error(tr("โน้ตชื่อนี้ในวันเดียวกันมีมากเกินไป", "there are too many notes with this name on one day"));
+  const meta = [`kind: ${kind}`, "status: open", ...(project ? [`project: ${oneLine(project)}`] : []), ...(due ? [`due: ${due}`] : []), `source: ${oneLine(source)}`];
+  const written = `---\n${meta.join("\n")}\n---\n# ${oneLine(title)}\n${text ? `\n${text}\n` : ""}`;
+  writeFileSync(join(NOTES_DIR, file), written, { flag: "wx" });
+  return { file, written };
+}
+
+export function removeNote(file: string, written: string): void {
+  const path = join(NOTES_DIR, file);
+  if (!existsSync(path) || readFileSync(path, "utf8") !== written) throw new NotesMoved(tr(`โน้ตเปลี่ยนไปแล้ว: ${file}`, `This note has changed: ${file}`));
+  rmSync(path);
 }

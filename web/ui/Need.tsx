@@ -1,12 +1,9 @@
 import { type ReactNode, useState } from "react";
+import { approveLabel } from "../../lib/web/gates.ts";
 import type { Job, LockPick, Need } from "../../lib/web/types.ts";
 import { reply, type Sent, undo } from "../feed.ts";
 import { plural } from "../format.ts";
 import { useMe } from "../me.ts";
-
-const GATE_WORDS: Record<string, string> = { push: "the push", "shared-write": "the change others will see", delete: "the delete" };
-const gateWords = (gates: string[]) => gates.map((g) => GATE_WORDS[g] ?? g).join(" and ");
-export const approveLabel = (gates: string[]) => `Approve ${gateWords(gates)}`;
 
 const shorten = (text: string, max = 120) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 

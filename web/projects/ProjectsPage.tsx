@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { stepLabel } from "../../mods/twin/hooks/lanes.ts";
 import type { Job, NextStep, ProjectCard, ProjectRow, ProjectsData, RepoRow } from "../../lib/web/types.ts";
 import { type Sent, useFeed, useNow, useSent } from "../feed.ts";
@@ -6,6 +6,7 @@ import { dayName, isOnItsWay, plural } from "../format.ts";
 import { Face } from "../live/Face.tsx";
 import { moodOf } from "../live/scene.ts";
 import { useMe } from "../me.ts";
+import { OwnButtons } from "../my/OwnButtons.tsx";
 import { useGo } from "../route.ts";
 import { JobSheet, jobStatus } from "../ui/JobSheet.tsx";
 import { openLabel, Said } from "../ui/Need.tsx";
@@ -104,7 +105,14 @@ function Next({ next }: { next: NextStep | null }) {
   );
 }
 
-function Rows({ data, now }: { data: ProjectsData; now: number }) {
+function useShown(asked: string | null) {
+  const root = useRef<HTMLLIElement>(null);
+  useEffect(() => root.current?.scrollIntoView({ block: "center" }), [asked]);
+  return (project: string) => (project === asked ? { ref: root, "aria-current": true } : {});
+}
+
+function Rows({ data, now, asked }: { data: ProjectsData; now: number; asked: string | null }) {
+  const shown = useShown(asked);
   return (
     <section className="month">
       <header>
@@ -117,10 +125,11 @@ function Rows({ data, now }: { data: ProjectsData; now: number }) {
       </header>
       <ul>
         {data.rows.map((r) => (
-          <li key={r.project}>
+          <li key={r.project} {...shown(r.project)}>
             <b>{r.project}</b>
             <Days row={r} from={data.from} now={now} />
             <Next next={r.next} />
+            <OwnButtons at={{ on: "project", project: r.project }} isSmall />
           </li>
         ))}
       </ul>
@@ -130,14 +139,16 @@ function Rows({ data, now }: { data: ProjectsData; now: number }) {
 
 const lastWork = (days: number | null) => (days === null ? "No commits yet" : days === 0 ? "Last commit today" : days === 1 ? "Last commit yesterday" : `Last commit ${days} days ago`);
 
-function All({ repos }: { repos: RepoRow[] }) {
+function All({ repos, isShown, asked }: { repos: RepoRow[]; isShown(project: string): boolean; asked: string | null }) {
+  const shown = useShown(asked);
   return (
     <ul className="repos">
       {repos.map((r) => (
-        <li key={r.project}>
+        <li key={r.project} {...shown(r.project)}>
           <b>{r.project}</b>
           <span>{[r.hasSession && "Chat open", r.dirty > 0 && `${plural(r.dirty, "file")} not committed`, r.ahead > 0 && `${plural(r.ahead, "commit")} not pushed`].filter(Boolean).join(", ")}</span>
           <em>{lastWork(r.lastCommitDays)}</em>
+          {!isShown(r.project) && <OwnButtons at={{ on: "project", project: r.project }} isSmall />}
         </li>
       ))}
     </ul>
@@ -160,14 +171,14 @@ function Loading() {
   );
 }
 
-export function ProjectsPage() {
+export function ProjectsPage({ asked }: { asked: string | null }) {
   const feed = useFeed("projects");
   const { name } = useMe();
   const now = useNow();
   const go = useGo();
   const sentOf = useSent();
   const [opened, setOpened] = useState<string | null>(null);
-  const [showsAll, setShowsAll] = useState(false);
+  const [showsAll, setShowsAll] = useState(asked !== null);
   if (feed.state === "loading") return <Loading />;
   if (feed.state === "failed") return <Failed why={feed.why} retry={feed.retry} />;
 
@@ -190,14 +201,14 @@ export function ProjectsPage() {
           ))}
         </div>
       )}
-      {rows.length > 0 && <Rows data={feed.data} now={now} />}
+      {rows.length > 0 && <Rows data={feed.data} now={now} asked={repos?.length ? null : asked} />}
       {isNew && !repos?.length && <Empty title="No projects yet.">Ask {name} in Claude to do something in one of your projects, and it shows up here.</Empty>}
       {!!repos?.length && (
         <>
           <button className="btn all" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)}>
             {showsAll ? "Hide the list" : `Show all ${plural(repos.length, "project")}`}
           </button>
-          {showsAll && <All repos={repos} />}
+          {showsAll && <All repos={repos} isShown={(project) => rows.some((r) => r.project === project)} asked={asked} />}
         </>
       )}
       {feed.problem && <Problem why={feed.problem} retry={feed.retry} />}

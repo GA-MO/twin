@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "no
 import { join } from "node:path";
 import { compare } from "../lib/evalgate.ts";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
+import { systemPath } from "./system.ts";
 
 const FAKE_REPLAY = `const a = process.argv;
 const out = a[a.indexOf("--json") + 1]!;
@@ -45,7 +46,7 @@ const evalCmd = (...args: string[]) => sb.twin(["eval", ...args], "", env());
 const contractFile = () => join(sb.repo, "lib/contract.ts");
 
 function commit(message: string, ...flags: string[]) {
-  const r = Bun.spawnSync(["git", "-C", sb.repo, "commit", "-q", ...flags, "-m", message], { env: { ...process.env, ...GIT_ID, HOME: sb.home, PATH: "/usr/bin:/bin", ...env() } });
+  const r = Bun.spawnSync(["git", "-C", sb.repo, "commit", "-q", ...flags, "-m", message], { env: { ...process.env, ...GIT_ID, HOME: sb.home, PATH: systemPath(), ...env() } });
   return { code: r.exitCode, err: r.stderr.toString(), body: sb.git(sb.repo, "log", "-1", "--format=%B") };
 }
 
@@ -56,7 +57,7 @@ function touchContract(text = "") {
 
 beforeAll(() => {
   sb = twin("twin-evalgate-");
-});
+}, 120_000);
 
 afterAll(() => sb.remove());
 
@@ -217,11 +218,11 @@ test("bun test failing refuses an improve commit", () => {
   other.git(other.repo, "add", "-A");
   other.git(other.repo, "commit", "-q", "-m", "broken test");
   expect(other.twin(["eval", "before"]).code).toBe(0);
-  const r = Bun.spawnSync(["git", "-C", other.repo, "commit", "-q", "--allow-empty", "-m", "improve: with a failing test"], { env: { ...process.env, ...GIT_ID, HOME: other.home, PATH: "/usr/bin:/bin", TWIN_IN_GATE: "" } });
+  const r = Bun.spawnSync(["git", "-C", other.repo, "commit", "-q", "--allow-empty", "-m", "improve: with a failing test"], { env: { ...process.env, ...GIT_ID, HOME: other.home, PATH: systemPath(), TWIN_IN_GATE: "" } });
   expect(r.exitCode).not.toBe(0);
   expect(r.stderr.toString()).toContain("bun test ล้ม: (fail) broken");
   other.remove();
-});
+}, 60_000);
 
 test("eval refuses what it does not know", () => {
   expect(evalCmd("bogus").err).toContain("ไม่รู้จัก bogus");

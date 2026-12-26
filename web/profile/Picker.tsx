@@ -1,8 +1,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { type FaceLook, LOOKS } from "../../lib/looks.ts";
+import { LOOKS, type Mood } from "../../lib/looks.ts";
 import { Face } from "../live/Face.tsx";
-import { infoOf, type Mood } from "../live/looks.ts";
-import { useChooseLook, useMe } from "../me.ts";
+import { characterOf, useCharacter, useChooseLook, useMe } from "../me.ts";
 
 const CLOSE_MS = 180;
 const SHOWN_ON_BUTTON = 3;
@@ -12,9 +11,9 @@ const MOODS: { mood: Mood; name: string }[] = [
   { mood: "done", name: "Done" },
 ];
 
-export const shineOf = (look: FaceLook): CSSProperties & Record<`--${string}`, string> => ({ "--shine": infoOf(look).shine });
+export const shineOf = (shine: string): CSSProperties & Record<`--${string}`, string> => ({ "--shine": shine });
 
-export function Duo({ look }: { look: FaceLook }) {
+export function Duo({ look }: { look: string }) {
   return (
     <div className="duo">
       <Face who="twin" mood="look" size={200} id={look} look={look} />
@@ -33,12 +32,29 @@ function Why({ why }: { why: string | null }) {
   );
 }
 
-type SheetProps = { why: string | null; onPick(next: FaceLook): void; onClose(): void };
+function Tiles({ ids, look, onPick }: { ids: readonly string[]; look: string; onPick(next: string): void }) {
+  const { looks } = useMe();
+  return (
+    <div className="picker-tiles">
+      {ids.map((id) => (
+        <button key={id} aria-pressed={id === look} onClick={() => id !== look && onPick(id)}>
+          <span>
+            <Face who="twin" mood="look" size={100} id={id} look={id} />
+            <Face who="worker" mood="look" size={42} id={`${id} worker`} look={id} />
+          </span>
+          <b>{characterOf(id, looks).name}</b>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type SheetProps = { why: string | null; onPick(next: string): void; onClose(): void };
 
 function Sheet({ why, onPick, onClose }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { look } = useMe();
-  const { name, helper } = infoOf(look);
+  const { name: owner, looks } = useMe();
+  const { id: look, name, helper, shine } = useCharacter();
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -63,7 +79,7 @@ function Sheet({ why, onPick, onClose }: SheetProps) {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <div className="picker-in" style={shineOf(look)}>
+      <div className="picker-in" style={shineOf(shine)}>
         <section className="picker-stage">
           <Duo key={look} look={look} />
           <p className="name" aria-live="polite">
@@ -87,17 +103,10 @@ function Sheet({ why, onPick, onClose }: SheetProps) {
             </button>
             <Why why={why} />
           </header>
-          <div className="picker-tiles">
-            {LOOKS.map((l) => (
-              <button key={l} aria-pressed={l === look} onClick={() => l !== look && onPick(l)}>
-                <span>
-                  <Face who="twin" mood="look" size={100} id={l} look={l} />
-                  <Face who="worker" mood="look" size={42} id={`${l} worker`} look={l} />
-                </span>
-                {infoOf(l).name}
-              </button>
-            ))}
-          </div>
+          {looks.length > 0 && <h3>Made for you by {owner}</h3>}
+          {looks.length > 0 && <Tiles ids={looks.map((l) => l.id)} look={look} onPick={onPick} />}
+          {looks.length > 0 && <h3>Come with twin</h3>}
+          <Tiles ids={LOOKS} look={look} onPick={onPick} />
         </section>
       </div>
     </dialog>
@@ -105,12 +114,13 @@ function Sheet({ why, onPick, onClose }: SheetProps) {
 }
 
 export function Picker() {
-  const { look, canAct } = useMe();
+  const { looks, canAct } = useMe();
+  const { id: look } = useCharacter();
   const choose = useChooseLook();
   const [isOpen, setOpen] = useState(false);
   const [why, setWhy] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const pick = async (next: FaceLook) => setWhy(await choose(next));
+  const pick = async (next: string) => setWhy(await choose(next));
   const open = () => {
     setWhy(null);
     setOpen(true);
@@ -123,7 +133,8 @@ export function Picker() {
     <>
       <button ref={button} className="btn change" disabled={!canAct} onClick={open}>
         <span>
-          {LOOKS.filter((l) => l !== look)
+          {[...looks.map((l) => l.id), ...LOOKS]
+            .filter((l) => l !== look)
             .slice(0, SHOWN_ON_BUTTON)
             .map((l) => (
               <Face key={l} who="twin" mood="look" size={30} id={l} look={l} />

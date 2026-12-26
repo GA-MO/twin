@@ -20,6 +20,7 @@ export default defineCollector({
     const md = [`# Update`, ``, head, ``, ...(newer ? changesIn(changelog, VERSION, version).map((c) => `- ${c}`) : [])].join("\n");
     return {
       kind: "ok",
+      data: { version: newer ? version : null, changes: newer ? changesIn(changelog, VERSION, version) : [] },
       files: { "index.md": `${md}\n` },
       brief: `- ${head}`,
       items: subjects.length ? [{ key: "update:available", title: tr(`${head} · พิมพ์ "update" หรือ bun twin.ts update`, `${head} · type "update" or run bun twin.ts update`), score: 45 }] : [],

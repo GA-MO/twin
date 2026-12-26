@@ -1,15 +1,40 @@
+import type { z } from "zod";
+import type { ACTIONS, Outcome } from "../actions.ts";
 import type { Action } from "../decisions.ts";
+import type { OwnButton } from "../buttons.ts";
 import type { Lesson } from "../lessons.ts";
 import type { Word } from "../ledger.ts";
-import type { FaceLook } from "../looks.ts";
+import type { OwnLook } from "../looks.ts";
 import type { NoteOption, NoteStep, StepCount, StoryLine } from "../note-shape.ts";
 import type { Waiting } from "../notes.ts";
 import type { Stage } from "../stages.ts";
+import type { FrameEvent, Kept } from "./frame-talk.ts";
 
 export const PAGES = ["live", "projects", "notes", "growth", "profile"] as const;
 export type Page = (typeof PAGES)[number];
 
-export type Me = { name: string; folder: string; canAct: boolean; build: string; look: FaceLook };
+export type Me = { name: string; version: string; folder: string; canAct: boolean; build: string; look: string; looks: OwnLook[]; mods: { at: string; tabs: ModTab[]; asks: ModAsking[]; buttons: OwnButton[] } };
+
+export type Idea = { text: string; detail: string };
+
+export type ModAsking = { id: string; title: string; wants: string; at: number };
+
+export type AskThen = { kind: "reply"; body: AnswerBody; label: string } | { kind: "push"; head: string } | { kind: "update" } | { kind: "chat"; text: string } | { kind: "link"; url: string } | { kind: "own"; page: string; action: string; input?: unknown };
+
+export type AskWindow = { from: string | null; face: string | null; title: string; body: string; quote: string | null; yes: string; then: AskThen };
+
+export type OpenTo = z.output<(typeof ACTIONS)["open"]["input"]>;
+
+export type DoResult = { kind: "done"; outcome: Outcome; undo: { id: string; action: string } | null; isRefused?: boolean } | { kind: "open"; to: OpenTo } | { kind: "toast"; text: string } | { kind: "ask"; ask: AskWindow };
+
+export type DoBody = { page: string; action: string; input: unknown; isPressed: boolean; isConfirmed: boolean };
+
+export type ModTab = { name: string; title: string; hasWidgets: boolean; acts: boolean; stamp: string; uses: string[]; can: string[]; paused: { why: string; since: number; file: string; worked: string | null } | null };
+
+
+export type ModMessage = { ok: true; data: Record<string, unknown> } | { ok: false; why: string } | { kind: "event"; event: FrameEvent } | { kind: "from"; at: number } | { kind: "notice"; why: string } | ({ kind: "store" } & Kept);
+
+export type StoreBody = { page: string; set: Record<string, unknown>; gone: string[] };
 
 export type JobState = "working" | "asking" | "stuck" | "paused" | "ship" | "done";
 
@@ -161,7 +186,7 @@ export type LessonBody = { id: string; act: "remove" } | { id: string; act: "res
 
 export type PushBody = { head: string };
 
-export type LookBody = { look: FaceLook };
+export type LookBody = { look: string };
 export type UpdateBody = Record<string, never>;
 
 export type ActResult = { ok: true } | { ok: false; why: string; moved: boolean };

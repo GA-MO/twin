@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { $ } from "bun";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removeWorktree } from "../lib/dispatch.ts";
+import { removeDir, workDir } from "./system.ts";
 
 test("a worktree holding a read-only folder is removed, not left on disk while git forgets it", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "twin-worktree-"));
+  const dir = workDir("twin-worktree-");
   const repo = join(dir, "repo");
   const worktree = join(repo, ".claude/worktrees/gamo-x");
   mkdirSync(repo);
@@ -22,5 +22,5 @@ test("a worktree holding a read-only folder is removed, not left on disk while g
   expect(await removeWorktree(repo, worktree)).toBe(true);
   expect(existsSync(worktree)).toBe(false);
   expect((await $`git -C ${repo} worktree list`.text()).includes("gamo-x")).toBe(false);
-  rmSync(dir, { recursive: true, force: true });
+  removeDir(dir);
 });

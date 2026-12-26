@@ -2,12 +2,13 @@ import { useState } from "react";
 import type { Connection, MayColumn, ProfileData, SkillRow } from "../../lib/web/types.ts";
 import { collectorAct, useFeed, useNow } from "../feed.ts";
 import { dayName, daysAgo, localDay } from "../format.ts";
-import { claudeLink, useMe } from "../me.ts";
-import { useGo } from "../route.ts";
+import { claudeLink, useCharacter, useMe } from "../me.ts";
+import { useGo, useGoMy } from "../route.ts";
 import { Bone, Failed, Problem } from "../ui/States.tsx";
 import { Duo, Picker, shineOf } from "./Picker.tsx";
 import { Saved } from "./Saved.tsx";
 import { Self } from "./Self.tsx";
+import { doWords, readWords } from "../../lib/web/does.ts";
 import { brokenConnections, firstSkills, knowingOf, listed, rowProblem, trouble, usesText } from "./words.ts";
 
 type Act = "on" | "retry";
@@ -161,6 +162,48 @@ function May({ columns }: { columns: MayColumn[] }) {
   );
 }
 
+function Pages() {
+  const { mods, name } = useMe();
+  const go = useGo();
+  const goMy = useGoMy();
+  if (!mods.tabs.length)
+    return (
+      <section className="tile">
+        <h2>Your own page</h2>
+        <div className="first-page">
+          <p>What waits for you, your next trip, a price you watch: {name} draws three widgets for it, you pick one, and it gets a tab of its own.</p>
+          <button className="btn main" onClick={() => go("add")}>
+            Make my page
+          </button>
+        </div>
+      </section>
+    );
+  return (
+    <section className="tile">
+      <h2>Your pages</h2>
+      <ul className="pages">
+        {mods.tabs.map((t) => (
+          <li key={t.name}>
+            <button className="link" onClick={() => goMy(t.name)}>
+              {t.title}
+            </button>
+            {t.paused ? (
+              <p className="late">Paused. {t.paused.why}</p>
+            ) : (
+              <p>
+                {t.uses.length ? `Reads ${listed(t.uses.map(readWords))}.` : "Reads nothing."} {t.can.length ? `May ${listed([...new Set(t.can.map(doWords))])}, and remembers what you put in.` : "It can only show, and remember what you put in."}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button className="link" onClick={() => go("add")}>
+        Add a widget
+      </button>
+    </section>
+  );
+}
+
 function Known({ known }: Pick<ProfileData, "known">) {
   const { name, folder } = useMe();
   const { bars, well, least } = knowingOf(known);
@@ -186,11 +229,12 @@ function Known({ known }: Pick<ProfileData, "known">) {
 
 function View({ data }: { data: ProfileData }) {
   const now = useNow();
-  const { name, look } = useMe();
+  const { name } = useMe();
+  const { id: look, shine } = useCharacter();
   const go = useGo();
   return (
     <div className="self">
-      <aside style={shineOf(look)}>
+      <aside style={shineOf(shine)}>
         <Duo key={look} look={look} />
         <h1>{name}</h1>
         {data.since && <p>Working for you since {dayName(localDay(data.since), now)}</p>}
@@ -208,6 +252,7 @@ function View({ data }: { data: ProfileData }) {
           </p>
         ))}
         <May columns={data.may} />
+        <Pages />
         <Connections data={data} now={now} />
         <Skills data={data} />
       </div>

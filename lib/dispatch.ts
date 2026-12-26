@@ -7,7 +7,7 @@ import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, L
 import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_PENDING, VERIFY_PID, verdictLines, type StoredVerdict, type Verdict } from "./verify.ts";
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
-import { notify } from "./os.ts";
+import { commandOf, notify, shell, stopGroup, stopWithChildren } from "./os.ts";
 import { approvedLine, CHECK_END, TASK_NONE, TASK_OPEN } from "./marks.ts";
 import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, VERIFY_SKILL } from "./steps.ts";
 import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
@@ -282,7 +282,7 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
   ].join("; ");
   const env = await workerEnv(run.secrets);
   const identity = await identityEnv(run.repo);
-  const worker = spawn("sh", ["-c", inner], { env: { ...withoutGitConfig(process.env), ...env, ...pushEnv, ...identity }, detached: true, stdio: "ignore" });
+  const worker = spawn(shell(), ["-c", inner], { env: { ...withoutGitConfig(process.env), ...env, ...pushEnv, ...identity }, detached: true, stdio: "ignore" });
   worker.unref();
   writeFileSync(join(dir, "pid"), String(worker.pid ?? ""));
 }
@@ -700,7 +700,7 @@ function pickLocks(id: string, picks: LockChoice[]): string[] {
       const i = options.findIndex((x) => x.name.trim().toLowerCase() === name);
       const o = options[i];
       if (!o) throw new Error(tr(`${lock.id} ไม่มีแบบ "${name}" ใน report (มี: ${options.map((x) => x.name).join(", ") || "ไม่มี"})`, `${lock.id} has no option "${name}" in the report (it has: ${options.map((x) => x.name).join(", ") || "none"})`));
-      if (!o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)) throw new Error(tr(`${lock.id} แบบ ${o.name} ชี้ไฟล์ที่ไม่มีอยู่: ${o.file}`, `${lock.id} option ${o.name} points to a file that does not exist: ${o.file}`));
+      if (!isAbsolute(o.file) || !LOCK_FILE.test(o.file) || !existsSync(o.file)) throw new Error(tr(`${lock.id} แบบ ${o.name} ชี้ไฟล์ที่ไม่มีอยู่: ${o.file}`, `${lock.id} option ${o.name} points to a file that does not exist: ${o.file}`));
       return { ...o, index: i + 1 };
     });
     return { lock, files };
@@ -824,7 +824,7 @@ export function lockProblems(locks: Lock[], report: Pick<Report, "outcome" | "lo
     const row = rows.get(l.id);
     if (!row) return [`${l.id} (${l.part}) has no options to pick from`];
     const names = new Set(row.options.map((o) => o.name.trim().toLowerCase()));
-    const files = row.options.filter((o) => !o.file.startsWith("/") || !LOCK_FILE.test(o.file) || !existsSync(o.file)).map((o) => o.file || "(empty)");
+    const files = row.options.filter((o) => !isAbsolute(o.file) || !LOCK_FILE.test(o.file) || !existsSync(o.file)).map((o) => o.file || "(empty)");
     return [
       ...(row.options.length < LOCK_MIN || row.options.length > LOCK_MAX ? [`${l.id} has ${row.options.length} options and needs ${LOCK_MIN}-${LOCK_MAX}`] : []),
       ...(names.size !== row.options.length || [...names].some((n) => !n) ? [`${l.id} option names must not be empty or repeated`] : []),
@@ -869,7 +869,7 @@ function proven(evidence: string): boolean {
   return [...text.matchAll(ABSOLUTE_MEDIA)].map((m) => m[1] ?? "").filter((f) => !/\.\.\.|…/.test(f)).every((f) => existsSync(f));
 }
 
-const judgedAsks = (run: Pick<Run, "asks">, report: Pick<Report, "ledger">) => ledgerRows(run, report).filter((r) => r.row?.result !== "waived").map((r) => r.ask);
+export const judgedAsks = (run: Pick<Run, "asks">, report: Pick<Report, "ledger">) => ledgerRows(run, report).filter((r) => r.row?.result !== "waived").map((r) => r.ask);
 const SETTLED: readonly Report["ledger"][number]["result"][] = ["pass", "waived"];
 
 export function ledgerRows(run: Pick<Run, "asks">, report: Pick<Report, "ledger">) {
@@ -1068,11 +1068,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
 
 async function stopTurn(view: RunView): Promise<void> {
   if (view.status !== "running") return;
-  const pid = Number(readFileSync(join(turnDir(view.id, view.turn), "pid"), "utf8"));
-  await $`pkill -P ${pid}`.quiet().nothrow();
-  try {
-    process.kill(pid);
-  } catch {}
+  await stopWithChildren(Number(readFileSync(join(turnDir(view.id, view.turn), "pid"), "utf8")));
 }
 
 export async function waitProbe(id: string, ms: number): Promise<{ view: RunView; timedOut: boolean }> {
@@ -1088,14 +1084,7 @@ export async function discardProbe(id: string): Promise<void> {
   if (!view.probe) throw new Error(`${id} is not a doctor probe`);
   const pidFile = join(turnDir(id, view.turn), "pid");
   const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
-  const ours = Number.isInteger(pid) && pid > 1 && Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]).stdout.toString().includes(view.worktree);
-  if (ours) {
-    try {
-      process.kill(-pid, "SIGTERM");
-    } catch {
-      await stopTurn({ ...view, status: "running" });
-    }
-  }
+  if (Number.isInteger(pid) && pid > 1 && commandOf(pid).includes(view.worktree)) await stopGroup(pid);
   rmSync(runDir(id), { recursive: true, force: true });
   rmSync(join(HOME, ".claude/tasks", view.session), { recursive: true, force: true });
 }
@@ -1146,7 +1135,7 @@ export function adoptAttachments(dry: boolean): string[] {
   const users = new Map<string, { run: Run; closed: boolean }[]>(orphans.map((o) => [o, []]));
   for (const id of readdirSync(RUNS)) {
     if (!existsSync(join(runDir(id), "run.json"))) continue;
-    const text = runText(id);
+    const text = runText(id).replaceAll("\\", "/");
     const named = orphans.filter((d) => text.includes(`notes/${d}/`));
     if (!named.length) continue;
     let run: Run;
@@ -1262,7 +1251,7 @@ function moveTo(from: string, to: string): boolean {
 type Kept = { home: number; aside: number; failed: number; asideDir: string };
 
 async function keepIgnored(repo: string, worktree: string, label: string): Promise<Kept> {
-  const asideDir = join(KEPT, label);
+  const asideDir = `${KEPT}/${label}`;
   const kept: Kept = { home: 0, aside: 0, failed: 0, asideDir };
   if (!existsSync(worktree)) return kept;
   const listed = await $`git -C ${worktree} ls-files -z --others --ignored --exclude-standard --directory`.quiet().nothrow();

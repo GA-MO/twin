@@ -4,6 +4,8 @@ import { type Lang, tr } from "./lang.ts";
 import { type Entry, MACHINE_REL, type Machine, newMachine, readMachine, writeMachine } from "./machine.ts";
 import { readProfile, ROOT } from "./profile.ts";
 import { z } from "zod";
+import { DRAFT } from "./mods.ts";
+import { bothKept } from "./store-merge.ts";
 
 export const BACKUP_REF = "refs/twin/backup";
 export const BACKUP_REMOTE = "backup";
@@ -20,6 +22,7 @@ const LOCK_STALE_MS = 30 * 60_000;
 const LOCK_BEAT_MS = 5 * 60_000;
 const LOCK_WAIT_MS = 2 * 60_000;
 const CONFLICTS = "profile/conflicts";
+const TASTE = "profile/pages/taste.md";
 const PUSHED = `push ${BACKUP_REMOTE} twin-backup ok`;
 const KEPT_HERE = { th: "จึงเก็บไว้ในเครื่อง", en: "so it is kept on this computer only" } satisfies Record<Lang, string>;
 export const BACKUP_LOG = join(ROOT, "state", "backup.log");
@@ -29,8 +32,15 @@ export const ROUNDS = 3;
 export const MEDIA = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "psd", "mp4", "m4v", "mov", "webm", "mkv"];
 const SKIPPED = [`:(exclude,glob)${MACHINE_REL}*`, ":(exclude)profile/imports", ":(exclude,glob)profile/**/conversations.json", ":(exclude,glob)profile/**/*.zip", ...MEDIA.map((ext) => `:(exclude,glob,icase)notes/**/*.${ext}`)];
 
+export const isLeftOut = (path: string) => /(^|\/)conversations\.json$|\.zip$/.test(path);
+
 type GitOptions = { env?: Record<string, string>; stdin?: string | Uint8Array<ArrayBuffer>; timeout?: number };
 type GitResult = { ok: boolean; bytes: Uint8Array<ArrayBuffer>; text: string; err: string; why: string };
+
+function whyIn(err: string): string {
+  const lines = err.trim().split("\n");
+  return lines.find((l) => !/^(warning|hint):/i.test(l)) ?? lines[0] ?? "";
+}
 
 export async function git(args: string[], { env, stdin, timeout }: GitOptions = {}): Promise<GitResult> {
   const p = Bun.spawn(["git", "-C", ROOT, "-c", "core.autocrlf=false", "-c", "core.longpaths=true", "-c", "core.protectNTFS=false", ...args], {
@@ -41,7 +51,7 @@ export async function git(args: string[], { env, stdin, timeout }: GitOptions = 
     ...(timeout ? { timeout } : {}),
   });
   const [bytes, err, code] = await Promise.all([new Response(p.stdout).bytes(), new Response(p.stderr).text(), p.exited]);
-  return { ok: code === 0, bytes, text: new TextDecoder().decode(bytes), err: err.trim(), why: err.trim().split("\n")[0] || `git ${args[0]} exit ${code}` };
+  return { ok: code === 0, bytes, text: new TextDecoder().decode(bytes), err: err.trim(), why: whyIn(err) || `git ${args[0]} exit ${code}` };
 }
 
 export async function must(what: string, args: string[], options?: GitOptions): Promise<GitResult> {
@@ -50,7 +60,7 @@ export async function must(what: string, args: string[], options?: GitOptions): 
   return r;
 }
 
-export const revision = async (ref: string) => (await git(["rev-parse", "-q", "--verify", ref])).text.trim() || null;
+const revision = async (ref: string) => (await git(["rev-parse", "-q", "--verify", ref])).text.trim() || null;
 
 export async function identity(): Promise<Record<string, string>> {
   return (await git(["var", "GIT_COMMITTER_IDENT"])).ok ? {} : { GIT_AUTHOR_NAME: "twin", GIT_AUTHOR_EMAIL: "twin@localhost", GIT_COMMITTER_NAME: "twin", GIT_COMMITTER_EMAIL: "twin@localhost" };
@@ -115,6 +125,7 @@ export function speller(paths: Iterable<string>) {
   };
 }
 
+const CHANGING_MS = 300;
 const UNREADABLE = /could not open|unable to|permission denied|cannot |failed to|error:/i;
 
 const hasMachines = (tree: Tree) => [...tree.keys()].some((path) => path.startsWith(MACHINES));
@@ -130,7 +141,10 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
   const links = Object.entries(m.unwritable).flatMap(([path, e]) => (e.mode === "160000" ? [path] : []));
   if (paths.length) {
     const listed = await withIndex(async (env) => {
-      const added = await must("add", ["add", "-f", "--", ...paths, ...SKIPPED], { env });
+      const add = ["add", "-f", "--", ...paths, ...SKIPPED];
+      const first = await git(add, { env });
+      if (!first.ok) await Bun.sleep(CHANGING_MS);
+      const added = first.ok ? first : await must("add", add, { env });
       const problem = isWatched && added.err.split("\n").find((l) => UNREADABLE.test(l));
       if (problem) throw new Error(tr(`อ่านบางไฟล์ไม่ได้ จึงยังไม่ sync: ${problem}`, `some files cannot be read, so nothing was synced: ${problem}`));
       return (await must("ls-files", ["ls-files", "-s", "-z"], { env })).text;
@@ -143,17 +157,24 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
       if (isWatched && mode === "160000" && had.some((path) => path.startsWith(`${file}/`))) throw new Error(tr(`${file} กลายเป็น git repo ซ้อนอยู่ข้างใน จึงไม่ sync เพื่อไม่ให้เครื่องอื่นลบตาม · ลบโฟลเดอร์ .git ในนั้นออก`, `${file} has become a git repo of its own, so nothing was synced and the other computers keep theirs · delete the .git folder inside it`));
       const spelled = parent.has(file) ? file : spell(file);
       const path = OWN.includes(file) ? ownPath(file, m) : spelled !== file && isPresent(spelled) ? spelled : file;
-      tree.set(path, { mode: process.platform === "win32" ? (parent.get(path)?.mode ?? mode) : mode, blob });
+      tree.set(path, { mode: process.platform === "win32" ? modeOnWindows(file, mode, blob, parent.get(path)) : mode, blob });
     }
   }
   for (const [path, { over, ...e }] of Object.entries(m.unwritable)) if ((tree.get(path)?.blob ?? null) === over) tree.set(path, e);
   return tree;
 }
 
+const LINK = "120000";
+const isLink = (file: string) => lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
+function modeOnWindows(file: string, mode: string, blob: string, was: Entry | undefined): string {
+  if (isLink(join(ROOT, file))) return LINK;
+  return was && (was.mode !== LINK || was.blob === blob) ? was.mode : mode;
+}
+
 const READERS = 8;
 let reading = 0;
 const waiting: (() => void)[] = [];
-async function limited<T>(work: () => Promise<T>): Promise<T> {
+export async function limited<T>(work: () => Promise<T>): Promise<T> {
   if (reading >= READERS) await new Promise<void>((go) => waiting.push(go));
   else reading++;
   try {
@@ -179,6 +200,8 @@ function isJson(bytes: Uint8Array): boolean {
 const bytesOf = (text: string) => new Uint8Array(Buffer.from(text, "latin1"));
 const latin = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1");
 
+const addBlob = async (stdin: Uint8Array<ArrayBuffer>) => (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin })).text.trim();
+
 async function mergeText(path: string, base: Entry | undefined, ours: Entry, theirs: Entry): Promise<Entry | null> {
   const mode = base && base.mode === theirs.mode ? ours.mode : theirs.mode;
   if (!isRegular(ours) || !isRegular(theirs)) return null;
@@ -189,12 +212,31 @@ async function mergeText(path: string, base: Entry | undefined, ours: Entry, the
     const isWindowsText = sides[2]!.includes("\r\n");
     const isMixed = sides[0]!.includes("\r\n") !== isWindowsText;
     files.forEach((file, i) => writeFileSync(file, bytesOf(isMixed ? sides[i]!.replaceAll("\r\n", "\n") : sides[i]!)));
-    const merged = await git(["merge-file", "-p", ...files]);
+    const merged = await git(["merge-file", "-p", ...(path === TASTE ? ["--union"] : []), ...files]);
     if (!merged.ok || (path.endsWith(".json") && !isJson(merged.bytes))) return null;
     const stdin = isMixed && isWindowsText ? bytesOf(latin(merged.bytes).replaceAll("\n", "\r\n")) : merged.bytes;
-    return { mode, blob: (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin })).text.trim() };
+    return { mode, blob: await addBlob(stdin) };
   } finally {
     for (const file of files) rmSync(file, { force: true });
+  }
+}
+
+const REMEMBERED = /^profile\/pages\/([^/]+)\/store\/([^/]+)\.json$/;
+async function mergeKept(path: string, base: Entry | undefined, ours: Entry, theirs: Entry): Promise<Entry | null> {
+  const key = REMEMBERED.exec(path)?.[2];
+  if (!key || !isRegular(ours) || !isRegular(theirs)) return null;
+  const textOf = async (e: Entry) => new TextDecoder().decode(await blobOf(e));
+  const [mine, other] = [await textOf(ours), await textOf(theirs)];
+  const text = bothKept(key, base && isRegular(base) ? await textOf(base) : null, mine, other);
+  if (text === null) return null;
+  if (text === mine || text === other) return text === mine ? ours : theirs;
+  return { mode: ours.mode, blob: await addBlob(new TextEncoder().encode(text)) };
+}
+
+function dropFromDrafts(base: Tree, tree: Tree) {
+  for (const path of base.keys()) {
+    const [, page, key] = REMEMBERED.exec(path) ?? [];
+    if (page && !tree.has(path)) tree.delete(`profile/pages/${DRAFT}${page}/store/${key}.json`);
   }
 }
 
@@ -214,7 +256,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
     if (same(o, b)) return t;
     if (!o || !t) return o ?? t;
     if (joining && !m.isMain && /^journal\/\d{4}-\d{2}-\d{2}\.md$/.test(path)) return t;
-    const both = await mergeText(path, b, o, t);
+    const both = (await mergeKept(path, b, o, t)) ?? (await mergeText(path, b, o, t));
     if (both) return both;
     if (joining?.isBlank && path.startsWith("profile/")) return t;
     const [kept, aside] = joining?.profileWinner === "ours" ? [o, t] : [t, o];
@@ -248,6 +290,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
       setAside(path, e);
     }
   for (const [path, e] of conflicts) tree.set(path, e);
+  dropFromDrafts(base, tree);
   return { tree, conflicts: [...conflicts.keys()] };
 }
 
@@ -257,12 +300,14 @@ const cannotWrite = (path: string, e: Entry) => !isRegular(e) || (process.platfo
 const isBadName = (path: string, why: unknown) =>
   (why instanceof Error && "code" in why && ["ENAMETOOLONG", "EINVAL", "EILSEQ"].includes(String(why.code))) || (process.platform === "win32" && join(ROOT, path).length > WINDOWS_MAX_PATH);
 
+const linkText = (file: string) => (process.platform === "win32" ? readlinkSync(file).replaceAll("\\", "/") : readlinkSync(file));
+
 async function isUntouched(path: string, expected: string | null): Promise<boolean> {
   const file = join(ROOT, path);
   const stat = lstatSync(file, { throwIfNoEntry: false });
   if (!stat || expected === null) return !stat && expected === null;
   if (stat.isDirectory()) return false;
-  const bytes = stat.isSymbolicLink() ? Buffer.from(readlinkSync(file)) : readFileSync(file);
+  const bytes = stat.isSymbolicLink() ? Buffer.from(linkText(file)) : readFileSync(file);
   const hash = new Bun.CryptoHasher(expected.length === 64 ? "sha256" : "sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
   return hash === expected || (!stat.isSymbolicLink() && (await git(["hash-object", "--", path])).text.trim() === expected);
 }
