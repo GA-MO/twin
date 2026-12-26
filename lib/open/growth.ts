@@ -8,8 +8,8 @@ export type Lesson = z.infer<typeof Lesson>;
 export default defineOpen({
   schema: z.object({ weeks: z.array(z.object({ from: z.string(), to: z.string(), jobs: z.number(), leftAlone: z.number() })), lessons: z.array(Lesson) }),
   everyMs: 15 * SECONDS,
-  read({ now }) {
-    const { weeks, lessons } = growthData(now);
+  async read({ now }) {
+    const { weeks, lessons } = await growthData(now);
     return {
       weeks: weeks.map((w) => ({ from: w.from, to: w.to, jobs: w.runs, leftAlone: w.right })),
       lessons: lessons.filter((l) => l.removedAt === null || l.events.some((e) => e.kind === "said")).map((l) => ({ id: l.id, title: l.habit, saidAt: l.events.flatMap((e) => (e.kind === "said" ? [e.at] : [])), days: l.days, isLearned: l.isLearned })),
