@@ -13,7 +13,8 @@ const HERE = import.meta.dir;
 const WIDE = { width: 1280, height: 800 };
 const inBrowser = test.skipIf(!hasBrowser);
 const NOTHING_IN_FRONT = `!document.querySelector("dialog[open]") && [...document.querySelectorAll(".my .cover")].every((c) => getComputedStyle(c).display === "none")`;
-const COUNTS = `(window.reached ??= (addEventListener("pointerdown", () => reached.presses++, true), addEventListener("click", () => reached.clicks++, true), addEventListener("blur", () => reached.blurs++), { presses: 0, clicks: 0, blurs: 0 }))`;
+const IS_DRAWN = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
+const COUNTS = `(window.reached ??= (addEventListener("pointerdown", (e) => { reached.presses++; reached.last = e.target.tagName; }, true), addEventListener("click", () => reached.clicks++, true), addEventListener("blur", () => reached.blurs++), { presses: 0, clicks: 0, blurs: 0 }))`;
 const STATE = `JSON.stringify({ ...${COUNTS}, on: document.activeElement?.tagName, focus: document.hasFocus(), active: navigator.userActivation?.isActive })`;
 const SHOWN = `JSON.stringify({ at: Math.round(performance.now()), words: document.querySelector("dialog[open]")?.innerText ?? document.body.innerText.slice(-300), said: window.said, calls: performance.getEntriesByType("resource").filter((r) => r.name.includes("/api/mod/")).map((r) => [r.name.split("/").at(-1), Math.round(r.startTime), Math.round(r.duration)]) })`;
 const withTab = <T>(size: { width: number; height: number }, work: (tab: Tab) => Promise<T>) =>
@@ -25,6 +26,7 @@ const withTab = <T>(size: { width: number; height: number }, work: (tab: Tab) =>
         ...tab,
         press: async (x, y) => {
           await tab.until(NOTHING_IN_FRONT, false, 3_000);
+          await tab.run(IS_DRAWN);
           const before = await stateOf();
           await tab.press(x, y);
           presses.push(`${Math.round(x)},${Math.round(y)} ${before} -> ${await stateOf()}`);
@@ -1092,7 +1094,7 @@ inBrowser("a widget lands in the group it is dropped on however far down that is
   rmSync(join(f.repo, "profile/pages/court/index.html"));
   f.write("profile/pages/court/layout.js", `export const layout = ["dates", "hours"];\nexport const options = {};\n`);
   for (const id of ["dates", "hours"]) f.write(`profile/pages/court/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "l";\nexport const draw = (w) => fill(w.front, html\`<p>${id}</p>\`);\n`);
-  await withTab({ width: 1280, height: 1000 }, async (tab) => {
+  await withTab({ width: 1280, height: 1400 }, async (tab) => {
     const Point = z.tuple([z.number(), z.number()]);
     const isReady = () => tab.until(`document.querySelectorAll(".front:not(.wait)").length > 0`, true, 15_000);
     const click = (pick: string) => tab.runInside(`document.querySelector(${JSON.stringify(pick)}).click()`);
@@ -1121,7 +1123,9 @@ inBrowser("a widget lands in the group it is dropped on however far down that is
     for (const name of ["Office", "Court", "Home"]) await add(name);
     await tab.runInside("scrollTo(0, 0)");
     expect(await groups()).toBe("null:dates+hours Office: Court: Home:");
-    await tab.drag(await at(".w-hours"), await at(box("Court")));
+    const [courtX, courtY] = await at(box("Court"));
+    const [hoursX, hoursY] = await at(".w-hours");
+    await tab.drag([hoursX, hoursY], [2, hoursY], [2, courtY], [courtX, courtY]);
     expect(await groups()).toBe("null:dates Office: Court:hours Home:");
     await tab.runInside("scrollTo(0, 0)");
     await tab.drag(await at(".w-dates"), await at(box("Office")));
