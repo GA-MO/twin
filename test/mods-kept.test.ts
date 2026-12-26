@@ -78,6 +78,7 @@ const KIT = `import("./_twin/kit.js").then((k) => {
   };
 })`;
 
+const DRAWN = `document.readyState + " " + [...document.querySelectorAll(".w")].map((w) => w.className + ": " + w.querySelector(".front").className + " " + w.innerText).join(" | ")`;
 const Places = z.record(z.string(), z.record(z.string(), z.array(z.number())));
 const RECTS = `Object.fromEntries([...document.querySelectorAll(".w .tw-turn, .heading h2")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.matches("h2") ? "# " + el.textContent : el.parentElement.getAttribute("aria-label"), [x + scrollX, y + scrollY, el.matches("h2") ? 0 : width, height].map(Math.round)]; }))`;
 
@@ -95,7 +96,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/she
           for (const width of [375, 768, 1280]) {
             await tab.resize({ width, height: 800 });
             await tab.go(`${web.url}/my/${page}`);
-            expect(await tab.until(`document.querySelectorAll(".w .front:not(.wait):not(.sorry)").length === 4`, true, 20_000)).toBe(true);
+            expect((await tab.until(`document.querySelectorAll(".w .front:not(.wait):not(.sorry)").length === 4`, true, 20_000)) || (await tab.runInside(DRAWN).catch(String))).toBe(true);
             now[`${page} ${width}`] = await tab.runInside(RECTS);
           }
         same(join(KEPT, version, "places.json"), Places, now);

@@ -43,6 +43,7 @@ const START_MS = 20_000;
 const ANSWER_MS = 30_000;
 const Message = z.object({ id: z.number().optional(), method: z.string().optional(), sessionId: z.string().optional(), result: z.looseObject({}).optional(), error: z.object({ message: z.string() }).optional(), params: z.looseObject({}).optional() });
 const Evaluated = z.object({ result: z.object({ value: z.unknown().optional() }), exceptionDetails: z.object({ text: z.string(), exception: z.object({ description: z.string().optional() }).optional() }).optional() });
+const Detached = z.object({ sessionId: z.string() });
 const Attached = z.object({ sessionId: z.string(), targetInfo: z.object({ type: z.string() }) });
 const DRAG_STEPS = 12;
 const REST_MS = 400;
@@ -88,12 +89,12 @@ export async function withTab<T>(size: Size, work: (tab: KeyTab) => Promise<T>):
     const port = existsSync(portFile) ? readFileSync(portFile, "utf8").split("\n")[0] : "0";
     const socket = new WebSocket(await answerOf(`http://127.0.0.1:${port}/json`));
     await new Promise((done, fail) => Object.assign(socket, { onopen: done, onerror: fail }));
-    const waiting = new Map<number, PromiseWithResolvers<unknown>>();
+    const waiting = new Map<number, PromiseWithResolvers<unknown> & { sessionId: string | undefined }>();
     let calls = 0;
     let inside: string | null = null;
     const send = (method: string, params: object = {}, sessionId?: string): Promise<unknown> => {
       const id = ++calls;
-      const wait = Promise.withResolvers<unknown>();
+      const wait = { ...Promise.withResolvers<unknown>(), sessionId };
       waiting.set(id, wait);
       socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       const timer = setTimeout(() => wait.reject(new Error(`Chrome did not answer ${method}`)), ANSWER_MS);
@@ -109,6 +110,11 @@ export async function withTab<T>(size: Size, work: (tab: KeyTab) => Promise<T>):
       if (m.method === "Target.attachedToTarget") {
         const to = Attached.parse(m.params);
         if (to.targetInfo.type === "iframe") inside = to.sessionId;
+      }
+      if (m.method === "Target.detachedFromTarget") {
+        const { sessionId } = Detached.parse(m.params);
+        if (inside === sessionId) inside = null;
+        for (const [id, wait] of waiting) if (wait.sessionId === sessionId && waiting.delete(id)) wait.reject(new Error("the frame is gone"));
       }
     };
     const evaluate = async (code: string, sessionId?: string) => {
