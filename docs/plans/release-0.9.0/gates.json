@@ -1,9 +1,9 @@
 [
-  { "gate": "1 Freeze", "covers": ["lib", "web", "twin.ts", "collectors", ".claude/skills/mod"], "closedOn": "f9010bac" },
-  { "gate": "2 Every feature, every way", "covers": ["lib", "web", "twin.ts", "collectors"], "closedOn": "f9010bac" },
-  { "gate": "3 Attacks", "covers": ["lib", "web", "twin.ts"], "closedOn": "f9010bac" },
-  { "gate": "4 Twelve people", "covers": ["lib", "web", "twin.ts", ".claude/skills/mod", "site/content/docs/own-pages.mdx"], "closedOn": "f9010bac" },
-  { "gate": "5 Updates", "covers": ["lib", "twin.ts", "install.sh", "install.ps1", "package.json"], "closedOn": "f9010bac" },
+  { "gate": "1 Freeze", "covers": ["lib", "web", "twin.ts", "collectors", ".claude/skills/mod"], "closedOn": "26af9370" },
+  { "gate": "2 Every feature, every way", "covers": ["lib", "web", "twin.ts", "collectors"], "closedOn": "26af9370" },
+  { "gate": "3 Attacks", "covers": ["lib", "web", "twin.ts"], "closedOn": "26af9370" },
+  { "gate": "4 Twelve people", "covers": ["lib", "web", "twin.ts", ".claude/skills/mod", "site/content/docs/own-pages.mdx"], "closedOn": "26af9370" },
+  { "gate": "5 Updates", "covers": ["lib", "twin.ts", "install.sh", "install.ps1", "package.json"], "closedOn": "26af9370" },
   { "gate": "6 Three systems", "covers": ["lib", "web", "twin.ts", "collectors", "package.json", "bun.lock"], "closedOn": null },
   { "gate": "7 A ring before everyone", "covers": ["lib", "web", "twin.ts", "collectors", "package.json", "bun.lock"], "closedOn": null }
 ]
