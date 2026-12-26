@@ -83,7 +83,7 @@ export function newPack(index: Index): string {
 export type Store = {
   put(pack: string, folder: string): Promise<void>;
   get(pack: string, folder: string): Promise<string>;
-  missing(index: Index): Promise<Set<string>>;
+  missing(packs: Set<string>): Promise<Set<string>>;
 };
 
 export async function openStore(slug: string): Promise<Store> {
@@ -110,10 +110,9 @@ export async function openStore(slug: string): Promise<Store> {
       if (!r.ok) throw new Error(r.why);
       return name;
     },
-    async missing(index) {
-      const packs = [...new Set(Object.values(index.stored).map((s) => s.pack))];
+    async missing(packs) {
       const gone = new Set<string>();
-      for (const release of new Set(packs.map((p) => partsOf(p).release))) {
+      for (const release of new Set([...packs].map((p) => partsOf(p).release))) {
         const r = await run(["gh", "release", "view", tagOf(release), "--repo", repo, "--json", "assets"], ROOT, NETWORK_MS);
         if (!r.ok && !isMissing(r.why)) throw new Error(r.why);
         const assets = r.ok ? z.object({ assets: z.array(z.object({ name: z.string(), state: z.string() })) }).parse(JSON.parse(r.out)).assets : [];

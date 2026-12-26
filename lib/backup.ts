@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Lang, tr } from "./lang.ts";
 import { type Entry, MACHINE_REL, type Machine, newMachine, readMachine, writeMachine } from "./machine.ts";
@@ -19,7 +19,6 @@ const MACHINES = "machines/";
 const MAIN_MARK = `${MACHINES}main`;
 const LOCK = join(ROOT, "state", "backup.lock");
 const LOCK_STALE_MS = 30 * 60_000;
-const LOCK_BEAT_MS = 5 * 60_000;
 const LOCK_WAIT_MS = 2 * 60_000;
 const CONFLICTS = "profile/conflicts";
 const TASTE = "profile/pages/taste.md";
@@ -510,11 +509,9 @@ export async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS, l
     } catch {}
   }
   const isOurs = () => existsSync(lock) && readFileSync(lock, "utf8") === String(process.pid);
-  const beat = setInterval(() => isOurs() && utimesSync(lock, new Date(), new Date()), LOCK_BEAT_MS);
   try {
     return await work();
   } finally {
-    clearInterval(beat);
     if (isOurs()) rmSync(lock, { force: true });
   }
 }

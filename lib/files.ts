@@ -1,4 +1,4 @@
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { backupRemote, locked, MEDIA, removeEmptyFolders, speller, WINDOWS_CANNOT, WINDOWS_MAX_PATH } from "./backup.ts";
@@ -16,7 +16,9 @@ const LARGEST_BYTES = 1.9 * 1024 ** 3;
 const DAY_MS = 24 * 60 * 60_000;
 const UNATTENDED_MS = 10 * 60_000;
 const LOCK_WAIT_MS = 1_000;
+const LOCK_BEAT_MS = 5 * 60_000;
 const MANY = 20;
+const TOO_MANY = 100;
 
 const State = z.object({
   slug: z.string().nullable(),
@@ -24,7 +26,7 @@ const State = z.object({
   synced: z.record(z.string(), Sha),
   hashes: z.record(z.string(), z.object({ size: z.number(), mtimeMs: z.number(), sha: Sha })),
   uploaded: z.record(Sha, Stored),
-  refused: z.record(z.string(), Sha),
+  refused: z.record(z.string(), z.object({ sha: Sha, at: z.number() })),
   damaged: z.record(z.string(), z.number()),
   checkedAt: z.number(),
   failingSince: z.number().nullable(),
@@ -47,24 +49,51 @@ function writeState(state: State) {
 }
 
 const onDisk = (path: string) => join(ROOT, path);
-const statOf = (path: string) => lstatSync(onDisk(path), { throwIfNoEntry: false });
 const extOf = (path: string) => extname(path).slice(1).toLowerCase();
 const isMedia = (path: string) => MEDIA.includes(extOf(path));
 const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const codeOf = (e: unknown) => (e instanceof Error && "code" in e ? String(e.code) : "");
 const isPastDay = (at: number) => Math.abs(Date.now() - at) >= DAY_MS;
+const isLocked = (e: unknown) => ["EACCES", "EPERM", "EBUSY"].includes(codeOf(e));
 
-type Listing = { files: string[]; leftOut: string[] };
+function statOf(path: string) {
+  try {
+    return lstatSync(onDisk(path), { throwIfNoEntry: false });
+  } catch (e) {
+    if (["ENOTDIR", "ENAMETOOLONG", "EINVAL", "ELOOP"].includes(codeOf(e))) return undefined;
+    throw e;
+  }
+}
 
-function list(folder = "notes", found: Listing = { files: [], leftOut: [] }): Listing {
-  if (!existsSync(onDisk(folder))) return found;
-  for (const f of readdirSync(onDisk(folder), { withFileTypes: true })) {
+function isLinkedFolder(path: string): boolean {
+  try {
+    return statSync(onDisk(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+type Listing = { files: string[]; leftOut: string[]; closed: string[] };
+
+function entriesOf(folder: string, found: Listing) {
+  try {
+    return readdirSync(onDisk(folder), { withFileTypes: true });
+  } catch (e) {
+    if (codeOf(e) === "ENOENT") return [];
+    if (!isLocked(e)) throw e;
+    found.closed.push(folder);
+    return [];
+  }
+}
+
+function list(folder = "notes", found: Listing = { files: [], leftOut: [], closed: [] }): Listing {
+  for (const f of entriesOf(folder, found)) {
     const path = `${folder}/${f.name}`;
     if (f.isDirectory()) {
       if (f.name !== "node_modules") list(path, found);
     } else if (f.isSymbolicLink()) {
-      if (isMedia(path) || statSync(onDisk(path), { throwIfNoEntry: false })?.isDirectory()) found.leftOut.push(path);
+      if (isMedia(path) || isLinkedFolder(path)) found.leftOut.push(path);
     } else if (f.isFile()) {
       if (isSafePath(path)) found.files.push(path);
       else if (isMedia(path)) found.leftOut.push(path);
@@ -73,7 +102,9 @@ function list(folder = "notes", found: Listing = { files: [], leftOut: [] }): Li
   return found;
 }
 
-const isBehindLink = (path: string) => path.split("/").some((_, i, parts) => i > 0 && statOf(parts.slice(0, i + 1).join("/"))?.isSymbolicLink());
+const stepsOf = (path: string) => path.split("/").map((_, i, parts) => parts.slice(0, i + 1).join("/")).slice(1);
+const isBehindLink = (path: string) => stepsOf(path).some((step) => statOf(step)?.isSymbolicLink());
+const isBlocked = (path: string) => statOf(path) !== undefined || stepsOf(dirname(path)).some((step) => statOf(step)?.isDirectory() === false);
 
 async function shaOf(file: string): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -105,7 +136,7 @@ type Outgoing = { path: string; there: string | null; size: number };
 type Wanted = { path: string; sha: string; here: string | null };
 type Gone = { path: string; there: string };
 type Plan = { send: Outgoing[]; fetch: Wanted[]; forget: Gone[]; remove: string[]; copies: Map<string, string> };
-type Tally = { sent: number; received: number; removed: number; clashes: number; later: number; tooLarge: string[]; unreadable: string[]; leftOut: string[]; problems: string[] };
+type Tally = { sent: number; received: number; removed: number; clashes: number; later: number; tooLarge: string[]; unreadable: string[]; leftOut: string[]; blocked: string[]; problems: string[] };
 
 export type SyncOptions = { say?: (line: string) => void; isByHand?: boolean; missing?: "forget" | "restore" };
 type Round = { index: Index; tip: string | null; state: State; tally: Tally; work: string; until: number; say: (line: string) => void } & Pick<SyncOptions, "isByHand" | "missing">;
@@ -121,11 +152,13 @@ function freeName(path: string, sha: string): string {
   }
 }
 
-async function makePlan({ index, state, tally, missing }: Round): Promise<Plan> {
-  const { files, leftOut } = list();
+async function makePlan({ index, state, tally, isByHand, missing }: Round): Promise<Plan> {
+  const { files, leftOut, closed } = list();
   tally.leftOut = leftOut;
+  tally.unreadable.push(...closed);
   const listed = new Set(files);
-  const known = [...Object.keys(state.synced), ...Object.keys(index.files)];
+  const synced = Object.keys(state.synced);
+  const known = [...synced.filter((path) => index.files[path]), ...Object.keys(index.files), ...synced];
   const spell = speller(known);
   const present = new Set(files.map((path) => (listed.has(spell(path)) || !statOf(spell(path)) ? path : spell(path))));
   for (const path of Object.keys(state.hashes)) if (!present.has(path)) delete state.hashes[path];
@@ -133,12 +166,12 @@ async function makePlan({ index, state, tally, missing }: Round): Promise<Plan> 
   const plan: Plan = { send: [], fetch: [], forget: [], remove: [], copies: new Map() };
   let lost = 0;
   for (const path of [...new Set([...[...present].filter(isMedia), ...known])].sort()) {
-    if (!present.has(path) && isBehindLink(path)) continue;
+    if (!present.has(path) && (closed.some((folder) => path.startsWith(`${folder}/`)) || isBehindLink(path))) continue;
     let here: string | null = null;
     try {
       if (present.has(path)) here = await hashed(path, state);
     } catch (e) {
-      if (!["EACCES", "EPERM", "EBUSY"].includes(codeOf(e))) throw e;
+      if (!isLocked(e)) throw e;
       tally.unreadable.push(path);
       continue;
     }
@@ -149,7 +182,8 @@ async function makePlan({ index, state, tally, missing }: Round): Promise<Plan> 
     const size = state.hashes[path]?.size ?? 0;
     if (move === "settled" && here) state.synced[path] = here;
     if (move === "settled" && !here) delete state.synced[path];
-    if (move === "send" || (move === "settled" && here && !isHeld)) {
+    const isOnlyHere = here !== null && ((!index.stored[here] && (move === "settled" || move === "delete")) || (missing === "forget" && there !== null && !isHeld));
+    if (move === "send" || isOnlyHere) {
       if (size > LARGEST_BYTES) tally.tooLarge.push(path);
       else plan.send.push({ path, there, size });
     } else if (move === "forget" && there) plan.forget.push({ path, there });
@@ -157,28 +191,29 @@ async function makePlan({ index, state, tally, missing }: Round): Promise<Plan> 
     else if ((move === "fetch" || move === "clash") && there) {
       if (!isHeld && missing === "forget" && !here) plan.forget.push({ path, there });
       else if (!isHeld) lost++;
-      else if (!here && statOf(path)) state.refused[path] = there;
+      else if (!here && isBlocked(path)) tally.blocked.push(path);
       else if (move === "clash" && here) {
         const aside = freeName(path, here);
         renameSync(onDisk(path), onDisk(aside));
+        delete state.synced[path];
         plan.copies.set(here, aside);
         plan.send.push({ path: aside, there: null, size });
         plan.fetch.push({ path, sha: there, here: null });
         tally.clashes++;
-      } else if (state.refused[path] !== there) plan.fetch.push({ path, sha: there, here });
+      } else if (state.refused[path]?.sha === there && !isByHand && !isPastDay(state.refused[path].at)) continue;
+      else plan.fetch.push({ path, sha: there, here });
     }
   }
   if (lost) tally.problems.push(tr(`เนื้อไฟล์ของ ${lost} รูปหายจาก GitHub เครื่องที่ยังมีรูปนั้นจะส่งขึ้นใหม่เอง · ถ้าไม่มีเครื่องไหนเหลือแล้ว: bun twin.ts machines --deleted`, `the content of ${lost} pictures is gone from GitHub; a computer that still has them sends them again · if none does: bun twin.ts machines --deleted`));
-  const deleted = plan.forget.filter((f) => index.stored[f.there] && !plan.copies.has(f.there)).length;
+  const deleted = plan.forget.filter((f) => !plan.copies.has(f.there)).length;
   const had = Object.keys(state.synced).length;
-  if (deleted > MANY && deleted > had / 3 && missing !== "forget") {
+  if (missing !== "forget" && (deleted > TOO_MANY || (deleted > MANY && deleted > had / 3))) {
     plan.forget = [];
     tally.problems.push(tr(`รูปหายไปจากเครื่องนี้ ${deleted} จาก ${had} ไฟล์ จึงยังไม่ลบในที่สำรอง · ตั้งใจลบ: bun twin.ts machines --deleted · เอากลับมา: bun twin.ts machines --restore`, `${deleted} of ${had} pictures are gone from this computer, so the backup keeps them for now · deleted on purpose: bun twin.ts machines --deleted · bring them back: bun twin.ts machines --restore`));
   }
   return plan;
 }
 
-const NOT_THIS_COMPUTER = ["ENAMETOOLONG", "EINVAL", "EILSEQ", "EISDIR", "ENOTDIR", "EEXIST"];
 class Damaged extends Error {}
 
 async function place({ path, sha, here }: Wanted, from: string, { state, tally, work }: Round) {
@@ -187,14 +222,15 @@ async function place({ path, sha, here }: Wanted, from: string, { state, tally, 
   if ((await shaOf(tmp)) !== sha) throw new Damaged(tr(`ไฟล์ที่ดึงมาไม่ตรงกับต้นฉบับ: ${path}`, `the downloaded file does not match the original: ${path}`));
   if ((await hashed(path, state)) !== here) return;
   try {
-    if (process.platform === "win32" && (WINDOWS_CANNOT.test(path) || onDisk(path).length > WINDOWS_MAX_PATH)) throw Object.assign(new Error(path), { code: "EINVAL" });
+    if (process.platform === "win32" && (WINDOWS_CANNOT.test(path) || onDisk(path).length > WINDOWS_MAX_PATH)) throw new Error("Windows");
     mkdirSync(dirname(onDisk(path)), { recursive: true });
     renameSync(tmp, onDisk(path));
   } catch (e) {
-    if (NOT_THIS_COMPUTER.includes(codeOf(e))) state.refused[path] = sha;
-    else tally.problems.push(`${path}: ${messageOf(e)}`);
+    if (codeOf(e) === "ENOSPC") throw e;
+    state.refused[path] = { sha, at: Date.now() };
     return;
   }
+  delete state.refused[path];
   state.synced[path] = sha;
   tally.received++;
 }
@@ -252,9 +288,14 @@ async function receive(plan: Plan, store: Store, round: Round) {
 
 async function removeHere(paths: string[], { state, tally }: Round) {
   for (const path of paths) {
-    if ((await hashed(path, state)) !== state.synced[path]) continue;
-    rmSync(onDisk(path), { force: true });
-    removeEmptyFolders(path);
+    try {
+      if ((await hashed(path, state)) !== state.synced[path]) continue;
+      rmSync(onDisk(path), { force: true });
+      removeEmptyFolders(path);
+    } catch (e) {
+      tally.problems.push(`${path}: ${messageOf(e)}`);
+      continue;
+    }
     delete state.synced[path];
     delete state.hashes[path];
     tally.removed++;
@@ -277,7 +318,7 @@ function batches(outgoing: Outgoing[]): Outgoing[][] {
 
 type Sent = { path: string; there: string | null; sha: string };
 
-async function upload(batch: Outgoing[], store: Store, { index, state, work }: Round): Promise<Sent[]> {
+async function upload(batch: Outgoing[], store: Store, { index, state, tally, work }: Round): Promise<Sent[]> {
   const stage = join(work, "out");
   mkdirSync(stage, { recursive: true });
   const sent: Sent[] = [];
@@ -285,7 +326,13 @@ async function upload(batch: Outgoing[], store: Store, { index, state, work }: R
   for (const { path, there } of batch) {
     if (!statOf(path)?.isFile()) continue;
     const copy = join(stage, "copy");
-    copyFileSync(onDisk(path), copy, constants.COPYFILE_FICLONE);
+    try {
+      copyFileSync(onDisk(path), copy, constants.COPYFILE_FICLONE);
+    } catch (e) {
+      if (!isLocked(e)) throw e;
+      tally.unreadable.push(path);
+      continue;
+    }
     const sha = await shaOf(copy);
     sent.push({ path, there, sha });
     if (index.stored[sha] || state.uploaded[sha] || fresh.has(sha)) {
@@ -312,37 +359,40 @@ async function upload(batch: Outgoing[], store: Store, { index, state, work }: R
 async function send(plan: Plan, lostPacks: Set<string>, store: Store, round: Round) {
   const { state, tally } = round;
   const groups = batches(plan.send);
-  if (!groups.length && (plan.forget.length || lostPacks.size)) groups.push([]);
+  if (!groups.length && plan.forget.length) groups.push([]);
+  const isMoved = ({ there }: Gone) => plan.copies.has(there);
   for (const [i, batch] of groups.entries()) {
     if (Date.now() > round.until) {
       tally.later += groups.slice(i).flat().length;
       return;
     }
     const sent = await upload(batch, store, round);
-    const forget = i === groups.length - 1 ? plan.forget : [];
+    const forget = plan.forget.filter((f) => (isMoved(f) ? i === groups.length - 1 : i === 0));
     const { tip, index } = await publish(round.tip, (latest) => {
-      dropPacks(latest, lostPacks);
       for (const { path, there, sha } of sent) {
-        const held = latest.stored[sha] ?? state.uploaded[sha];
+        const held = state.uploaded[sha] ?? latest.stored[sha];
         if (!held || (latest.files[path] ?? null) !== there) continue;
         latest.stored[sha] = held;
         latest.files[path] = sha;
       }
       for (const { path, there } of forget) if (latest.files[path] === there) delete latest.files[path];
     });
+    dropPacks(index.stored, lostPacks);
     Object.assign(round, { tip, index });
     Object.assign(state, { tip, uploaded: {} });
-    for (const { path, sha } of sent) if (index.files[path] === sha) state.synced[path] = sha;
+    const accepted = sent.filter(({ path, sha }) => index.files[path] === sha);
+    for (const { path, sha } of accepted) state.synced[path] = sha;
     for (const { path } of forget) if (!index.files[path]) delete state.synced[path];
-    tally.sent += sent.length;
+    tally.sent += accepted.length;
+    tally.later += sent.length - accepted.length;
     tally.removed += forget.length;
     writeState(state);
     if (batch.length) round.say(tr(`ส่งแล้ว ${tally.sent}/${plan.send.length} ไฟล์`, `sent ${tally.sent}/${plan.send.length} files`));
   }
 }
 
-function dropPacks(index: Index, packs: Set<string>) {
-  for (const [sha, { pack }] of Object.entries(index.stored)) if (packs.has(pack)) delete index.stored[sha];
+function dropPacks(stored: Index["stored"], packs: Set<string>) {
+  for (const [sha, { pack }] of Object.entries(stored)) if (packs.has(pack)) delete stored[sha];
 }
 
 async function exchange(slug: string, round: Round) {
@@ -354,15 +404,17 @@ async function exchange(slug: string, round: Round) {
   Object.assign(state, { slug, tip: round.tip });
   let store: Store | null = null;
   let lostPacks = new Set<string>();
-  if (Object.keys(round.index.stored).length && (round.isByHand || isPastDay(state.checkedAt))) {
+  const packs = new Set([...Object.values(round.index.stored), ...Object.values(state.uploaded)].map((s) => s.pack));
+  if (packs.size && (round.isByHand || isPastDay(state.checkedAt))) {
     store = await openStore(slug);
-    lostPacks = await store.missing(round.index);
-    dropPacks(round.index, lostPacks);
+    lostPacks = await store.missing(packs);
+    dropPacks(round.index.stored, lostPacks);
+    dropPacks(state.uploaded, lostPacks);
     state.checkedAt = Date.now();
   }
   const plan = await makePlan(round);
   writeState(state);
-  if (plan.send.length || plan.fetch.length || plan.forget.length || lostPacks.size) store ??= await openStore(slug);
+  if (plan.send.length || plan.fetch.length || plan.forget.length) store ??= await openStore(slug);
   if (store) {
     await receive(plan, store, round).catch((e: unknown) => tally.problems.push(messageOf(e)));
     await send(plan, lostPacks, store, round).catch((e: unknown) => tally.problems.push(messageOf(e)));
@@ -375,7 +427,7 @@ const some = (paths: string[]) => `${paths.slice(0, 3).join(", ")}${paths.length
 function describe({ index, state, tally: t }: Round): string {
   const kept = Object.values(index.files).filter((sha) => index.stored[sha]);
   const bytes = [...new Set(kept)].reduce((sum, sha) => sum + index.stored[sha]!.size, 0);
-  const refused = Object.entries(state.refused).filter(([path, sha]) => index.files[path] === sha).map(([path]) => path);
+  const refused = [...t.blocked, ...Object.entries(state.refused).filter(([path, { sha }]) => index.files[path] === sha).map(([path]) => path)];
   return [
     ...t.problems.map((p) => `⚠ ${p}`),
     ...(t.sent ? [tr(`ส่งขึ้น ${t.sent}`, `${t.sent} sent`)] : []),
@@ -384,7 +436,7 @@ function describe({ index, state, tally: t }: Round): string {
     ...(t.clashes ? [tr(`แก้ชนกัน ${t.clashes} (เก็บไว้ทั้งสองฉบับ)`, `${t.clashes} changed on both sides (both kept)`)] : []),
     tr(`ในที่สำรองมี ${kept.length} ไฟล์ ${megabytes(bytes)}`, `the backup holds ${kept.length} files, ${megabytes(bytes)}`),
     ...(t.later ? [tr(`เหลืออีก ${t.later} ไฟล์ ทำต่อรอบหน้า`, `${t.later} left for the next sync`)] : []),
-    ...(refused.length ? [tr(`⚠ เครื่องนี้เก็บไม่ได้ ${refused.length} ไฟล์ (ชื่อใช้กับเครื่องนี้ไม่ได้): ${some(refused)}`, `⚠ ${refused.length} cannot be kept on this computer (their names do not work here): ${some(refused)}`)] : []),
+    ...(refused.length ? [tr(`⚠ เครื่องนี้เก็บไม่ได้ ${refused.length} ไฟล์ (ชื่อใช้กับเครื่องนี้ไม่ได้ เขียนลงโฟลเดอร์นั้นไม่ได้ หรือมีของชื่อเดียวกันขวางอยู่): ${some(refused)}`, `⚠ ${refused.length} cannot be kept on this computer (the name does not work here, the folder cannot be written, or something else has that name): ${some(refused)}`)] : []),
     ...(t.tooLarge.length ? [tr(`⚠ ใหญ่เกิน 1.9 GB จึงอยู่แค่เครื่องนี้: ${some(t.tooLarge)}`, `⚠ over 1.9 GB, so only on this computer: ${some(t.tooLarge)}`)] : []),
     ...(t.unreadable.length ? [tr(`⚠ อ่านไม่ได้ ${t.unreadable.length} ไฟล์: ${some(t.unreadable)}`, `⚠ ${t.unreadable.length} cannot be read: ${some(t.unreadable)}`)] : []),
     ...(t.leftOut.length ? [tr(`ไม่ได้สำรอง ${t.leftOut.length} รายการ เพราะเป็นลิงก์หรือชื่อขึ้นต้นด้วยจุด: ${some(t.leftOut)}`, `${t.leftOut.length} not backed up, being links or named with a leading dot: ${some(t.leftOut)}`)] : []),
@@ -399,7 +451,8 @@ async function syncTo(slug: string, { say = () => {}, ...options }: SyncOptions,
   for (const f of readdirSync(STATE_DIR)) if (f.startsWith(WORK_PREFIX) && isPastDay(statSync(join(STATE_DIR, f)).mtimeMs)) rmSync(join(STATE_DIR, f), { recursive: true, force: true });
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work);
-  const tally: Tally = { sent: 0, received: 0, removed: 0, clashes: 0, later: 0, tooLarge: [], unreadable: [], leftOut: [], problems: [] };
+  const tally: Tally = { sent: 0, received: 0, removed: 0, clashes: 0, later: 0, tooLarge: [], unreadable: [], leftOut: [], blocked: [], problems: [] };
+  const beat = setInterval(() => existsSync(LOCK) && utimesSync(LOCK, new Date(), new Date()), LOCK_BEAT_MS);
   const round: Round = { index: { version: 1, files: {}, stored: {} }, tip: null, state, tally, work, until: options.isByHand ? Infinity : Date.now() + UNATTENDED_MS, say: (line) => say(`${label}: ${line}`), ...options };
   try {
     await keepTagsApart();
@@ -407,6 +460,7 @@ async function syncTo(slug: string, { say = () => {}, ...options }: SyncOptions,
   } catch (e) {
     tally.problems.push(messageOf(e));
   } finally {
+    clearInterval(beat);
     rmSync(work, { recursive: true, force: true });
   }
   state.failingSince = tally.problems.length ? (state.failingSince ?? Date.now()) : null;
@@ -424,8 +478,8 @@ export async function syncFiles(options: SyncOptions = {}): Promise<FilesSync> {
     if (!(await backupRemote())) return { state: "none" };
     const slug = await repoOnGithub();
     if (slug) return await locked(() => syncTo(slug, options, label), LOCK_WAIT_MS, LOCK);
-    const { files, leftOut } = list();
-    const count = files.filter(isMedia).length + leftOut.length;
+    const { files, leftOut, closed } = list();
+    const count = files.filter(isMedia).length + leftOut.length + closed.length;
     return count ? { state: "kept", line: tr(`${label}: ${count} ไฟล์ใน notes/ อยู่แค่เครื่องนี้ เพราะ repo สำรองไม่ได้อยู่บน GitHub`, `${label}: ${count} files in notes/ are on this computer only, because the backup repo is not on GitHub`) } : { state: "none" };
   } catch (e) {
     return { state: "failed", line: `${label}: ⚠ ${messageOf(e)}` };
