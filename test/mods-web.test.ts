@@ -617,12 +617,12 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     expect(await isDone()).toBe(true);
     await arrange(tab);
     await tab.runInside(`document.querySelector("[data-back]").click()`);
-    await click("New group");
+    await tab.press(...(await middleOf(tab, `document.querySelector("[data-group]")`)));
     await click("Done");
     expect(await isDone()).toBe(true);
     expect(JSON.parse(readFileSync(join(f.repo, "profile/pages/grouped/store/twin.order.json"), "utf8")).value.order.join()).toBe("# <b>Home</b>,two,three,# Work,one");
     await arrange(tab);
-    await click("New group");
+    await tab.press(...(await middleOf(tab, `document.querySelector("[data-group]")`)));
     expect(await tab.until(`(() => { const all = document.querySelectorAll(".heading input"), last = all[all.length - 1], box = last.getBoundingClientRect(); return box.width > 60 && box.height > 20 && document.activeElement === last; })()`, true)).toBe(true);
     expect(await tab.runInside(`[...document.querySelectorAll(".heading input")].map((i) => i.value).join()`)).toBe("<b>Home</b>,Work,New group");
     const typed = () => tab.runInside(`document.activeElement.value`);
@@ -655,10 +655,11 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     expect(await now()).toBe("two three Job one four");
 
     await arrange(tab);
-    await click("New group");
+    await tab.press(...(await middleOf(tab, `document.querySelector("[data-group]")`)));
     for (const at of [await middleOf(tab, "document.activeElement"), await middleOf(tab, "document.activeElement")]) await tab.press(...at);
     await Bun.sleep(100);
     await tab.runInside(`document.execCommand("insertText", false, "Costs")`);
+    await tab.runInside(`document.activeElement.dispatchEvent(new Event("change", { bubbles: true }))`);
     f.write("profile/pages/grouped/widgets/five.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "five";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>five</p>\`);\n`);
     f.write("profile/pages/grouped/layout.js", `export const layout = ["# Work", "one", "two", "four", "five", "# <b>Home</b>", "three"];\nexport const options = {};\n`);
     expect(await tab.until(`document.querySelector(".bar-line")?.textContent === "nova changed this page. What you arrange is kept, and the new page comes when you are done."`, false, 15_000)).toBe(true);
@@ -1310,6 +1311,15 @@ inBrowser("what another computer arranged while Arrange stood open stays, beside
     expect(await tab.runInside(shown)).toBe("two one Crew three");
     await tab.runInside(`document.activeElement.blur()`);
     expect(await tab.until(`${shown} === "two Crew three one"`, true, 10_000)).toBe(true);
+    await arrange(tab);
+    await tab.runInside(`(() => { const w = document.querySelector(".w-one"); w.focus(); w.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); })()`);
+    await tab.runInside(`[...document.querySelectorAll("button")].find((b) => b.textContent === "Done").click(); document.querySelector(".w-one input").select()`);
+    await type("38");
+    expect(await tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false" && !document.querySelector(".arranging")`)).toBe(true);
+    await Bun.sleep(1_500);
+    await type("50");
+    expect(await tab.runInside(`document.querySelector(".w-one input").value`)).toBe("3850");
+    expect(await tab.runInside(shown)).toBe("two Crew one three");
   });
 }, 60_000);
 

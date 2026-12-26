@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Arranged } from "../lib/arranged.ts";
 import { bothKept } from "../lib/store-merge.ts";
-import { placesIn } from "../lib/order-merge.ts";
+import { bothOrdered, placesIn } from "../lib/order-merge.ts";
 import { type Json, type Times, whenChanged } from "../lib/store-parts.ts";
 
 const kept = (value: unknown, at = 1) => JSON.stringify({ twin: 1, at, value });
@@ -155,6 +155,12 @@ test("a group renamed here and dissolved there keeps its widgets, and a new grou
   const garden = at("bills", "water", "mail", "# Garden", "plants"), used = at("# Home", "water", "plants", "mail", "bills");
   expect(orderOf(used, garden)).toEqual(["water", "mail", "# Garden", "plants", "# Home", "bills"]);
   expect(orderOf(garden, used).toSorted()).toEqual(["# Garden", "# Home", "bills", "mail", "plants", "water"]);
+  const office = ["mail", "bills", "menu"], none = { renamed: {}, off: [] };
+  const of = (base: string[], ...order: string[]) => ({ ...none, base, order });
+  const [start, renamed, dissolved] = [of(office, "# Money", "mail", "# Office", "bills", "menu"), of(office, "# Money", "mail", "# Work", "bills", "menu"), of(office, "# Money", "mail", "bills", "menu")];
+  expect(bothOrdered(start, renamed, dissolved, { was: {}, now: {}, then: { "in bills": 20, "in menu": 25 } }).order).toEqual(["# Money", "mail", "bills", "# Work", "menu"]);
+  const two = ["bills", "budget"], fresh = { ...of(two, "bills", "# Mine", "budget", "# Office"), off: ["bills"] };
+  expect(bothOrdered(of(two, "bills", "budget", "# Office"), fresh, of(two, "bills", "# Office", "budget"), { was: {}, now: { "in budget": 10, "off bills": 30 }, then: { "in budget": 20 } }).order).toEqual(["bills", "# Mine", "# Office", "budget"]);
 });
 
 test("groups made, emptied, moved and renamed on two computers all stay, whichever pressed Done last", () => {

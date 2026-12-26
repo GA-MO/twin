@@ -82,10 +82,18 @@ export function bothOrdered(before: Arranged | undefined, newest: Arranged, olde
   const { base } = newest;
   const start = startOf(base, before);
   const sides = each({ was: start, now: { ...newest, order: arrangedOn(base, newest) }, then: onto(base, older) }, (side) => placesOf(side, start.order));
-  const isNamedHere = (key: string) => sides.then.shown.get(key) === undefined && sides.now.shown.get(key) !== sides.was.shown.get(key);
+  const timeOf = (id: string) => when.then[groupKey(id)] ?? 0;
+  const isNamedHere = (key: string) => sides.was.shown.has(key) && !sides.then.shown.has(key) && sides.now.shown.get(key) !== sides.was.shown.get(key);
+  const keysBefore = [TOP, ...sides.was.shown.keys()];
+  const fellWith = (key: string) => {
+    const above = keysBefore.slice(0, keysBefore.indexOf(key)).findLast((name) => name === TOP || sides.then.shown.has(name));
+    const fallen = sides.was.ids.filter((id) => sides.was.groupOf.get(id) === key && sides.then.groupOf.get(id) === above);
+    const at = Math.max(...fallen.map(timeOf));
+    return fallen.filter((id) => timeOf(id) === at);
+  };
   const ids = sides.now.ids.map((id) => {
     const groups = each(sides, (side) => side.groupOf.get(id) ?? TOP);
-    return { id, group: isNamedHere(groups.now) ? groups.now : lastOf(groups, when, groupKey(id)) };
+    return { id, group: isNamedHere(groups.now) && fellWith(groups.now).includes(id) ? groups.now : lastOf(groups, when, groupKey(id)) };
   });
   const isUsed = (key: string) => ids.some(({ group }) => group === key);
   const shown = new Map<string, string>();

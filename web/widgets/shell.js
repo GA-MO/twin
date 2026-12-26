@@ -146,9 +146,11 @@ const widgetsHere = () => layout.filter((id) => widgets.has(id));
 const offNow = () => (Array.isArray(page.kept[ORDER]?.off) ? page.kept[ORDER].off.filter((id) => widgetsHere().includes(id)) : []);
 const isGallery = () => letters.length > 0 && !options[twin.path] && letters.every((l) => options[l].widget);
 
+let saves = 0;
+const tellArranged = () => parent.postMessage({ twin: "arranging", isOn: !widgetsHere().length ? null : false }, "*");
 function footer(letter) {
   const behind = widgetsShown().filter((w) => w.back);
-  parent.postMessage({ twin: "arranging", isOn: !widgetsHere().length ? null : false }, "*");
+  if (!saves) tellArranged();
   foot.hidden = letters.length ? letter === null : !behind.length;
   if (letter) fill(foot, html`<p><b>${letter.toUpperCase()}</b> ${options[letter].says}</p>`);
   else if (!foot.hidden) {
@@ -308,14 +310,19 @@ function startArranging() {
     const isSame = !unsaved.length && next.ids.join() === before.ids.join() && next.off.join() === before.off.join();
     const start = { order: before.whole, renamed: before.renamed, off: before.off };
     if (!isSame) unsaved = [...unsaved.slice(0, 1), ...unsaved.slice(1).slice(-MOST_UNSAVED), start];
-    const slow = setTimeout(() => parent.postMessage({ twin: "arranging", isOn: false }, "*"), SLOW_MS);
-    const why = isSame ? null : await save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: unsaved, at: Date.now() });
+    const saving = isSame ? null : save(ORDER, { ...page.kept[ORDER], base: layout, order: next.whole, renamed: renamedNow(renamed, next.whole, layout), off: next.off, from: unsaved, at: Date.now() });
+    if (saving) saves++;
+    placed = null;
+    place();
+    const slow = setTimeout(tellArranged, SLOW_MS);
+    const why = await saving;
     clearTimeout(slow);
     if (!why) unsaved = unsaved.slice(unsaved.indexOf(start) + 1);
     else if (!isArranging) unsaved = [];
+    if (saving) saves--;
     if (!isArranging) {
-      placed = null;
-      place();
+      if (saving && !saves) tellArranged();
+      placeWhenQuiet();
     }
     if (why) dock.say(why);
   };
@@ -361,7 +368,8 @@ document.addEventListener("tw-unsaved", ({ detail }) => dock.say(detail));
 let placed = null;
 function place() {
   const letter = options[twin.path] ? twin.path : isGallery() || !letters.length ? null : letters[0];
-  const now = JSON.stringify([letter, isGallery(), page.kept[ORDER] ?? null]);
+  const { base, order, renamed: names, off: gone } = page.kept[ORDER] ?? {};
+  const now = JSON.stringify([letter, isGallery(), base, order, names, gone]);
   if (placed === now || isArranging) return;
   placed = now;
   off = offNow();
@@ -395,9 +403,9 @@ function place() {
 
 const QUIET_MS = 700;
 let isPressing = false, waiting = 0;
-addEventListener("pointerdown", () => { isPressing = true; }, true);
+addEventListener("pointerdown", ({ button }) => { isPressing = button === 0; }, true);
 for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => setTimeout(() => { isPressing = false; }), true);
-const isTyping = () => grid.contains(document.activeElement) && document.activeElement.matches("input,textarea,select,[contenteditable]");
+const isTyping = () => grid.contains(document.activeElement) && document.activeElement.matches("input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=range]),textarea,select,[contenteditable]");
 function placeWhenQuiet() {
   clearTimeout(waiting);
   if (placed !== null && !isArranging && (isTyping() || isPressing)) waiting = setTimeout(placeWhenQuiet, QUIET_MS);

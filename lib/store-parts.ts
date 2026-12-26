@@ -5,7 +5,7 @@ export type Maybe = Json | undefined;
 export type Times = Record<string, number>;
 
 const REMEMBERED_MS = 30 * 86_400_000;
-const REMEMBERED = 300;
+const REMEMBERED = 600;
 
 export const isMap = (value: Maybe): value is Record<string, Json> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -41,8 +41,9 @@ export function whenChanged(was: Maybe, now: Json, before: Times, at: number): T
   const kept = Object.entries(before).filter(([, time]) => at - time < REMEMBERED_MS);
   const [old, parts] = [partsOf(was) ?? NOTHING, partsOf(now)];
   if (!parts) return Object.fromEntries(kept);
+  const isWhole = (name: string) => !name.includes(WITHIN) || old.has(name) || parts.has(name);
   const isStill = (name: string) => old.has(name) && parts.has(name);
-  const still = kept.filter(([name]) => !name.includes(WITHIN) || isStill(name.slice(0, name.lastIndexOf(WITHIN))));
+  const still = kept.filter(([name]) => isWhole(name) || isStill(name.slice(0, name.lastIndexOf(WITHIN))));
   return newest({ ...Object.fromEntries(still), ...Object.fromEntries(changedDeep(old, parts).map((name) => [name, at])) });
 }
 
