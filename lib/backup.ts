@@ -103,9 +103,9 @@ const isPresent = (path: string) => lstatSync(join(ROOT, path), { throwIfNoEntry
 const fold = (path: string) => path.normalize("NFC").toLowerCase();
 const parentsOf = (path: string) => path.split("/").slice(0, -1).map((_, i, dirs) => dirs.slice(0, i + 1).join("/"));
 
-function speller(tree: Tree) {
+export function speller(paths: Iterable<string>) {
   const known = new Map<string, string>();
-  for (const path of tree.keys()) for (const p of [path, ...parentsOf(path)]) if (!known.has(fold(p))) known.set(fold(p), p);
+  for (const path of paths) for (const p of [path, ...parentsOf(path)]) if (!known.has(fold(p))) known.set(fold(p), p);
   return (path: string) => {
     for (const p of [path, ...parentsOf(path).reverse()]) {
       const spelled = known.get(fold(p));
@@ -126,7 +126,7 @@ async function onDisk(m: Machine, parent: Tree, isWatched: boolean): Promise<Tre
   const paths = PATHS.filter((p) => existsSync(join(ROOT, p)));
   const tree: Tree = new Map([...parent].filter(([path]) => isOthers(path, m)));
   if (m.isMain && m.joinedAt) tree.set(MAIN_MARK, { mode: "100644", blob: (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin: m.id })).text.trim() });
-  const spell = speller(parent);
+  const spell = speller(parent.keys());
   const links = Object.entries(m.unwritable).flatMap(([path, e]) => (e.mode === "160000" ? [path] : []));
   if (paths.length) {
     const listed = await withIndex(async (env) => {
@@ -226,7 +226,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
     if (e) picked.set(path, e);
   }
   const tree: Tree = new Map();
-  const spell = speller(new Map([...theirs].filter(([path]) => picked.has(path))));
+  const spell = speller([...theirs.keys()].filter((path) => picked.has(path)));
   const taken = new Map<string, string>();
   for (const [path, e] of picked) {
     if (!isShared(path)) {
@@ -252,7 +252,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
 }
 
 export const WINDOWS_CANNOT = /[<>:"|?*\\\u0000-\u001f]|[. ](?:\/|$)|(?:^|\/)(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|\/|$)/i;
-const WINDOWS_MAX_PATH = 259;
+export const WINDOWS_MAX_PATH = 259;
 const cannotWrite = (path: string, e: Entry) => !isRegular(e) || (process.platform === "win32" && WINDOWS_CANNOT.test(path));
 const isBadName = (path: string, why: unknown) =>
   (why instanceof Error && "code" in why && ["ENAMETOOLONG", "EINVAL", "EILSEQ"].includes(String(why.code))) || (process.platform === "win32" && join(ROOT, path).length > WINDOWS_MAX_PATH);
@@ -338,6 +338,11 @@ async function apply(before: Tree, after: Tree, m: Machine): Promise<number> {
   for (const path of changed.filter((p) => !after.has(p))) {
     const to = respelled.get(fold(path));
     const e = before.get(path);
+    if (unwritable[path] && isFolderInUse(path)) {
+      delete unwritable[path];
+      remember();
+      continue;
+    }
     if (e?.mode !== "160000") await check(path);
     if (to && e && !unwritable[path]) {
       mkdirSync(dirname(join(ROOT, to)), { recursive: true });
@@ -459,12 +464,13 @@ export async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS, l
       if (!isHeld()) rmSync(lock, { force: true });
     } catch {}
   }
-  const beat = setInterval(() => existsSync(lock) && utimesSync(lock, new Date(), new Date()), LOCK_BEAT_MS);
+  const isOurs = () => existsSync(lock) && readFileSync(lock, "utf8") === String(process.pid);
+  const beat = setInterval(() => isOurs() && utimesSync(lock, new Date(), new Date()), LOCK_BEAT_MS);
   try {
     return await work();
   } finally {
     clearInterval(beat);
-    rmSync(lock, { force: true });
+    if (isOurs()) rmSync(lock, { force: true });
   }
 }
 

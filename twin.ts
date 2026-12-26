@@ -3,7 +3,7 @@ import { z } from "zod";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { BACKUP_LOG, backupRemote, conflictFiles, joinBackup, logBackup, otherMachines, snapshot, type Snapshot } from "./lib/backup.ts";
-import { filesAlert, type FilesSync, syncFiles } from "./lib/files.ts";
+import { filesAlert, type FilesSync, syncFiles, type SyncOptions } from "./lib/files.ts";
 import { renderBrief, renderTodo, type Viewer } from "./lib/brief.ts";
 import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
@@ -201,12 +201,13 @@ async function sync(names: string[]) {
 
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
 type Backup = Snapshot & { files: FilesSync };
-async function backup(say?: (line: string) => void): Promise<Backup> {
+async function backup(options: SyncOptions = {}): Promise<Backup> {
   const result = await snapshot();
   logBackup(result);
-  return { ...result, files: result.offsite === "pushed" ? await syncFiles(say) : { state: "none" } };
+  return { ...result, files: result.offsite === "pushed" ? await syncFiles(options) : { state: "none" } };
 }
 
+const BY_HAND: SyncOptions = { say: console.log, isByHand: true };
 const linesOf = ({ line, files }: Backup) => [line, ...(files.state === "none" ? [] : [files.line])];
 
 async function daily() {
@@ -247,7 +248,7 @@ async function joinMachine(url: string, isMain: boolean) {
   writeProfile({ ...here, name, radar, onboarded, look, ...(language ? { language } : {}), collectors: { ...collectors, ...prev?.collectors }, secretService: prev?.secretService ?? prev?.name ?? name });
   const { log } = await setup({ name, devRoot: null, schedule: here.schedule ?? true, scope: null });
   for (const l of log) console.log(`- ${l}`);
-  const files = await syncFiles(console.log);
+  const files = await syncFiles(BY_HAND);
   if (files.state !== "none") console.log(`- ${files.line}${files.state === "failed" ? tr(" · แก้แล้วรัน bun twin.ts machines", " · fix it, then run bun twin.ts machines") : ""}`);
   console.log(tr(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`, `\nJoined: ${name} on this computer uses the same identity and notes as the main one · secrets must be set again here · ${consentLine(loadProfile())}`));
 }
@@ -269,12 +270,13 @@ async function identityVersions(sub: string, args: string[]) {
 }
 
 async function machines(args: string[]) {
-  const usage = tr("ใช้: machines · machines join <url ของ repo สำรอง> [--main]", "usage: machines · machines join <url of the backup repo> [--main]");
+  const usage = tr("ใช้: machines [--deleted | --restore] · machines join <url ของ repo สำรอง> [--main]", "usage: machines [--deleted | --restore] · machines join <url of the backup repo> [--main]");
+  const missing = args.length === 1 ? ({ "--deleted": "forget", "--restore": "restore" } as const)[args[0] ?? ""] : undefined;
   const isMain = args.includes("--main");
   const [sub, url, ...rest] = args.filter((a) => a !== "--main");
   if (sub === "join" && url && !url.startsWith("-") && !rest.length) return joinMachine(url, isMain);
-  if (sub || isMain) throw new Error(usage);
-  const result = await backup(console.log);
+  if ((sub && !missing) || isMain) throw new Error(usage);
+  const result = await backup({ ...BY_HAND, ...(missing ? { missing } : {}) });
   const m = readMachine();
   const others = await otherMachines();
   console.log(tr(`เครื่องนี้: ${m?.id ?? "-"} · ${isMainMachine() ? "เครื่องหลัก" : "เครื่องเสริม"}`, `This computer: ${m?.id ?? "-"} · ${isMainMachine() ? "main" : "joined"}`));
@@ -620,7 +622,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
   uninstall: {
     help: tr("uninstall  เอาสิ่งที่ setup ติดตั้งออกทั้งหมด (hook, skill, แถบสถานะ, ตารางเวลา) แต่เก็บ profile/ notes/ journal/ ไว้", "uninstall  take out all that setup installed (hooks, skills, status line, schedule) and keep profile/ notes/ journal/"),
     run: async () => {
-      const saved = await backup(console.log);
+      const saved = await backup(BY_HAND);
       const { files } = saved;
       const remote = await backupRemote();
       const log = await uninstall();
@@ -718,7 +720,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     help: tr("clean [--dry]  ลบของที่สร้างใหม่ได้ (node_modules ฯลฯ ใน repo ที่ไม่แตะ 14 วัน, cache, run เก่า)", "clean [--dry]  delete what can be built again (node_modules and the like in repos untouched for 14 days, caches, old runs)"),
     run: async (args) => console.log(await clean(args.includes("--dry"), loadProfile().devRoot, "all")),
   },
-  machines: { help: tr("machines [join <url> [--main]]  sync ตัวตน โน้ต (พร้อมรูปและวิดีโอ) และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม)", "machines [join <url> [--main]]  sync identity, notes (with their images and video) and journal with the other computers through the backup repo now, and list them · join: connect this computer to data that exists (--main when it replaces the old main computer)"), run: machines },
+  machines: { help: tr("machines [join <url> [--main] | --deleted | --restore]  sync ตัวตน โน้ต (พร้อมรูปและวิดีโอ) และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม) · เมื่อรูปหายจากเครื่องนี้ทีละมากๆ: --deleted ลบในที่สำรองด้วย, --restore ดึงกลับมา", "machines [join <url> [--main] | --deleted | --restore]  sync identity, notes (with their images and video) and journal with the other computers through the backup repo now, and list them · join: connect this computer to data that exists (--main when it replaces the old main computer)"), run: machines },
   sync: { help: tr("sync [collector...]  รัน collector ที่เปิดและถึงรอบ (หรือที่ระบุชื่อ)", "sync [collector...]  run the collectors that are on and due (or the ones named)"), run: sync },
   brief: {
     help: tr("brief  สรุปสถานะสั้นสำหรับเริ่ม session", "brief  a short status to start a session with"),
@@ -729,7 +731,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       for (const name of enabled) if ((await loadCollector(name)).refreshOnBrief) await runCollector(name, profile);
       const fragments = readFragments(enabled);
       const notices = [...mine().problems, ...ownerCollectors().problems, ...skillNotices(profile.name, profile.scope)];
-      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date()), conflictAlert(), filesAlert(new Date())].filter((a) => a !== null)));
+      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date()), conflictAlert(), filesAlert()].filter((a) => a !== null)));
       process.exit(0);
     },
   },

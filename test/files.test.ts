@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { moveFor } from "../lib/files.ts";
 import { sandbox, type Sandbox } from "./harness.ts";
@@ -29,8 +29,9 @@ if [ -f '${github}/signed-out' ]; then echo 'To get started with GitHub CLI, ple
 case "$1 $2" in
   'repo view') if [ -f '${github}/public' ]; then echo '{"isPrivate":false}'; else echo '{"isPrivate":true}'; fi;;
   'release create') mkdir -p '${releases}'/"$3";;
-  'release upload') if [ ! -d '${releases}'/"$3" ]; then echo 'release not found' >&2; exit 1; fi; cp "$4" '${releases}'/"$3"/;;
-  'release download') cp '${releases}'/"$3"/"$7" "$9"/ || exit 1; if [ -f '${github}/broken' ]; then d=$(mktemp -d); tar -xf "$9/$7" -C "$d"; for f in "$d"/*; do echo x >> "$f"; done; tar -cf "$9/$7" -C "$d" .; fi;;
+  'release view') if [ ! -d '${releases}'/"$3" ]; then echo 'release not found' >&2; exit 1; fi; ls '${releases}'/"$3" | awk 'BEGIN{printf "{\\"assets\\":["}{printf "%s{\\"name\\":\\"%s\\",\\"state\\":\\"uploaded\\"}",(NR>1?",":""),$0}END{print "]}"}';;
+  'release upload') if [ ! -d '${releases}'/"$3" ]; then echo 'release not found' >&2; exit 1; fi; cp "$4" '${releases}'/"$3"/; if [ -f '${github}/on-upload' ]; then sh '${github}/on-upload'; fi;;
+  'release download') if [ -f '${github}/no-download' ]; then echo 'no downloads' >&2; exit 1; fi; cp '${releases}'/"$3"/"$7" "$9"/ || exit 1; if [ -f '${github}/broken' ]; then d=$(mktemp -d); tar -xf "$9/$7" -C "$d"; for f in "$d"/*; do echo x >> "$f"; done; tar -cf "$9/$7" -C "$d" .; fi;;
   *) echo "unexpected: $*" >&2; exit 1;;
 esac
 `,
@@ -123,7 +124,7 @@ test("a new computer gets every picture as it was", () => {
   for (const path of [PIC, COPY, CLIP]) expect(bytes(b, path)).toBe(bytes(a, path));
   expect(has(b, "notes/2026-12-01-ก่อน/.thumb")).toBe(false);
   expect(has(b, "notes/2026-12-01-ก่อน/node_modules")).toBe(false);
-  expect(existsSync(join(a.repo, "state/files"))).toBe(false);
+  expect(readdirSync(join(a.repo, "state")).filter((f) => f.startsWith(".files"))).toEqual([]);
 }, 120_000);
 
 test("with nothing new, nothing is sent and the list of pictures does not change", () => {
@@ -159,6 +160,12 @@ test("a picture changed on both computers is kept twice, on both", () => {
     const aside = readdirSync(join(s.repo, "notes/2026-12-01-ก่อน")).filter((f) => /^clip@.+\.mp4$/.test(f));
     expect(aside.map((f) => bytes(s, `notes/2026-12-01-ก่อน/${f}`))).toEqual(["cut by B"]);
   }
+  const [aside = ""] = readdirSync(join(b.repo, "notes/2026-12-01-ก่อน")).filter((f) => /^clip@.+\.mp4$/.test(f));
+  put(b, `notes/2026-12-01-ก่อน/${aside}`, "worked on since");
+  put(a, CLIP, "another cut by A");
+  put(b, CLIP, "cut by B");
+  for (const s of [a, b, a]) sync(s);
+  for (const s of [a, b]) expect(bytes(s, `notes/2026-12-01-ก่อน/${aside}`)).toBe("worked on since");
 }, 60_000);
 
 test("a deletion on one computer loses to a change on the other", () => {
@@ -194,18 +201,148 @@ test("a missing notes folder, or a list of pictures that was removed from GitHub
 }, 120_000);
 
 test("a list that points outside notes is refused whole", () => {
-  const bare = join(github, "backup.git");
-  const index = JSON.parse(gitDir(bare, "show", "twin-files:index.json"));
+  const at = bare();
+  const index = JSON.parse(gitDir(at, "show", "twin-files:index.json"));
   const [sha] = Object.keys(index.stored);
   index.files["notes/../profile/evil.png"] = sha;
-  const blob = Bun.spawnSync(["git", "-C", bare, "hash-object", "-w", "--stdin"], { stdin: new Blob([JSON.stringify(index)]) }).stdout.toString().trim();
-  const tree = Bun.spawnSync(["git", "-C", bare, "mktree"], { stdin: new Blob([`100644 blob ${blob}\tindex.json\n`]) }).stdout.toString().trim();
-  const good = gitDir(bare, "rev-parse", "twin-files");
-  const bad = b.git(bare, "commit-tree", tree, "-p", good, "-m", "x");
-  gitDir(bare, "update-ref", "refs/heads/twin-files", bad);
+  const blob = Bun.spawnSync(["git", "-C", at, "hash-object", "-w", "--stdin"], { stdin: new Blob([JSON.stringify(index)]) }).stdout.toString().trim();
+  const tree = Bun.spawnSync(["git", "-C", at, "mktree"], { stdin: new Blob([`100644 blob ${blob}\tindex.json\n`]) }).stdout.toString().trim();
+  const good = gitDir(at, "rev-parse", "twin-files");
+  const bad = b.git(at, "commit-tree", tree, "-p", good, "-m", "x");
+  gitDir(at, "update-ref", "refs/heads/twin-files", bad);
   expect(sync(b).out).toContain("อ่านรายการรูปในที่สำรองไม่ได้");
   expect(has(b, "profile/evil.png")).toBe(false);
-  gitDir(bare, "update-ref", "refs/heads/twin-files", good);
+  gitDir(at, "update-ref", "refs/heads/twin-files", good);
+}, 60_000);
+
+const bare = () => join(github, "backup.git");
+const many = (n: number, folder: string) => Array.from({ length: n }, (_, i) => `notes/${folder}/${i}.png`);
+const names = () => Object.keys(JSON.parse(gitDir(bare(), "show", "twin-files:index.json")).files);
+
+test("tags of the backup repo never come into this one", () => {
+  for (const s of [a, b]) expect(s.git(s.repo, "config", "--get", "remote.backup.tagOpt")).toBe("--no-tags");
+});
+
+test("the list removed from GitHub in the middle of an upload deletes nothing in the syncs after it", () => {
+  const before = readdirSync(join(a.repo, "notes"), { recursive: true }).length;
+  put(a, "notes/2026-12-03-mid/new.png", "arrives while the list goes away");
+  writeFileSync(join(github, "on-upload"), `git -C '${bare()}' update-ref -d refs/heads/twin-files\n`);
+  expect(sync(a).out).toContain("ถูกลบหรือสร้างใหม่ระหว่าง sync");
+  rmSync(join(github, "on-upload"));
+  for (const s of [a, b, a]) sync(s);
+  expect(readdirSync(join(a.repo, "notes"), { recursive: true })).toHaveLength(before + 2);
+  expect(bytes(b, "notes/2026-12-03-mid/new.png")).toBe("arrives while the list goes away");
+}, 120_000);
+
+test("a push that fails after the upload does not send the same content again", () => {
+  put(a, "notes/2026-12-03-mid/once.png", "sent once");
+  const hook = join(bare(), "hooks/update");
+  writeFileSync(hook, '#!/bin/sh\n[ "$1" != refs/heads/twin-files ]\n', { mode: 0o755 });
+  const before = packs().length;
+  for (const _ of [1, 2]) expect(sync(a).out).toContain("⚠");
+  rmSync(hook);
+  expect(sync(a).out).toContain("ส่งขึ้น 1");
+  expect(packs()).toHaveLength(before + 1);
+  sync(b);
+  expect(bytes(b, "notes/2026-12-03-mid/once.png")).toBe("sent once");
+}, 120_000);
+
+test("a folder that is a link on one computer is left alone on both", () => {
+  const away = join(b.work, "away");
+  mkdirSync(away);
+  symlinkSync(away, join(b.repo, "notes/2026-12-04-linked"));
+  put(a, "notes/2026-12-04-linked/real.png", "real");
+  for (const s of [a, b, b, a]) sync(s);
+  expect(readdirSync(away)).toEqual([]);
+  expect(bytes(a, "notes/2026-12-04-linked/real.png")).toBe("real");
+  expect(names()).toContain("notes/2026-12-04-linked/real.png");
+  rmSync(join(b.repo, "notes/2026-12-04-linked"));
+  sync(b);
+  expect(bytes(b, "notes/2026-12-04-linked/real.png")).toBe("real");
+}, 120_000);
+
+test("many pictures gone at once stay in the backup until the owner says which it was", () => {
+  const shots = many(40, "2026-12-05-shots");
+  for (const path of shots) put(a, path, `shot ${path}`);
+  for (const s of [a, b]) sync(s);
+  rmSync(join(a.repo, "notes/2026-12-05-shots"), { recursive: true });
+  const stopped = sync(a).out;
+  expect(stopped).toContain("รูปหายไปจากเครื่องนี้ 40");
+  sync(b);
+  for (const path of shots) expect(has(b, path)).toBe(true);
+  expect(a.twin(["machines", "--restore"]).out).toContain("รับมา 40");
+  for (const path of shots) expect(bytes(a, path)).toBe(`shot ${path}`);
+  rmSync(join(a.repo, "notes/2026-12-05-shots"), { recursive: true });
+  expect(a.twin(["machines", "--deleted"]).out).toContain("ลบตาม 40");
+  sync(b);
+  expect(has(b, "notes/2026-12-05-shots")).toBe(false);
+}, 120_000);
+
+test("moving a big folder is not a deletion, and the other computer moves its own copies without a download", () => {
+  const shots = many(40, "2026-12-06-old");
+  for (const path of shots) put(a, path, `moved ${path}`);
+  for (const s of [a, b]) sync(s);
+  renameSync(join(a.repo, "notes/2026-12-06-old"), join(a.repo, "notes/2026-12-06-new"));
+  const before = packs().length;
+  expect(sync(a).out).not.toContain("⚠");
+  expect(packs()).toHaveLength(before);
+  writeFileSync(join(github, "no-download"), "");
+  expect(sync(b).out).not.toContain("⚠");
+  rmSync(join(github, "no-download"));
+  expect(readdirSync(join(b.repo, "notes/2026-12-06-new"))).toHaveLength(40);
+  expect(has(b, "notes/2026-12-06-old")).toBe(false);
+}, 120_000);
+
+test("a pack deleted on GitHub is noticed, and the pictures go up again", () => {
+  put(a, "notes/2026-12-07-pack/x.png", "in a pack of its own");
+  const before = packs();
+  sync(a);
+  const [added] = packs().filter((p) => !before.includes(p));
+  rmSync(join(github, "releases", String(added)));
+  expect(sync(a).out).toContain("ส่งขึ้น 1");
+  sync(b);
+  expect(bytes(b, "notes/2026-12-07-pack/x.png")).toBe("in a pack of its own");
+}, 60_000);
+
+test("one damaged pack does not stop the other pictures, in or out", () => {
+  const before = packs();
+  put(a, "notes/2026-12-08-bad/a.png", "damaged on the way");
+  sync(a);
+  const [bad] = packs().filter((p) => !before.includes(p));
+  put(a, "notes/2026-12-08-bad/b.png", "fine");
+  sync(a);
+  const file = join(github, "releases", String(bad));
+  const good = readFileSync(file);
+  writeFileSync(file, "not a tar");
+  put(b, "notes/2026-12-08-bad/c.png", "from B");
+  const out = sync(b).out;
+  expect(out).toContain("⚠");
+  expect(out).toContain("ส่งขึ้น 1");
+  expect(bytes(b, "notes/2026-12-08-bad/b.png")).toBe("fine");
+  expect(has(b, "notes/2026-12-08-bad/a.png")).toBe(false);
+  writeFileSync(file, good);
+  for (const s of [b, a]) expect(sync(s).out).not.toContain("⚠");
+  expect(bytes(b, "notes/2026-12-08-bad/a.png")).toBe("damaged on the way");
+  expect(bytes(a, "notes/2026-12-08-bad/c.png")).toBe("from B");
+}, 120_000);
+
+test("a folder respelled in capitals, or in another accent form, settles", () => {
+  const folder = join(a.repo, "notes/2026-12-09-trip");
+  put(a, "notes/2026-12-09-trip/é.png", "trip");
+  a.write("notes/2026-12-09-trip/plan.txt", "plan");
+  for (const s of [a, b]) sync(s);
+  renameSync(folder, `${folder}-tmp`);
+  renameSync(`${folder}-tmp`, join(a.repo, "notes/2026-12-09-TRIP"));
+  put(a, "notes/2026-12-09-TRIP/later.png", "later");
+  for (const s of [a, b, a, b]) sync(s);
+  for (const s of [a, b, a, b]) expect(sync(s).out).not.toMatch(/ส่งขึ้น|รับมา|ลบตาม|⚠/);
+  for (const s of [a, b]) expect(readdirSync(join(s.repo, "notes"), { recursive: true }).filter((f) => /trip.*png$/i.test(String(f)))).toHaveLength(2);
+}, 120_000);
+
+test("uninstall says what was never sent", () => {
+  const out = a.twin(["uninstall"]).out;
+  expect(out).toContain("ยังลบโฟลเดอร์นี้ไม่ได้");
+  expect(out).toContain(".thumb/small.png");
 }, 60_000);
 
 test("uninstall says the folder is safe to delete only when the pictures are saved too", () => {

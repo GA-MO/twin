@@ -41,7 +41,9 @@ git remote add backup <url of your private repository>
 
 From then on, the snapshot is pushed to that remote as the branch `twin-backup`. It is never pushed to `origin` or to any other remote.
 
-Images and video in `notes/` go to the same repository as release files. This needs two things: the repository is a private one on GitHub, and the [GitHub CLI](https://cli.github.com) is signed in with `gh auth login`. Without them, those files stay on this computer, and `bun twin.ts machines` says so. Files over 1.9 GB, folders whose name starts with a dot, and `node_modules` are left out. When you delete a picture, its content stays in the release until you delete it on GitHub.
+Images and video in `notes/` go to the same repository as release files. This needs two things: the repository is a private one on GitHub, and the [GitHub CLI](https://cli.github.com) is signed in with `gh auth login`. Without them, those files stay on this computer, and `bun twin.ts machines` says so. Files over 1.9 GB, links, names that start with a dot, and `node_modules` are left out. When you delete a picture, its content stays in the release. Do not delete release files by hand, because each one holds many pictures.
+
+When many pictures disappear from one computer at once, the backup keeps them until you say what happened. Run `bun twin.ts machines --deleted` if you meant it, or `bun twin.ts machines --restore` to bring them back.
 
 <Callout type="info">
 An imported `conversations.json` stays out of the backup, wherever it sits under `profile/`. If git has no user identity configured, the snapshot commits as `twin`, so the backup never stops `sync`.

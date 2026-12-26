@@ -41,7 +41,9 @@ git remote add backup <url ของ repo ส่วนตัว>
 
 จากนั้นระบบ push snapshot ไปเป็น branch `twin-backup` ที่ remote นั้นเอง ไม่เคย push ไปที่ `origin`
 
-รูปและวิดีโอใน `notes/` ขึ้นไปที่ repo เดียวกันเป็นไฟล์ของ release ต้องมีสองอย่าง คือ repo เป็น private บน GitHub และล็อกอิน [GitHub CLI](https://cli.github.com) ด้วย `gh auth login` แล้ว ถ้าไม่มี ไฟล์พวกนี้อยู่แค่เครื่องนี้ และ `bun twin.ts machines` จะบอก ไฟล์ที่ใหญ่เกิน 1.9 GB โฟลเดอร์ที่ชื่อขึ้นต้นด้วยจุด และ `node_modules` ไม่ถูกส่งขึ้นไป เมื่อลบรูป เนื้อไฟล์ยังอยู่ใน release จนกว่าคุณจะลบเองบน GitHub
+รูปและวิดีโอใน `notes/` ขึ้นไปที่ repo เดียวกันเป็นไฟล์ของ release ต้องมีสองอย่าง คือ repo เป็น private บน GitHub และล็อกอิน [GitHub CLI](https://cli.github.com) ด้วย `gh auth login` แล้ว ถ้าไม่มี ไฟล์พวกนี้อยู่แค่เครื่องนี้ และ `bun twin.ts machines` จะบอก ไฟล์ที่ใหญ่เกิน 1.9 GB ลิงก์ ชื่อที่ขึ้นต้นด้วยจุด และ `node_modules` ไม่ถูกส่งขึ้นไป เมื่อลบรูป เนื้อไฟล์ยังอยู่ใน release อย่าลบไฟล์ของ release เอง เพราะไฟล์หนึ่งเก็บหลายรูป
+
+ถ้ารูปหายจากเครื่องหนึ่งทีละมากๆ ที่สำรองจะเก็บไว้ก่อนจนกว่าคุณจะบอกว่าเกิดอะไรขึ้น ตั้งใจลบให้รัน `bun twin.ts machines --deleted` อยากได้กลับมาให้รัน `bun twin.ts machines --restore`
 
 ไฟล์ `conversations.json` ที่ import มาไว้ใต้ `profile/` ไม่ถูกรวมใน backup
 

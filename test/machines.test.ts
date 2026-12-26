@@ -444,6 +444,9 @@ test("a file named like an empty folder, or like a folder of pictures, does not 
     expect(read(y, "notes/empty")).toBe("a file\n");
     expect(read(y, "notes/pictures/shot.png")).toBe("png");
     expect(read(x, "notes/pictures")).toBe("another file\n");
+    rmSync(join(x.repo, "notes/pictures"));
+    settles(x, y);
+    expect(read(y, "notes/pictures/shot.png")).toBe("png");
   }), 120_000);
 
 test("a backup kept on this computer is said in the owner's language, and still known as one after the language changes", () => {

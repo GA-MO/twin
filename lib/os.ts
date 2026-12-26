@@ -25,7 +25,7 @@ const about = (j: Job) => (j.minutes ? tr(`sync ทุก ${j.minutes} นาท
 const KEY = `twin-${new Bun.CryptoHasher("sha1").update(ROOT).digest("hex").slice(0, 8)}`;
 const label = (j: Job) => `${KEY}.${j.command}`;
 const log = (j: Job) => join(ROOT, "state", `${j.command}.log`);
-const searchPath = () => [...new Set([dirname(process.execPath), dirname(Bun.which("claude") ?? "/usr/local/bin/claude"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
+const searchPath = () => [...new Set([dirname(process.execPath), dirname(Bun.which("claude") ?? "/usr/local/bin/claude"), dirname(Bun.which("gh") ?? "/usr/local/bin/gh"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
 const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const sq = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 

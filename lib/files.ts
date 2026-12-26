@@ -1,49 +1,42 @@
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, writeFileSync } from "node:fs";
-import { dirname, extname, join } from "node:path";
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
-import { BACKUP_REMOTE, backupRemote, git, identity, locked, MEDIA, must, NETWORK_MS, REJECTED, removeEmptyFolders, ROUNDS, WINDOWS_CANNOT } from "./backup.ts";
+import { backupRemote, locked, MEDIA, removeEmptyFolders, speller, WINDOWS_CANNOT, WINDOWS_MAX_PATH } from "./backup.ts";
+import { fetchIndex, type Index, isKnownPast, isSafePath, keepTagsApart, newPack, openStore, publish, repoOnGithub, Sha, type Store, Stored, tar } from "./files-remote.ts";
 import { tr } from "./lang.ts";
 import { readMachine } from "./machine.ts";
 import { ROOT } from "./profile.ts";
 
-const FILES_REF = "refs/twin/files";
-const FILES_BRANCH = "refs/heads/twin-files";
-const INDEX_FILE = "index.json";
-const STATE_FILE = join(ROOT, "state", "files.json");
-const WORK = join(ROOT, "state", "files");
-const LOCK = join(ROOT, "state", "files.lock");
+const STATE_DIR = join(ROOT, "state");
+const STATE_FILE = join(STATE_DIR, "files.json");
+const LOCK = join(STATE_DIR, "files.lock");
+const WORK_PREFIX = ".files-";
 const PACK_BYTES = 200 * 1024 ** 2;
 const LARGEST_BYTES = 1.9 * 1024 ** 3;
-const TRANSFER_MS = 60 * 60_000;
-const OVERDUE_MS = 24 * 60 * 60_000;
-
-const Sha = z.string().regex(/^[0-9a-f]{64}$/);
-const isSafePath = (path: string) => path.startsWith("notes/") && !path.includes("\\") && path.split("/").every((part) => part !== "" && !part.startsWith("."));
-const Index = z.object({
-  version: z.literal(1),
-  files: z.record(z.string().refine(isSafePath), Sha),
-  stored: z.record(Sha, z.object({ size: z.int().nonnegative(), pack: z.string().regex(/^\d{4}-\d{2}\/[0-9a-f]{12}\.tar$/) })),
-});
-type Index = z.infer<typeof Index>;
+const DAY_MS = 24 * 60 * 60_000;
+const UNATTENDED_MS = 10 * 60_000;
+const LOCK_WAIT_MS = 1_000;
+const MANY = 20;
 
 const State = z.object({
-  remote: z.string().nullable(),
+  slug: z.string().nullable(),
   tip: z.string().nullable(),
   synced: z.record(z.string(), Sha),
   hashes: z.record(z.string(), z.object({ size: z.number(), mtimeMs: z.number(), sha: Sha })),
+  uploaded: z.record(Sha, Stored),
   refused: z.record(z.string(), Sha),
-  failingSince: z.iso.datetime().nullable(),
+  damaged: z.record(z.string(), z.number()),
+  checkedAt: z.number(),
+  failingSince: z.number().nullable(),
   line: z.string(),
 });
 type State = z.infer<typeof State>;
-
-const NOTHING: State = { remote: null, tip: null, synced: {}, hashes: {}, refused: {}, failingSince: null, line: "" };
 
 function readState(): State {
   try {
     return State.parse(JSON.parse(readFileSync(STATE_FILE, "utf8")));
   } catch {
-    return structuredClone(NOTHING);
+    return { slug: null, tip: null, synced: {}, hashes: {}, uploaded: {}, refused: {}, damaged: {}, checkedAt: 0, failingSince: null, line: "" };
   }
 }
 
@@ -54,16 +47,33 @@ function writeState(state: State) {
 }
 
 const onDisk = (path: string) => join(ROOT, path);
+const statOf = (path: string) => lstatSync(onDisk(path), { throwIfNoEntry: false });
 const extOf = (path: string) => extname(path).slice(1).toLowerCase();
+const isMedia = (path: string) => MEDIA.includes(extOf(path));
 const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const codeOf = (e: unknown) => (e instanceof Error && "code" in e ? String(e.code) : "");
+const isPastDay = (at: number) => Math.abs(Date.now() - at) >= DAY_MS;
 
-function filesIn(folder: string): string[] {
-  return readdirSync(onDisk(folder), { withFileTypes: true }).flatMap((f) => {
+type Listing = { files: string[]; leftOut: string[] };
+
+function list(folder = "notes", found: Listing = { files: [], leftOut: [] }): Listing {
+  if (!existsSync(onDisk(folder))) return found;
+  for (const f of readdirSync(onDisk(folder), { withFileTypes: true })) {
     const path = `${folder}/${f.name}`;
-    if (f.isDirectory()) return f.name === "node_modules" || !isSafePath(path) ? [] : filesIn(path);
-    return f.isFile() && isSafePath(path) ? [path] : [];
-  });
+    if (f.isDirectory()) {
+      if (f.name !== "node_modules") list(path, found);
+    } else if (f.isSymbolicLink()) {
+      if (isMedia(path) || statSync(onDisk(path), { throwIfNoEntry: false })?.isDirectory()) found.leftOut.push(path);
+    } else if (f.isFile()) {
+      if (isSafePath(path)) found.files.push(path);
+      else if (isMedia(path)) found.leftOut.push(path);
+    }
+  }
+  return found;
 }
+
+const isBehindLink = (path: string) => path.split("/").some((_, i, parts) => i > 0 && statOf(parts.slice(0, i + 1).join("/"))?.isSymbolicLink());
 
 async function shaOf(file: string): Promise<string> {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -72,7 +82,7 @@ async function shaOf(file: string): Promise<string> {
 }
 
 async function hashed(path: string, state: State): Promise<string | null> {
-  const stat = lstatSync(onDisk(path), { throwIfNoEntry: false });
+  const stat = statOf(path);
   if (!stat?.isFile()) return null;
   const known = state.hashes[path];
   if (known && known.size === stat.size && known.mtimeMs === stat.mtimeMs) return known.sha;
@@ -91,309 +101,340 @@ export function moveFor(here: string | null, there: string | null, synced: strin
   return there ? "clash" : "send";
 }
 
-const repoOf = (url: string) => /^(?:https:\/\/(?:[^@/]+@)?|(?:ssh:\/\/)?git@)github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(url)?.[1] ?? null;
-
-async function run(cmd: string[], cwd: string, timeout: number) {
-  const p = Bun.spawn(cmd, { cwd, env: { ...process.env, COPYFILE_DISABLE: "1", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" }, stdin: "ignore", stdout: "pipe", stderr: "pipe", timeout });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { ok: code === 0, out, why: err.trim().split("\n")[0] || `${cmd[0]} ${cmd[1]} exit ${code}` };
-}
-
-async function mustRun(cmd: string[], cwd: string, timeout = NETWORK_MS): Promise<string> {
-  const r = await run(cmd, cwd, timeout);
-  if (!r.ok) throw new Error(r.why);
-  return r.out;
-}
-
-type Store = { put(pack: string, file: string): Promise<void>; get(pack: string, folder: string): Promise<string> };
-
-async function openStore(slug: string): Promise<Store> {
-  if (!Bun.which("gh")) throw new Error(tr("ต้องมีคำสั่ง gh: ติดตั้งจาก cli.github.com แล้วรัน gh auth login", "the gh command is needed: install it from cli.github.com, then run gh auth login"));
-  const repo = `github.com/${slug}`;
-  const seen = await run(["gh", "repo", "view", repo, "--json", "isPrivate"], ROOT, NETWORK_MS);
-  if (!seen.ok) throw new Error(tr(`gh เปิด ${slug} ไม่ได้ (${seen.why}): รัน gh auth login ด้วยบัญชีที่เข้า repo นี้ได้`, `gh cannot open ${slug} (${seen.why}): run gh auth login with an account that can`));
-  if (!z.object({ isPrivate: z.boolean() }).parse(JSON.parse(seen.out)).isPrivate) throw new Error(tr(`${slug} เป็น repo สาธารณะ จึงไม่ส่งรูปขึ้นไป`, `${slug} is a public repo, so no pictures are sent to it`));
-  const split = (pack: string) => {
-    const [month = "", name = ""] = pack.split("/");
-    return { tag: `twin-files-${month}`, name };
-  };
-  return {
-    async put(pack, file) {
-      const { tag } = split(pack);
-      const upload = () => run(["gh", "release", "upload", tag, file, "--repo", repo, "--clobber"], WORK, TRANSFER_MS);
-      const first = await upload();
-      if (first.ok) return;
-      if (!/not found/i.test(first.why)) throw new Error(first.why);
-      const made = await run(["gh", "release", "create", tag, "--repo", repo, "--latest=false", "--title", tag, "--notes", "Images and video from notes/, kept by twin. twin-files/index.json says which file is in which pack."], WORK, NETWORK_MS);
-      const second = await upload();
-      if (!second.ok) throw new Error(made.ok ? second.why : made.why);
-    },
-    async get(pack, folder) {
-      const { tag, name } = split(pack);
-      await mustRun(["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", folder], WORK, TRANSFER_MS);
-      return join(folder, name);
-    },
-  };
-}
-
-type Remote = { tip: string | null; index: Index };
-
-async function fetchIndex(): Promise<Remote> {
-  const r = await git(["fetch", "-q", "--no-tags", BACKUP_REMOTE, `+${FILES_BRANCH}:${FILES_REF}`], { timeout: NETWORK_MS });
-  if (!r.ok && /couldn't find remote ref/i.test(r.err)) return { tip: null, index: { version: 1, files: {}, stored: {} } };
-  if (!r.ok) throw new Error(r.why);
-  const index = Index.safeParse(JSON.parse((await must("show", ["show", `${FILES_REF}:${INDEX_FILE}`])).text));
-  if (!index.success) throw new Error(tr("อ่านรายการรูปในที่สำรองไม่ได้: อัปเดต twin ทุกเครื่องให้เป็นรุ่นเดียวกัน", "cannot read the list of pictures in the backup: update twin to the same version on every computer"));
-  return { tip: (await must("rev-parse", ["rev-parse", FILES_REF])).text.trim(), index: index.data };
-}
-
-async function publish(change: (index: Index) => void): Promise<Remote> {
-  for (let round = 1; ; round++) {
-    const { tip, index } = await fetchIndex();
-    change(index);
-    const blob = (await must("hash-object", ["hash-object", "-w", "--stdin"], { stdin: `${JSON.stringify(index, null, 1)}\n` })).text.trim();
-    const tree = (await must("mktree", ["mktree"], { stdin: `100644 blob ${blob}\t${INDEX_FILE}\n` })).text.trim();
-    const commit = (await must("commit-tree", ["commit-tree", tree, ...(tip ? ["-p", tip] : []), "-m", "files"], { env: await identity() })).text.trim();
-    const push = await git(["push", "--porcelain", BACKUP_REMOTE, `${commit}:${FILES_BRANCH}`], { timeout: NETWORK_MS });
-    if (push.ok) return { tip: commit, index };
-    if (round === ROUNDS || !REJECTED.test(push.text + push.why)) throw new Error(push.why);
-  }
-}
-
-type Outgoing = { path: string; there: string | null };
-type Packed = { name: string; file: string; files: { path: string; there: string | null; sha: string; size: number }[]; packed: Set<string> };
-
-function batches(paths: Outgoing[]): Outgoing[][] {
-  const all: Outgoing[][] = [];
-  let room = 0;
-  for (const p of paths) {
-    const size = lstatSync(onDisk(p.path), { throwIfNoEntry: false })?.size ?? 0;
-    if (!all.length || size > room) {
-      all.push([]);
-      room = PACK_BYTES;
-    }
-    all.at(-1)!.push(p);
-    room -= size;
-  }
-  return all;
-}
-
-async function pack(batch: Outgoing[], index: Index): Promise<Packed> {
-  const stage = join(WORK, "out");
-  rmSync(stage, { recursive: true, force: true });
-  mkdirSync(stage, { recursive: true });
-  const files: Packed["files"] = [];
-  const packed = new Set<string>();
-  for (const { path, there } of batch) {
-    const copy = join(stage, "copy");
-    if (!lstatSync(onDisk(path), { throwIfNoEntry: false })?.isFile()) continue;
-    copyFileSync(onDisk(path), copy, constants.COPYFILE_FICLONE);
-    const sha = await shaOf(copy);
-    files.push({ path, there, sha, size: Bun.file(copy).size });
-    if (index.stored[sha] || packed.has(sha)) rmSync(copy);
-    else renameSync(copy, join(stage, `${sha}.${extOf(path)}`));
-    if (!index.stored[sha]) packed.add(sha);
-  }
-  const name = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}.tar`;
-  const file = join(WORK, name.split("/")[1]!);
-  if (packed.size) await mustRun(["tar", "-cf", `../${name.split("/")[1]}`, "."], stage, TRANSFER_MS);
-  rmSync(stage, { recursive: true, force: true });
-  return { name, file, files, packed };
-}
-
-const NOT_THIS_COMPUTER = ["ENAMETOOLONG", "EINVAL", "EILSEQ", "EISDIR", "ENOTDIR", "EEXIST"];
-
-const codeOf = (e: unknown) => (e instanceof Error && "code" in e ? String(e.code) : "");
-
-function place(path: string, from: string): boolean {
-  if (process.platform === "win32" && WINDOWS_CANNOT.test(path)) return false;
-  const tmp = join(WORK, "incoming");
-  try {
-    mkdirSync(dirname(onDisk(path)), { recursive: true });
-    copyFileSync(from, tmp, constants.COPYFILE_FICLONE);
-    renameSync(tmp, onDisk(path));
-    return true;
-  } catch (e) {
-    if (NOT_THIS_COMPUTER.includes(codeOf(e))) return false;
-    throw e;
-  }
-}
-
+type Outgoing = { path: string; there: string | null; size: number };
 type Wanted = { path: string; sha: string; here: string | null };
+type Gone = { path: string; there: string };
+type Plan = { send: Outgoing[]; fetch: Wanted[]; forget: Gone[]; remove: string[]; copies: Map<string, string> };
+type Tally = { sent: number; received: number; removed: number; clashes: number; later: number; tooLarge: string[]; unreadable: string[]; leftOut: string[]; problems: string[] };
 
-async function fetchFiles(wanted: Wanted[], index: Index, store: Store, state: State, say: (line: string) => void): Promise<number> {
-  const byPack = new Map<string, Wanted[]>();
-  for (const w of wanted) {
-    const kept = index.stored[w.sha];
-    if (!kept) throw new Error(tr(`ที่สำรองไม่มีเนื้อไฟล์ของ ${w.path}`, `the backup does not hold the content of ${w.path}`));
-    byPack.set(kept.pack, [...(byPack.get(kept.pack) ?? []), w]);
-  }
-  const bytes = wanted.reduce((sum, w) => sum + index.stored[w.sha]!.size, 0);
-  const disk = statfsSync(ROOT);
-  if (bytes + 3 * PACK_BYTES > disk.bavail * disk.bsize) throw new Error(tr(`ที่ว่างในเครื่องไม่พอรับรูปและวิดีโอ ${megabytes(bytes)}`, `not enough free disk space for ${megabytes(bytes)} of images and video`));
-  let received = 0;
-  for (const [name, files] of byPack) {
-    const folder = join(WORK, "in");
-    rmSync(folder, { recursive: true, force: true });
-    mkdirSync(folder, { recursive: true });
-    const tar = await store.get(name, folder);
-    await mustRun(["tar", "-xf", tar.slice(folder.length + 1)], folder, TRANSFER_MS);
-    const inside = new Map(readdirSync(folder).map((f) => [f.slice(0, 64), join(folder, f)]));
-    for (const { path, sha, here } of files) {
-      const from = inside.get(sha);
-      if (!from || (await shaOf(from)) !== sha) throw new Error(tr(`ไฟล์ที่ดึงมาไม่ตรงกับต้นฉบับ: ${path}`, `the downloaded file does not match the original: ${path}`));
-      if ((await hashed(path, state)) !== here || !place(path, from)) {
-        state.refused[path] = sha;
-        continue;
-      }
-      await hashed(path, state);
-      state.synced[path] = sha;
-      received++;
-    }
-    rmSync(folder, { recursive: true, force: true });
-    writeState(state);
-    say(tr(`รับแล้ว ${received}/${wanted.length} ไฟล์`, `received ${received}/${wanted.length} files`));
-  }
-  return received;
-}
+export type SyncOptions = { say?: (line: string) => void; isByHand?: boolean; missing?: "forget" | "restore" };
+type Round = { index: Index; tip: string | null; state: State; tally: Tally; work: string; until: number; say: (line: string) => void } & Pick<SyncOptions, "isByHand" | "missing">;
 
-const isKnownPast = async (tip: string | null, now: string | null) => tip !== null && now !== null && (await git(["merge-base", "--is-ancestor", tip, now])).ok;
-
-function asideName(path: string, sha: string): string {
+function freeName(path: string, sha: string): string {
   const ext = extname(path);
-  return `${path.slice(0, path.length - ext.length)}@${readMachine()?.id ?? "copy"}-${sha.slice(0, 8)}${ext}`;
+  const tail = `@${readMachine()?.id ?? "copy"}-${sha.slice(0, 8)}`;
+  let base = basename(path, ext);
+  while (Buffer.byteLength(base + tail + ext) > 240) base = base.slice(0, -1);
+  for (let n = 1; ; n++) {
+    const name = `${dirname(path)}/${base}${tail}${n > 1 ? `-${n}` : ""}${ext}`;
+    if (!statOf(name)) return name;
+  }
 }
 
-type Tally = { sent: number; received: number; dropped: number; clashes: number; total: number; bytes: number; tooLarge: string[]; unreadable: string[]; refused: number };
-
-async function exchange(remote: string, slug: string, state: State, say: (line: string) => void): Promise<Tally> {
-  if (!existsSync(onDisk("notes")) && Object.keys(state.synced).length) throw new Error(tr("ไม่พบโฟลเดอร์ notes จึงไม่ sync รูป เพื่อไม่ให้เครื่องอื่นลบตาม", "the notes folder is missing, so no pictures were synced and the other computers keep theirs"));
-  let { tip, index } = await fetchIndex();
-  if (state.remote !== remote || !(await isKnownPast(state.tip, tip))) state.synced = {};
-  Object.assign(state, { remote, tip });
-  const present = new Set(existsSync(onDisk("notes")) ? filesIn("notes") : []);
-  const paths = new Set([...[...present].filter((path) => MEDIA.includes(extOf(path))), ...Object.keys(index.files), ...Object.keys(state.synced)]);
+async function makePlan({ index, state, tally, missing }: Round): Promise<Plan> {
+  const { files, leftOut } = list();
+  tally.leftOut = leftOut;
+  const listed = new Set(files);
+  const known = [...Object.keys(state.synced), ...Object.keys(index.files)];
+  const spell = speller(known);
+  const present = new Set(files.map((path) => (listed.has(spell(path)) || !statOf(spell(path)) ? path : spell(path))));
   for (const path of Object.keys(state.hashes)) if (!present.has(path)) delete state.hashes[path];
-  const tally: Tally = { sent: 0, received: 0, dropped: 0, clashes: 0, total: 0, bytes: 0, tooLarge: [], unreadable: [], refused: 0 };
-  const send: Outgoing[] = [];
-  const wanted: Wanted[] = [];
-  const forget: { path: string; there: string }[] = [];
-  for (const path of [...paths].sort()) {
+  if (missing === "restore") for (const path of Object.keys(state.synced)) if (!present.has(path)) delete state.synced[path];
+  const plan: Plan = { send: [], fetch: [], forget: [], remove: [], copies: new Map() };
+  let lost = 0;
+  for (const path of [...new Set([...[...present].filter(isMedia), ...known])].sort()) {
+    if (!present.has(path) && isBehindLink(path)) continue;
     let here: string | null = null;
     try {
       if (present.has(path)) here = await hashed(path, state);
     } catch (e) {
-      if (!["EACCES", "EPERM"].includes(codeOf(e))) throw e;
+      if (!["EACCES", "EPERM", "EBUSY"].includes(codeOf(e))) throw e;
       tally.unreadable.push(path);
       continue;
     }
+    if (here) plan.copies.set(here, path);
     const there = index.files[path] ?? null;
+    const isHeld = there !== null && index.stored[there] !== undefined;
     const move = moveFor(here, there, state.synced[path] ?? null);
-    if (move === "settled") {
-      if (here) state.synced[path] = here;
-      else delete state.synced[path];
-    } else if (move === "send" && here && state.hashes[path]!.size > LARGEST_BYTES) tally.tooLarge.push(path);
-    else if (move === "send") send.push({ path, there });
-    else if (move === "forget" && there) forget.push({ path, there });
-    else if (move === "fetch" && there && state.refused[path] !== there) wanted.push({ path, sha: there, here });
-    else if (move === "delete") {
-      rmSync(onDisk(path), { force: true });
-      removeEmptyFolders(path);
-      delete state.synced[path];
-      tally.dropped++;
-    } else if (move === "clash" && here && there) {
-      const aside = asideName(path, here);
-      renameSync(onDisk(path), onDisk(aside));
-      send.push({ path: aside, there: null });
-      wanted.push({ path, sha: there, here: null });
-      tally.clashes++;
+    const size = state.hashes[path]?.size ?? 0;
+    if (move === "settled" && here) state.synced[path] = here;
+    if (move === "settled" && !here) delete state.synced[path];
+    if (move === "send" || (move === "settled" && here && !isHeld)) {
+      if (size > LARGEST_BYTES) tally.tooLarge.push(path);
+      else plan.send.push({ path, there, size });
+    } else if (move === "forget" && there) plan.forget.push({ path, there });
+    else if (move === "delete") plan.remove.push(path);
+    else if ((move === "fetch" || move === "clash") && there) {
+      if (!isHeld && missing === "forget" && !here) plan.forget.push({ path, there });
+      else if (!isHeld) lost++;
+      else if (!here && statOf(path)) state.refused[path] = there;
+      else if (move === "clash" && here) {
+        const aside = freeName(path, here);
+        renameSync(onDisk(path), onDisk(aside));
+        plan.copies.set(here, aside);
+        plan.send.push({ path: aside, there: null, size });
+        plan.fetch.push({ path, sha: there, here: null });
+        tally.clashes++;
+      } else if (state.refused[path] !== there) plan.fetch.push({ path, sha: there, here });
     }
   }
-  writeState(state);
-  const store = send.length || wanted.length ? await openStore(slug) : null;
-  if (store && wanted.length) tally.received = await fetchFiles(wanted, index, store, state, say);
-  const groups = store ? batches(send) : [];
-  for (const batch of groups.length || !forget.length ? groups : [[]]) {
-    const out = await pack(batch, index);
-    if (store && out.packed.size) await store.put(out.name, out.file);
-    rmSync(out.file, { force: true });
-    ({ tip, index } = await publish((latest) => {
-      for (const f of out.files) {
-        if (out.packed.has(f.sha)) latest.stored[f.sha] ??= { size: f.size, pack: out.name };
-        if ((latest.files[f.path] ?? null) === f.there) latest.files[f.path] = f.sha;
-      }
-      for (const f of forget) if (latest.files[f.path] === f.there) delete latest.files[f.path];
-    }));
-    for (const f of out.files) if (index.files[f.path] === f.sha) state.synced[f.path] = f.sha;
-    for (const f of forget) if (!index.files[f.path]) delete state.synced[f.path];
-    state.tip = tip;
-    tally.sent += out.files.length;
-    writeState(state);
-    if (batch.length) say(tr(`ส่งแล้ว ${tally.sent}/${send.length} ไฟล์`, `sent ${tally.sent}/${send.length} files`));
+  if (lost) tally.problems.push(tr(`เนื้อไฟล์ของ ${lost} รูปหายจาก GitHub เครื่องที่ยังมีรูปนั้นจะส่งขึ้นใหม่เอง · ถ้าไม่มีเครื่องไหนเหลือแล้ว: bun twin.ts machines --deleted`, `the content of ${lost} pictures is gone from GitHub; a computer that still has them sends them again · if none does: bun twin.ts machines --deleted`));
+  const deleted = plan.forget.filter((f) => index.stored[f.there] && !plan.copies.has(f.there)).length;
+  const had = Object.keys(state.synced).length;
+  if (deleted > MANY && deleted > had / 3 && missing !== "forget") {
+    plan.forget = [];
+    tally.problems.push(tr(`รูปหายไปจากเครื่องนี้ ${deleted} จาก ${had} ไฟล์ จึงยังไม่ลบในที่สำรอง · ตั้งใจลบ: bun twin.ts machines --deleted · เอากลับมา: bun twin.ts machines --restore`, `${deleted} of ${had} pictures are gone from this computer, so the backup keeps them for now · deleted on purpose: bun twin.ts machines --deleted · bring them back: bun twin.ts machines --restore`));
   }
-  tally.dropped += forget.length;
-  tally.total = Object.keys(index.files).length;
-  tally.bytes = [...new Set(Object.values(index.files))].reduce((sum, sha) => sum + (index.stored[sha]?.size ?? 0), 0);
-  tally.refused = Object.entries(state.refused).filter(([path, sha]) => index.files[path] === sha).length;
-  return tally;
+  return plan;
 }
 
-function describe(t: Tally): string {
+const NOT_THIS_COMPUTER = ["ENAMETOOLONG", "EINVAL", "EILSEQ", "EISDIR", "ENOTDIR", "EEXIST"];
+class Damaged extends Error {}
+
+async function place({ path, sha, here }: Wanted, from: string, { state, tally, work }: Round) {
+  const tmp = join(work, "incoming");
+  copyFileSync(from, tmp, constants.COPYFILE_FICLONE);
+  if ((await shaOf(tmp)) !== sha) throw new Damaged(tr(`ไฟล์ที่ดึงมาไม่ตรงกับต้นฉบับ: ${path}`, `the downloaded file does not match the original: ${path}`));
+  if ((await hashed(path, state)) !== here) return;
+  try {
+    if (process.platform === "win32" && (WINDOWS_CANNOT.test(path) || onDisk(path).length > WINDOWS_MAX_PATH)) throw Object.assign(new Error(path), { code: "EINVAL" });
+    mkdirSync(dirname(onDisk(path)), { recursive: true });
+    renameSync(tmp, onDisk(path));
+  } catch (e) {
+    if (NOT_THIS_COMPUTER.includes(codeOf(e))) state.refused[path] = sha;
+    else tally.problems.push(`${path}: ${messageOf(e)}`);
+    return;
+  }
+  state.synced[path] = sha;
+  tally.received++;
+}
+
+async function receive(plan: Plan, store: Store, round: Round) {
+  const { index, state, tally, work, isByHand } = round;
+  const byPack = new Map<string, Wanted[]>();
+  let bytes = 0;
+  let largest = PACK_BYTES;
+  for (const w of plan.fetch) {
+    const local = plan.copies.get(w.sha);
+    const isCopied = local !== undefined && (await place(w, onDisk(local), round).then(() => true, () => false));
+    if (isCopied) continue;
+    const { pack, size } = index.stored[w.sha]!;
+    bytes += size;
+    largest = Math.max(largest, size);
+    byPack.set(pack, [...(byPack.get(pack) ?? []), w]);
+  }
+  const disk = statfsSync(ROOT);
+  if (byPack.size && bytes + 3 * largest > disk.bavail * disk.bsize) throw new Error(tr(`ที่ว่างในเครื่องไม่พอรับรูปและวิดีโอ ${megabytes(bytes)}`, `not enough free disk space for ${megabytes(bytes)} of images and video`));
+  for (const [pack, wanted] of byPack) {
+    if (Date.now() > round.until) {
+      tally.later += wanted.length;
+      continue;
+    }
+    const folder = join(work, "in");
+    const isWaiting = !isByHand && state.damaged[pack] !== undefined && !isPastDay(state.damaged[pack]);
+    try {
+      if (isWaiting) throw new Error(tr(`ชุดไฟล์ ${pack} บน GitHub เสีย ลองใหม่วันละครั้ง`, `the pack ${pack} on GitHub is damaged; it is tried again once a day`));
+      mkdirSync(folder, { recursive: true });
+      const file = await store.get(pack, folder);
+      try {
+        await tar(["-xf", file], folder);
+      } catch (e) {
+        throw new Damaged(messageOf(e));
+      }
+      const inside = new Map(readdirSync(folder).map((f) => [f.slice(0, 64), join(folder, f)]));
+      for (const w of wanted) {
+        const from = inside.get(w.sha);
+        if (!from) throw new Damaged(tr(`ชุดไฟล์ ${pack} ไม่มี ${w.path}`, `the pack ${pack} does not hold ${w.path}`));
+        await place(w, from, round);
+      }
+      delete state.damaged[pack];
+    } catch (e) {
+      if (codeOf(e) === "ENOSPC") throw e;
+      if (e instanceof Damaged) state.damaged[pack] = Date.now();
+      tally.problems.push(messageOf(e));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+    writeState(state);
+    round.say(tr(`รับแล้ว ${tally.received}/${plan.fetch.length} ไฟล์`, `received ${tally.received}/${plan.fetch.length} files`));
+  }
+}
+
+async function removeHere(paths: string[], { state, tally }: Round) {
+  for (const path of paths) {
+    if ((await hashed(path, state)) !== state.synced[path]) continue;
+    rmSync(onDisk(path), { force: true });
+    removeEmptyFolders(path);
+    delete state.synced[path];
+    delete state.hashes[path];
+    tally.removed++;
+  }
+}
+
+function batches(outgoing: Outgoing[]): Outgoing[][] {
+  const all: Outgoing[][] = [];
+  let room = 0;
+  for (const o of outgoing.toSorted((a, b) => a.size - b.size)) {
+    if (!all.length || o.size > room) {
+      all.push([]);
+      room = PACK_BYTES;
+    }
+    all.at(-1)!.push(o);
+    room -= o.size;
+  }
+  return all;
+}
+
+type Sent = { path: string; there: string | null; sha: string };
+
+async function upload(batch: Outgoing[], store: Store, { index, state, work }: Round): Promise<Sent[]> {
+  const stage = join(work, "out");
+  mkdirSync(stage, { recursive: true });
+  const sent: Sent[] = [];
+  const fresh = new Map<string, number>();
+  for (const { path, there } of batch) {
+    if (!statOf(path)?.isFile()) continue;
+    const copy = join(stage, "copy");
+    copyFileSync(onDisk(path), copy, constants.COPYFILE_FICLONE);
+    const sha = await shaOf(copy);
+    sent.push({ path, there, sha });
+    if (index.stored[sha] || state.uploaded[sha] || fresh.has(sha)) {
+      rmSync(copy, { force: true });
+      continue;
+    }
+    fresh.set(sha, Bun.file(copy).size);
+    renameSync(copy, join(stage, `${sha}.${extOf(path)}`));
+  }
+  if (fresh.size) {
+    const pack = newPack(index);
+    const file = basename(pack);
+    await tar(["-cf", `../${file}`, "."], stage);
+    rmSync(stage, { recursive: true, force: true });
+    await store.put(pack, work);
+    rmSync(join(work, file), { force: true });
+    for (const [sha, size] of fresh) state.uploaded[sha] = { size, pack };
+    writeState(state);
+  }
+  rmSync(stage, { recursive: true, force: true });
+  return sent;
+}
+
+async function send(plan: Plan, lostPacks: Set<string>, store: Store, round: Round) {
+  const { state, tally } = round;
+  const groups = batches(plan.send);
+  if (!groups.length && (plan.forget.length || lostPacks.size)) groups.push([]);
+  for (const [i, batch] of groups.entries()) {
+    if (Date.now() > round.until) {
+      tally.later += groups.slice(i).flat().length;
+      return;
+    }
+    const sent = await upload(batch, store, round);
+    const forget = i === groups.length - 1 ? plan.forget : [];
+    const { tip, index } = await publish(round.tip, (latest) => {
+      dropPacks(latest, lostPacks);
+      for (const { path, there, sha } of sent) {
+        const held = latest.stored[sha] ?? state.uploaded[sha];
+        if (!held || (latest.files[path] ?? null) !== there) continue;
+        latest.stored[sha] = held;
+        latest.files[path] = sha;
+      }
+      for (const { path, there } of forget) if (latest.files[path] === there) delete latest.files[path];
+    });
+    Object.assign(round, { tip, index });
+    Object.assign(state, { tip, uploaded: {} });
+    for (const { path, sha } of sent) if (index.files[path] === sha) state.synced[path] = sha;
+    for (const { path } of forget) if (!index.files[path]) delete state.synced[path];
+    tally.sent += sent.length;
+    tally.removed += forget.length;
+    writeState(state);
+    if (batch.length) round.say(tr(`ส่งแล้ว ${tally.sent}/${plan.send.length} ไฟล์`, `sent ${tally.sent}/${plan.send.length} files`));
+  }
+}
+
+function dropPacks(index: Index, packs: Set<string>) {
+  for (const [sha, { pack }] of Object.entries(index.stored)) if (packs.has(pack)) delete index.stored[sha];
+}
+
+async function exchange(slug: string, round: Round) {
+  const { state, tally } = round;
+  if (!existsSync(onDisk("notes")) && Object.keys(state.synced).length) throw new Error(tr("ไม่พบโฟลเดอร์ notes จึงไม่ sync รูป เพื่อไม่ให้เครื่องอื่นลบตาม", "the notes folder is missing, so no pictures were synced and the other computers keep theirs"));
+  Object.assign(round, await fetchIndex());
+  if (state.slug !== slug || !(await isKnownPast(state.tip, round.tip))) state.synced = {};
+  if (state.slug !== slug) state.uploaded = {};
+  Object.assign(state, { slug, tip: round.tip });
+  let store: Store | null = null;
+  let lostPacks = new Set<string>();
+  if (Object.keys(round.index.stored).length && (round.isByHand || isPastDay(state.checkedAt))) {
+    store = await openStore(slug);
+    lostPacks = await store.missing(round.index);
+    dropPacks(round.index, lostPacks);
+    state.checkedAt = Date.now();
+  }
+  const plan = await makePlan(round);
+  writeState(state);
+  if (plan.send.length || plan.fetch.length || plan.forget.length || lostPacks.size) store ??= await openStore(slug);
+  if (store) {
+    await receive(plan, store, round).catch((e: unknown) => tally.problems.push(messageOf(e)));
+    await send(plan, lostPacks, store, round).catch((e: unknown) => tally.problems.push(messageOf(e)));
+  }
+  await removeHere(plan.remove, round);
+}
+
+const some = (paths: string[]) => `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? " …" : ""}`;
+
+function describe({ index, state, tally: t }: Round): string {
+  const kept = Object.values(index.files).filter((sha) => index.stored[sha]);
+  const bytes = [...new Set(kept)].reduce((sum, sha) => sum + index.stored[sha]!.size, 0);
+  const refused = Object.entries(state.refused).filter(([path, sha]) => index.files[path] === sha).map(([path]) => path);
   return [
+    ...t.problems.map((p) => `⚠ ${p}`),
     ...(t.sent ? [tr(`ส่งขึ้น ${t.sent}`, `${t.sent} sent`)] : []),
     ...(t.received ? [tr(`รับมา ${t.received}`, `${t.received} received`)] : []),
-    ...(t.dropped ? [tr(`ลบตาม ${t.dropped}`, `${t.dropped} removed`)] : []),
+    ...(t.removed ? [tr(`ลบตาม ${t.removed}`, `${t.removed} removed`)] : []),
     ...(t.clashes ? [tr(`แก้ชนกัน ${t.clashes} (เก็บไว้ทั้งสองฉบับ)`, `${t.clashes} changed on both sides (both kept)`)] : []),
-    tr(`ในที่สำรองมี ${t.total} ไฟล์ ${megabytes(t.bytes)}`, `the backup holds ${t.total} files, ${megabytes(t.bytes)}`),
-    ...(t.refused ? [tr(`⚠ เครื่องนี้เก็บไม่ได้ ${t.refused} ไฟล์ (ชื่อใช้กับเครื่องนี้ไม่ได้)`, `⚠ ${t.refused} cannot be kept on this computer (their names do not work here)`)] : []),
-    ...(t.tooLarge.length ? [tr(`⚠ ใหญ่เกิน 1.9 GB จึงอยู่แค่เครื่องนี้: ${t.tooLarge.join(", ")}`, `⚠ over 1.9 GB, so only on this computer: ${t.tooLarge.join(", ")}`)] : []),
-    ...(t.unreadable.length ? [tr(`⚠ อ่านไม่ได้ ${t.unreadable.length} ไฟล์: ${t.unreadable.slice(0, 3).join(", ")}`, `⚠ ${t.unreadable.length} cannot be read: ${t.unreadable.slice(0, 3).join(", ")}`)] : []),
+    tr(`ในที่สำรองมี ${kept.length} ไฟล์ ${megabytes(bytes)}`, `the backup holds ${kept.length} files, ${megabytes(bytes)}`),
+    ...(t.later ? [tr(`เหลืออีก ${t.later} ไฟล์ ทำต่อรอบหน้า`, `${t.later} left for the next sync`)] : []),
+    ...(refused.length ? [tr(`⚠ เครื่องนี้เก็บไม่ได้ ${refused.length} ไฟล์ (ชื่อใช้กับเครื่องนี้ไม่ได้): ${some(refused)}`, `⚠ ${refused.length} cannot be kept on this computer (their names do not work here): ${some(refused)}`)] : []),
+    ...(t.tooLarge.length ? [tr(`⚠ ใหญ่เกิน 1.9 GB จึงอยู่แค่เครื่องนี้: ${some(t.tooLarge)}`, `⚠ over 1.9 GB, so only on this computer: ${some(t.tooLarge)}`)] : []),
+    ...(t.unreadable.length ? [tr(`⚠ อ่านไม่ได้ ${t.unreadable.length} ไฟล์: ${some(t.unreadable)}`, `⚠ ${t.unreadable.length} cannot be read: ${some(t.unreadable)}`)] : []),
+    ...(t.leftOut.length ? [tr(`ไม่ได้สำรอง ${t.leftOut.length} รายการ เพราะเป็นลิงก์หรือชื่อขึ้นต้นด้วยจุด: ${some(t.leftOut)}`, `${t.leftOut.length} not backed up, being links or named with a leading dot: ${some(t.leftOut)}`)] : []),
   ].join(" · ");
 }
 
 export type FilesSync = { state: "none" } | { state: "synced" | "partial" | "failed" | "kept"; line: string };
 
-export async function syncFiles(say: (line: string) => void = () => {}): Promise<FilesSync> {
-  const label = tr("รูปและวิดีโอ", "images and video");
-  const remote = await backupRemote();
-  if (!remote) return { state: "none" };
-  const raw = (await git(["config", "--get", `remote.${BACKUP_REMOTE}.url`])).text.trim();
-  const slug = repoOf(raw);
-  if (!slug) {
-    const count = existsSync(onDisk("notes")) ? filesIn("notes").filter((path) => MEDIA.includes(extOf(path))).length : 0;
-    return count ? { state: "kept", line: tr(`${label}: ${count} ไฟล์ใน notes/ อยู่แค่เครื่องนี้ เพราะ repo สำรองไม่ได้อยู่บน GitHub`, `${label}: ${count} files in notes/ are on this computer only, because the backup repo is not on GitHub`) } : { state: "none" };
-  }
+async function syncTo(slug: string, { say = () => {}, ...options }: SyncOptions, label: string): Promise<FilesSync> {
+  const state = readState();
+  const work = join(STATE_DIR, `${WORK_PREFIX}${process.pid}`);
+  for (const f of readdirSync(STATE_DIR)) if (f.startsWith(WORK_PREFIX) && isPastDay(statSync(join(STATE_DIR, f)).mtimeMs)) rmSync(join(STATE_DIR, f), { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work);
+  const tally: Tally = { sent: 0, received: 0, removed: 0, clashes: 0, later: 0, tooLarge: [], unreadable: [], leftOut: [], problems: [] };
+  const round: Round = { index: { version: 1, files: {}, stored: {} }, tip: null, state, tally, work, until: options.isByHand ? Infinity : Date.now() + UNATTENDED_MS, say: (line) => say(`${label}: ${line}`), ...options };
   try {
-    return await locked(
-      async (): Promise<FilesSync> => {
-        const state = readState();
-        rmSync(WORK, { recursive: true, force: true });
-        mkdirSync(WORK, { recursive: true });
-        try {
-          const tally = await exchange(raw, slug, state, (line) => say(`${label}: ${line}`));
-          state.failingSince = null;
-          state.line = "";
-          const onlyHere = tally.tooLarge.length + tally.unreadable.length;
-          return tally.total || tally.dropped || onlyHere ? { state: onlyHere ? "partial" : "synced", line: `${label}: ${describe(tally)}` } : { state: "none" };
-        } catch (e) {
-          state.failingSince ??= new Date().toISOString();
-          state.line = e instanceof Error ? e.message : String(e);
-          throw e;
-        } finally {
-          writeState(state);
-          rmSync(WORK, { recursive: true, force: true });
-        }
-      },
-      0,
-      LOCK,
-    );
+    await keepTagsApart();
+    await exchange(slug, round);
   } catch (e) {
-    return { state: "failed", line: `${label}: ${tr("ยังไม่ครบ", "not all synced")}: ${e instanceof Error ? e.message : String(e)}` };
+    tally.problems.push(messageOf(e));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  state.failingSince = tally.problems.length ? (state.failingSince ?? Date.now()) : null;
+  state.line = tally.problems[0] ?? "";
+  writeState(state);
+  if (tally.problems.length) return { state: "failed", line: `${label}: ${describe(round)}` };
+  const isPartial = tally.later + tally.tooLarge.length + tally.unreadable.length + tally.leftOut.length > 0;
+  if (!isPartial && !tally.removed && !Object.keys(round.index.files).length) return { state: "none" };
+  return { state: isPartial ? "partial" : "synced", line: `${label}: ${describe(round)}` };
+}
+
+export async function syncFiles(options: SyncOptions = {}): Promise<FilesSync> {
+  const label = tr("รูปและวิดีโอ", "images and video");
+  try {
+    if (!(await backupRemote())) return { state: "none" };
+    const slug = await repoOnGithub();
+    if (slug) return await locked(() => syncTo(slug, options, label), LOCK_WAIT_MS, LOCK);
+    const { files, leftOut } = list();
+    const count = files.filter(isMedia).length + leftOut.length;
+    return count ? { state: "kept", line: tr(`${label}: ${count} ไฟล์ใน notes/ อยู่แค่เครื่องนี้ เพราะ repo สำรองไม่ได้อยู่บน GitHub`, `${label}: ${count} files in notes/ are on this computer only, because the backup repo is not on GitHub`) } : { state: "none" };
+  } catch (e) {
+    return { state: "failed", line: `${label}: ⚠ ${messageOf(e)}` };
   }
 }
 
-export function filesAlert(now: Date): string | null {
+export function filesAlert(): string | null {
   const { tip, failingSince, line } = readState();
-  if (!tip || !failingSince || now.getTime() - Date.parse(failingSince) < OVERDUE_MS) return null;
-  return tr(`รูปและวิดีโอใน notes/ ไม่ได้สำรองมาตั้งแต่ ${failingSince.slice(0, 10)}: ${line}`, `images and video in notes/ have not been backed up since ${failingSince.slice(0, 10)}: ${line}`);
+  if (!tip || !failingSince || !isPastDay(failingSince)) return null;
+  const since = new Date(failingSince).toLocaleDateString("sv-SE");
+  return tr(`รูปและวิดีโอใน notes/ sync ไม่ครบมาตั้งแต่ ${since}: ${line}`, `images and video in notes/ have not fully synced since ${since}: ${line}`);
 }
