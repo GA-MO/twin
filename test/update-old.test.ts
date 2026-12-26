@@ -24,7 +24,7 @@ for (const tag of TAGS)
     const [origin, repo, author, home] = [join(work, "origin.git"), join(work, "repo"), join(work, "author"), join(work, "home")];
     mkdirSync(join(home, ".claude"), { recursive: true });
     const cache = run(SOURCE, [process.execPath, "pm", "cache"]).out;
-    const env = { ...process.env, HOME: home, USERPROFILE: home, PATH: systemPath(dirname(process.execPath)), BUN_INSTALL_CACHE_DIR: cache, CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "en", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+    const env = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, "AppData/Local"), PATH: systemPath(dirname(process.execPath)), BUN_INSTALL_CACHE_DIR: cache, CLAUDE_CODE_SESSION_ID: "", TWIN_LANG: "en", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
     const must = (cwd: string, ...cmd: string[]) => {
       const r = run(cwd, cmd, env);
       if (r.code !== 0) throw new Error(`${cmd.join(" ")}: ${r.err || r.out}`);
