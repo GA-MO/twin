@@ -31,7 +31,7 @@
   .idea small{max-width:100%}
 }
 .wall{--w:max(min(250px,40vw),10.2vw + 2.2lvh,3.4vw + 15.6lvh);position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;animation:wall-in 1.4s var(--out)}
-.wall::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 760px 590px at 50% calc(max(92px,9vh) + 285px),var(--ink) 65%,color-mix(in srgb,var(--ink) 58%,transparent) 100%)}
+.wall::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 1060px 860px at 50% calc(max(92px,9vh) + 285px),color-mix(in srgb,var(--ink) 98%,transparent) 20%,color-mix(in srgb,var(--ink) 93.6%,transparent) 36%,color-mix(in srgb,var(--ink) 83.2%,transparent) 52%,color-mix(in srgb,var(--ink) 70.8%,transparent) 68%,color-mix(in srgb,var(--ink) 60.4%,transparent) 84%,color-mix(in srgb,var(--ink) 56%,transparent) 100%)}
 .wall>div{position:absolute;left:50%;top:50%;height:0;display:flex;gap:calc(var(--w) * .083);translate:-50%;rotate:-12deg}
 .wall>div>div{width:var(--w);height:max-content;translate:0 -25%;animation:wall-run linear infinite;will-change:translate}
 .wall img{display:block;width:100%;height:auto;margin-bottom:calc(var(--w) * .083)}
