@@ -114,3 +114,12 @@ All eight gates are closed on one commit, no bug of kind 1 or 2 is open, and the
 ## Decided
 
 Watching (`watching.md`) goes into the version after this one (owner, 25 Dec). It is a second large thing with its own files and names to keep for ever, and it would open gates 1 to 6 again.
+
+The tests get lighter after 0.9.0, not before it (owner, 26 Dec). Until then they are the net under a version that cannot be taken back. What to do then:
+
+- Split the tests that check many things at once. At least 29 have more than 15 checks, so a failure does not say what broke. The first is "taking a picture of a page", 38 seconds on Ubuntu, which also checks typing, dates and warnings.
+- Move out of Chrome what does not need a browser, such as the words for a wrong command.
+- Find what the slowest one waits for ("a handler that leaves a program running", 47 seconds on Ubuntu and on macOS).
+- Keep in full: what guards against lost data, a push, data leaving a page, and updates from old versions.
+
+Before that work the whole set takes 16 minutes on Ubuntu, where 0.8.1 took 5 to 6, and the 40 slowest tests take 57% of it.
