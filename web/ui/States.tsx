@@ -23,11 +23,12 @@ export function Problem({ why, retry }: { why: string; retry(): void }) {
   );
 }
 
-export function Empty({ title, children }: { title: string; children: ReactNode }) {
+export function Empty({ title, note = null, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (
     <div className="state">
       <h2>{title}</h2>
       <p>{children}</p>
+      {note && <p className="note">{note}</p>}
     </div>
   );
 }

@@ -161,7 +161,11 @@ export type Fix = { keys: string[]; lesson: string | null; title: string; change
 
 export type Teach = { file: string; title: string; words: string };
 
-export type GrowthData = { weeks: Week[]; word: Word; rounds: Round[]; weakest: WorkKind[]; did: { action: Action; count: number }[]; changed: number; asked: number[]; trust: { made: number; changed: number }; lessons: Lesson[]; again: { week: number; before: number }; fixes: Fix[]; teach: Teach[] };
+export type FirstJob = { title: string; project: string } & ({ state: "done"; settlesAt: number; waitHours: number; showsBy: number | null } | { state: "working"; withinHours: number | null } | { state: "stopped" });
+
+export type Soon = { job: FirstJob | null; readsChats: boolean };
+
+export type GrowthData = { soon: Soon | null; weeks: Week[]; word: Word; rounds: Round[]; weakest: WorkKind[]; did: { action: Action; count: number }[]; changed: number; asked: number[]; trust: { made: number; changed: number }; lessons: Lesson[]; again: { week: number; before: number }; fixes: Fix[]; teach: Teach[] };
 
 export type Decided = { id: string; at: number; action: Action; run: string | null; project: string | null; title: string; asked: Spoken | null; reported: Spoken | null; gates: string[]; said: Spoken | null; changed: { at: number; said: string } | null };
 

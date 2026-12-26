@@ -31,6 +31,7 @@ export function dayName(at: number, now: number): string {
   const days = daysAgo(at, now);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
+  if (days === -1) return "Tomorrow";
   const d = new Date(at);
   const isThisYear = d.getFullYear() === new Date(now).getFullYear();
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(isThisYear ? {} : { year: "numeric" }) });

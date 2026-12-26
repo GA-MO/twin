@@ -59,9 +59,12 @@ export async function notify(title: string, text: string): Promise<boolean> {
 
 type Job = { command: "sync" | "daily"; minutes?: number; at?: { hour: number; minute: number } };
 
+export const SYNC_MINUTES = 10;
+export const DAILY_AT = { hour: 8, minute: 30 };
+
 const JOBS: Job[] = [
-  { command: "sync", minutes: 10 },
-  { command: "daily", at: { hour: 8, minute: 30 } },
+  { command: "sync", minutes: SYNC_MINUTES },
+  { command: "daily", at: DAILY_AT },
 ];
 
 const about = (j: Job) => (j.minutes ? tr(`sync ทุก ${j.minutes} นาที`, `sync every ${j.minutes} minutes`) : `daily ${String(j.at!.hour).padStart(2, "0")}:${String(j.at!.minute).padStart(2, "0")}`);
