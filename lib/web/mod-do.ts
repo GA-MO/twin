@@ -7,7 +7,7 @@ import { act, countAct, dropAsk, liveAsks, refusal } from "../mod-act.ts";
 import { type ModAsk, readState } from "../mod-state.ts";
 import { type PageMod, pageNamed, pausePage, refreshPages, resumePage } from "../mods.ts";
 import { bothOrdered } from "../order-merge.ts";
-import { changeStore, getStored } from "../store.ts";
+import { changeStore, readKept } from "../store.ts";
 import { ARRANGED } from "../store-value.ts";
 import { redact } from "../transcript.ts";
 import { verdictRows } from "../verify.ts";
@@ -254,8 +254,9 @@ async function arrangementFor(page: string, value: unknown): Promise<unknown> {
   await refreshPages();
   const layout = (pageNamed(page)?.manifest.widgets?.layout ?? saved.base).filter((id) => id !== "new");
   const steps = [...from.map((one) => ({ ...one, base: saved.base })), saved].map((one, i, all) => carriedLast(layout, (all[i - 1] ?? one).order, one));
-  const here = Arranged.safeParse(getStored(page, ARRANGED)).data;
-  return here ? steps.slice(1).reduce((now, step, i) => bothOrdered(steps[i], step, now), here) : steps.at(-1);
+  const kept = readKept(page, ARRANGED), here = Arranged.safeParse(kept?.value).data;
+  const when = { was: {}, now: {}, then: kept?.when ?? {} };
+  return here ? steps.slice(1).reduce((now, step, i) => bothOrdered(steps[i], step, now, when), here) : steps.at(-1);
 }
 
 export const keepForPage = async (body: StoreBody, isTrial: boolean): Promise<Record<string, Outcome>> => {

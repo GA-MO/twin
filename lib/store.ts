@@ -28,7 +28,7 @@ export const storeSign = (page: string): string =>
     })
     .join("\n");
 
-function readKept(page: string, key: string): Pick<z.infer<typeof Kept>, "value" | "when"> | null {
+export function readKept(page: string, key: string): Pick<z.infer<typeof Kept>, "value" | "when"> | null {
   if (keyProblem(key) !== null || !existsSync(fileOf(page, key))) return null;
   try {
     const raw = z.json().parse(JSON.parse(readFileSync(fileOf(page, key), "utf8")));
