@@ -466,7 +466,7 @@ test("uninstall removes the hook, the skill link, the mod and the schedule files
   expect(existsSync(join(repo, "profile/twin.json"))).toBe(true);
 }, 120_000);
 
-test("uninstall pushes a last backup before it says the folder can go, and says to keep it when there is no copy elsewhere", () => {
+test("uninstall pushes a last backup before it says the folder can go, and says to keep it when there is no copy of it or of its pictures elsewhere", () => {
   const git = (...a: string[]) => Bun.spawnSync(["git", "-C", repo, ...a], { env: { ...process.env, HOME: home } });
   expect(twin(["uninstall"]).out).toContain("ลบโฟลเดอร์นี้แล้วข้อมูลหายถาวร");
   git("remote", "add", "backup", join(home, "missing.git"));
@@ -476,6 +476,12 @@ test("uninstall pushes a last backup before it says the folder can go, and says 
   const remote = join(home, "backup.git");
   Bun.spawnSync(["git", "init", "-q", "--bare", remote]);
   git("remote", "set-url", "backup", remote);
+  const pictures = readdirSync(join(repo, "notes"), { recursive: true }).filter((f) => /\.(png|mp4)$/i.test(String(f)));
+  expect(pictures.length).toBeGreaterThan(0);
+  const half = twin(["uninstall"]);
+  expect(half.out).toContain(`${pictures.length} ไฟล์ใน notes/ อยู่แค่เครื่องนี้`);
+  expect(half.out).not.toContain("ลบทั้งโฟลเดอร์นี้ได้");
+  for (const f of pictures) rmSync(join(repo, "notes", String(f)));
   const pushed = twin(["uninstall"]);
   expect(pushed.out).toContain("ลบทั้งโฟลเดอร์นี้ได้");
   expect(Bun.spawnSync(["git", "--git-dir", remote, "ls-tree", "-r", "--name-only", "twin-backup"]).stdout.toString()).toContain("profile/twin.json");

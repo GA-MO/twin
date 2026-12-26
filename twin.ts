@@ -3,6 +3,7 @@ import { z } from "zod";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { BACKUP_LOG, backupRemote, conflictFiles, joinBackup, logBackup, otherMachines, snapshot, type Snapshot } from "./lib/backup.ts";
+import { filesAlert, type FilesSync, syncFiles } from "./lib/files.ts";
 import { renderBrief, renderTodo, type Viewer } from "./lib/brief.ts";
 import { secretNames } from "./lib/briefs.ts";
 import { clean, trimLogs } from "./lib/clean.ts";
@@ -195,22 +196,25 @@ async function sync(names: string[]) {
   for (const name of enabled) if (isDue(await loadCollector(name), name, now)) due.push(name);
   if (due.length) await syncIsolated(due);
   else console.log(tr("ไม่มี collector ที่ถึงรอบ", "No collector is due"));
-  if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) console.log(`backup: ${(await backup()).line}`);
+  if (!existsSync(BACKUP_LOG) || Date.now() - statSync(BACKUP_LOG).mtimeMs >= BACKUP_EVERY_MS) for (const line of linesOf(await backup())) console.log(`backup: ${line}`);
 }
 
 const BACKUP_EVERY_MS = 60 * 60 * 1000;
-async function backup(): Promise<Snapshot> {
+type Backup = Snapshot & { files: FilesSync };
+async function backup(say?: (line: string) => void): Promise<Backup> {
   const result = await snapshot();
   logBackup(result);
-  return result;
+  return { ...result, files: result.offsite === "pushed" ? await syncFiles(say) : { state: "none" } };
 }
+
+const linesOf = ({ line, files }: Backup) => [line, ...(files.state === "none" ? [] : [files.line])];
 
 async function daily() {
   const profile = loadProfile();
   const enabled = await enabledCollectors(profile);
   await syncIsolated(enabled);
   console.log(await clean(false, profile.devRoot, profile.autoClean ? "all" : "runs"));
-  console.log((await backup()).line);
+  for (const line of linesOf(await backup())) console.log(line);
   trimLogs();
   const plans = isMainMachine() ? await draftDuePlans(new Date()) : { started: [], failed: [] };
   for (const id of plans.started) console.log(tr(`ร่าง plan: ${id}`, `Drafting a plan: ${id}`));
@@ -243,6 +247,8 @@ async function joinMachine(url: string, isMain: boolean) {
   writeProfile({ ...here, name, radar, onboarded, look, ...(language ? { language } : {}), collectors: { ...collectors, ...prev?.collectors }, secretService: prev?.secretService ?? prev?.name ?? name });
   const { log } = await setup({ name, devRoot: null, schedule: here.schedule ?? true, scope: null });
   for (const l of log) console.log(`- ${l}`);
+  const files = await syncFiles(console.log);
+  if (files.state !== "none") console.log(`- ${files.line}${files.state === "failed" ? tr(" · แก้แล้วรัน bun twin.ts machines", " · fix it, then run bun twin.ts machines") : ""}`);
   console.log(tr(`\nเชื่อมแล้ว: ${name} ในเครื่องนี้ใช้ตัวตนและโน้ตชุดเดียวกับเครื่องหลัก · secret ต้องใส่ใหม่ในเครื่องนี้ · ${consentLine(loadProfile())}`, `\nJoined: ${name} on this computer uses the same identity and notes as the main one · secrets must be set again here · ${consentLine(loadProfile())}`));
 }
 
@@ -268,12 +274,12 @@ async function machines(args: string[]) {
   const [sub, url, ...rest] = args.filter((a) => a !== "--main");
   if (sub === "join" && url && !url.startsWith("-") && !rest.length) return joinMachine(url, isMain);
   if (sub || isMain) throw new Error(usage);
-  const result = await backup();
+  const result = await backup(console.log);
   const m = readMachine();
   const others = await otherMachines();
   console.log(tr(`เครื่องนี้: ${m?.id ?? "-"} · ${isMainMachine() ? "เครื่องหลัก" : "เครื่องเสริม"}`, `This computer: ${m?.id ?? "-"} · ${isMainMachine() ? "main" : "joined"}`));
   console.log(isMainMachine() ? tr(`เครื่องเสริม: ${others.join(", ") || "ยังไม่มี"}`, `Joined computers: ${others.join(", ") || "none yet"}`) : tr(`เครื่องเสริมอื่น: ${others.join(", ") || "ไม่มี"}`, `Other joined computers: ${others.join(", ") || "none"}`));
-  console.log(result.line);
+  for (const line of linesOf(result)) console.log(line);
   const unwritable = Object.keys(m?.unwritable ?? {});
   if (unwritable.length) console.log(tr(`⚠ เครื่องนี้เก็บไม่ได้ ${unwritable.length} ไฟล์ (ชื่อหรือชนิดไฟล์ใช้กับเครื่องนี้ไม่ได้ ยังอยู่ครบในเครื่องอื่น): ${unwritable.slice(0, 3).join(", ")}`, `⚠ ${unwritable.length} files cannot be kept on this computer (their name or type does not work here; the other computers have them all): ${unwritable.slice(0, 3).join(", ")}`));
   const alert = conflictAlert();
@@ -614,14 +620,17 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
   uninstall: {
     help: tr("uninstall  เอาสิ่งที่ setup ติดตั้งออกทั้งหมด (hook, skill, แถบสถานะ, ตารางเวลา) แต่เก็บ profile/ notes/ journal/ ไว้", "uninstall  take out all that setup installed (hooks, skills, status line, schedule) and keep profile/ notes/ journal/"),
     run: async () => {
-      const saved = await backup();
+      const saved = await backup(console.log);
+      const { files } = saved;
       const remote = await backupRemote();
       const log = await uninstall();
       for (const l of log.length ? log : [tr("ไม่มีอะไรต้องเอาออก", "nothing to remove")]) console.log(`- ${l}`);
       console.log(`\n${tr(`ข้อมูลของคุณ (profile/, notes/, journal/) ยังอยู่ใน ${ROOT}`, `Your data (profile/, notes/, journal/) is still in ${ROOT}`)}`);
       const again = tr("แล้วรัน bun twin.ts uninstall ซ้ำ", "then run bun twin.ts uninstall again");
       console.log(
-        saved.offsite === "pushed"
+        saved.offsite === "pushed" && files.state !== "none" && files.state !== "synced"
+          ? tr(`สำรองโน้ตไปที่ ${remote} แล้ว แต่ยังลบโฟลเดอร์นี้ไม่ได้ · ${files.line} · ย้ายไฟล์พวกนี้เก็บเอง หรือแก้ ${again}`, `Your notes are backed up to ${remote}, but do not delete this folder yet · ${files.line} · move those files yourself, or fix it, ${again}`)
+          : saved.offsite === "pushed"
           ? tr(`สำรองครั้งสุดท้ายไปที่ ${remote} (branch twin-backup) แล้ว · ถ้าไม่ใช้แล้วลบทั้งโฟลเดอร์นี้ได้ ติดตั้งใหม่วันหลังแล้วดึงข้อมูลคืนจาก backup ได้`, `Backed up one last time to ${remote} (branch twin-backup) · if you are done, this folder is safe to delete, and a later install can restore from the backup`) +
             (existsSync(join(ROOT, "profile", "imports")) ? tr(" · ยกเว้นไฟล์ export ประวัติใน profile/imports/ ที่ไม่ถูกสำรอง ย้ายเก็บเองก่อนถ้ายังต้องใช้", " · except the history exports in profile/imports/, which are not backed up: move them first if you still need them") : "")
           : saved.offsite === "failed"
@@ -709,7 +718,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     help: tr("clean [--dry]  ลบของที่สร้างใหม่ได้ (node_modules ฯลฯ ใน repo ที่ไม่แตะ 14 วัน, cache, run เก่า)", "clean [--dry]  delete what can be built again (node_modules and the like in repos untouched for 14 days, caches, old runs)"),
     run: async (args) => console.log(await clean(args.includes("--dry"), loadProfile().devRoot, "all")),
   },
-  machines: { help: tr("machines [join <url> [--main]]  sync ตัวตน โน้ต และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม)", "machines [join <url> [--main]]  sync identity, notes and journal with the other computers through the backup repo now, and list them · join: connect this computer to data that exists (--main when it replaces the old main computer)"), run: machines },
+  machines: { help: tr("machines [join <url> [--main]]  sync ตัวตน โน้ต (พร้อมรูปและวิดีโอ) และ journal กับเครื่องอื่นผ่าน repo สำรองเดี๋ยวนี้ แล้วบอกว่ามีเครื่องไหนบ้าง · join เชื่อมเครื่องนี้เข้ากับข้อมูลที่มีอยู่ (--main เมื่อมาแทนเครื่องหลักเดิม)", "machines [join <url> [--main]]  sync identity, notes (with their images and video) and journal with the other computers through the backup repo now, and list them · join: connect this computer to data that exists (--main when it replaces the old main computer)"), run: machines },
   sync: { help: tr("sync [collector...]  รัน collector ที่เปิดและถึงรอบ (หรือที่ระบุชื่อ)", "sync [collector...]  run the collectors that are on and due (or the ones named)"), run: sync },
   brief: {
     help: tr("brief  สรุปสถานะสั้นสำหรับเริ่ม session", "brief  a short status to start a session with"),
@@ -720,7 +729,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
       for (const name of enabled) if ((await loadCollector(name)).refreshOnBrief) await runCollector(name, profile);
       const fragments = readFragments(enabled);
       const notices = [...mine().problems, ...ownerCollectors().problems, ...skillNotices(profile.name, profile.scope)];
-      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date()), conflictAlert()].filter((a) => a !== null)));
+      console.log(renderBrief(profile.name, fragments, new Date(), viewer((await hookInput())?.session_id ?? thisSession(), fragments), notices, [claudeProblem(), doctorAlert(new Date()), conflictAlert(), filesAlert(new Date())].filter((a) => a !== null)));
       process.exit(0);
     },
   },

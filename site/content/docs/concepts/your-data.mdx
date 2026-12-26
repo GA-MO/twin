@@ -31,7 +31,7 @@ shows what you allowed and how much there is. `bun twin.ts consent claudeCode of
 
 ## Backup
 
-Every hour, `sync` takes a snapshot of `journal/`, `notes/`, and `profile/`. It stores the snapshot on a git ref, `refs/twin/backup`, in your local repository. The ref is not a branch. No branch carries your private files, and `git push --all` cannot publish them. Images and video in `notes/` stay out of the snapshot, because git keeps every version of them forever. Images in `profile/` are kept.
+Every hour, `sync` takes a snapshot of `journal/`, `notes/`, and `profile/`. It stores the snapshot on a git ref, `refs/twin/backup`, in your local repository. The ref is not a branch. No branch carries your private files, and `git push --all` cannot publish them. Images and video in `notes/` stay out of the snapshot, because git keeps every version of them forever. They are saved separately, as described below. Images in `profile/` are in the snapshot.
 
 To keep a copy off your machine, create a private repository and add it as a remote named `backup`:
 
@@ -40,6 +40,8 @@ git remote add backup <url of your private repository>
 ```
 
 From then on, the snapshot is pushed to that remote as the branch `twin-backup`. It is never pushed to `origin` or to any other remote.
+
+Images and video in `notes/` go to the same repository as release files. This needs two things: the repository is a private one on GitHub, and the [GitHub CLI](https://cli.github.com) is signed in with `gh auth login`. Without them, those files stay on this computer, and `bun twin.ts machines` says so. Files over 1.9 GB, folders whose name starts with a dot, and `node_modules` are left out. When you delete a picture, its content stays in the release until you delete it on GitHub.
 
 <Callout type="info">
 An imported `conversations.json` stays out of the backup, wherever it sits under `profile/`. If git has no user identity configured, the snapshot commits as `twin`, so the backup never stops `sync`.
@@ -60,8 +62,9 @@ From then on, every hour each computer takes in what the others changed and send
 - Edits to different files, or to different parts of one file, are merged.
 - When both computers changed the same lines, the version that reached the remote first stays in place, and the other is kept in `profile/conflicts/`. The brief says so until you pick one and the copy is deleted.
 - A file edited on one computer and deleted on the other is kept.
+- An image or video changed on both computers is kept twice, the second one as `name@<computer>-<id>` next to the first.
 - Each computer writes its own journal. Days from a joined computer are named `journal/YYYY-MM-DD@<computer>.md`.
-- Settings in `profile/twin.json`, the Growth figures, dispatched runs, secrets, and images and video in `notes/` stay on each computer. Consent to read history is asked again on each one.
+- Settings in `profile/twin.json`, the Growth figures, dispatched runs, and secrets stay on each computer. Consent to read history is asked again on each one.
 - Only the main computer, the first one, drafts plans for due todos, so the work is not done twice.
 
 - The remote also gets each computer's name, in the journal file names and under `machines/`.

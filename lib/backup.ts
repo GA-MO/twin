@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Lang, tr } from "./lang.ts";
 import { type Entry, MACHINE_REL, type Machine, newMachine, readMachine, writeMachine } from "./machine.ts";
@@ -17,15 +17,16 @@ const MACHINES = "machines/";
 const MAIN_MARK = `${MACHINES}main`;
 const LOCK = join(ROOT, "state", "backup.lock");
 const LOCK_STALE_MS = 30 * 60_000;
+const LOCK_BEAT_MS = 5 * 60_000;
 const LOCK_WAIT_MS = 2 * 60_000;
 const CONFLICTS = "profile/conflicts";
 const PUSHED = `push ${BACKUP_REMOTE} twin-backup ok`;
 const KEPT_HERE = { th: "จึงเก็บไว้ในเครื่อง", en: "so it is kept on this computer only" } satisfies Record<Lang, string>;
 export const BACKUP_LOG = join(ROOT, "state", "backup.log");
 const NO_PARENT = "0".repeat(40);
-const NETWORK_MS = 5 * 60_000;
-const ROUNDS = 3;
-const MEDIA = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "psd", "mp4", "m4v", "mov", "webm", "mkv"];
+export const NETWORK_MS = 5 * 60_000;
+export const ROUNDS = 3;
+export const MEDIA = ["png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff", "psd", "mp4", "m4v", "mov", "webm", "mkv"];
 const SKIPPED = [`:(exclude,glob)${MACHINE_REL}*`, ":(exclude)profile/imports", ":(exclude,glob)profile/**/conversations.json", ":(exclude,glob)profile/**/*.zip", ...MEDIA.map((ext) => `:(exclude,glob,icase)notes/**/*.${ext}`)];
 
 type GitOptions = { env?: Record<string, string>; stdin?: string | Uint8Array<ArrayBuffer>; timeout?: number };
@@ -49,9 +50,9 @@ export async function must(what: string, args: string[], options?: GitOptions): 
   return r;
 }
 
-const revision = async (ref: string) => (await git(["rev-parse", "-q", "--verify", ref])).text.trim() || null;
+export const revision = async (ref: string) => (await git(["rev-parse", "-q", "--verify", ref])).text.trim() || null;
 
-async function identity(): Promise<Record<string, string>> {
+export async function identity(): Promise<Record<string, string>> {
   return (await git(["var", "GIT_COMMITTER_IDENT"])).ok ? {} : { GIT_AUTHOR_NAME: "twin", GIT_AUTHOR_EMAIL: "twin@localhost", GIT_COMMITTER_NAME: "twin", GIT_COMMITTER_EMAIL: "twin@localhost" };
 }
 
@@ -250,7 +251,7 @@ async function merge(base: Tree, ours: Tree, theirs: Tree, m: Machine, joining: 
   return { tree, conflicts: [...conflicts.keys()] };
 }
 
-const WINDOWS_CANNOT = /[<>:"|?*\\\u0000-\u001f]|[. ](?:\/|$)|(?:^|\/)(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|\/|$)/i;
+export const WINDOWS_CANNOT = /[<>:"|?*\\\u0000-\u001f]|[. ](?:\/|$)|(?:^|\/)(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|\/|$)/i;
 const WINDOWS_MAX_PATH = 259;
 const cannotWrite = (path: string, e: Entry) => !isRegular(e) || (process.platform === "win32" && WINDOWS_CANNOT.test(path));
 const isBadName = (path: string, why: unknown) =>
@@ -271,7 +272,7 @@ function removeFile(path: string) {
   removeEmptyFolders(path);
 }
 
-function removeEmptyFolders(path: string) {
+export function removeEmptyFolders(path: string) {
   for (let dir = dirname(path); dir.includes("/"); dir = dirname(dir)) {
     if (!existsSync(join(ROOT, dir))) continue;
     if (readdirSync(join(ROOT, dir)).length) return;
@@ -429,15 +430,15 @@ async function receive(remote: string): Promise<Round | "stranger"> {
   return { isChanged: saved.isChanged, received, conflicts };
 }
 
-const REJECTED = /rejected|non-fast-forward|fetch first|cannot lock ref|failed to update ref/i;
+export const REJECTED = /rejected|non-fast-forward|fetch first|cannot lock ref|failed to update ref/i;
 
-async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS): Promise<T> {
+export async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS, lock = LOCK): Promise<T> {
   mkdirSync(join(ROOT, "state"), { recursive: true });
   const isHeld = () => {
-    const stat = statSync(LOCK, { throwIfNoEntry: false });
+    const stat = statSync(lock, { throwIfNoEntry: false });
     if (!stat) return false;
     if (Date.now() - stat.mtimeMs > LOCK_STALE_MS) return false;
-    const pid = Number(readFileSync(LOCK, "utf8"));
+    const pid = Number(readFileSync(lock, "utf8"));
     if (!pid) return Date.now() - stat.mtimeMs < 5_000;
     try {
       process.kill(pid, 0);
@@ -448,20 +449,22 @@ async function locked<T>(work: () => Promise<T>, waitMs = LOCK_WAIT_MS): Promise
   };
   for (const until = Date.now() + waitMs; ; await Bun.sleep(250)) {
     try {
-      writeFileSync(LOCK, String(process.pid), { flag: "wx" });
+      writeFileSync(lock, String(process.pid), { flag: "wx" });
       break;
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
     }
     if (Date.now() > until) throw new Error(tr("sync อีกรอบกำลังทำงานอยู่ ลองใหม่อีกครั้ง", "another sync is running, try again"));
     try {
-      if (!isHeld()) rmSync(LOCK, { force: true });
+      if (!isHeld()) rmSync(lock, { force: true });
     } catch {}
   }
+  const beat = setInterval(() => existsSync(lock) && utimesSync(lock, new Date(), new Date()), LOCK_BEAT_MS);
   try {
     return await work();
   } finally {
-    rmSync(LOCK, { force: true });
+    clearInterval(beat);
+    rmSync(lock, { force: true });
   }
 }
 

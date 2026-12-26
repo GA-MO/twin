@@ -80,7 +80,7 @@ There is one writer per path. The directory says who.
 | `state/mode.md` | `bun twin.ts identity`, `setup`, the mode hook and replay, all through one render. `uninstall` deletes it | No |
 | `journal/YYYY-MM-DD.md` | The journal collector. It extracts your prompts and commit subjects in this repository and in `devRoot`, and never summarizes them with a model. | Backup only |
 | `notes/<date>-<slug>.md` | The agent, one file per note | Backup only |
-| `notes/<date>-<slug>/` | The agent, that note's attachments | Backup only, images and video left out |
+| `notes/<date>-<slug>/` | The agent, that note's attachments | Backup only, images and video as release files |
 | `profile/twin.json` | `bun twin.ts setup` and `bun twin.ts profile`, validated on write | Backup only |
 | `profile/mode/SKILL.md`, `rules.json`, `red-lines.json`, `autonomy.json`, `coverage.md`, `interview.md` | The `onboard` and `improve` skills | Backup only |
 | `profile/commands/`, `profile/collectors/`, `profile/skills/`, `profile/CLAUDE.md` | The agent, when you ask for an addition | Backup only |
