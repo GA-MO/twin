@@ -13,6 +13,7 @@ const HERE = import.meta.dir;
 const WIDE = { width: 1280, height: 800 };
 const inBrowser = test.skipIf(!hasBrowser);
 const NOTHING_IN_FRONT = `!document.querySelector("dialog[open]") && [...document.querySelectorAll(".my .cover")].every((c) => getComputedStyle(c).display === "none")`;
+const IS_STILL = `document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity)`;
 const IS_DRAWN = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`;
 const COUNTS = `(window.reached ??= (addEventListener("pointerdown", (e) => { reached.presses++; reached.last = e.target.tagName; }, true), addEventListener("click", () => reached.clicks++, true), addEventListener("blur", () => reached.blurs++), { presses: 0, clicks: 0, blurs: 0 }))`;
 const STATE = `JSON.stringify({ ...${COUNTS}, on: document.activeElement?.tagName, focus: document.hasFocus(), active: navigator.userActivation?.isActive })`;
@@ -585,7 +586,7 @@ const press = (path: string, body: unknown) => fetch(`${web.url}/api/mod/${path}
 const arrange = async (tab: Tab) => {
   expect(await tab.until(`document.querySelectorAll(".edit").length === 2`, false, 15_000)).toBe(true);
   await tab.press(4, 72);
-  await tab.run(`document.querySelector(".edit").click()`);
+  expect(await tab.until(`(() => { const all = [...document.querySelectorAll(".edit")], button = all.find((b) => b.textContent === "Arrange"); button?.click(); return !!button; })()`)).toBe(true);
   expect(await tab.until(`!!document.querySelector(".arranging") && !!document.querySelector(".dock")`, true)).toBe(true);
 };
 
@@ -598,6 +599,7 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     const now = () => tab.runInside(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ")`);
     const click = (words: string) => tab.runInside(`[...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(words)} || b.getAttribute("aria-label") === ${JSON.stringify(words)}).click()`);
     const isReady = () => tab.until(`document.querySelectorAll(".front:not(.wait)").length === 3`, true, 15_000);
+    const isDone = () => tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false"`);
     await tab.go(`${web.url}/my/grouped`);
     expect(await isReady()).toBe(true);
     expect(await now()).toBe("Work one two <b>Home</b> three");
@@ -608,7 +610,7 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await click("Move Work down");
     expect(await now()).toBe("<b>Home</b> two three Work one");
     await click("Done");
-    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    expect(await isDone()).toBe(true);
     await tab.go(`${web.url}/my/grouped`);
     expect(await isReady()).toBe(true);
     expect(await now()).toBe("<b>Home</b> two three Work one");
@@ -618,7 +620,6 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await arrange(tab);
     await tab.runInside(`document.querySelector(".group .w .tw-take").click()`);
     await click("Done");
-    const isDone = () => tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false"`);
     expect(await isDone()).toBe(true);
     const onIt = () => tab.runInside(`[...document.querySelectorAll("#grid .w")].map((w) => w.getAttribute("aria-label")).join()`);
     const less = await onIt();
@@ -661,7 +662,7 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await name("Work", "Job");
     await click("Remove the group <b>Home</b>, keep its widgets");
     await click("Done");
-    expect(await tab.until(`!document.querySelector(".arranging")`, true)).toBe(true);
+    expect(await isDone()).toBe(true);
     f.write("profile/pages/grouped/widgets/four.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "four";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>four</p>\`);\n`);
     f.write("profile/pages/grouped/layout.js", `export const layout = ["# Work", "one", "two", "four", "# <b>Home</b>", "three"];\nexport const options = {};\n`);
     await tab.go(`${web.url}/my/grouped`);
@@ -671,7 +672,9 @@ inBrowser("groups have a heading each, a widget is moved between them and a whol
     await arrange(tab);
     await tab.press(...(await middleOf(tab, `document.querySelector("[data-group]")`)));
     for (const at of [await middleOf(tab, "document.activeElement"), await middleOf(tab, "document.activeElement")]) await tab.press(...at);
-    await Bun.sleep(100);
+    const stood = await tab.runInside("scrollY");
+    await Bun.sleep(1_500);
+    expect(await tab.runInside("scrollY")).toBe(stood);
     await tab.runInside(`document.execCommand("insertText", false, "Costs")`);
     await tab.runInside(`document.activeElement.dispatchEvent(new Event("change", { bubbles: true }))`);
     f.write("profile/pages/grouped/widgets/five.js", `import { fill, html } from "../_twin/kit.js";\nexport const title = "five";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>five</p>\`);\n`);
@@ -716,6 +719,7 @@ inBrowser("a group made while twin turned one widget into two stays, with its wi
     await click("Done");
     await tab.until(`[...document.querySelectorAll(".heading h2, .w .front")].map((e) => e.textContent).join(" ") === "Court soon later Office New group hours"`, true, 30_000);
     expect(await now()).toBe("Court soon later Office New group hours");
+    expect(await tab.until(`document.querySelector(".edit").getAttribute("aria-pressed") === "false"`)).toBe(true);
     await tab.go(`${web.url}/my/court`);
     expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 3`, true, 15_000)).toBe(true);
     expect(await now()).toBe("Court soon later Office New group hours");
@@ -1099,7 +1103,7 @@ inBrowser("a widget lands in the group it is dropped on however far down that is
     const isReady = () => tab.until(`document.querySelectorAll(".front:not(.wait)").length > 0`, true, 15_000);
     const click = (pick: string) => tab.runInside(`document.querySelector(${JSON.stringify(pick)}).click()`);
     const groups = () => tab.runInside(`[...document.querySelectorAll("#grid .group")].map((g) => g.getAttribute("aria-label") + ":" + [...g.querySelectorAll(".front")].map((e) => e.textContent).join("+")).join(" ")`);
-    const isStill = () => tab.until(`document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity)`, true);
+    const isStill = () => tab.until(IS_STILL, true);
     const at = async (pick: string): Promise<[number, number]> => {
       expect(await isStill()).toBe(true);
       const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
@@ -1195,9 +1199,20 @@ inBrowser("the page behind + fills the box with what is pressed, and knows the p
   });
 }, 60_000);
 
+inBrowser("the page behind + stays inside a phone, however long the name of a note is", async () => {
+  f.write("notes/2026-01-02-roof.md", `---\nkind: todo\nstatus: open\ndue: 2026-01-05\n---\n# ${"Ask the builder about the roof ".repeat(8)}\n`);
+  f.twin(["sync", "notes"]);
+  await withTab({ width: 375, height: 800 }, async (tab) => {
+    await tab.go(`${web.url}/add`);
+    expect(await tab.until(`[...document.querySelectorAll(".idea small")].some((e) => e.textContent.includes("Ask the builder"))`, false, 15_000)).toBe(true);
+    expect(await tab.run(`[...document.querySelectorAll(".add, .add *")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.tagName).join()`)).toBe("");
+  });
+}, 60_000);
+
 const middleOf = async (tab: Tab, find: string): Promise<[number, number]> => {
   const middle = (el: string) => `(() => { const r = ${el}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`;
   const Point = z.tuple([z.number(), z.number()]);
+  expect(await tab.until(IS_STILL, true)).toBe(true);
   const [x, y] = Point.parse(await tab.runInside(middle(find)));
   const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
   return [x, y + top];

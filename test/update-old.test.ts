@@ -5,7 +5,7 @@ import { removeDir, SLOW, systemPath, workDir } from "./system.ts";
 
 const SOURCE = dirname(import.meta.dir);
 const NEXT = "99.0.0";
-const TAGS = ["v0.8.1", "v0.7.1"];
+const TAGS = ["v0.8.1", "v0.7.1", "v0.6.1"];
 
 const works: string[] = [];
 afterAll(() => works.forEach(removeDir));
