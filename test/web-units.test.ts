@@ -1,5 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailLines } from "../lib/dispatch.ts";
 import type { Note } from "../lib/notes.ts";
@@ -29,6 +30,7 @@ import { stepsOf } from "../lib/web/steps.ts";
 import type { Sent } from "../web/feed.ts";
 import { sinceOf } from "../web/format.ts";
 import { changeOf, offerOf } from "../web/ui/release.ts";
+import { isHarness } from "../lib/counted.ts";
 import { countedBy } from "../lib/web/soon.ts";
 import type { FirstJob, GrowthData, Job, LiveData, NoteRow, Sub, Week } from "../lib/web/types.ts";
 import { gazeTo } from "../web/live/gaze.ts";
@@ -807,6 +809,16 @@ test("the growth headline says how the week went and never compares with a week 
 });
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+
+test("a job tried in the computer's temporary folder is not the owner's, whichever of its names the folder goes by", () => {
+  const dir = mkdtempSync(join(tmpdir(), "twin-counted-"));
+  try {
+    for (const repo of [dir, realpathSync.native(dir)]) expect([repo, isHarness({ repo, slug: "coupon" })]).toEqual([repo, true]);
+    expect(isHarness({ repo: join(import.meta.dir, "harbor"), slug: "coupon" })).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
 
 test("a job is counted on the first round after it settles, the morning round included, and no time is given when the rounds have stopped", () => {
   const every = 6 * 3_600_000;
