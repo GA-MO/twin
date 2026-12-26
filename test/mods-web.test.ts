@@ -1210,23 +1210,32 @@ inBrowser("the widgets behind the + page run round without an end, fill a window
     await withTab({ width, height }, async (tab) => {
       await tab.go(`${web.url}/add`);
       expect(await tab.until(`document.querySelectorAll(".wall img").length > 0 && [...document.querySelectorAll(".wall img")].every((i) => i.naturalWidth > 0)`, false, 15_000)).toBe(true);
-      const bare = await tab.run(`(() => {
-        const turn = (12 * Math.PI) / 180, set = document.querySelector(".wall > div"), columns = [...set.children];
-        const across = (innerWidth * Math.cos(turn) + innerHeight * Math.sin(turn)) / 2, along = (innerHeight * Math.cos(turn) + innerWidth * Math.sin(turn)) / 2;
-        const names = (c) => [...c.children].map((i) => i.getAttribute("src"));
-        return JSON.stringify({
-          sides: set.offsetWidth / 2 < across,
-          ends: columns.filter((c) => { const top = parseFloat(getComputedStyle(c).marginTop), round = c.offsetHeight / 2; return top - round / 2 > -along || top + round / 2 < along; }).length,
-          seams: columns.filter((c) => { const all = names(c), half = all.length / 2; return all.slice(0, half).join() !== all.slice(half).join(); }).length,
-          wide: document.documentElement.scrollWidth > innerWidth,
-          pressed: [[5, innerHeight - 100], [innerWidth - 5, 100]].filter(([x, y]) => document.elementFromPoint(x, y)?.closest(".wall")).length,
-        });
-      })()`);
-      expect([width, height, JSON.parse(String(bare))]).toEqual([width, height, { sides: false, ends: 0, seams: 0, wide: false, pressed: 0 }]);
       const y = () => tab.run(`document.querySelector(".wall img").getBoundingClientRect().y`);
       const was = await y();
       await Bun.sleep(300);
       expect(await y()).not.toBe(was);
+      const found = await tab.run(`(() => {
+        const set = document.querySelector(".wall > div"), columns = [...set.children], turn = (parseFloat(getComputedStyle(set).rotate) * Math.PI) / 180;
+        const across = (x, y) => x * Math.cos(turn) + y * Math.sin(turn), along = (x, y) => y * Math.cos(turn) - x * Math.sin(turn);
+        const corners = [[0, 0], [innerWidth, 0], [0, innerHeight], [innerWidth, innerHeight]];
+        const reach = (way) => { const all = corners.map(([x, y]) => way(x, y)); return [Math.min(...all), Math.max(...all)]; };
+        const runs = document.getAnimations().filter((a) => a.animationName === "wall-run");
+        const at = (part) => {
+          for (const a of runs) { a.pause(); a.currentTime = part * (a.effect.getComputedTiming().duration - 0.01); }
+          return columns.map((c) => { const b = c.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2; return { u: across(x, y), v: along(x, y), w: c.offsetWidth / 2, h: c.offsetHeight / 2 }; });
+        };
+        const [first, last] = [at(0), at(1)], [left, right] = reach(across), [top, bottom] = reach(along);
+        const isBare = (all) => all[0].u - all[0].w > left || all.at(-1).u + all.at(-1).w < right || all.some((c) => c.v - c.h > top || c.v + c.h < bottom);
+        const names = (c) => [...c.children].map((i) => i.getAttribute("src"));
+        return JSON.stringify({
+          running: runs.length === columns.length,
+          bare: [first, last].filter(isBare).length,
+          jumps: columns.filter((c, i) => { const all = names(c), half = all.length / 2; return all.slice(0, half).join() !== all.slice(half).join() || Math.abs(Math.abs(last[i].v - first[i].v) - first[i].h) > 1; }).length,
+          wide: document.documentElement.scrollWidth > innerWidth,
+          pressed: [[5, innerHeight - 100], [innerWidth - 5, 100]].filter(([x, y]) => document.elementFromPoint(x, y)?.closest(".wall")).length,
+        });
+      })()`);
+      expect([width, height, JSON.parse(String(found))]).toEqual([width, height, { running: true, bare: 0, jumps: 0, wide: false, pressed: 0 }]);
     });
 }, 120_000);
 

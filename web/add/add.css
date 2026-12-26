@@ -1,4 +1,4 @@
-.add{isolation:isolate;padding:max(92px,9vh) var(--edge) 70px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}
+.add{position:relative;isolation:isolate;min-height:100lvh;padding:max(92px,9vh) var(--edge) 70px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-content:start;text-align:center}
 .add :is(textarea,button,a),.add .sent{scroll-margin:84px 0 96px}
 .add h1{margin-top:14px;font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
 .add>p{margin-top:6px;color:var(--mut);font-size:15.5px;line-height:23px;text-wrap:balance}
@@ -30,11 +30,14 @@
   .idea{flex-direction:column;gap:2px;padding:12px 15px}
   .idea small{max-width:100%}
 }
-.wall{--w:max(min(250px,40vw),10.2vw + 2.2lvh,3.4vw + 15.6lvh);position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;animation:wall-in 1.4s var(--out)}
-.wall::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 1060px 860px at 50% calc(max(92px,9vh) + 285px),color-mix(in srgb,var(--ink) 98%,transparent) 20%,color-mix(in srgb,var(--ink) 93.6%,transparent) 36%,color-mix(in srgb,var(--ink) 83.2%,transparent) 52%,color-mix(in srgb,var(--ink) 70.8%,transparent) 68%,color-mix(in srgb,var(--ink) 60.4%,transparent) 84%,color-mix(in srgb,var(--ink) 56%,transparent) 100%)}
+.wall{--w:max(min(250px,40vw),10.2vw + 2.2lvh,3.4vw + 15.6lvh);position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;user-select:none;animation:wall-in 1.4s var(--out)}
+.wall::after,.add::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.wall::after{z-index:auto;background:color-mix(in srgb,var(--ink) 56%,transparent)}
+.add::after{background:radial-gradient(ellipse 1060px 860px at 50% calc(max(92px,9vh) + 285px),color-mix(in srgb,var(--ink) 95.5%,transparent) 20%,color-mix(in srgb,var(--ink) 85.5%,transparent) 36%,color-mix(in srgb,var(--ink) 61.8%,transparent) 52%,color-mix(in srgb,var(--ink) 33.6%,transparent) 68%,color-mix(in srgb,var(--ink) 10.0%,transparent) 84%,transparent 100%)}
 .wall>div{position:absolute;left:50%;top:50%;height:0;display:flex;gap:calc(var(--w) * .083);translate:-50%;rotate:-12deg}
-.wall>div>div{width:var(--w);height:max-content;translate:0 -25%;animation:wall-run linear infinite;will-change:translate}
+.wall>div>div{width:var(--w);height:max-content;translate:0 -25%;animation:wall-run linear infinite}
 .wall img{display:block;width:100%;height:auto;margin-bottom:calc(var(--w) * .083)}
 @keyframes wall-run{to{translate:0 -75%}}
 @keyframes wall-in{from{opacity:0}}
-@media (max-width:720px){.wall::after{background:linear-gradient(color-mix(in srgb,var(--ink) 62%,transparent) 90px,color-mix(in srgb,var(--ink) 92%,transparent) 200px)}}
+@media (max-width:720px){.add::after{background:linear-gradient(color-mix(in srgb,var(--ink) 13.6%,transparent) 90px,color-mix(in srgb,var(--ink) 81.8%,transparent) 200px)}}
+@supports not (color:color-mix(in srgb,red,blue)){.wall,.add::after{display:none}}
