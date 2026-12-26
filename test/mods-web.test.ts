@@ -1099,7 +1099,7 @@ inBrowser("a widget lands in the group it is dropped on however far down that is
     const isReady = () => tab.until(`document.querySelectorAll(".front:not(.wait)").length > 0`, true, 15_000);
     const click = (pick: string) => tab.runInside(`document.querySelector(${JSON.stringify(pick)}).click()`);
     const groups = () => tab.runInside(`[...document.querySelectorAll("#grid .group")].map((g) => g.getAttribute("aria-label") + ":" + [...g.querySelectorAll(".front")].map((e) => e.textContent).join("+")).join(" ")`);
-    const isStill = () => tab.until(`document.getAnimations().filter((a) => a.id === "slide").length === 0`, true);
+    const isStill = () => tab.until(`document.getAnimations().every((a) => a.playState !== "running" || a.effect.getComputedTiming().endTime === Infinity)`, true);
     const at = async (pick: string): Promise<[number, number]> => {
       expect(await isStill()).toBe(true);
       const top = z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`));
