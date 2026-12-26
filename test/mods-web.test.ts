@@ -1180,7 +1180,13 @@ inBrowser("what is half typed stays when the twin changes the page, and the new 
   });
 }, 90_000);
 
+const noteLate = () => {
+  f.write("notes/2026-01-02-roof.md", `---\nkind: todo\nstatus: open\ndue: 2026-01-05\n---\n# ${"Ask the builder about the roof ".repeat(8)}\n`);
+  f.twin(["sync", "notes"]);
+};
+
 inBrowser("the page behind + fills the box with what is pressed, and knows the page it was opened from", async () => {
+  noteLate();
   page("spot", `{ title: "Spot" }`);
   rmSync(join(f.repo, "profile/pages/spot/index.html"));
   f.write("profile/pages/spot/layout.js", "export const layout = [];\nexport const options = {};\n");
@@ -1193,19 +1199,43 @@ inBrowser("the page behind + fills the box with what is pressed, and knows the p
     expect(await tab.until(`document.querySelector(".add .where [aria-pressed=true]")?.textContent === "Spot"`, false, 15_000)).toBe(true);
     await tab.run(`document.querySelector(".add form button").click()`);
     expect(await tab.until(`document.querySelector(".add .sent")?.textContent.startsWith("Write what you want to see first")`)).toBe(true);
-    await tab.run(`document.querySelector(".examples button").click()`);
-    expect(await tab.until(`document.querySelector(".add textarea").value === "The gold price, and what mine is worth"`)).toBe(true);
-    expect(await tab.until(`[...document.querySelectorAll(".examples img")].every((i) => i.naturalWidth > 0)`)).toBe(true);
+    expect(await tab.until(`document.querySelectorAll(".idea").length > 0`, false, 15_000)).toBe(true);
+    await tab.run(`document.querySelector(".idea").click()`);
+    expect(await tab.until(`document.querySelector(".add textarea").value === document.querySelector(".idea span").textContent`)).toBe(true);
   });
 }, 60_000);
 
+inBrowser("the widgets behind the + page run round without an end, fill a window of any shape, and take no press", async () => {
+  for (const [width, height] of [[1440, 900], [390, 844], [2560, 1440], [1440, 2560], [3440, 1440], [320, 568]] as const)
+    await withTab({ width, height }, async (tab) => {
+      await tab.go(`${web.url}/add`);
+      expect(await tab.until(`document.querySelectorAll(".wall img").length > 0 && [...document.querySelectorAll(".wall img")].every((i) => i.naturalWidth > 0)`, false, 15_000)).toBe(true);
+      const bare = await tab.run(`(() => {
+        const turn = (12 * Math.PI) / 180, set = document.querySelector(".wall > div"), columns = [...set.children];
+        const across = (innerWidth * Math.cos(turn) + innerHeight * Math.sin(turn)) / 2, along = (innerHeight * Math.cos(turn) + innerWidth * Math.sin(turn)) / 2;
+        const names = (c) => [...c.children].map((i) => i.getAttribute("src"));
+        return JSON.stringify({
+          sides: set.offsetWidth / 2 < across,
+          ends: columns.filter((c) => { const top = parseFloat(getComputedStyle(c).marginTop), round = c.offsetHeight / 2; return top - round / 2 > -along || top + round / 2 < along; }).length,
+          seams: columns.filter((c) => { const all = names(c), half = all.length / 2; return all.slice(0, half).join() !== all.slice(half).join(); }).length,
+          wide: document.documentElement.scrollWidth > innerWidth,
+          pressed: [[5, innerHeight - 100], [innerWidth - 5, 100]].filter(([x, y]) => document.elementFromPoint(x, y)?.closest(".wall")).length,
+        });
+      })()`);
+      expect([width, height, JSON.parse(String(bare))]).toEqual([width, height, { sides: false, ends: 0, seams: 0, wide: false, pressed: 0 }]);
+      const y = () => tab.run(`document.querySelector(".wall img").getBoundingClientRect().y`);
+      const was = await y();
+      await Bun.sleep(300);
+      expect(await y()).not.toBe(was);
+    });
+}, 120_000);
+
 inBrowser("the page behind + stays inside a phone, however long the name of a note is", async () => {
-  f.write("notes/2026-01-02-roof.md", `---\nkind: todo\nstatus: open\ndue: 2026-01-05\n---\n# ${"Ask the builder about the roof ".repeat(8)}\n`);
-  f.twin(["sync", "notes"]);
+  noteLate();
   await withTab({ width: 375, height: 800 }, async (tab) => {
     await tab.go(`${web.url}/add`);
     expect(await tab.until(`[...document.querySelectorAll(".idea small")].some((e) => e.textContent.includes("Ask the builder"))`, false, 15_000)).toBe(true);
-    expect(await tab.run(`[...document.querySelectorAll(".add, .add *")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.tagName).join()`)).toBe("");
+    expect(await tab.run(`[...document.querySelectorAll(".add, .add *:not(.wall, .wall *)")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.tagName).join()`)).toBe("");
   });
 }, 60_000);
 

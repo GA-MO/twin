@@ -1,4 +1,4 @@
-.add{padding:max(92px,9vh) var(--edge) 70px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}
+.add{isolation:isolate;padding:max(92px,9vh) var(--edge) 70px;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}
 .add :is(textarea,button,a),.add .sent{scroll-margin:84px 0 96px}
 .add h1{margin-top:14px;font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
 .add>p{margin-top:6px;color:var(--mut);font-size:15.5px;line-height:23px;text-wrap:balance}
@@ -16,16 +16,11 @@
 .add h2{color:var(--mut);font-size:14px;line-height:20px;font-weight:500}
 .ideas{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:30px;text-align:left}
 .ideas h2{margin-bottom:2px}
-.idea{display:flex;align-items:baseline;gap:18px;padding:13px 18px;border-radius:14px;background:var(--fill-soft);font-size:15px;line-height:22px;transition:background .15s}
+.idea{display:flex;align-items:baseline;gap:18px;padding:13px 18px;border-radius:14px;background:var(--raised);font-size:15px;line-height:22px;transition:background .15s}
 .idea span{flex:1;min-width:0;overflow-wrap:anywhere}
 .idea small{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font-size:13px}
 .ideas .link{justify-self:start;margin-top:6px;color:var(--body)}
-.examples{width:min(1180px,100%);margin-top:56px}
-.examples>div{display:grid;grid-template-columns:378fr 178fr 378fr 178fr;gap:22px;align-items:start;margin-top:18px}
-.examples button{display:grid;gap:10px;text-align:center;border-radius:26px;transition:translate .2s var(--out)}
-.examples img{display:block;width:100%}
-.examples span{color:var(--body);font-size:13.5px;line-height:19px;text-wrap:balance}
-@media (hover:hover){.idea:hover{background:var(--fill-hover)}.examples button:hover{translate:0 -3px}}
+@media (hover:hover){.idea:hover{background:var(--selected)}}
 @media (max-width:720px){
   .add{padding-top:70px;padding-bottom:110px}
   .add>.face{--s:84px!important}
@@ -34,6 +29,12 @@
   .add textarea{flex:none}
   .idea{flex-direction:column;gap:2px;padding:12px 15px}
   .idea small{max-width:100%}
-  .examples{margin-top:40px}
-  .examples>div{grid-template-columns:378fr 178fr;gap:20px 14px}
 }
+.wall{--w:max(min(250px,40vw),10.2vw + 2.2lvh,3.4vw + 15.6lvh);position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;animation:wall-in 1.4s var(--out)}
+.wall::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 760px 590px at 50% calc(max(92px,9vh) + 285px),var(--ink) 65%,color-mix(in srgb,var(--ink) 58%,transparent) 100%)}
+.wall>div{position:absolute;left:50%;top:50%;height:0;display:flex;gap:calc(var(--w) * .083);translate:-50%;rotate:-12deg}
+.wall>div>div{width:var(--w);height:max-content;translate:0 -25%;animation:wall-run linear infinite;will-change:translate}
+.wall img{display:block;width:100%;height:auto;margin-bottom:calc(var(--w) * .083)}
+@keyframes wall-run{to{translate:0 -75%}}
+@keyframes wall-in{from{opacity:0}}
+@media (max-width:720px){.wall::after{background:linear-gradient(color-mix(in srgb,var(--ink) 62%,transparent) 90px,color-mix(in srgb,var(--ink) 92%,transparent) 200px)}}
