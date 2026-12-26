@@ -1205,7 +1205,7 @@ inBrowser("the page behind + fills the box with what is pressed, and knows the p
   });
 }, 60_000);
 
-inBrowser("the widgets behind the + page run round without an end, fill a window of any shape, and take no press", async () => {
+inBrowser("the widgets behind the + page run round without an end, or stand still for who asked for less motion, fill a window of any shape, and take no press", async () => {
   for (const [width, height] of [[1440, 900], [390, 844], [2560, 1440], [1440, 2560], [3440, 1440], [320, 568]] as const)
     await withTab({ width, height }, async (tab) => {
       await tab.go(`${web.url}/add`);
@@ -1213,7 +1213,8 @@ inBrowser("the widgets behind the + page run round without an end, fill a window
       const y = () => tab.run(`document.querySelector(".wall img").getBoundingClientRect().y`);
       const was = await y();
       await Bun.sleep(300);
-      expect(await y()).not.toBe(was);
+      const isCalm = (await tab.run(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) === true;
+      expect((await y()) === was).toBe(isCalm);
       const found = await tab.run(`(() => {
         const set = document.querySelector(".wall > div"), columns = [...set.children], turn = (parseFloat(getComputedStyle(set).rotate) * Math.PI) / 180;
         const across = (x, y) => x * Math.cos(turn) + y * Math.sin(turn), along = (x, y) => y * Math.cos(turn) - x * Math.sin(turn);
@@ -1228,14 +1229,15 @@ inBrowser("the widgets behind the + page run round without an end, fill a window
         const isBare = (all) => all[0].u - all[0].w > left || all.at(-1).u + all.at(-1).w < right || all.some((c) => c.v - c.h > top || c.v + c.h < bottom);
         const names = (c) => [...c.children].map((i) => i.getAttribute("src"));
         return JSON.stringify({
-          running: runs.length === columns.length,
+          running: runs.length,
+          columns: columns.length,
           bare: [first, last].filter(isBare).length,
-          jumps: columns.filter((c, i) => { const all = names(c), half = all.length / 2; return all.slice(0, half).join() !== all.slice(half).join() || Math.abs(Math.abs(last[i].v - first[i].v) - first[i].h) > 1; }).length,
+          jumps: columns.filter((c, i) => { const all = names(c), half = all.length / 2; return all.slice(0, half).join() !== all.slice(half).join() || (runs.length > 0 && Math.abs(Math.abs(last[i].v - first[i].v) - first[i].h) > 1); }).length,
           wide: document.documentElement.scrollWidth > innerWidth,
           pressed: [[5, innerHeight - 100], [innerWidth - 5, 100]].filter(([x, y]) => document.elementFromPoint(x, y)?.closest(".wall")).length,
         });
       })()`);
-      expect([width, height, JSON.parse(String(found))]).toEqual([width, height, { running: true, bare: 0, jumps: 0, wide: false, pressed: 0 }]);
+      expect([width, height, JSON.parse(String(found))]).toEqual([width, height, { running: isCalm ? 0 : 9, columns: 9, bare: 0, jumps: 0, wide: false, pressed: 0 }]);
     });
 }, 120_000);
 
