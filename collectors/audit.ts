@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
-import { readVerdict, VERIFY_FILE } from "../lib/verify.ts";
+import { readVerdict, SENT_BACK, VERIFY_FILE } from "../lib/verify.ts";
 import { isHarness, isOwn, readRun, type RunFile, SETTLE_HOURS, settlesAt } from "../lib/counted.ts";
 import { FINDING_TAGS, FIX_MARK, RESOLUTIONS, REVIEW_ROUNDS } from "../lib/contract.ts";
 import { ACTION_LABEL, ACTIONS, type Ask, type Command, type Exchange, isChase, isCorrection, isGoAhead, readHistory, REPLIES, type Reply, sendsBack, turnSender } from "../lib/decisions.ts";
@@ -141,7 +141,7 @@ function turns(since: Date, until: Date) {
       count++;
       const checked = existsSync(join(td, "click-check")) || existsSync(join(td, "check"));
       if (owners && t !== "turn-1" && !checked) followups++;
-      if (checked) clickChecks++;
+      if (checked && !existsSync(join(td, SENT_BACK))) clickChecks++;
       if (existsSync(join(td, "prompt.md")) && APPROVED.test(readFileSync(join(td, "prompt.md"), "utf8"))) approvals++;
       if (!existsSync(join(td, "exit"))) continue;
       const r = (() => {

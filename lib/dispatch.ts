@@ -4,11 +4,11 @@ import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, lstatSync, m
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { Ask, askId, askList, checksDesign, isOpen, isUiKind, Lock, LOCK_FILE, LOCK_MAX, LOCK_MIN, lockAsk, lockNote, mayTouchScreen, noteOf, parseBrief, secretsNote } from "./briefs.ts";
-import { fencedFile, isVerifying, readVerdict, runVerifier, VERIFY_FILE, VERIFY_PENDING, VERIFY_PID, verdictLines, type StoredVerdict, type Verdict } from "./verify.ts";
+import { fencedFile, isVerifying, readVerdict, runVerifier, SENT_BACK, sendBack, VERIFY_FILE, VERIFY_MS, VERIFY_PENDING, VERIFY_PID, verdictLines, type StoredVerdict, type Verdict } from "./verify.ts";
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
 import { commandOf, notify, shell, stopGroup, stopWithChildren } from "./os.ts";
-import { approvedLine, CHECK_END, TASK_NONE, TASK_OPEN } from "./marks.ts";
+import { approvedLine, beforeAskList, CHECK_END, isEngineTurn, TASK_NONE, TASK_OPEN, withoutChecks } from "./marks.ts";
 import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, VERIFY_SKILL } from "./steps.ts";
 import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
@@ -166,7 +166,8 @@ export function claim(id: string, take: boolean) {
   writeFileSync(ownerFile(id), session);
 }
 
-const Queued = z.object({ message: z.string(), approve: z.array(z.enum(GATES)), check: z.boolean().optional(), clickCheck: z.boolean().optional(), fix: z.boolean().optional(), pick: z.boolean().optional() });
+const Queued = z.object({ message: z.string(), approve: z.array(z.enum(GATES)), check: z.boolean().optional(), clickCheck: z.boolean().optional(), fix: z.boolean().optional(), pick: z.boolean().optional(), sentBack: z.boolean().optional() });
+type Queued = z.infer<typeof Queued>;
 
 function resolveRepo(project: string, devRoot: string | null): string {
   if (isAbsolute(project)) {
@@ -277,8 +278,8 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
     `echo $code > ${q(join(dir, "exit"))}`,
     `${twin("_drain")} ${n} >> ${q(join(dir, "drain.log"))} 2>&1`,
     `${twin("_verify")} ${n} --mark >> ${q(join(dir, "verify.log"))} 2>&1`,
-    twin("_done"),
     `${twin("_verify")} ${n} > ${q(join(dir, "verify.log"))} 2>&1`,
+    twin("_done"),
   ].join("; ");
   const env = await workerEnv(run.secrets);
   const identity = await identityEnv(run.repo);
@@ -352,10 +353,11 @@ export function readRun(id: string): RunView {
   const reviewing = owner && Date.now() - finishedAt < REVIEW_MS ? `${run.agent} is reviewing this turn before it asks you` : null;
   const handling = status === "finished" ? (handlingOf(id, n) ?? reviewing) : null;
   const verifying = isVerifying(dir, alive);
+  const unanswered = status !== "running" && !verifying && existsSync(join(dir, SENT_BACK));
   const startedAt = join(turnDir(id, 1), "head");
   const from = existsSync(startedAt) ? readFileSync(startedAt, "utf8").trim() || null : null;
   const landing = status === "finished" && hasOwnWork(run.repo, from, run.branch) ? landingOf(run.repo, run.branch) : NOT_LANDED;
-  return { ...run, landing, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir), verifying };
+  return { ...run, landing, owner, handling, status, turn: n, report, rawResult, answer, stop, commits, pushed, verify: readVerdict(dir) ?? (unanswered ? readVerdict(turnDir(id, n - 1)) : null), verifying };
 }
 
 export function listRuns(): RunView[] {
@@ -925,13 +927,13 @@ function claimTurn(id: string, n: number): boolean {
   }
 }
 
-export async function drain(id: string, endedTurn?: number, isClaimed = false) {
+export async function drain(id: string, endedTurn?: number, isClaimed = false, own: Queued[] = []) {
   const dir = queueDir(id);
-  if (existsSync(join(runDir(id), "closed.md")) || !existsSync(dir)) return;
+  if (existsSync(join(runDir(id), "closed.md")) || (!existsSync(dir) && !own.length)) return;
   const n = lastTurn(id) + 1;
   if (endedTurn !== undefined && n !== endedTurn + 1) return;
   if (!isClaimed && !claimTurn(id, n)) return;
-  const claimed = readdirSync(dir).filter((f) => f.endsWith(".json")).sort().flatMap((f) => {
+  const claimed = (existsSync(dir) ? readdirSync(dir) : []).filter((f) => f.endsWith(".json")).sort().flatMap((f) => {
     const to = join(dir, `${f}.${process.pid}`);
     try {
       renameSync(join(dir, f), to);
@@ -940,14 +942,15 @@ export async function drain(id: string, endedTurn?: number, isClaimed = false) {
       return [];
     }
   });
-  if (!claimed.length) return void rmSync(turnDir(id, n), { recursive: true });
-  const items = claimed.map((f) => Queued.parse(JSON.parse(readFileSync(f, "utf8"))));
+  if (!claimed.length && !own.length) return void rmSync(turnDir(id, n), { recursive: true });
+  const items = claimed.map((f) => Queued.parse(JSON.parse(readFileSync(f, "utf8")))).concat(own);
   stopVerifier(id, lastTurn(id));
   for (const f of claimed) rmSync(f);
   const approve = GATES.filter((g) => items.some((i) => i.approve.includes(g)));
   const prefix = approve.length ? approvedLine(approve) : "";
   const run = readRunFile(id);
   if (items.some((i) => i.check || i.clickCheck)) writeFileSync(join(turnDir(id, n), "check"), "");
+  if (items.some((i) => i.sentBack)) writeFileSync(join(turnDir(id, n), SENT_BACK), "");
   const fix = items.some((i) => i.fix);
   if (fix || items.some((i) => !i.check && !i.clickCheck && !i.pick && !i.approve.length)) writeFileSync(join(turnDir(id, n), "touch"), fix ? FIX_MARK : "");
   await spawnTurn(run, n, [prefix + items.map((i) => i.message).join("\n\n"), lockNote(run.locks.filter(isOpen)), askList(run.asks)].filter(Boolean).join("\n\n"), approve);
@@ -974,6 +977,22 @@ export function stopVerifier(id: string, n: number): void {
   } catch {}
 }
 
+function decisions(run: Run, n: number): string[] {
+  return Array.from({ length: n - 1 }, (_, i) => turnDir(run.id, i + 2)).flatMap((dir) => {
+    const file = join(dir, "prompt.md");
+    if (!existsSync(file)) return [];
+    const sent = readFileSync(file, "utf8");
+    if (isEngineTurn(sent, { check: CHECK_MARKS.some((m) => existsSync(join(dir, m))), touch: existsSync(join(dir, "touch")) })) return [];
+    const said = withoutChecks(beforeAskList(sent)).trim();
+    return said ? [said] : [];
+  });
+}
+
+async function returnFailed(id: string, n: number, verdict: Verdict): Promise<void> {
+  const message = existsSync(join(turnDir(id, n), SENT_BACK)) ? null : sendBack(verdict);
+  if (message) await drain(id, n, false, [{ message: `${message}\n${CHECK_END}`, approve: [], check: true, sentBack: true }]);
+}
+
 export async function verifyTurn(id: string, n: number): Promise<Verdict | null> {
   const run = readRunFile(id);
   const dir = turnDir(id, n);
@@ -985,7 +1004,8 @@ export async function verifyTurn(id: string, n: number): Promise<Verdict | null>
   if (!report) return done(), null;
   const git = (...a: string[]) => Bun.spawnSync(["git", "-C", run.worktree, ...a]).stdout.toString();
   const head = git("rev-parse", "HEAD").trim();
-  const earlier = n > 1 ? readVerdict(turnDir(id, n - 1)) : null;
+  const mayDiffer = [SENT_BACK, "touch"].some((mark) => existsSync(join(dir, mark)));
+  const earlier = n > 1 && !mayDiffer ? readVerdict(turnDir(id, n - 1)) : null;
   if (earlier && earlier.head === head && !git("status", "--porcelain").trim()) {
     writeFileSync(join(dir, VERIFY_FILE), `${JSON.stringify({ ...earlier, carried: true }, null, 2)}\n`);
     return done(), earlier;
@@ -1004,24 +1024,28 @@ export async function verifyTurn(id: string, n: number): Promise<Verdict | null>
   const hidden = new Set(run.secrets.map(secretEnv));
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !hidden.has(k)));
   try {
-    const verdict = await runVerifier({ kind: run.kind, asks, diffFile, logFile, taste }, run.worktree, env, (pid, argv) => {
+    const verdict = await runVerifier({ kind: run.kind, asks, diffFile, logFile, taste, decisions: decisions(run, n) }, run.worktree, env, (pid, argv) => {
       writeFileSync(join(dir, VERIFY_PID), String(pid));
       writeFileSync(join(dir, VERIFY_COMMAND_FILE), `${JSON.stringify(argv)}\n`);
     });
-    if (verdict && lastTurn(id) === n) writeFileSync(join(dir, VERIFY_FILE), `${JSON.stringify({ ...verdict, head, carried: false }, null, 2)}\n`);
+    if (verdict && lastTurn(id) === n) {
+      writeFileSync(join(dir, VERIFY_FILE), `${JSON.stringify({ ...verdict, head, carried: false }, null, 2)}\n`);
+      await returnFailed(id, n, verdict);
+    }
     return verdict;
   } finally {
     done();
   }
 }
 
-const VERIFY_WAIT_MS = 6 * 60_000;
+const AFTER_TURN_MS = VERIFY_MS + 5 * 60_000;
 
 export async function waitFor(id: string): Promise<RunView> {
   while (readRun(id).status === "running") await Bun.sleep(3000);
-  const until = Date.now() + VERIFY_WAIT_MS;
-  while (readRun(id).verifying && Date.now() < until) await Bun.sleep(3000);
-  return readRun(id);
+  const n = lastTurn(id);
+  const until = Date.now() + AFTER_TURN_MS;
+  while (lastTurn(id) === n && alive(join(turnDir(id, n), "pid")) && Date.now() < until) await Bun.sleep(1000);
+  return lastTurn(id) === n ? readRun(id) : waitFor(id);
 }
 
 export async function close(id: string, opts: { discard: boolean; stop: boolean; take: boolean; dropUnmergedRemote?: boolean }): Promise<string> {
@@ -1031,7 +1055,7 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
   if (view.commits.length && !view.pushed && !opts.discard) throw new Error(tr(`มี ${view.commits.length} commit ยังไม่ push (ใช้ --discard เพื่อทิ้ง ซึ่งลบ branch บน remote ด้วย)`, `${view.commits.length} commit${view.commits.length === 1 ? "" : "s"} not pushed yet (--discard drops the work and deletes the remote branch too)`));
   claim(id, opts.take);
   stopVerifier(id, view.turn);
-  await stopTurn(view);
+  await stopTurn(id);
   const stopped = await stopProcessesIn(view.worktree);
   const kept = await keepIgnored(view.repo, view.worktree, id);
   const head = (await $`git -C ${view.repo} rev-parse -q --verify ${`refs/heads/${view.branch}`}`.quiet().nothrow()).text().trim();
@@ -1066,9 +1090,15 @@ export async function close(id: string, opts: { discard: boolean; stop: boolean;
   ].join(" · ");
 }
 
-async function stopTurn(view: RunView): Promise<void> {
-  if (view.status !== "running") return;
-  await stopWithChildren(Number(readFileSync(join(turnDir(view.id, view.turn), "pid"), "utf8")));
+async function stopTurn(id: string): Promise<void> {
+  const n = lastTurn(id);
+  const pidFile = join(turnDir(id, n), "pid");
+  if (!alive(pidFile)) return;
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  if (existsSync(join(turnDir(id, n), "exit")) && !commandOf(pid).includes(id)) return;
+  await stopWithChildren(pid);
+  for (let i = 0; i < 40 && alive(pidFile); i++) await Bun.sleep(50);
+  if (lastTurn(id) !== n) await stopTurn(id);
 }
 
 export async function waitProbe(id: string, ms: number): Promise<{ view: RunView; timedOut: boolean }> {
