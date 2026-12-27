@@ -252,6 +252,8 @@ test("a run written by an earlier engine, with no agent field, still lists, foll
   const argv: string[] = JSON.parse(readFileSync(join(dir, "turn-2/command.json"), "utf8"));
   expect(argv[0]).toBe("claude");
   expect(argv).not.toContain("--append-system-prompt-file");
+  expect(argv).toContain("--strict-mcp-config");
+  expect(argv[argv.indexOf("--tools") + 1]?.split(",")).toEqual(expect.arrayContaining(["Bash", "Read", "Edit", "Write", "Skill", "Agent", "TaskCreate"]));
   expect(readFileSync(calls, "utf8")).toContain(argv.slice(1).join(" "));
   expect(readFileSync(join(dir, "turn-2/prompt.md"), "utf8")).toBe("Approved: push (this turn only)\nสีน้ำเงิน ไม่ใช่ --fix");
   expect(readFileSync(join(dir, "turn-2/touch"), "utf8")).toBe("fix");

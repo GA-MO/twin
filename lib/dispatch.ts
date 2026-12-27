@@ -24,10 +24,10 @@ import { hasLiveSession, liveSessionCwds, liveSessions, ownerIsGone, type LiveSe
 export const RUNS = join(ROOT, "runs");
 const SKILL_READS = ["Read(~/.claude/plugins/**)", "Read(~/.claude/skills/**)"];
 const FIRST_PORT = 4101;
+const WORKER_TOOLS = ["Bash", "Read", "Edit", "Write", "Skill", "Agent", "SendMessage", "TaskCreate", "TaskUpdate", "TaskList", "TaskStop", "WebSearch", "WebFetch"];
 const WORKER_MODEL = "opus";
 export const COMMAND_FILE = "command.json";
 export const VERIFY_COMMAND_FILE = "verify-command.json";
-
 
 const GATE_DENY: Record<Gate, string[]> = {
   push: [],
@@ -260,6 +260,7 @@ async function spawnTurn(run: Run, n: number, prompt: string, approved: Gate[]) 
   const args = [
     "claude", "-p", "--model", WORKER_MODEL, "--output-format", "json", "--json-schema", REPORT_SCHEMA,
     "--permission-mode", "auto", "--permission-prompts", "none", "--settings", join(dir, "settings.json"),
+    "--tools", WORKER_TOOLS.join(","), "--strict-mcp-config",
     ...(run.isolated ? ["--setting-sources", "project,local"] : []),
     ...(run.probe ? ["--no-session-persistence"] : []),
     ...(n === 1
