@@ -10,6 +10,7 @@ export type Gate = (typeof GATES)[number];
 export const approvedNote = (from: "band" | "web page") => `The owner approved this from the ${from}: carry on with the steps that waited for this gate, per the brief and the project's CLAUDE.md, then report the SHA.`;
 
 export const REVIEW_ROUNDS = 3;
+export const REVIEW_ROUNDS_CAP = 5;
 export const FIX_MARK = "fix";
 export const FINDING_TAGS = ["important", "nit", "pre-existing"] as const;
 export const RESOLUTIONS = ["fixed", "wrong", "intentional", "not-worth", "open"] as const;
@@ -71,9 +72,9 @@ Size, from the brief's \`size\` line. Raise it the moment the work proves bigger
 - medium: several files, or a design that is already settled. One independent reviewer on the final diff: ${reviewer}. Run it in review rounds, below.
 - large: a new module boundary, a redesign, a release, or anything others install or buy. One independent reviewer on the final diff, as for medium.${method.kind === "poteto" ? " For concurrency or tricky shared state, pstack arena is allowed." : ""}
 - When the reviewer Size asks for runs: on the first turn, and on a followup that starts with "Wrap up:" or "เก็บงาน:" (the owner accepted the result), over everything since the last reviewed turn. Every other followup iterates on the owner's feedback or pushes what was already reviewed: run no reviewer (rounds 0).
-- Review rounds, whenever a reviewer runs: at most ${REVIEW_ROUNDS} per turn. Round 1 gets the whole diff and the brief; on a followup turn it gets the diff since the last reviewed turn and that turn's findings instead. Every later round gets only the diff since the round before and the findings already raised, and raises none of them again.
+- Review rounds, whenever a reviewer runs: at most ${REVIEW_ROUNDS_CAP} per turn, and past ${REVIEW_ROUNDS} only to check a changed approach. Round 1 gets the whole diff and the brief; on a followup turn it gets the diff since the last reviewed turn and that turn's findings instead. Every later round gets only the diff since the round before and the findings already raised, and raises none of them again.
 - The reviewer gives each finding its class of bug, its file:line and a tag: important (a bug this change introduced, or something the brief asks for that is not yet met, the bug a bug brief names included), nit (style, naming, taste) or pre-existing (wrong before this change and outside what the brief asks for). Fix every instance of an important finding's class within this change and the brief's scope, not only the line it names. Leave nits as not-worth. Leave pre-existing findings open and unfixed, and name them in discovered.
-- Run another round only after fixing an important finding. An important finding raised in round ${REVIEW_ROUNDS} is not fixed: stop and report outcome "needs-input" with question asking whether to change the approach, and the findings still open in pending.
+- Run another round only after fixing an important finding. An important finding raised in round ${REVIEW_ROUNDS} or later means the fixes so far share a wrong idea. Do not patch that idea again and do not ask whether to change it: name the idea in did, replace it (another mechanism, a smaller change, or removing the part that keeps failing when the brief does not ask for it), and check that in the next round. Report outcome "needs-input" only when an important finding is still open after round ${REVIEW_ROUNDS_CAP}, or when what is open is a choice of looks or product the brief does not settle, with the findings still open in pending.
 - Fill review: rounds is how many rounds ran (0 when no reviewer ran), findings lists every finding with its resolution: fixed, wrong (the reviewer was mistaken), intentional (the brief asks for it), not-worth (true but not worth changing) or open.
 
 ${method.kind === "poteto" ? poteto(method.dir, mode) : LEAN}
