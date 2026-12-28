@@ -2,6 +2,14 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.9.0 · 2026-12-28
+
+- Make a page of your own. Press **+** and say what you want to see, like the gold price or the days until a trip. Your agent draws three widgets, and the one you pick is built. Drag them, group them, point at one to change it, or go back to an earlier version.
+- Ask for your own character, buttons and colours. An update does not break what you made. If you go back to 0.8.1, your pages and your character's files stay, but the character turns into Glass until you pick it again on 0.9.0.
+- Every character moves in soft 3D. All nineteen turn, hop and squash a little, and stay still if your computer is set to reduce motion.
+- Unfinished work goes back before it reaches you. When the independent check finds something missing, the worker gets one more turn to fix it, and you see how that ended.
+- Fixes for Windows, onboard and the daily cleanup. Claude installed with npm works on Windows (thanks to reetoto, [#1](https://github.com/GA-MO/twin/pull/1)), a topic you skip in onboard stays skipped, and the cleanup no longer stops a job that is still going.
+
 ## 0.8.1 · 2026-12-24
 
 - Three new animals to choose from. Pick an alpaca with a cactus, a capybara with a yuzu, or a cat with a goldfish, under Change character on Profile.
