@@ -3,7 +3,7 @@
   { "gate": "2 Every feature, every way", "covers": ["lib", "web", "twin.ts", "collectors"], "closedOn": "d71c26cc" },
   { "gate": "3 Attacks", "covers": ["lib", "web", "twin.ts"], "closedOn": "d71c26cc" },
   { "gate": "4 Twelve people", "covers": ["lib", "web", "twin.ts", ".claude/skills/mod", "site/content/docs/own-pages.mdx"], "closedOn": "d71c26cc" },
-  { "gate": "5 Updates", "covers": ["lib", "twin.ts", "install.sh", "install.ps1", "package.json"], "closedOn": "d71c26cc" },
-  { "gate": "6 Three systems", "covers": ["lib", "web", "twin.ts", "collectors", "package.json", "bun.lock"], "closedOn": null },
-  { "gate": "7 A ring before everyone", "covers": ["lib", "web", "twin.ts", "collectors", "package.json", "bun.lock"], "closedOn": null }
+  { "gate": "5 Updates", "covers": ["lib", "twin.ts", "install.sh", "install.ps1", "package.json"], "closedOn": "ed57c566" },
+  { "gate": "6 Three systems", "covers": ["lib", "web", "twin.ts", "collectors", "package.json", "bun.lock"], "closedOn": "ed57c566" },
+  { "gate": "7 A ring before everyone", "covers": ["lib", "web", "twin.ts", "collectors", "package.json", "bun.lock"], "closedOn": "ed57c566" }
 ]
