@@ -1382,33 +1382,41 @@ async function dropRemoteBranch(repo: string, branch: string, dropUnmerged: bool
   return tr(`ลบ branch บน remote แล้ว${into ? ` (merge เข้า ${into} แล้ว)` : ""}`, `deleted the remote branch${into ? ` (merged into ${into})` : ""}`);
 }
 
-const isClaude = (command: string) => /(^|\/)claude$/.test(command.split(/\s+/)[0] ?? "") || command.includes("/Claude.app/");
+const isClaude = (command: string) => /(^|\/)claude$/.test(command.split(/\s+/)[0] ?? "") || /\/claude\.app\//i.test(command);
+
+const fromLsof = (path: string) =>
+  Buffer.from(path.replace(/\\x([0-9a-f]{2})|\\\\/g, (_, hex?: string) => (hex ? String.fromCharCode(parseInt(hex, 16)) : "\\")), "latin1").toString().replace(/ \(deleted\)$/, "");
+
+export async function processesByFolder(): Promise<{ pid: number; cwd: string; command: string }[]> {
+  const lsof = Bun.which("lsof") ?? ["/usr/sbin/lsof", "/usr/bin/lsof"].find((p) => existsSync(p));
+  if (!lsof) return [];
+  const cwds = new Map<number, string>();
+  let pid = 0;
+  for (const line of (await $`${lsof} -w -d cwd -Fpn`.env({ ...process.env, LC_ALL: "C" }).quiet().nothrow()).text().split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && pid) cwds.set(pid, fromLsof(line.slice(1)));
+  }
+  return (await $`ps -axo pid=,command=`.quiet().nothrow()).text().split("\n").flatMap((line) => {
+    const m = line.match(/^\s*(\d+)\s+(.*)$/);
+    const pid = Number(m?.[1]);
+    const command = m?.[2] ?? "";
+    const cwd = cwds.get(pid);
+    return !cwd || isClaude(command) || pid === process.pid || pid === process.ppid ? [] : [{ pid, cwd, command }];
+  });
+}
+
+export function stopProcess(pid: number): void {
+  try {
+    process.kill(pid);
+  } catch {}
+}
 
 export async function stopProcessesIn(dir: string): Promise<number> {
   const prefixes = [...new Set([dir, real(dir) ?? dir, dir.replace(/^\/private\//, "/")].map((p) => `${p.replace(/\/$/, "")}/`))];
-  const under = (path: string) => prefixes.some((p) => `${path}/`.startsWith(p));
-  const pids = new Set<number>();
-  const commands = new Map<number, string>();
-  for (const line of (await $`ps -axo pid=,command=`.quiet().nothrow()).text().split("\n")) {
-    const m = line.match(/^\s*(\d+)\s+(.*)$/);
-    if (!m) continue;
-    commands.set(Number(m[1]), m[2]!);
-    if (prefixes.some((p) => m[2]!.includes(p))) pids.add(Number(m[1]));
-  }
-  const lsof = Bun.which("lsof") ?? ["/usr/sbin/lsof", "/usr/bin/lsof"].find((p) => existsSync(p));
-  let pid = 0;
-  for (const line of lsof ? (await $`${lsof} -w -d cwd -Fpcn`.quiet().nothrow()).text().split("\n") : []) {
-    if (line.startsWith("p")) pid = Number(line.slice(1));
-    else if (line.startsWith("n") && pid && under(line.slice(1))) pids.add(pid);
-  }
-  for (const p of pids) if (isClaude(commands.get(p) ?? "")) pids.delete(p);
-  for (const own of [process.pid, process.ppid]) pids.delete(own);
-  for (const p of pids) {
-    try {
-      process.kill(p);
-    } catch {}
-  }
-  return pids.size;
+  const belongs = (p: { cwd: string; command: string }) => prefixes.some((prefix) => `${p.cwd}/`.startsWith(prefix) || (p.cwd === "/" && p.command.includes(prefix)));
+  const inside = (await processesByFolder()).filter(belongs);
+  for (const p of inside) stopProcess(p.pid);
+  return inside.length;
 }
 
 const real = (p: string) => (existsSync(p) ? realpathSync(p) : null);

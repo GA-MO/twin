@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realp
 import { join } from "node:path";
 import { tr } from "./lang.ts";
 import { ROOT, loadProfile } from "./profile.ts";
-import { MERGE_TARGETS, REGENERABLE, adoptAttachments, close, deleteRemoteBranch, fetchOrigin, landedOnTrunk, listRuns, mergedInto, runsReadable, sweepWorktrees, type RunView } from "./dispatch.ts";
+import { MERGE_TARGETS, REGENERABLE, adoptAttachments, close, deleteRemoteBranch, fetchOrigin, landedOnTrunk, listRuns, mergedInto, processesByFolder, runsReadable, stopProcess, sweepWorktrees, type RunView } from "./dispatch.ts";
 import { hasLiveSession, liveSessionCwds } from "./sessions.ts";
 
 const IDLE_DAYS = 14;
@@ -166,9 +166,8 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
   const openRuns = runs.filter((v) => v.status !== "closed");
   const open = new Set(await Promise.all(openRuns.map(async (v) => `${await originUrl(v.repo)}\t${v.branch}`)));
   const out: Freed[] = [];
-  for (const name of readdirSync(devRoot)) {
-    const repo = real(join(devRoot, name));
-    if (!existsSync(join(repo, ".git"))) continue;
+  const repos = readdirSync(devRoot).map((name): [string, string] => [name, real(join(devRoot, name))]).filter(([, repo]) => existsSync(join(repo, ".git")));
+  for (const [name, repo] of repos) {
     for (const wt of await sweepWorktrees(repo, agent, null, dry, runs, live)) out.push({ what: tr(`${name}: worktree ${wt} (งานอยู่ใน branch แล้ว)`, `${name}: worktree ${wt} (the work is already in a branch)`), kb: 0, isLeftover: true });
     const refs = async (prefix: string) =>
       (await $`git -C ${repo} for-each-ref ${`--format=%(refname:lstrip=${prefix.split("/").length - 2})`} ${prefix}`.quiet().nothrow()).text().split("\n").filter((b) => b && known.has(b));
@@ -192,18 +191,14 @@ async function sweepLeftovers(dry: boolean, devRoot: string | null): Promise<Fre
       out.push({ what: tr(`${name}: branch ${branch} ในเครื่อง (merge เข้า ${into} แล้ว)`, `${name}: local branch ${branch} (merged into ${into})`), kb: 0, isLeftover: true });
     }
   }
-  const gone = new RegExp(`(/[^\\s'";:&|()]*?/\\.claude/worktrees/${agent}-[^/\\s'";:&|()]+)`, "g");
-  for (const line of (await $`ps -axo pid=,command=`.quiet().nothrow()).text().split("\n")) {
-    const m = line.match(/^\s*(\d+)\s+(.*)$/);
-    if (!m || [process.pid, process.ppid].includes(Number(m[1])) || /(^|\/)claude$/.test(m[2]!.split(/\s+/)[0] ?? "") || m[2]!.includes("/Claude.app/")) continue;
-    const dirs = [...m[2]!.matchAll(gone)].map((g) => g[1]!).filter((d) => d.startsWith(`${devRoot}/`));
-    if (!dirs.length || dirs.some((d) => existsSync(d))) continue;
-    if (!dry) {
-      try {
-        process.kill(Number(m[1]));
-      } catch {}
-    }
-    out.push({ what: tr(`process ${m[1]} จาก worktree ที่ลบไปแล้ว ${dirs[0]!.slice(devRoot.length + 1)}`, `process ${m[1]} from the removed worktree ${dirs[0]!.slice(devRoot.length + 1)}`), kb: 0, isLeftover: true });
+  for (const p of await processesByFolder()) {
+    const [name, repo] = repos.find(([, repo]) => p.cwd.startsWith(`${repo}/.claude/worktrees/${agent}-`)) ?? [];
+    if (!name || !repo) continue;
+    const worktree = p.cwd.slice(repo.length + 1).split("/").slice(0, 3).join("/");
+    const dir = join(repo, worktree);
+    if (existsSync(dir) || hasLiveSession(dir, live)) continue;
+    if (!dry) stopProcess(p.pid);
+    out.push({ what: tr(`process ${p.pid} จาก worktree ที่ลบไปแล้ว ${name}/${worktree}`, `process ${p.pid} from the removed worktree ${name}/${worktree}`), kb: 0, isLeftover: true });
   }
   return out;
 }
