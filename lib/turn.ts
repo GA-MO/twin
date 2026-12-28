@@ -25,7 +25,7 @@ function seen(spot: Spot, camera: Spot | null): Point {
   return [dot(to, right) / far, -dot(to, up) / far];
 }
 
-export type EyeMove = { x: number; y: number; narrow: number };
+type EyeMove = { x: number; y: number; narrow: number };
 
 export function eyeMove({ eye: [gap, y, z], bend, camera, scale }: Turn, side: -1 | 1, degrees: number): EyeMove {
   const a = (degrees * Math.PI) / 180;

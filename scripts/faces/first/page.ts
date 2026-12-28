@@ -207,7 +207,6 @@ function build(who: Who, tone: Tone, look: Look) {
   return all;
 }
 
-
 const UNIT = 26.5;
 const LOW = -1 / UNIT;
 const REST = { x: -0.1, y: 0.12 };

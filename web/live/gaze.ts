@@ -70,6 +70,7 @@ export function followMouse(face: HTMLElement, toward = moveEyes(face)): () => v
     document.documentElement.addEventListener("pointerleave", left);
   }
   faces.set(face, toward);
+  if (mouse) frame ||= requestAnimationFrame(turn);
   return () => {
     faces.delete(face);
     glances.delete(face);

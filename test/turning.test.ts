@@ -5,7 +5,7 @@ import { faceOf, LOOKS } from "../lib/looks.ts";
 import { PLACES } from "../lib/places.ts";
 import { CELL, COLUMNS, eyeMove, FALLEN, pictureAt, SIDE, type Turn } from "../lib/turn.ts";
 import { TURNS } from "../lib/turns.ts";
-import { eyesOpen, mouseTurn, turnToward, wander, workTurn } from "../web/live/motion.ts";
+import { drawnAt, eyesOpen, mouseTurn, turnToward, wander, workTurn } from "../web/live/motion.ts";
 
 const FOLDER = join(import.meta.dir, "../web/live/turns");
 const turns: Record<string, Turn> = TURNS;
@@ -60,6 +60,23 @@ test("the motion goes round without a jump and never past what the sheet holds",
   expect(mouseTurn(1)).toBe(SIDE);
   expect(turnToward(-SIDE, SIDE, 1 / 60, true)).toBeLessThan(-SIDE + 2.5);
   expect(turnToward(5, 5, 1 / 60, false)).toBe(5);
+});
+
+test("a body is drawn 60 times a second, whatever the screen does", () => {
+  const drawnIn = (rate: number, seconds: number) => {
+    let last: number | null = 0;
+    let drawn = 0;
+    for (let frame = 1; frame <= rate * seconds; frame++) {
+      const at = drawnAt((frame * 1000) / rate, last ?? 0);
+      if (at === null) continue;
+      last = at;
+      drawn++;
+    }
+    return drawn / seconds;
+  };
+  for (const rate of [60, 75, 90, 100, 120, 144, 165, 240]) expect([rate, Math.round(drawnIn(rate, 10))]).toEqual([rate, 60]);
+  for (const rate of [59.94, 60.1]) expect(Math.abs(drawnIn(rate, 10) - rate)).toBeLessThan(0.2);
+  expect(drawnAt(5000, 0)).toBeGreaterThan(4980);
 });
 
 test("no other stylesheet of the page has a rule that would reach a turning body", () => {

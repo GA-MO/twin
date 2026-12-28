@@ -2,12 +2,11 @@ import type { Mood } from "../../lib/looks.ts";
 import { SIDE, SPAN } from "../../lib/turn.ts";
 import { draw, type Drawing, type Pose, type TurningBody } from "./drawing.ts";
 import { followMouse, type Gaze, moveEyes } from "./gaze.ts";
-import { eyesOpen, eyeToward, leanOf, mouseTurn, SLEEP_TURN, turnToward, wander, workTurn } from "./motion.ts";
+import { drawnAt, eyesOpen, eyeToward, leanOf, mouseTurn, settle, SLEEP_TURN, turnToward, wander, workTurn } from "./motion.ts";
 import { borrowSheet } from "./sheets.ts";
 
 const PIXELS = Math.min(3, Math.max(2, devicePixelRatio));
 const HALF_RATE_UNDER = 76;
-const TICK_MS = 13;
 const POKE_MS = 950;
 const EYE_REACH = { side: 1.4, down: 1.8, up: 2.2 };
 const PUPIL_REACH = { side: 1.66, down: 1.28 };
@@ -17,20 +16,21 @@ const AHEAD: Pose = { degrees: 0, eyeX: 0, eyeY: 0, pupilX: 0, pupilY: 0, open: 
 const ASLEEP: Mood[] = ["quiet", "done"];
 
 type Given = { body: TurningBody; mood: Mood; at: number; isCalm: boolean; isLow: boolean };
-type Moving = Given & Drawing & {
+type Posture = { gazeX: number; gazeY: number; degrees: number };
+type Moving = Given & Drawing & Posture & {
   face: HTMLElement;
   bob: HTMLElement;
   canvas: HTMLCanvasElement;
   aim: Gaze;
-  gazeX: number;
-  gazeY: number;
-  degrees: number;
+  offBeat: number | null;
   isInStep: boolean;
 };
 
 const all = new Map<HTMLCanvasElement, Moving>();
+const postures = new WeakMap<HTMLCanvasElement, Posture>();
 let isTicking = false;
 let last = 0;
+let due = 0;
 let beat = 0;
 
 function sync(t: Moving) {
@@ -61,14 +61,23 @@ function eyesOf({ body, gazeX, gazeY, degrees }: Moving, seconds: number) {
   };
 }
 
+const restingTurn = (mood: Mood) => (mood === "done" ? SLEEP_TURN : 0);
+
 function poseAt(t: Moving, seconds: number, passed: number): Pose {
   const { mood, aim, isPoked, isCalm } = t;
-  if (mood === "stuck" || mood === "quiet") return AHEAD;
-  if (mood === "done") return { ...AHEAD, degrees: SLEEP_TURN };
+  if (mood === "stuck") {
+    t.degrees = 0;
+    return AHEAD;
+  }
+  if (mood === "quiet" || mood === "done") {
+    t.degrees = turnToward(t.degrees, restingTurn(mood), passed, false);
+    return { ...AHEAD, degrees: t.degrees };
+  }
   t.gazeX = eyeToward(t.gazeX, aim?.x ?? 0, passed);
   t.gazeY = eyeToward(t.gazeY, aim?.y ?? 0, passed);
   if (mood === "work") {
-    t.degrees = workTurn(seconds);
+    t.offBeat = settle(t.offBeat ?? t.degrees - workTurn(seconds), 0, passed);
+    t.degrees = workTurn(seconds) + t.offBeat;
     return { ...eyesOf(t, seconds), degrees: t.degrees, lean: 0 };
   }
   const own = isPoked || isCalm || mood === "ask" || mood === "listen" ? 0 : wander(seconds);
@@ -84,7 +93,9 @@ function tick() {
   if (!isTicking) return;
   requestAnimationFrame(tick);
   const now = Number(document.timeline.currentTime ?? 0);
-  if (now - last < TICK_MS) return;
+  const drawn = drawnAt(now, due);
+  if (drawn === null) return;
+  due = drawn;
   const passed = Math.min(100, now - last) / 1000;
   last = now;
   beat++;
@@ -152,7 +163,16 @@ export function turnFace(face: HTMLElement, bob: HTMLElement, canvas: HTMLCanvas
         if (turning) turning.aim = to;
         else eyes(to);
       });
-  if (!pen) return unfollow;
+  const unpoke = hopWhenPressed(face, given.mood, (isHopping) => {
+    if (!turning) return;
+    turning.isPoked = isHopping;
+    turning.isInStep &&= isHopping;
+  });
+  const letGo = () => {
+    unfollow();
+    unpoke();
+  };
+  if (!pen) return letGo;
   const { picture, done } = borrowSheet(given.body.turn.src);
   let end = () => {};
   let isOver = false;
@@ -161,19 +181,17 @@ export function turnFace(face: HTMLElement, bob: HTMLElement, canvas: HTMLCanvas
       if (isOver) return;
       const colors = getComputedStyle(face);
       const tones = { asleep: colors.getPropertyValue("--asleep-eye"), quiet: colors.getPropertyValue("--body") };
-      const t: Moving = { ...given, tones, face, bob, canvas, pen, sheet, aim, gazeX: 0, gazeY: 0, degrees: 0, drawn: "", isPoked: false, isInStep: false };
+      const t: Moving = { ...given, tones, face, bob, canvas, pen, sheet, aim, ...(postures.get(canvas) ?? { gazeX: 0, gazeY: 0, degrees: restingTurn(given.mood) }), offBeat: null, drawn: "", isPoked: "poked" in face.dataset, isInStep: false };
       turning = t;
       all.set(canvas, t);
       sizes.observe(canvas);
+      canvas.oncontextrestored = () => void (t.drawn = "");
       face.dataset["turns"] = "yes";
-      const unpoke = hopWhenPressed(face, given.mood, (isHopping) => {
-        t.isPoked = isHopping;
-        t.isInStep &&= isHopping;
-      });
       if (!isTicking) requestAnimationFrame(tick);
       isTicking = true;
       end = () => {
-        unpoke();
+        postures.set(canvas, { gazeX: t.gazeX, gazeY: t.gazeY, degrees: t.degrees });
+        canvas.oncontextrestored = null;
         sizes.unobserve(canvas);
         all.delete(canvas);
       };
@@ -184,7 +202,7 @@ export function turnFace(face: HTMLElement, bob: HTMLElement, canvas: HTMLCanvas
   );
   return () => {
     isOver = true;
-    unfollow();
+    letGo();
     end();
     done();
   };

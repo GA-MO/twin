@@ -1,6 +1,9 @@
 import { SIDE } from "../../lib/turn.ts";
 
 const HOP_S = 16 / 30;
+const FRAME_MS = 1000 / 60;
+const EARLY_MS = 2;
+const AHEAD_MS = 1.5;
 const WORK_TURN = 12;
 const WORK_LATE_S = 0.05;
 export const SLEEP_TURN = -8;
@@ -10,6 +13,11 @@ const WANDER_S = 7.4;
 const BLINK_S = 4.3;
 const BLINK_AT_S = 4.05;
 const BLINK_LASTS_S = 0.25;
+
+export function drawnAt(now: number, last: number): number | null {
+  if (now - last < FRAME_MS - EARLY_MS) return null;
+  return Math.max(now - FRAME_MS, Math.min(now + AHEAD_MS, last + FRAME_MS));
+}
 
 const ease = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
 
@@ -37,6 +45,8 @@ export function turnToward(now: number, aim: number, seconds: number, isFollowin
   const most = FASTEST * seconds;
   return now + Math.max(-most, Math.min(most, near(now, aim, seconds, isFollowing ? FOLLOW : SETTLE) - now));
 }
+
+export const settle = (now: number, aim: number, seconds: number): number => near(now, aim, seconds, SETTLE);
 
 export const eyeToward = (now: number, aim: number, seconds: number): number => near(now, aim, seconds, 14);
 

@@ -1,6 +1,6 @@
 # Moving characters: every character of twin turns, hops and squashes at 60 pictures a second
 
-ขั้น 1 ถึง 4 สร้างแล้วบน branch `claude/moving-characters` · รอ: เจ้าของสั่งขั้น 5 · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
+ขั้น 1 ถึง 4 สร้างแล้วบน branch `claude/moving-characters` ขั้น 5 รวม develop และรีวิวทั้ง branch แล้ว · รอ: 0.9.0 ออก · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
 
 Owner, 28 Dec: "ผมอยากให้ทำกับตัวการ์ตูนเดิมไม่เพิ่มตัวใหม่" → "แบบ A แต่ภาพควรเป็นแนว 3d เหมือนเดิม" → "มันดูเป็นเจลลี่เยอะเกินไป" → "พอดีแล้ว" → "วางแผนทำทุกตัวเลย"
 
@@ -100,7 +100,7 @@ Done when each look was seen in each mood in Chrome at 30, 46 and 200 px, the pi
 
 They get the hop, the squash and the lean from `_twin/face.css` with the picture they have. No name, class or file of the 0.9.0 surface goes or changes. A 384 × 384 picture is still all an owner has to give.
 
-The motion lives in `web/live/face.css` alone, for turning bodies and still pictures both; `turning.css` keeps only what needs a sheet. A character an owner made also hops when it is pressed in twin's own pages. `stuck` hops like `ask`, as it did, because there is no fallen picture. The character that comes to a widget keeps its dive and its rise, within the same 88% and 107%.
+The motion lives in `web/live/face.css` alone, for turning bodies and still pictures both; `turning.css` keeps what needs a sheet, and the two states only twin's own pages have: calm and pressed. A character an owner made also hops when it is pressed in twin's own pages. `stuck` hops like `ask`, as it did, because there is no fallen picture. The character that comes to a widget keeps its dive and its rise, within the same 88% and 107%.
 
 Found on the way: in 0.9.0 `--at` had no value on an owner's page, so nothing there that used it moved, not even a blink. It has one now, so characters on pages that exist start to blink, look around and hop. The changelog has to say so.
 
@@ -115,6 +115,10 @@ Done when `test/mods-kept.test.ts` passes with 0.9.0 untouched and `look check` 
 ### 5. Land
 
 `docs/design.md` says why it is made this way, in place of "a body cannot turn". Whole test set on macOS, Windows and Ubuntu, one independent review, Safari by hand. Then develop, the owner's own twin for some days, and a release on the owner's word.
+
+The review of the whole found that a body that stands still was gone after the graphics card started again, because its picture was never drawn a second time. It is now, as soon as the browser says so. A body also keeps its angle and its gaze when the mood changes, and is drawn 60 times a second on screens of 90, 100 and 165 Hz too.
+
+Taken as it is: a card on Live zoomed in past its own size shows a slightly soft body on a sharp screen, and a window moved to a sharper screen keeps the old sharpness until the page is opened again.
 
 ## Not in this plan
 
