@@ -2,4 +2,5 @@
 .check h1{font-size:24px;line-height:32px;font-weight:600}
 .check section{display:flex;align-items:center;gap:36px;padding:14px 0;border-top:1px solid var(--line)}
 .check h2{width:64px;color:var(--mut);font-size:14px;font-weight:400}
-.check .face *{animation:none!important}
+.check .face{--at:0s!important}
+.check .hop{gap:8px;padding-top:30px}

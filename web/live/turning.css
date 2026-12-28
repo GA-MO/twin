@@ -4,23 +4,10 @@
 .face .dizzy{position:absolute;inset:0;fill:#ffc93f;pointer-events:none}
 .face:not([data-turns]) .dizzy{display:none}
 .face .dizzy polygon{transform-box:fill-box;transform-origin:center;animation:turn-star 1.8s ease-in-out infinite}
-.face.turns .bob{transform-origin:50% var(--floor)}
-.face.turns.look .bob,.face.turns.listen .bob,.face.turns.quiet .bob{animation:turn-breathe 3.2s ease-in-out infinite}
-.face.turns.calm .bob{animation:none}
-.face.turns.work .bob{animation:turn-work-hop .5333s infinite,turn-work-squash .5333s cubic-bezier(.37,0,.63,1) infinite,turn-work-lean .5333s cubic-bezier(.37,0,.63,1) -.2167s infinite alternate}
-.face.turns.ask .bob{animation:turn-ask-hop 2s infinite,turn-ask-squash 2s cubic-bezier(.37,0,.63,1) infinite}
-.face.turns.stuck .bob{animation:turn-rock 2.6s ease-in-out infinite}
-.face.turns.done .bob{scale:1.031 .94;animation:turn-sleep 3.8s ease-in-out infinite}
-.face.turns[data-poked] .bob{animation:turn-ask-hop 2s,turn-ask-squash 2s cubic-bezier(.37,0,.63,1)}
-.face.turns>i{animation:turn-pop 2s infinite}
+.face.calm .bob{animation:none}
+.face.turns.stuck .bob{animation:turn-rock 2.6s ease-in-out var(--at) infinite}
+.face.turns.calm.done .bob{scale:1.031 .94}
+.face[data-poked] .bob{animation:face-hop 2s,face-squash 2s cubic-bezier(.37,0,.63,1)}
 
-@keyframes turn-work-hop{0%,16.88%{translate:0 0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}50.63%{translate:0 calc(var(--rise)*-.34%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}84.38%,100%{translate:0 0}}
-@keyframes turn-work-squash{0%,100%{scale:1.0483 .91}16.88%,52.5%,84.38%{scale:1}28.12%{scale:.9759 1.05}75%{scale:.9853 1.03}}
-@keyframes turn-work-lean{from{rotate:-4.5deg}to{rotate:4.5deg}}
-@keyframes turn-ask-hop{0%,12.5%{translate:0 0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}24.25%{translate:0 calc(var(--rise)*-.46%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}36%,100%{translate:0 0}}
-@keyframes turn-ask-squash{0%,12.5%,24%,36%,46%,100%{scale:1}8.5%{scale:1.066 .88}15.5%{scale:.9667 1.07}33%{scale:.9806 1.04}39.5%{scale:1.0541 .9}}
-@keyframes turn-breathe{50%{transform:scale(1.004,.988)}}
-@keyframes turn-sleep{50%{transform:scale(.998,1.012)}}
 @keyframes turn-rock{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 @keyframes turn-star{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:none}}
-@keyframes turn-pop{0%,14%,46%,100%{transform:none}26%{transform:translateY(-10px) scale(1.15)}38%{transform:scale(.95)}}

@@ -4,7 +4,7 @@ import { useCharacter } from "../me.ts";
 import { faceClass, FaceInside, faceVars, type Vars } from "./FaceInside.tsx";
 import { followMouse, useStillness } from "./gaze.ts";
 import { Stars } from "./Stars.tsx";
-import { turnFace } from "./turning.ts";
+import { hopWhenPressed, turnFace } from "./turning.ts";
 
 export type { Mood, Who } from "../../lib/looks.ts";
 
@@ -17,7 +17,6 @@ const seen = new IntersectionObserver((entries) => {
 });
 
 const offsetOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 4300, 7) / 1000;
-const percent = (n: number) => `${Math.round((n / 64) * 10_000) / 100}`;
 
 type FaceProps = { who: Who; mood: Mood; size: number; id: string; isLow?: boolean; look?: string; motion?: "full" | "calm" | "still" };
 
@@ -26,7 +25,8 @@ export function Face({ who, mood, size, id, isLow = false, look: only, motion = 
   const canvas = useRef<HTMLCanvasElement>(null);
   const body = useCharacter(only).body(who, mood, isLow);
   const isStill = useStillness();
-  const turn = motion === "still" || isStill ? null : body.turn;
+  const canMove = motion !== "still" && !isStill;
+  const turn = canMove ? body.turn : null;
   const isCalm = motion === "calm";
   const isFlat = isCalm || (size < BREATHES_FROM && (mood === "done" || mood === "quiet"));
   const at = offsetOf(id);
@@ -34,16 +34,18 @@ export function Face({ who, mood, size, id, isLow = false, look: only, motion = 
     const face = el.current;
     if (!face) return;
     if (!turn) delete face.dataset["turns"];
-    if (!turn && !AWAKE.includes(mood)) return;
     seen.observe(face);
     const bob = canvas.current?.parentElement;
-    const end = turn && canvas.current && bob ? turnFace(face, bob, canvas.current, { body: { ...body, turn }, mood, at, isCalm, isLow }) : followMouse(face);
+    const ends =
+      turn && canvas.current && bob
+        ? [turnFace(face, bob, canvas.current, { body: { ...body, turn }, mood, at, isCalm, isLow })]
+        : [AWAKE.includes(mood) && followMouse(face), canMove && hopWhenPressed(face, mood)];
     return () => {
       seen.unobserve(face);
-      end();
+      for (const end of ends) if (end) end();
     };
-  }, [turn?.src, mood, at, isCalm, isLow]);
-  const style: Vars = { "--s": `${size}px`, "--at": `-${at}s`, ...faceVars(body), ...(turn && { "--floor": `${percent(turn.shape.floor)}%`, "--rise": percent(turn.shape.rise) }) };
+  }, [turn?.src, canMove, mood, at, isCalm, isLow]);
+  const style: Vars = { "--s": `${size}px`, "--at": `-${at}s`, ...faceVars(body) };
   return (
     <span ref={el} className={[faceClass(who, mood, body), turn && "turns", motion === "still" && "still", isFlat && "calm"].filter(Boolean).join(" ")} style={style} aria-hidden="true">
       <FaceInside body={body} mood={mood}>

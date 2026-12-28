@@ -37,8 +37,10 @@ export type Vars = CSSProperties & Record<`--${string}`, string>;
 const GAZE = { x: "--gaze-x", y: "--gaze-y", dx: "--dx", dy: "--dy", lift: "--lift" } as const satisfies Record<keyof Gaze, `--${string}`>;
 const GAZES = ["x", "y", "dx", "dy", "lift"] as const;
 
-export function faceVars({ gaze, colors }: Body): Vars {
-  const vars: Vars = {};
+const percent = (n: number) => `${Math.round((n / 64) * 10_000) / 100}`;
+
+export function faceVars({ gaze, colors, turn }: Body): Vars {
+  const vars: Vars = turn ? { "--floor": `${percent(turn.shape.floor)}%`, "--rise": percent(turn.shape.rise) } : {};
   for (const key of GAZES) if (gaze?.[key] !== undefined) vars[GAZE[key]] = `${gaze[key]}%`;
   if (colors?.lit) vars["--eye-lit"] = colors.lit;
   if (colors?.halo) vars["--eye-halo"] = colors.halo;

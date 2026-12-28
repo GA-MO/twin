@@ -1487,3 +1487,45 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
   });
   await line.cut();
 }, 90_000);
+
+test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page of their own, never turns, and an owner's own style still wins", async () => {
+  const f = webFixture("twin-own-moves-");
+  const part = { at: [[24, 34], [40, 34]], w: 3.4, h: 6.6, eyes: "dark" };
+  f.write("profile/looks/boba/look.json", JSON.stringify({ name: "Boba", helper: "Pearl", shine: "#f0b48a", skin: "candy", twin: part, worker: part }));
+  for (const who of ["twin", "worker"]) writeFileSync(join(f.repo, `profile/looks/boba/${who}.webp`), readFileSync(join(HERE, "../web/live/faces/star-twin.webp")));
+  f.write("profile/pages/moves/page.ts", `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Moves" });\n`);
+  f.write(
+    "profile/pages/moves/index.html",
+    `<!doctype html><link rel="stylesheet" href="_twin/face.css"><style>:where(.mine) .tw-bob{animation:none}.tilted .tw-bob{rotate:20deg;scale:-1 1}</style><main></main><p class="mine"></p><p class="tilted"></p><script type="module">import { character, fill, html } from "./_twin/kit.js"; fill(document.querySelector("main"), html\`\${["look", "work", "ask", "stuck", "listen", "quiet", "done"].map((mood) => character(mood))}\`); fill(document.querySelector(".mine"), character("look")); fill(document.querySelector(".tilted"), character("ask"));</script>`,
+  );
+  f.twin(["profile", "look=boba"]);
+  const web = await f.serve();
+  const MOVES = `(() => {
+    const seen = {};
+    for (const face of document.querySelectorAll("main .tw-face")) {
+      const bob = face.querySelector(".tw-bob"), all = bob.getAnimations(), heights = [], ups = [];
+      for (const a of all) a.pause();
+      for (let ms = 0; ms < 4000; ms += 10) {
+        for (const a of all) a.currentTime = ms;
+        const { scale, translate } = getComputedStyle(bob);
+        heights.push(scale === "none" ? 1 : Number(scale.split(" ").at(-1)));
+        ups.push(translate === "none" ? 0 : -parseFloat(translate.split(" ")[1] ?? "0"));
+      }
+      seen[face.classList[2].slice(3)] = [Math.round(Math.min(...heights) * 100), Math.round(Math.max(...heights) * 100), Math.round(Math.max(...ups))];
+    }
+    return seen;
+  })()`;
+  try {
+    await openTab({ width: 1280, height: 800 }, async (tab) => {
+      await tab.go(`${web.url}/my/moves`);
+      expect(await tab.until(`document.querySelectorAll(".tw-face").length === 9`, true, 20_000)).toBe(true);
+      const isCalm = (await tab.run(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) === true, still = [100, 100, 0];
+      expect(await tab.runInside(MOVES)).toEqual(isCalm ? { look: still, work: still, ask: still, stuck: still, listen: still, quiet: still, done: still } : { look: [99, 100, 0], work: [91, 105, 14], ask: [88, 107, 19], stuck: [88, 107, 19], listen: [99, 100, 0], quiet: [99, 100, 0], done: [94, 95, 0] });
+      expect(await tab.runInside(`[document.querySelectorAll("canvas").length, document.querySelector("main .tw-look .tw-eyes").getAnimations().length > 0, document.querySelector(".mine .tw-bob").getAnimations().length]`)).toEqual([0, !isCalm, 0]);
+      expect(await tab.runInside(`(() => { const bob = document.querySelector(".tilted .tw-bob"); for (const a of bob.getAnimations()) { a.pause(); a.currentTime = 170; } const { rotate, scale } = getComputedStyle(bob); return [rotate, scale.split(" ").map((n) => Math.round(Number(n) * 100)).join(" ")]; })()`)).toEqual(["20deg", isCalm ? "-100 100" : "-107 88"]);
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);

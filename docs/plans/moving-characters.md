@@ -1,6 +1,6 @@
 # Moving characters: every character of twin turns, hops and squashes at 60 pictures a second
 
-ขั้น 1 ถึง 3 สร้างแล้วบน branch `claude/moving-characters` · รอ: เจ้าของดูทุกตัวแล้วตอบ ก่อนเริ่มขั้น 4 · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
+ขั้น 1 ถึง 4 สร้างแล้วบน branch `claude/moving-characters` · รอ: เจ้าของสั่งขั้น 5 · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
 
 Owner, 28 Dec: "ผมอยากให้ทำกับตัวการ์ตูนเดิมไม่เพิ่มตัวใหม่" → "แบบ A แต่ภาพควรเป็นแนว 3d เหมือนเดิม" → "มันดูเป็นเจลลี่เยอะเกินไป" → "พอดีแล้ว" → "วางแผนทำทุกตัวเลย"
 
@@ -99,6 +99,14 @@ Done when each look was seen in each mood in Chrome at 30, 46 and 200 px, the pi
 ### 4. Owners' pages and their own characters
 
 They get the hop, the squash and the lean from `_twin/face.css` with the picture they have. No name, class or file of the 0.9.0 surface goes or changes. A 384 × 384 picture is still all an owner has to give.
+
+The motion lives in `web/live/face.css` alone, for turning bodies and still pictures both; `turning.css` keeps only what needs a sheet. A character an owner made also hops when it is pressed in twin's own pages. `stuck` hops like `ask`, as it did, because there is no fallen picture. The character that comes to a widget keeps its dive and its rise, within the same 88% and 107%.
+
+Found on the way: in 0.9.0 `--at` had no value on an owner's page, so nothing there that used it moved, not even a blink. It has one now, so characters on pages that exist start to blink, look around and hop. The changelog has to say so.
+
+What an owner wrote for 0.9.0 still counts: a mood that had no motion got it at no specificity, and `scale`, `rotate` and `translate` of theirs add to the hop (`animation-composition`). A rule of theirs inside `@layer` that stops the body does lose now.
+
+Measured in Chrome and WebKit, the same in both: `ask` 88 to 107% and 19% up, `work` 91 to 105% and 14% up, `done` 94 to 95%.
 
 Done when `test/mods-kept.test.ts` passes with 0.9.0 untouched and `look check` shows the new motion.
 

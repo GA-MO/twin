@@ -34,9 +34,9 @@ let last = 0;
 let beat = 0;
 
 function sync(t: Moving) {
-  const { face, bob, at } = t;
+  const { face, bob } = t;
   const mark = face.querySelector("i");
-  for (const a of [...bob.getAnimations(), ...(mark?.getAnimations() ?? [])]) a.startTime = -at * 1000;
+  for (const a of [...bob.getAnimations(), ...(mark?.getAnimations() ?? [])]) a.startTime = 0;
   t.isInStep = true;
 }
 
@@ -116,23 +116,27 @@ const sizes = new ResizeObserver((entries) => {
   }
 });
 
-function poke(t: Moving): () => void {
+export function hopWhenPressed(face: HTMLElement, mood: Mood, tell: (isHopping: boolean) => void = () => {}): () => void {
+  if (mood !== "look" && mood !== "done") return () => {};
   let ends: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(ends);
+    ends = undefined;
+    delete face.dataset["poked"];
+  };
   const start = () => {
-    if (t.isPoked) return;
-    t.isPoked = true;
-    t.face.dataset["poked"] = "yes";
+    if (ends) return;
+    face.dataset["poked"] = "yes";
+    tell(true);
     ends = setTimeout(() => {
-      t.isPoked = false;
-      delete t.face.dataset["poked"];
-      t.isInStep = false;
+      stop();
+      tell(false);
     }, POKE_MS);
   };
-  if (t.mood === "look" || t.mood === "done") t.face.addEventListener("pointerdown", start);
+  face.addEventListener("pointerdown", start);
   return () => {
-    clearTimeout(ends);
-    delete t.face.dataset["poked"];
-    t.face.removeEventListener("pointerdown", start);
+    stop();
+    face.removeEventListener("pointerdown", start);
   };
 }
 
@@ -162,7 +166,10 @@ export function turnFace(face: HTMLElement, bob: HTMLElement, canvas: HTMLCanvas
       all.set(canvas, t);
       sizes.observe(canvas);
       face.dataset["turns"] = "yes";
-      const unpoke = poke(t);
+      const unpoke = hopWhenPressed(face, given.mood, (isHopping) => {
+        t.isPoked = isHopping;
+        t.isInStep &&= isHopping;
+      });
       if (!isTicking) requestAnimationFrame(tick);
       isTicking = true;
       end = () => {
