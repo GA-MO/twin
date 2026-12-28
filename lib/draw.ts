@@ -15,7 +15,6 @@ const WEBP = "data:image/webp;base64,";
 const Point = z.tuple([z.number(), z.number()]);
 const Place = z.object({ at: z.tuple([Point, Point]), w: z.number(), h: z.number() });
 type Place = z.infer<typeof Place>;
-const Faces = z.object({ pictures: z.record(z.string(), z.string().startsWith(WEBP)), places: z.record(z.string(), Place) });
 
 const Color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const Drawn = z.object({
@@ -26,20 +25,30 @@ const Drawn = z.object({
 const DrawFile = z.object({ twin: Drawn, worker: Drawn, agent: Drawn.optional() });
 type Bodies = Record<string, z.infer<typeof Drawn>>;
 
-export async function drawFaces(bodies: Bodies | null, shape: string | null): Promise<{ pictures: Map<string, Buffer>; places: Record<string, Place> }> {
+const WATCH = '<script>addEventListener("error",e=>{const p=document.createElement("pre");p.id="wrong";p.textContent=e.message;document.body.append(p)})</script>';
+
+export async function read(html: string): Promise<unknown> {
   const dir = mkdtempSync(join(tmpdir(), "twin-faces-"));
   try {
     const file = join(dir, "faces.html");
-    const given = JSON.stringify({ bodies, shape }).replaceAll("<", "\\u003c");
-    writeFileSync(file, readFileSync(PAGE, "utf8").replace("<body>", () => `<body><script>window.DRAW=${given};addEventListener("error",e=>{const p=document.createElement("pre");p.id="wrong";p.textContent=e.message;document.body.append(p)})</script>`));
+    writeFileSync(file, html.replace("<body>", () => `<body>${WATCH}`));
     const page = await chrome(["--enable-gpu", "--enable-unsafe-swiftshader", "--virtual-time-budget=300000", "--dump-dom", pathToFileURL(file).href]);
     const found = /<pre id="faces">(.*?)<\/pre>/s.exec(page)?.[1];
     if (!found) throw new Error(tr(`วาดไม่ได้: ${/<pre id="wrong">(.*?)<\/pre>/s.exec(page)?.[1] ?? "Chrome ไม่บอกสาเหตุ"}`, `nothing was drawn: ${/<pre id="wrong">(.*?)<\/pre>/s.exec(page)?.[1] ?? "Chrome did not say why"}`));
-    const { pictures, places } = Faces.parse(JSON.parse(found));
-    return { pictures: new Map(Object.entries(pictures).map(([name, url]) => [name, Buffer.from(url.slice(WEBP.length), "base64")])), places };
+    return JSON.parse(found);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+export const drawn = (given: object): Promise<unknown> => read(readFileSync(PAGE, "utf8").replace("<body>", () => `<body><script>window.DRAW=${JSON.stringify(given).replaceAll("<", "\\u003c")}</script>`));
+
+export const Pictures = z.record(z.string(), z.string().startsWith(WEBP).transform((url) => Buffer.from(url.slice(WEBP.length), "base64")));
+const Faces = z.object({ pictures: Pictures, places: z.record(z.string(), Place) });
+
+export async function drawFaces(bodies: Bodies | null, shape: string | null): Promise<{ pictures: Map<string, Buffer>; places: Record<string, Place> }> {
+  const { pictures, places } = Faces.parse(await drawn({ bodies, shape }));
+  return { pictures: new Map(Object.entries(pictures)), places };
 }
 
 const Started = z.looseObject({ twin: z.looseObject({}).optional(), worker: z.looseObject({}).optional(), agent: z.looseObject({}).optional() });
