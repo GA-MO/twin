@@ -94,8 +94,8 @@ What went wrong before, so that it does not again:
 
 1. Write `profile/looks/<name>/draw.json`, and `shape.glsl` when the engine's shapes are not enough (`reference.md`, Characters).
 2. `bun twin.ts look draw <name>`, then open `twin.webp` and `worker.webp`. It has to be recognisable at 32 pixels: one clear outline, two or three colours, nothing where the eyes go.
-3. `bun twin.ts look check <name>` takes a picture of the moods, and of four moments of a hop. Move the eyes in `look.json` when they sit off the face.
-4. `bun twin.ts profile look=<name>` puts it on, when the owner asked to use it.
+3. `bun twin.ts look check <name>` takes a picture of four moods, and of four moments of `ask` and of `work`, the two that hop. It is for you, on a dark ground: look at `twin.webp` on a light one too when their page is light. In `look.json`, `at` moves the eyes and `w` and `h` make them larger or smaller; do it after the last `look draw`, which writes them again.
+4. `bun twin.ts profile look=<name>` puts it on. Show it first, unless they said to use it at once: send the character alone, cut out of that picture, and wait for their yes. A character and a widget in one wish: the character first, then the drawings, both in one message.
 
 Pictures made elsewhere work too: 384 × 384 WebP with no eyes, then `look check`.
 
