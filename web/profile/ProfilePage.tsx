@@ -71,7 +71,7 @@ function Connections({ data, now }: { data: ProfileData; now: number }) {
           {data.connections.map((c) => (
             <Chip key={c.id} c={c} now={now} usage={data.usage} onSaid={setSaid} />
           ))}
-          <li className="add">
+          <li className="add-link">
             <a href={claudeLink(folder, "Add a connection or skill: ")}>Add a connection or skill</a>
           </li>
         </ul>

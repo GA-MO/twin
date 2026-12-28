@@ -89,9 +89,9 @@
 .chips .failed{box-shadow:inset 0 0 0 1.5px var(--late)}
 .chips .failed i{background:var(--late);box-shadow:0 0 10px var(--late)}
 .chips .btn{margin-right:-8px}
-.chips .add{padding:0;background:none;font-weight:400;font-size:14px;color:var(--mut)}
-.chips .add a{padding:8px 6px;text-decoration:underline;text-decoration-color:rgb(255 255 255 / .25);text-underline-offset:4px;transition:color .15s}
-@media (hover:hover){.chips .add a:hover{color:var(--fore)}}
+.chips .add-link{padding:0;background:none;font-weight:400;font-size:14px;color:var(--mut)}
+.chips .add-link a{padding:8px 6px;text-decoration:underline;text-decoration-color:rgb(255 255 255 / .25);text-underline-offset:4px;transition:color .15s}
+@media (hover:hover){.chips .add-link a:hover{color:var(--fore)}}
 
 .skills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;margin-top:10px}
 .skills li{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center;gap:0 10px;min-height:42px}

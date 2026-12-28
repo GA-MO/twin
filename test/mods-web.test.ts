@@ -1488,6 +1488,21 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
   await line.cut();
 }, 90_000);
 
+test.skipIf(!hasBrowser)("nothing is painted behind the last link of Connections", async () => {
+  const f = webFixture("twin-chips-");
+  const web = await f.serve();
+  try {
+    await openTab({ width: 1280, height: 800 }, async (tab) => {
+      await tab.go(`${web.url}/profile`);
+      expect(await tab.until(`!!document.querySelector(".chips a")`, false, 20_000)).toBe(true);
+      expect(await tab.run(`(() => { const link = document.querySelector(".chips li:last-child"); return [getComputedStyle(link).backgroundImage, getComputedStyle(link, "::after").backgroundImage]; })()`)).toEqual(["none", "none"]);
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);
+
 test.skipIf(!hasBrowser || BROWSER === "webkit")("a button reached with the keyboard in a small window is never behind the tabs at the foot", async () => {
   const f = webFixture("twin-focus-");
   const web = await f.serve();
