@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Body, Gaze, Mood, Who } from "../../lib/looks.ts";
 
 function BigEye({ x, y, w, h }: Record<"x" | "y" | "w" | "h", number>) {
@@ -47,7 +47,7 @@ export function faceVars({ gaze, colors }: Body): Vars {
 
 export const faceClass = (who: Who, mood: Mood, body: Body) => ["face", who, mood, body.eyes, !body.isFirst && "own"].filter(Boolean).join(" ");
 
-export function FaceInside({ body, mood }: { body: Body; mood: Mood }) {
+export function FaceInside({ body, mood, children }: { body: Body; mood: Mood; children?: ReactNode }) {
   return (
     <>
       <span className="bob">
@@ -55,6 +55,7 @@ export function FaceInside({ body, mood }: { body: Body; mood: Mood }) {
         <svg viewBox="0 0 64 64" className="eyes">
           <Eyes body={body} mood={mood} />
         </svg>
+        {children}
       </span>
       {(mood === "ask" || mood === "stuck") && <i>!</i>}
     </>

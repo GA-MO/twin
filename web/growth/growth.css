@@ -44,8 +44,8 @@
 
 .weak{margin-top:14px;display:grid;gap:14px}
 .weak li{display:grid;grid-template-columns:40px 104px minmax(0,1fr) 58px;align-items:center;gap:0 12px;min-height:40px}
-.weak .face .body{filter:saturate(.55)}
-.weak .low .face .body{filter:none}
+.weak .face :is(.body,.turning-body){filter:saturate(.55)}
+.weak .low .face :is(.body,.turning-body){filter:none}
 .weak b{font-weight:500;font-size:15px;overflow-wrap:anywhere}
 .weak em{font-style:normal;color:var(--mut);white-space:nowrap;text-align:right}
 .track{height:6px;border-radius:3px;background:rgb(255 255 255 / .08);overflow:hidden}

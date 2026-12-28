@@ -1,4 +1,6 @@
 import { PLACES } from "./places.ts";
+import type { Turn } from "./turn.ts";
+import { TURNS } from "./turns.ts";
 
 export type Point = readonly [number, number];
 export type EyeKind = "light" | "dark" | "glow" | "big";
@@ -11,7 +13,8 @@ export type Place = { at: readonly [Point, Point]; w: number; h: number };
 export type Part = Place & { eyes: EyeKind; gaze?: Gaze | undefined; colors?: EyeColors | undefined };
 export type Pictured = { name: string; helper: string; shine: string; skin: Skin; twin: Part; worker: Part; agent?: Part | undefined };
 export type OwnLook = Pictured & { id: string; stamp: string };
-export type Body = Part & { src: string; lid: number; isFirst: boolean };
+export type Turning = { src: string; shape: Turn };
+export type Body = Part & { src: string; lid: number; isFirst: boolean; turn: Turning | null };
 export type Character = { id: string; name: string; helper: string | null; shine: string; isOwn: boolean; body(who: Who, mood: Mood, isLow?: boolean): Body };
 
 const FIRST = ["glass", "candy"] as const;
@@ -47,6 +50,9 @@ const PAIRS: Record<PairedLook, Pair> = {
   blocks: { name: "Blocks", helper: "Box", shine: "#4fb3ff", skin: "blocks" },
 };
 
+const TURNING: readonly PairedLook[] = ["onigiri"];
+const turnOf = (id: PairedLook, name: keyof typeof TURNS): Turning | null => (TURNING.includes(id) ? { src: `/turns/${name}.webp`, shape: TURNS[name] } : null);
+
 const FIRST_NAMES: Record<FirstLook, string> = { glass: "Glass", candy: "Candy" };
 const TRIANGLE: Place & { lid: number } = { at: [[26.5, 39], [37.5, 39]], w: 3.2, h: 6.2, lid: 3 };
 const ROUND: Place & { lid: number } = { at: [[23, 33], [41, 33]], w: 3.2, h: 6.2, lid: 4.5 };
@@ -60,7 +66,7 @@ function toneOf(who: Who, mood: Mood, isLow: boolean): string {
   return who === "worker" && (mood === "ask" || mood === "stuck") ? "rain" : "live";
 }
 
-const bodyFrom = (part: Part, src: string): Body => ({ ...part, src, lid: part.w * (part.eyes === "big" ? 0.7 : 1.3), isFirst: false });
+const bodyFrom = (part: Part, src: string, turn: Turning | null = null): Body => ({ ...part, src, turn, lid: part.w * (part.eyes === "big" ? 0.7 : 1.3), isFirst: false });
 
 const firstLook = (id: FirstLook): Character => ({
   id,
@@ -68,10 +74,10 @@ const firstLook = (id: FirstLook): Character => ({
   helper: null,
   shine: "#8a6cff",
   isOwn: false,
-  body: (who, mood, isLow = false) => ({ ...(who === "twin" ? TRIANGLE : ROUND), src: `/faces/${id}-${who}-${toneOf(who, mood, isLow)}.webp`, eyes: id === "glass" ? "light" : "dark", isFirst: true }),
+  body: (who, mood, isLow = false) => ({ ...(who === "twin" ? TRIANGLE : ROUND), src: `/faces/${id}-${who}-${toneOf(who, mood, isLow)}.webp`, eyes: id === "glass" ? "light" : "dark", isFirst: true, turn: null }),
 });
 
-const sprout = (skin: Skin): Body => bodyFrom({ ...PLACES[`sprout-${skin}`], eyes: "dark" }, `/faces/sprout-${skin}.webp`);
+const sprout = (skin: Skin, turn: Turning | null = null): Body => bodyFrom({ ...PLACES[`sprout-${skin}`], eyes: "dark" }, `/faces/sprout-${skin}.webp`, turn);
 
 function pairedLook(id: PairedLook): Character {
   const { name, helper, shine, skin, ...own } = PAIRS[id];
@@ -81,7 +87,7 @@ function pairedLook(id: PairedLook): Character {
     helper,
     shine,
     isOwn: false,
-    body: (who) => (who === "agent" ? sprout(skin) : bodyFrom({ eyes: "dark", ...PLACES[`${id}-${who}`], ...own[who] }, `/faces/${id}-${who}.webp`)),
+    body: (who) => (who === "agent" ? sprout(skin, turnOf(id, `sprout-${skin}`)) : bodyFrom({ eyes: "dark", ...PLACES[`${id}-${who}`], ...own[who] }, `/faces/${id}-${who}.webp`, turnOf(id, `${id}-${who}`))),
   };
 }
 

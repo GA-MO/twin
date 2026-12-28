@@ -39,8 +39,8 @@ function Tiles({ ids, look, onPick }: { ids: readonly string[]; look: string; on
       {ids.map((id) => (
         <button key={id} aria-pressed={id === look} onClick={() => id !== look && onPick(id)}>
           <span>
-            <Face who="twin" mood="look" size={100} id={id} look={id} />
-            <Face who="worker" mood="look" size={42} id={`${id} worker`} look={id} />
+            <Face who="twin" mood="look" size={100} id={id} look={id} motion="still" />
+            <Face who="worker" mood="look" size={42} id={`${id} worker`} look={id} motion="still" />
           </span>
           <b>{characterOf(id, looks).name}</b>
         </button>
@@ -137,7 +137,7 @@ export function Picker() {
             .filter((l) => l !== look)
             .slice(0, SHOWN_ON_BUTTON)
             .map((l) => (
-              <Face key={l} who="twin" mood="look" size={30} id={l} look={l} />
+              <Face key={l} who="twin" mood="look" size={30} id={l} look={l} motion="still" />
             ))}
         </span>
         Change character

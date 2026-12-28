@@ -1,6 +1,6 @@
 # Moving characters: every character of twin turns, hops and squashes at 60 pictures a second
 
-แผนพร้อม ยังไม่ได้เริ่มสร้าง · รอ: เจ้าของสั่งเริ่ม · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
+ขั้น 1 และ 2 สร้างแล้วบน branch `claude/moving-characters` · รอ: เจ้าของลองข้าวปั้นบนหน้าจริงแล้วตอบ ก่อนเริ่มขั้น 3 · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
 
 Owner, 28 Dec: "ผมอยากให้ทำกับตัวการ์ตูนเดิมไม่เพิ่มตัวใหม่" → "แบบ A แต่ภาพควรเป็นแนว 3d เหมือนเดิม" → "มันดูเป็นเจลลี่เยอะเกินไป" → "พอดีแล้ว" → "วางแผนทำทุกตัวเลย"
 
@@ -44,7 +44,9 @@ Not known yet: the cost on the real Live page, a 120 Hz screen, Safari, and how 
 
 ### 1. The bake
 
-`scripts/faces/` gets the turn, the light fixed to the body and the baked eye positions. `glass.ts` with the found code goes beside it; three.js is a dev dependency only and never reaches the page. `render.ts` writes `web/live/turns/<body>.webp` and one generated file of eye positions beside `lib/places.ts`. The still pictures are not touched.
+`bun scripts/faces/turns.ts` bakes all 54, or only those named after it, into `web/live/turns/<body>.webp` and `lib/turns.ts`. `faces.html` got the turn and the light fixed to the body. The found code of Glass and Candy is `scripts/faces/first/`, a package of its own with three.js, because owners install the dev dependencies of the engine too: run `bun install` there once before baking those two. The still pictures are not touched.
+
+The eyes are not baked. `lib/turns.ts` holds where they sit on each body, and `eyeMove` in `lib/turn.ts` works out how far a turn moves them from the place they have today, through the real camera, which mended the three made of blocks.
 
 To mend on the way: the goldfish's fall, the eyes and camera of the three made of blocks, the colour of the dark glass, and a fall that reads as one for bodies that look the same lying down (gear, flower, star, circle).
 
@@ -54,7 +56,9 @@ Sheets are committed once, at the end of this step, because each new bake adds a
 
 ### 2. The page, with Onigiri only
 
-`web/live/Face.tsx` and `FaceInside.tsx` draw a turning body where there is a sheet and today's picture where there is none. New files: `web/live/turn.ts` (which picture and where the eyes are at a time, no DOM, unit tests) and `web/live/ticker.ts` (one clock for all, which skips what is off the screen). `gaze.ts` also gives the turn to the body.
+`web/live/Face.tsx` and `FaceInside.tsx` draw a turning body where there is a sheet and today's picture where there is none. New files in `web/live/`: `motion.ts` (how far it is turned at a time, no DOM, unit tests), `turning.ts` (one clock for all, which skips what is off the screen), `drawing.ts` (the canvas) and `sheets.ts` (a sheet is loaded once and let go five seconds after its last face). `gaze.ts` also gives the turn to the body. `TURNING` in `lib/looks.ts` lists the sets that turn.
+
+A sleeping or quiet character is greyed once in its picture, never with a CSS `filter`: on five small sleeping ones the filter alone took the real Live page from 3 to 9 points over today.
 
 Every mood is drawn: `look`, `work`, `ask`, `stuck` and `done` as approved. `listen` is `look`, turned to the reader and leaning in. `quiet` only breathes. These two were not in the preview, so the owner sees them here first.
 
@@ -67,6 +71,16 @@ Done when the owner has used it on their own page for a day and says yes. Nothin
 | Longest gap between pictures at 60 Hz | over 34 ms |
 | Memory of sheets | more than the bodies on screen, about 12 MB each |
 | Motion turned off in the system | anything moves |
+
+Measured on 28 Dec with Onigiri, headless Chrome at 2x, all processes, share of one core, middle of shuffled rounds:
+
+| What | Today | Turning |
+|---|---|---|
+| Twelve small ones (5 rounds) | 4.9 | 10.0 |
+| The real Live page with one job working (3 rounds) | 13.4 | 15.3 |
+| Longest gap between pictures, 42 on the page | | 18.5 ms |
+
+The same bench read 17.6 when other work kept the Mac busy, and the approved example 17.8 beside it, so compare only within one run. The real Live page was not measured with 12 working: that many jobs were not there. Greyed sleeping ones, a sheet that is missing, a dimmed card and a switch of the system's motion setting were tried by hand.
 
 If the large size on Profile looks soft next to today, only the twin's sheet is baked at 288 px, and the file and memory cost is told.
 

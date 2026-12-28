@@ -69,6 +69,7 @@ export async function bundle(): Promise<{ assets: Map<string, Asset>; build: str
     ...out.outputs.map((o): [string, Asset] => [`/${basename(o.path)}`, { body: o, type: o.type }]),
     ...folder("fonts", "fonts", ".woff2", "font/woff2"),
     ...folder("live/faces", "faces", ".webp", "image/webp"),
+    ...folder("live/turns", "turns", ".webp", "image/webp"),
     ...folder("add/pictures", "add", ".webp", "image/webp"),
     ["/icon.svg", { body: Bun.file(join(CLIENT, "icon.svg")), type: "image/svg+xml" }],
   ]);
