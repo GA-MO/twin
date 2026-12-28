@@ -1,6 +1,6 @@
 # Moving characters: every character of twin turns, hops and squashes at 60 pictures a second
 
-ขั้น 1 ถึง 4 สร้างแล้วบน branch `claude/moving-characters` ขั้น 5 รวม develop และรีวิวทั้ง branch แล้ว · รอ: 0.9.0 ออก · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
+ทั้ง 5 ขั้นเสร็จแล้ว ออกพร้อม 0.9.0 ตามที่เจ้าของสั่ง 28 ธ.ค. · รอ: เจ้าของใช้จริงและลองบน Safari
 
 Owner, 28 Dec: "ผมอยากให้ทำกับตัวการ์ตูนเดิมไม่เพิ่มตัวใหม่" → "แบบ A แต่ภาพควรเป็นแนว 3d เหมือนเดิม" → "มันดูเป็นเจลลี่เยอะเกินไป" → "พอดีแล้ว" → "วางแผนทำทุกตัวเลย"
 
@@ -17,7 +17,7 @@ Today a character is one still picture with live eyes, so its body never turns. 
 | How smooth | 60 pictures a second | owner |
 | Order | the owner's own set (Onigiri) first, all others only after they have used it on their page | gamo, open to a no |
 | The owner's own pages, and characters an owner made | they hop and squash, they do not turn | gamo, open to a no |
-| When | after 0.9.0, because its gates are closed and a new thing opens them again | gamo |
+| When | with 0.9.0, though it opens the gates again. gamo had put it after | owner, 28 Dec |
 
 ## Proved before writing this (28 Dec, outside the repo)
 
@@ -102,7 +102,7 @@ They get the hop, the squash and the lean from `_twin/face.css` with the picture
 
 The motion lives in `web/live/face.css` alone, for turning bodies and still pictures both; `turning.css` keeps what needs a sheet, and the two states only twin's own pages have: calm and pressed. A character an owner made also hops when it is pressed in twin's own pages. `stuck` hops like `ask`, as it did, because there is no fallen picture. The character that comes to a widget keeps its dive and its rise, within the same 88% and 107%.
 
-Found on the way: in 0.9.0 `--at` had no value on an owner's page, so nothing there that used it moved, not even a blink. It has one now, so characters on pages that exist start to blink, look around and hop. The changelog has to say so.
+Found on the way: `--at` had no value on an owner's page, so nothing there that used it moved, not even a blink. It has one now, so characters on pages that exist blink, look around and hop. No released version had such pages.
 
 What an owner wrote for 0.9.0 still counts: a mood that had no motion got it at no specificity, so any rule of theirs that stops it wins, except one inside `@layer`. A `scale`, `rotate` or `translate` of theirs on `.tw-bob` loses to the hop; on `.tw-face` it stays. `animation-composition: add` would mend that, and was turned down: Chrome then draws the motion without the GPU, 10.4% of one core for one character against 5.6% (three shuffled rounds, page and GPU).
 
@@ -114,7 +114,7 @@ Done when `test/mods-kept.test.ts` passes with 0.9.0 untouched and `look check` 
 
 ### 5. Land
 
-`docs/design.md` says why it is made this way, in place of "a body cannot turn". Whole test set on macOS, Windows and Ubuntu, one independent review, Safari by hand. Then develop, the owner's own twin for some days, and a release on the owner's word.
+`docs/design.md` says why it is made this way, in place of "a body cannot turn". Whole test set on macOS, Windows and Ubuntu, one independent review, Safari by hand. Then develop, the owner's own twin for some days (gate 7 of 0.9.0), and the release on the owner's word.
 
 The review of the whole found that a body that stands still was gone after the graphics card started again, because its picture was never drawn a second time. It is now, as soon as the browser says so. A body also keeps its angle and its gaze when the mood changes, and is drawn 60 times a second on screens of 90, 100 and 165 Hz too.
 
