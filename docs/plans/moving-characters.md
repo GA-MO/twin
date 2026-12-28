@@ -104,9 +104,11 @@ The motion lives in `web/live/face.css` alone, for turning bodies and still pict
 
 Found on the way: in 0.9.0 `--at` had no value on an owner's page, so nothing there that used it moved, not even a blink. It has one now, so characters on pages that exist start to blink, look around and hop. The changelog has to say so.
 
-What an owner wrote for 0.9.0 still counts: a mood that had no motion got it at no specificity, and `scale`, `rotate` and `translate` of theirs add to the hop (`animation-composition`). A rule of theirs inside `@layer` that stops the body does lose now.
+What an owner wrote for 0.9.0 still counts: a mood that had no motion got it at no specificity, so any rule of theirs that stops it wins, except one inside `@layer`. A `scale`, `rotate` or `translate` of theirs on `.tw-bob` loses to the hop; on `.tw-face` it stays. `animation-composition: add` would mend that, and was turned down: Chrome then draws the motion without the GPU, 10.4% of one core for one character against 5.6% (three shuffled rounds, page and GPU).
 
 Measured in Chrome and WebKit, the same in both: `ask` 88 to 107% and 19% up, `work` 91 to 105% and 14% up, `done` 94 to 95%.
+
+The owner's Home with its one character: 11.3 against 5.6 before, when it did not move at all (four shuffled rounds, page and GPU, share of one core).
 
 Done when `test/mods-kept.test.ts` passes with 0.9.0 untouched and `look check` shows the new motion.
 

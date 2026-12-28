@@ -4,7 +4,7 @@
 
 .face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--at:0s;--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;--lift:6.2%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
 .face svg,.face .body{display:block;width:100%;height:100%;overflow:visible;-webkit-user-drag:none;user-select:none}
-.face .bob{position:absolute;inset:0;transform-origin:50% var(--floor,91%);animation-composition:add}
+.face .bob{position:absolute;inset:0;transform-origin:50% var(--floor,91%)}
 .face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%;--ex:calc(var(--gx)*var(--gaze-x));--ey:calc(var(--gy)*var(--gaze-y));translate:var(--ex) var(--ey)}
 .face.twin{--dx:3.1%;--dy:1.6%;--gaze-x:4%;--gaze-y:4%}
 .face.twin .eyes{transform-origin:50% 61%}

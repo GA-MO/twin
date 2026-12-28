@@ -1496,7 +1496,7 @@ test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page 
   f.write("profile/pages/moves/page.ts", `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Moves" });\n`);
   f.write(
     "profile/pages/moves/index.html",
-    `<!doctype html><link rel="stylesheet" href="_twin/face.css"><style>:where(.mine) .tw-bob{animation:none}.tilted .tw-bob{rotate:20deg;scale:-1 1}</style><main></main><p class="mine"></p><p class="tilted"></p><script type="module">import { character, fill, html } from "./_twin/kit.js"; fill(document.querySelector("main"), html\`\${["look", "work", "ask", "stuck", "listen", "quiet", "done"].map((mood) => character(mood))}\`); fill(document.querySelector(".mine"), character("look")); fill(document.querySelector(".tilted"), character("ask"));</script>`,
+    `<!doctype html><link rel="stylesheet" href="_twin/face.css"><style>:where(.mine) .tw-bob{animation:none}</style><main></main><p class="mine"></p><script type="module">import { character, fill, html } from "./_twin/kit.js"; fill(document.querySelector("main"), html\`\${["look", "work", "ask", "stuck", "listen", "quiet", "done"].map((mood) => character(mood))}\`); fill(document.querySelector(".mine"), character("look"));</script>`,
   );
   f.twin(["profile", "look=boba"]);
   const web = await f.serve();
@@ -1518,11 +1518,10 @@ test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page 
   try {
     await openTab({ width: 1280, height: 800 }, async (tab) => {
       await tab.go(`${web.url}/my/moves`);
-      expect(await tab.until(`document.querySelectorAll(".tw-face").length === 9`, true, 20_000)).toBe(true);
+      expect(await tab.until(`document.querySelectorAll(".tw-face").length === 8`, true, 20_000)).toBe(true);
       const isCalm = (await tab.run(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) === true, still = [100, 100, 0];
       expect(await tab.runInside(MOVES)).toEqual(isCalm ? { look: still, work: still, ask: still, stuck: still, listen: still, quiet: still, done: still } : { look: [99, 100, 0], work: [91, 105, 14], ask: [88, 107, 19], stuck: [88, 107, 19], listen: [99, 100, 0], quiet: [99, 100, 0], done: [94, 95, 0] });
       expect(await tab.runInside(`[document.querySelectorAll("canvas").length, document.querySelector("main .tw-look .tw-eyes").getAnimations().length > 0, document.querySelector(".mine .tw-bob").getAnimations().length]`)).toEqual([0, !isCalm, 0]);
-      expect(await tab.runInside(`(() => { const bob = document.querySelector(".tilted .tw-bob"); for (const a of bob.getAnimations()) { a.pause(); a.currentTime = 170; } const { rotate, scale } = getComputedStyle(bob); return [rotate, scale.split(" ").map((n) => Math.round(Number(n) * 100)).join(" ")]; })()`)).toEqual(["20deg", isCalm ? "-100 100" : "-107 88"]);
     });
   } finally {
     await web.stop();
