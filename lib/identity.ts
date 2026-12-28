@@ -164,7 +164,7 @@ export function skippedIn(interview: string): Set<string> {
   for (const entry of interview.split(/^## /m).slice(1)) {
     const topic = entry.match(/^\d+\.[^:\n]*:[ \t]*(.+)/)?.[1]?.trim();
     const answer = entry.match(/^(?:ตอบ|Answer):[ \t]*(\S.*)$/m)?.[1]?.trim();
-    if (topic && answer) isSkip.set(topic, SKIP_ANSWER.test(answer) || answer === entry.match(/(\d+)\)\s*(?:skip|ข้าม)/i)?.[1]);
+    if (topic) isSkip.set(topic, answer !== undefined && (SKIP_ANSWER.test(answer) || answer === entry.match(/(\d+)\)\s*(?:skip|ข้าม)/i)?.[1]));
   }
   return new Set([...isSkip].filter(([, is]) => is).map(([topic]) => topic));
 }
@@ -205,7 +205,7 @@ export function readIdentity(): Identity {
     rules: readJson(FILES.rules, Rules, problems)?.rules ?? [],
     redLines: readJson(FILES.redLines, RedLines, problems)?.redLines ?? [],
     autonomy: readJson(FILES.autonomy, Autonomy, problems)?.categories ?? [],
-    coverage: coverage.rows.map((r) => (r.confidence === 0 && skipped.has(r.topic) ? { ...r, isSkipped: true } : r)),
+    coverage: coverage.rows.map((r) => (r.confidence === 0 && r.lastAsked !== null && skipped.has(r.topic) ? { ...r, isSkipped: true } : r)),
     problems: [...problems, ...coverage.problems],
   };
 }

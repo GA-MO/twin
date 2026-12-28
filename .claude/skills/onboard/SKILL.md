@@ -33,7 +33,7 @@ Every question is a short real situation with one choice only (never "pick all t
 - Ask red lines directly: "อะไรที่ห้ามทำในนามคุณเด็ดขาด แม้คุณไม่อยู่".
 - Find criteria with paired situations that change one thing at a time until the answer flips (an amount of money, a new or an old customer, internal or external, reversible or not). The flip point is the rule and the autonomy criterion: "ลูกน้องขอซื้อ tool 5,000 บาท…", then 15,000, then 40,000.
 - When an answer contradicts their history, ask with the evidence: "บอกว่า X แต่เมื่อ <date> คุยกับ Claude เรื่อง Y (\"<short quote>\") อันไหนใกล้ตัวคุณกว่า". Never assume the history wins.
-- "แล้วแต่ ___" earns exactly one follow-up question about what it depends on. "ข้าม" on a topic is a decision, not a gap: before the next question, add `(ข้าม)` (`(skip)`) after its name in `profile/coverage.md`, and never raise it again, today or in a later session, until the owner does (then take the mark off). A skip on one drafted rule, or one situation in a series, drops only that one.
+- "แล้วแต่ ___" earns exactly one follow-up question about what it depends on. "ข้าม" on a topic is a decision, not a gap: before the next question, add `(ข้าม)` (`(skip)`) after its name in `profile/coverage.md`, and never raise it again, today or in a later session, until the owner does. Then take the mark off and set `Last asked` (`ถามล่าสุด`) to `-`, also when there is no mark: with a date still there, the old skip counts and the topic never comes back. A skip on one drafted rule, or one situation in a series, drops only that one.
 
 ## 1. Resume or start
 

@@ -78,6 +78,26 @@ test("an owner who skipped a topic before skips were marked is not asked about i
   }
 }, 60_000);
 
+test("a skipped topic the owner allows again is among the daily questions, and stays there while its new question has no answer", () => {
+  const sb = sandbox("twin-identity-unskip-");
+  try {
+    const env = { TWIN_LANG: "en" };
+    const skipped = "## 1. Tools: mail and calendar\nOptions: 1) yes 2) skip\nAnswer: skip\n";
+    const asksAbout = (interview: string, row: string) => {
+      sb.write("profile/interview.md", interview);
+      sb.write("profile/coverage.md", `${row}\n`);
+      sb.twin(["sync", "onboard"], "", env);
+      return readFileSync(join(sb.repo, "state/onboard/index.md"), "utf8").includes("Tools/mail and calendar");
+    };
+    sb.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: false }, collectors: {}, radar: null, onboarded: "2026-12-01" }));
+    expect(asksAbout(skipped, "| Tools | mail and calendar (skip) | 0 | 0 | 2026-12-02 |")).toBe(false);
+    expect(asksAbout(skipped, "| Tools | mail and calendar | 0 | 0 | - |")).toBe(true);
+    expect(asksAbout(`${skipped}\n## 2. Tools: mail and calendar\nOptions: 1) yes 2) skip\nAnswer:\n`, "| Tools | mail and calendar | 0 | 0 | 2026-12-03 |")).toBe(true);
+  } finally {
+    sb.remove();
+  }
+}, 60_000);
+
 test("the mode import line survives spaces and Windows separators, which Claude Code would otherwise cut", () => {
   expect(importLine("/Users/a b/twin/state/mode.md")).toBe("@/Users/a\\ b/twin/state/mode.md");
   expect(importLine("C:\\Users\\John Doe\\twin\\state\\mode.md")).toBe("@C:/Users/John\\ Doe/twin/state/mode.md");
