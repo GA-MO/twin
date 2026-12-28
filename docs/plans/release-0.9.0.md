@@ -117,6 +117,8 @@ Watching (`watching.md`) goes into the version after this one (owner, 25 Dec). I
 
 The moving characters (`moving-characters.md`) go into this version (owner, 28 Dec: "เอาเข้าพร้อม 0.9.0 ไปเลย"). They change `lib`, `web` and the `mod` skill, so gates 1 to 5 were opened again, and closed the same day on `b5d34f70`. What was found is under "28 Dec" in the file of each gate. No name, class or file a page relies on went or changed.
 
+macOS and Windows run only the tests whose result hangs on the system: starting and stopping programs, files and paths, git, setup, updates, two computers, secrets, warnings (owner, 28 Dec). They are in `test/every-system.txt`; everything runs on Ubuntu, and once more on the Mac that releases. A new test that does one of these things goes into that list.
+
 The tests get lighter after 0.9.0, not before it (owner, 26 Dec). Until then they are the net under a version that cannot be taken back. What to do then:
 
 - Split the tests that check many things at once. At least 29 have more than 15 checks, so a failure does not say what broke. The first is "taking a picture of a page", 38 seconds on Ubuntu, which also checks typing, dates and warnings.

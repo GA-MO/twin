@@ -16,7 +16,7 @@ on:
         options: [ubuntu, windows, macos, all]
         default: ubuntu
       files:
-        description: Try these test files only, for example test/mods.test.ts
+        description: Try these test files only, for example test/mods.test.ts (empty is all on ubuntu, test/every-system.txt on the others)
         default: ''
 
 permissions:
@@ -68,7 +68,9 @@ jobs:
       - if: runner.os == 'Windows'
         run: bun -e 'const { systemPath, REAL_GIT } = await import("./test/system.ts"); console.log(Bun.which("git"), REAL_GIT, systemPath())'
         shell: bash
-      - run: bun test $TEST_FILES
+      - run: |
+          [ "$RUNNER_OS" = Linux ] || : "${TEST_FILES:=$(tr '\r\n' '  ' < test/every-system.txt)}"
+          bun test $TEST_FILES
         shell: bash
         env:
           TEST_FILES: ${{ inputs.files }}

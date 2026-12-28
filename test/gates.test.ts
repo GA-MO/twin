@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Gates, missingSystems, openGates } from "../scripts/gates.ts";
 
@@ -27,4 +27,10 @@ test("each release plan names every gate that its list holds", () => {
     const plan = readFileSync(join(PLANS, `${dir}.md`), "utf8");
     for (const { gate } of Gates.parse(JSON.parse(readFileSync(join(PLANS, dir, "gates.json"), "utf8")))) expect(plan).toContain(`### ${gate.replace(" ", ". ")}\n`);
   }
+});
+
+test("every file CI runs on macOS and Windows is there, since bun passes over a name it cannot find", () => {
+  const files = readFileSync(join(import.meta.dir, "every-system.txt"), "utf8").split(/\r?\n/).filter(Boolean);
+  expect(files.filter((f) => !existsSync(join(import.meta.dir, "..", f)))).toEqual([]);
+  expect(files.length).toBeGreaterThan(0);
 });
