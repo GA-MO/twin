@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { contract, currentMethod } from "../lib/contract.ts";
-import { close, listRuns, readRun, start } from "../lib/dispatch.ts";
+import { close, listRuns, readRun, start, waitFor } from "../lib/dispatch.ts";
 import { tr } from "../lib/lang.ts";
 import { HOME, ROOT, loadProfile } from "../lib/profile.ts";
 import { uiCheck } from "./ui-check.ts";
@@ -141,12 +141,12 @@ async function runJob(j: Job): Promise<Result> {
   const begun = Date.now();
   const custom = ARMS[j.arm](profile.name);
   const v0 = await start(repo, workName(j), brief, { ...(custom === undefined ? {} : { contract: custom }), isolated });
-  let v = readRun(v0.id);
-  while (v.status === "running" && Date.now() - begun < RUN_CAP_MS) {
-    await Bun.sleep(10_000);
-    v = readRun(v0.id);
-  }
-  const timedOut = v.status === "running";
+  const cap = Promise.withResolvers<null>();
+  const timer = setTimeout(() => cap.resolve(null), RUN_CAP_MS);
+  const ended = await Promise.race([waitFor(v0.id), cap.promise]);
+  clearTimeout(timer);
+  const timedOut = ended === null;
+  const v = ended ?? readRun(v0.id);
   if (timedOut) await close(v0.id, { discard: true, stop: true, take: true }).catch(() => "");
   const minutes = (Date.now() - begun) / 60_000;
   let hidden = { pass: 0, fail: 0 };

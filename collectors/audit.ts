@@ -244,7 +244,7 @@ const UNTOUCHED = tr("งานที่ส่งแล้วไม่ต้อ�
 const untouched = (h: Handed) => `${h.runs ? `${h.untouched}/${h.runs} (${Math.round((100 * h.untouched) / h.runs)}%)` : "-"}${h.waiting ? tr(` + ยังไม่นับ ${h.waiting}`, ` + ${h.waiting} not counted yet`) : ""}`;
 
 function verifierStats(commands: Command[], since: Date, until: Date) {
-  const stats = { turns: 0, flagged: 0, unsupported: 0, sentBack: 0, caught: 0, accepted: 0, falseFlags: 0 };
+  const stats = { turns: 0, flagged: 0, unsupported: 0, sentBack: 0, caught: 0, accepted: 0, falseFlags: 0, returned: 0, cleared: 0, clearedAsIs: 0 };
   if (!existsSync(RUNS)) return stats;
   const prompt = (td: string) => (existsSync(join(td, "prompt.md")) ? readFileSync(join(td, "prompt.md"), "utf8") : "");
   const sentBack = (td: string) => {
@@ -264,6 +264,11 @@ function verifierStats(commands: Command[], since: Date, until: Date) {
       const at = verdict ? statSync(join(td, VERIFY_FILE)).mtimeMs : 0;
       if (!verdict || verdict.carried || at < since.getTime() || at >= until.getTime()) return;
       const flagged = verdict.rows.some((r) => r.verdict === "fail");
+      if (existsSync(join(td, SENT_BACK))) {
+        stats.returned++;
+        if (!flagged) stats.cleared++;
+        if (!flagged && readVerdict(join(dir, names[i - 1] ?? name))?.head === verdict.head) stats.clearedAsIs++;
+      }
       const next = names[i + 1];
       if (next !== undefined && turnSender(commands, id, startedAt(name), startedAt(next)) === "twin") return;
       const back = next !== undefined && sentBack(join(dir, next));
@@ -290,6 +295,7 @@ function verifierLines(commands: Command[], since: Date, until: Date): string[] 
   if (!v.turns) return [tr("- ยังไม่มี turn ที่ผู้ตรวจอิสระตัดสิน", "- no turn judged by the independent verifier yet")];
   return [
     tr(`- นับต่อ turn ไม่ใช่ต่อข้อ (ไม่รวม turn ที่ agent ส่งกลับเอง และผลที่ยกมาจาก turn ก่อน) · ตัดสิน ${v.turns} turn · มีข้อ fail ${v.flagged} · มีข้อหลักฐานไม่พอ (unsupported) ${v.unsupported}`, `- counted per turn, not per ask (turns the agent sent back itself and results carried from an earlier turn are left out) · judged ${plural(v.turns, "turn")} · with a fail ${v.flagged} · with too little evidence (unsupported) ${v.unsupported}`),
+    tr(`- ผู้ตรวจส่งกลับให้ worker เอง ${v.returned} ครั้ง · ตรวจซ้ำแล้วผ่าน ${v.cleared} · ในนั้นผ่านโดยไม่มี commit ใหม่ ${v.clearedAsIs} (ขาดแค่หลักฐาน หรือผู้ตรวจผิด)`, `- returned to the worker by the verifier: ${v.returned} · passed when judged again ${v.cleared} · of those with no new commit ${v.clearedAsIs} (only proof was missing, or the verifier was wrong)`),
     tr(`- เจ้าของส่งกลับหลังผู้ตรวจตัดสิน ${v.sentBack} ครั้ง · ผู้ตรวจตี fail ไว้ก่อน ${v.caught}`, `- sent back by the owner after the verdict: ${v.sentBack} · the verifier had already failed ${v.caught}`),
     tr(`- เจ้าของรับโดยไม่แตะ ${v.accepted} ครั้ง · ผู้ตรวจตี fail ${v.falseFlags}`, `- accepted by the owner untouched: ${v.accepted} · the verifier had failed ${v.falseFlags}`),
   ];
@@ -555,7 +561,7 @@ export default defineCollector({
       tr("## รีวิวของ worker", "## Reviews by workers"),
       ...reviewLines(t.review, b.turns.review),
       "",
-      tr("## ผู้ตรวจอิสระ (observe)", "## Independent verifier (observe)"),
+      tr("## ผู้ตรวจอิสระ", "## Independent verifier"),
       ...verifierLines(h.commands, new Date(now.getTime() - WINDOW_DAYS * DAY), now),
       "",
       ...stepsReport(now),

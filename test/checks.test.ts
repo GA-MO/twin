@@ -48,7 +48,7 @@ beforeAll(() => {
       'for f in $STUB_FILES; do [ -e "$f" ] || { mkdir -p "$(dirname "$f")"; echo "export const x = 1;" > "$f"; }; done',
       'git add -A && git -c user.email=t@t -c user.name=t commit -qm stub >/dev/null 2>&1',
       'if [ -n "$STUB_UPSTREAM" ]; then env -u GIT_CONFIG_COUNT -u GIT_CONFIG_KEY_0 -u GIT_CONFIG_VALUE_0 sh -c "$STUB_UPSTREAM" >/dev/null 2>&1; git fetch -q origin; git -c user.email=t@t -c user.name=t merge -q --no-edit origin/develop >/dev/null 2>&1; fi',
-      `printf '%s' '${json.slice(0, -2)},"inputs_tried":'"\${STUB_TRIED:-[]}"',"design":'"\${STUB_DESIGN:-[]}"',"ledger":['"\${STUB_LEDGER_ROWS:-$ledger}"']}}' | sed "s/\\"outcome\\":\\"done\\"/\\"outcome\\":\\"\${STUB_OUTCOME:-done}\\"/"`,
+      `printf '%s' '${json.slice(0, -2)},"inputs_tried":'"\${STUB_TRIED:-[]}"',"design":'"\${STUB_DESIGN:-[]}\${STUB_MORE:-}"',"ledger":['"\${STUB_LEDGER_ROWS:-$ledger}"']}}' | sed "s/\\"outcome\\":\\"done\\"/\\"outcome\\":\\"\${STUB_OUTCOME:-done}\\"/"`,
       "",
     ].join("\n"));
   project = join(s.work, "proj");
@@ -281,7 +281,7 @@ test("the verifier sees what the worker was told after the brief, without the en
   const asked = readFileSync(out, "utf8");
   expect(asked).toContain("What the worker was told after the brief");
   expect(asked).toContain("รับค่า 0 ได้ ไม่ต้องแก้");
-  expect(asked).not.toContain("without trying");
+  expect(asked).not.toContain("tried no input the brief did not list");
   expect(asked.split("- d1: แปลง 1h30m ได้")).toHaveLength(1);
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
@@ -329,6 +329,57 @@ test("closing a run while its work is being checked leaves nothing that can star
   expect(() => process.kill(chain, 0)).toThrow();
   await Bun.sleep(5000);
   expect(existsSync(join(dir, "turn-2"))).toBe(false);
+}, 120_000);
+
+test("an answer reaches the verifier with the question it answers, and a landing the owner approved is judged but not sent back", () => {
+  const rows = ["d1", "s1", "r1", "k1"];
+  const out = join(s.work, "answered.txt");
+  const env = {
+    STUB_LEDGER_ROWS: rows.map((ask) => JSON.stringify({ ask, where: "stub", how: "stub", evidence: "measured", result: "pass" })).join(","),
+    STUB_VERDICT: rows.map((ask) => JSON.stringify({ ask, verdict: ask === "s1" ? "fail" : "pass", reason: "ยังได้ 0", looked_at: "diff" })).join(","),
+    STUB_VERIFY_OUT: out,
+  };
+  const r = run("verify-answer", { ...env, STUB_OUTCOME: "needs-input", STUB_MORE: ',"question":"0 ได้ 0 ถูกไหม"' });
+  expect(existsSync(join(r.dir, "turn-2"))).toBe(false);
+  expect(s.twin(["followup", r.id, "--approve", "push"], "ถูกแล้ว ลงได้เลย", { ...env, STUB_FILES: "notes/landed.md" }).code).toBe(0);
+  const done = s.twin(["wait", r.id], "", env).out;
+  expect(readFileSync(out, "utf8")).toContain("The worker had asked: 0 ได้ 0 ถูกไหม");
+  expect(readFileSync(out, "utf8")).toMatch(/It was then told: Approved: push \(this turn only\)\nถูกแล้ว ลงได้เลย/);
+  expect(done).toContain("s1 fail: ยังได้ 0");
+  expect(existsSync(join(r.dir, "turn-3"))).toBe(false);
+  expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
+}, 120_000);
+
+test("words the owner sends while the verifier is judging go to the worker without its send-back, in a turn that counts as theirs", async () => {
+  const rows = ["d1", "s1", "r1", "k1"];
+  const env = {
+    STUB_LEDGER_ROWS: rows.map((ask) => JSON.stringify({ ask, where: "stub", how: "stub", evidence: "measured", result: "pass" })).join(","),
+    STUB_VERDICT: rows.map((ask) => JSON.stringify({ ask, verdict: ask === "s1" ? "fail" : "pass", reason: "ยังได้ 0", looked_at: "diff" })).join(","),
+    STUB_VERIFY_SLEEP: "3",
+  };
+  const id = s.twin(["dispatch", project, "verify-both"], BRIEF, env).out.match(/ส่งแล้ว (\S+)/)?.[1] ?? "";
+  const dir = join(s.repo, "runs", id);
+  for (let i = 0; i < 100 && !existsSync(join(dir, "turn-1/verify.pid")); i++) await Bun.sleep(100);
+  mkdirSync(join(dir, "queue"), { recursive: true });
+  writeFileSync(join(dir, "queue", "1-owner.json"), JSON.stringify({ message: "ค่า 0 รับได้ ไม่ต้องแก้", approve: [] }));
+  s.twin(["wait", id], "", env);
+  const prompt = readFileSync(join(dir, "turn-2/prompt.md"), "utf8");
+  expect(prompt).toStartWith("ค่า 0 รับได้ ไม่ต้องแก้");
+  expect(prompt).not.toContain("An independent verifier");
+  expect(existsSync(join(dir, "turn-2/touch"))).toBe(true);
+  expect(existsSync(join(dir, "turn-2/sent-back"))).toBe(false);
+  expect(s.twin(["close", id, "--discard"]).code).toBe(0);
+}, 120_000);
+
+test("wait on a run that ended returns at once when its process number now belongs to another program", () => {
+  const r = run("verify-reused", {});
+  const other = Bun.spawn(["bun", "-e", "await Bun.sleep(60_000)"], { stdout: "ignore", stderr: "ignore" });
+  writeFileSync(join(r.dir, "turn-1/pid"), String(other.pid));
+  const from = Date.now();
+  expect(s.twin(["wait", r.id]).code).toBe(0);
+  expect(Date.now() - from).toBeLessThan(30_000);
+  other.kill();
+  expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
 
 const ENGLISH_BRIEF = `title: Parse the duration

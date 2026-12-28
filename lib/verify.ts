@@ -8,7 +8,6 @@ export const VERIFY_FILE = "verify.json";
 export const VERIFY_PENDING = "verify.pending";
 export const VERIFY_PID = "verify.pid";
 export const VERIFY_MODEL = "opus";
-export const VERIFIER_BLOCKS = true;
 export const SENT_BACK = "sent-back";
 export const VERIFY_MS = 15 * 60_000;
 const PENDING_MS = 5 * 60_000;
@@ -85,7 +84,7 @@ export function verifyPrompt(input: VerifyInput): string {
     ...(input.decisions.length
       ? [
           "",
-          "What the worker was told after the brief, oldest first. Words here that accept the very difference you see, change or drop an ask, or change how it is checked replace that ask: judge by them and quote them in reason. A general go-ahead settles only what the turn before it had openly reported.",
+          "What the worker was told after the brief, oldest first, each with what the worker had asked or left open before it. Words the worker was told that accept the very difference you see, change or drop an ask, or change how it is checked replace that ask: judge by them and quote them in reason. A general go-ahead settles only what the turn before it had openly reported.",
           fenced(input.decisions.join("\n\n---\n\n")),
         ]
       : []),

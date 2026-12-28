@@ -8,7 +8,7 @@ import { fencedFile, isVerifying, readVerdict, runVerifier, SENT_BACK, sendBack,
 import { secretEnv } from "./secrets.ts";
 import { DESIGN_MATCH, FINDING_TAGS, FIX_MARK, GATES, RESOLUTIONS, contract, currentMethod, tasteSection, type Gate } from "./contract.ts";
 import { commandOf, notify, shell, stopGroup, stopWithChildren } from "./os.ts";
-import { approvedLine, beforeAskList, CHECK_END, isEngineTurn, TASK_NONE, TASK_OPEN, withoutChecks } from "./marks.ts";
+import { APPROVED, approvedLine, beforeAskList, CHECK_END, isEngineTurn, TASK_NONE, TASK_OPEN, withoutChecks } from "./marks.ts";
 import { PLAYBOOK_NAMED, promptContext, readTasks, readUses, skillAsks, VERIFY_SKILL } from "./steps.ts";
 import { isNote, NOTES_DIR, readNotes } from "./notes.ts";
 import { inside } from "./paths.ts";
@@ -787,10 +787,11 @@ async function send(id: string, approve: Gate[], message: string, opts: { secret
   const body = [...picked, message].filter(Boolean).join("\n");
   const text = added.length ? `${body}\n\n${secretsNote(added, run.agent)}` : body;
   mkdirSync(queueDir(id), { recursive: true });
-  writeFileSync(join(queueDir(id), `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.json`), JSON.stringify({ message: text, approve, fix: opts.fix === true, pick: picked.length > 0 && !message.trim() }));
-  const queued = readRun(id).status === "running";
-  if (!queued) await drain(id, undefined, isClaimed);
-  return { queued, view: readRun(id) };
+  const file = join(queueDir(id), `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.json`);
+  writeFileSync(file, JSON.stringify({ message: text, approve, fix: opts.fix === true, pick: picked.length > 0 && !message.trim() }));
+  const { status, turn } = readRun(id);
+  if (status !== "running") await drain(id, turn, isClaimed);
+  return { queued: existsSync(file), view: readRun(id) };
 }
 
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html|css|scss|mdx)$/;
@@ -944,7 +945,7 @@ export async function drain(id: string, endedTurn?: number, isClaimed = false, o
     }
   });
   if (!claimed.length && !own.length) return void rmSync(turnDir(id, n), { recursive: true });
-  const items = claimed.map((f) => Queued.parse(JSON.parse(readFileSync(f, "utf8")))).concat(own);
+  const items = claimed.length ? claimed.map((f) => Queued.parse(JSON.parse(readFileSync(f, "utf8")))) : own;
   stopVerifier(id, lastTurn(id));
   for (const f of claimed) rmSync(f);
   const approve = GATES.filter((g) => items.some((i) => i.approve.includes(g)));
@@ -979,18 +980,24 @@ export function stopVerifier(id: string, n: number): void {
 }
 
 function decisions(run: Run, n: number): string[] {
-  return Array.from({ length: n - 1 }, (_, i) => turnDir(run.id, i + 2)).flatMap((dir) => {
+  return Array.from({ length: n - 1 }, (_, i) => i + 2).flatMap((turn) => {
+    const dir = turnDir(run.id, turn);
     const file = join(dir, "prompt.md");
     if (!existsSync(file)) return [];
     const sent = readFileSync(file, "utf8");
     if (isEngineTurn(sent, { check: CHECK_MARKS.some((m) => existsSync(join(dir, m))), touch: existsSync(join(dir, "touch")) })) return [];
     const said = withoutChecks(beforeAskList(sent)).trim();
-    return said ? [said] : [];
+    if (!said) return [];
+    const { question = "", pending = "" } = parseTurn(turnDir(run.id, turn - 1)).report ?? {};
+    const open = [["The worker had asked", question], ["The worker had left open", pending]].filter(([, text]) => text && !/^\s*-?\s*$/.test(text));
+    return [[...open.map(([label, text]) => `${label}: ${text}`), `It was then told: ${said}`].join("\n")];
   });
 }
 
 async function returnFailed(id: string, n: number, verdict: Verdict): Promise<void> {
-  const message = existsSync(join(turnDir(id, n), SENT_BACK)) ? null : sendBack(verdict);
+  const dir = turnDir(id, n);
+  if (existsSync(join(dir, SENT_BACK)) || APPROVED.test(readFileSync(join(dir, "prompt.md"), "utf8"))) return;
+  const message = sendBack(verdict);
   if (message) await drain(id, n, false, [{ message: `${message}\n${CHECK_END}`, approve: [], check: true, sentBack: true }]);
 }
 
@@ -1044,8 +1051,9 @@ const AFTER_TURN_MS = VERIFY_MS + 5 * 60_000;
 export async function waitFor(id: string): Promise<RunView> {
   while (readRun(id).status === "running") await Bun.sleep(3000);
   const n = lastTurn(id);
-  const until = Date.now() + AFTER_TURN_MS;
-  while (lastTurn(id) === n && alive(join(turnDir(id, n), "pid")) && Date.now() < until) await Bun.sleep(1000);
+  const pidFile = join(turnDir(id, n), "pid");
+  const until = alive(pidFile) && commandOf(Number(readFileSync(pidFile, "utf8"))).includes(id) ? Date.now() + AFTER_TURN_MS : 0;
+  while (lastTurn(id) === n && alive(pidFile) && Date.now() < until) await Bun.sleep(1000);
   return lastTurn(id) === n ? readRun(id) : waitFor(id);
 }
 
