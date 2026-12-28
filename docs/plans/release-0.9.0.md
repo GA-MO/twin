@@ -115,7 +115,7 @@ All eight gates are closed on one commit, no bug of kind 1 or 2 is open, and the
 
 Watching (`watching.md`) goes into the version after this one (owner, 25 Dec). It is a second large thing with its own files and names to keep for ever, and it would open gates 1 to 6 again.
 
-The moving characters (`moving-characters.md`) go into this version (owner, 28 Dec: "เอาเข้าพร้อม 0.9.0 ไปเลย"). They change `lib`, `web` and the `mod` skill, so gates 1 to 5 are open again and have to be closed on a commit that has them. No name, class or file a page relies on went or changed. What is new to look at: the motion of a character on an owner's page, and of one an owner made.
+The moving characters (`moving-characters.md`) go into this version (owner, 28 Dec: "เอาเข้าพร้อม 0.9.0 ไปเลย"). They change `lib`, `web` and the `mod` skill, so gates 1 to 5 were opened again, and closed the same day on `b5d34f70`. What was found is under "28 Dec" in the file of each gate. No name, class or file a page relies on went or changed.
 
 The tests get lighter after 0.9.0, not before it (owner, 26 Dec). Until then they are the net under a version that cannot be taken back. What to do then:
 
