@@ -88,7 +88,7 @@ const Category = z.object({
 });
 const Autonomy = z.object({ categories: z.array(Category) });
 
-const SKIP_MARK = /\s*\((?:skip(?:ped)?|ข้าม)\)$/i;
+const SKIP_MARK = /\((?:skip(?:ped)?|ข้าม)\)$/i;
 const SKIP_ANSWER = /^(?:\d+[.)]?\s*)?(?:skip(?:ped)?|ข้าม)$/i;
 
 const CoverageRow = z.object({
@@ -131,7 +131,7 @@ export function parseCoverage(text: string): { rows: CoverageRow[]; problems: st
     const layer = cells.length === 5 ? layerOf(cells[0]!) : undefined;
     const row = CoverageRow.safeParse({
       layer,
-      topic: cells[1]?.replace(SKIP_MARK, ""),
+      topic: cells[1]?.replace(SKIP_MARK, "").trimEnd(),
       confidence: count(cells[2] ?? ""),
       evidence: count(cells[3] ?? ""),
       lastAsked: cells[4] === "-" ? null : cells[4],
