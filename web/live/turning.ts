@@ -1,15 +1,19 @@
 import type { Mood } from "../../lib/looks.ts";
+import { SIDE, SPAN } from "../../lib/turn.ts";
 import { draw, type Drawing, type Pose, type TurningBody } from "./drawing.ts";
 import { followMouse, type Gaze, moveEyes } from "./gaze.ts";
 import { eyesOpen, eyeToward, leanOf, mouseTurn, SLEEP_TURN, turnToward, wander, workTurn } from "./motion.ts";
 import { borrowSheet } from "./sheets.ts";
 
 const PIXELS = Math.min(3, Math.max(2, devicePixelRatio));
-const HALF_RATE_UNDER = 90;
+const HALF_RATE_UNDER = 76;
 const TICK_MS = 13;
 const POKE_MS = 950;
 const EYE_REACH = { side: 1.4, down: 1.8, up: 2.2 };
+const PUPIL_REACH = { side: 1.66, down: 1.28 };
+const PERCENT = 0.64;
 const LIFT = 0.2;
+const AHEAD: Pose = { degrees: 0, eyeX: 0, eyeY: 0, pupilX: 0, pupilY: 0, open: 1, lean: 0 };
 const ASLEEP: Mood[] = ["quiet", "done"];
 
 type Given = { body: TurningBody; mood: Mood; at: number; isCalm: boolean; isLow: boolean };
@@ -38,21 +42,39 @@ function sync(t: Moving) {
 
 const LISTEN_LEAN = (4 * Math.PI) / 180;
 
+function reachOf({ gaze }: TurningBody) {
+  return {
+    side: gaze?.x === undefined ? EYE_REACH.side : Math.min(EYE_REACH.side, gaze.x * PERCENT),
+    down: gaze?.y === undefined ? EYE_REACH.down : Math.min(EYE_REACH.down, gaze.y * PERCENT),
+    up: gaze?.lift === undefined ? EYE_REACH.up : gaze.lift * LIFT,
+  };
+}
+
+function eyesOf({ body, gazeX, gazeY, degrees }: Moving, seconds: number) {
+  const reach = reachOf(body);
+  return {
+    eyeX: gazeX * reach.side,
+    eyeY: gazeY * (gazeY < 0 ? reach.up : reach.down),
+    pupilX: Math.max(-1, Math.min(1, gazeX + degrees / SIDE)) * PUPIL_REACH.side,
+    pupilY: gazeY * PUPIL_REACH.down,
+    open: eyesOpen(seconds),
+  };
+}
+
 function poseAt(t: Moving, seconds: number, passed: number): Pose {
   const { mood, aim, isPoked, isCalm } = t;
-  if (mood === "stuck" || mood === "quiet") return { degrees: 0, eyeX: 0, eyeY: 0, open: 1, lean: 0 };
-  if (mood === "done") return { degrees: SLEEP_TURN, eyeX: 0, eyeY: 0, open: 1, lean: 0 };
+  if (mood === "stuck" || mood === "quiet") return AHEAD;
+  if (mood === "done") return { ...AHEAD, degrees: SLEEP_TURN };
   t.gazeX = eyeToward(t.gazeX, aim?.x ?? 0, passed);
   t.gazeY = eyeToward(t.gazeY, aim?.y ?? 0, passed);
-  const eyes = { eyeX: t.gazeX * EYE_REACH.side, eyeY: t.gazeY * (t.gazeY < 0 ? (t.body.gaze?.lift === undefined ? EYE_REACH.up : t.body.gaze.lift * LIFT) : EYE_REACH.down), open: eyesOpen(seconds) };
   if (mood === "work") {
     t.degrees = workTurn(seconds);
-    return { ...eyes, degrees: t.degrees, lean: 0 };
+    return { ...eyesOf(t, seconds), degrees: t.degrees, lean: 0 };
   }
   const own = isPoked || isCalm || mood === "ask" || mood === "listen" ? 0 : wander(seconds);
   const isFollowing = aim !== null && !isPoked && mood !== "ask";
   t.degrees = turnToward(t.degrees, isFollowing ? mouseTurn(aim.x) : own, passed, isFollowing);
-  return { ...eyes, degrees: t.degrees, lean: leanOf(t.degrees) + (mood === "listen" ? LISTEN_LEAN : 0) };
+  return { ...eyesOf(t, seconds), degrees: t.degrees, lean: leanOf(t.degrees) + (mood === "listen" ? LISTEN_LEAN : 0) };
 }
 
 const isAway = (face: HTMLElement) => face.dataset["away"] === "yes" || face.closest(".dim") !== null;
@@ -74,7 +96,7 @@ function tick() {
       continue;
     }
     if (!t.isInStep) sync(t);
-    const isSmall = t.canvas.width < HALF_RATE_UNDER * PIXELS;
+    const isSmall = t.canvas.width < HALF_RATE_UNDER * PIXELS * (SPAN / 64);
     if (isSmall && (beat + i) % 2) continue;
     draw(t, poseAt(t, now / 1000 + t.at, isSmall ? passed * 2 : passed));
   }
@@ -133,7 +155,9 @@ export function turnFace(face: HTMLElement, bob: HTMLElement, canvas: HTMLCanvas
   picture.then(
     (sheet) => {
       if (isOver) return;
-      const t: Moving = { ...given, face, bob, canvas, pen, sheet, aim, gazeX: 0, gazeY: 0, degrees: 0, drawn: "", isPoked: false, isInStep: false };
+      const colors = getComputedStyle(face);
+      const tones = { asleep: colors.getPropertyValue("--asleep-eye"), quiet: colors.getPropertyValue("--body") };
+      const t: Moving = { ...given, tones, face, bob, canvas, pen, sheet, aim, gazeX: 0, gazeY: 0, degrees: 0, drawn: "", isPoked: false, isInStep: false };
       turning = t;
       all.set(canvas, t);
       sizes.observe(canvas);
@@ -145,10 +169,11 @@ export function turnFace(face: HTMLElement, bob: HTMLElement, canvas: HTMLCanvas
         unpoke();
         sizes.unobserve(canvas);
         all.delete(canvas);
-        delete face.dataset["turns"];
       };
     },
-    () => {},
+    () => {
+      if (!isOver) delete face.dataset["turns"];
+    },
   );
   return () => {
     isOver = true;

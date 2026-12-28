@@ -33,7 +33,7 @@ type Pair = { name: string; helper: string; shine: string; skin: Skin; twin?: Ey
 const PAIRS: Record<PairedLook, Pair> = {
   alpaca: { name: "Alpaca", helper: "Cactus", shine: "#ffd9b8", skin: "fur", twin: { gaze: { dx: 2, x: 2.6, y: 2, lift: 2 } } },
   capybara: { name: "Capybara", helper: "Yuzu", shine: "#ffab4a", skin: "candy", twin: { gaze: { dx: 2, x: 2.6, y: 2, lift: 2 } } },
-  cat: { name: "Cat", helper: "Goldfish", shine: "#6fc3ff", skin: "candy", twin: { eyes: "big" } },
+  cat: { name: "Cat", helper: "Goldfish", shine: "#6fc3ff", skin: "candy", twin: { eyes: "big", gaze: { x: 1.2, y: 1, lift: 2.5 } } },
   onigiri: { name: "Onigiri", helper: "Sushi", shine: "#ffb59a", skin: "candy", worker: { gaze: { y: 2.5, lift: 2.5 } } },
   pudding: { name: "Pudding", helper: "Cherry", shine: "#ffc94a", skin: "candy" },
   whale: { name: "Whale", helper: "Puffer", shine: "#5fb0ff", skin: "candy" },
@@ -50,8 +50,11 @@ const PAIRS: Record<PairedLook, Pair> = {
   blocks: { name: "Blocks", helper: "Box", shine: "#4fb3ff", skin: "blocks" },
 };
 
-const TURNING: readonly PairedLook[] = ["onigiri"];
-const turnOf = (id: PairedLook, name: keyof typeof TURNS): Turning | null => (TURNING.includes(id) ? { src: `/turns/${name}.webp`, shape: TURNS[name] } : null);
+const SHAPES: Record<string, Turn> = TURNS;
+function turnOf(name: string): Turning | null {
+  const shape = SHAPES[name];
+  return shape ? { src: `/turns/${name}.webp`, shape } : null;
+}
 
 const FIRST_NAMES: Record<FirstLook, string> = { glass: "Glass", candy: "Candy" };
 const TRIANGLE: Place & { lid: number } = { at: [[26.5, 39], [37.5, 39]], w: 3.2, h: 6.2, lid: 3 };
@@ -74,7 +77,10 @@ const firstLook = (id: FirstLook): Character => ({
   helper: null,
   shine: "#8a6cff",
   isOwn: false,
-  body: (who, mood, isLow = false) => ({ ...(who === "twin" ? TRIANGLE : ROUND), src: `/faces/${id}-${who}-${toneOf(who, mood, isLow)}.webp`, eyes: id === "glass" ? "light" : "dark", isFirst: true, turn: null }),
+  body(who, mood, isLow = false) {
+    const name = `${id}-${who}-${toneOf(who, mood, isLow)}`;
+    return { ...(who === "twin" ? TRIANGLE : ROUND), src: `/faces/${name}.webp`, eyes: id === "glass" ? "light" : "dark", isFirst: true, turn: turnOf(name) };
+  },
 });
 
 const sprout = (skin: Skin, turn: Turning | null = null): Body => bodyFrom({ ...PLACES[`sprout-${skin}`], eyes: "dark" }, `/faces/sprout-${skin}.webp`, turn);
@@ -87,7 +93,7 @@ function pairedLook(id: PairedLook): Character {
     helper,
     shine,
     isOwn: false,
-    body: (who) => (who === "agent" ? sprout(skin, turnOf(id, `sprout-${skin}`)) : bodyFrom({ eyes: "dark", ...PLACES[`${id}-${who}`], ...own[who] }, `/faces/${id}-${who}.webp`, turnOf(id, `${id}-${who}`))),
+    body: (who) => (who === "agent" ? sprout(skin, turnOf(`sprout-${skin}`)) : bodyFrom({ eyes: "dark", ...PLACES[`${id}-${who}`], ...own[who] }, `/faces/${id}-${who}.webp`, turnOf(`${id}-${who}`))),
   };
 }
 

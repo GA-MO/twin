@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { faceOf, LOOKS } from "../lib/looks.ts";
 import { PLACES } from "../lib/places.ts";
@@ -75,12 +75,14 @@ test("no other stylesheet of the page has a rule that would reach a turning body
   }
 });
 
-test("only a set that turns asks for a sheet, and an owner's own character does not", () => {
+test("every character that comes with twin turns in every mood, and one an owner made does not", () => {
+  for (const look of LOOKS)
+    for (const who of ["twin", "worker", "agent"] as const)
+      for (const mood of ["look", "work", "ask", "stuck", "listen", "quiet", "done"] as const) {
+        const { src, turn } = faceOf(look, [])!.body(who, mood);
+        expect(turn?.src).toBe(src.replace("/faces/", "/turns/"));
+      }
   const own = { ...PLACES["cat-twin"], eyes: "dark" as const };
   const mine = { id: "mine", stamp: "1", name: "Mine", helper: "Help", shine: "#ffffff", skin: "candy" as const, twin: own, worker: own };
-  expect(faceOf("mine", [mine])!.body("twin", "look").turn).toBeNull();
-  expect(faceOf("cat", [])!.body("twin", "look").turn).toBeNull();
-  const { turn } = faceOf("onigiri", [])!.body("agent", "work");
-  expect(turn?.src).toBe("/turns/sprout-candy.webp");
-  expect(existsSync(join(FOLDER, "sprout-candy.webp"))).toBe(true);
+  for (const who of ["twin", "worker", "agent"] as const) expect(faceOf("mine", [mine])!.body(who, "look").turn).toBeNull();
 });

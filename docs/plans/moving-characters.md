@@ -1,6 +1,6 @@
 # Moving characters: every character of twin turns, hops and squashes at 60 pictures a second
 
-ขั้น 1 และ 2 สร้างแล้วบน branch `claude/moving-characters` · รอ: เจ้าของลองข้าวปั้นบนหน้าจริงแล้วตอบ ก่อนเริ่มขั้น 3 · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
+ขั้น 1 ถึง 3 สร้างแล้วบน branch `claude/moving-characters` · รอ: เจ้าของดูทุกตัวแล้วตอบ ก่อนเริ่มขั้น 4 · ลง develop ได้หลัง 0.9.0 ออกแล้วเท่านั้น
 
 Owner, 28 Dec: "ผมอยากให้ทำกับตัวการ์ตูนเดิมไม่เพิ่มตัวใหม่" → "แบบ A แต่ภาพควรเป็นแนว 3d เหมือนเดิม" → "มันดูเป็นเจลลี่เยอะเกินไป" → "พอดีแล้ว" → "วางแผนทำทุกตัวเลย"
 
@@ -37,7 +37,7 @@ Not known yet: the cost on the real Live page, a 120 Hz screen, Safari, and how 
 
 - **Browser**: the hop, the squash and the lean, as CSS animations of `translate`, `scale` and `rotate`. They run without JavaScript.
 - **Sheet**: one WebP per body with 50 pictures, 49 for turning (24° each way, 1° apart) and one fallen, 228 px each.
-- **Canvas**: draws one picture of the sheet and the live eyes over it, so blinking, moods and following the mouse stay. Under 90 px it draws 30 times a second, which brought the same bench from 19.3% to 11.7% of one core.
+- **Canvas**: draws one picture of the sheet and the live eyes over it, so blinking, moods and following the mouse stay. Under 76 px it draws 30 times a second, which brought the same bench from 19.3% to 11.7% of one core.
 - **Still picture**: today's file stays. It shows until the sheet has come, when motion is turned off, when a character is off the screen, and where many looks show at once.
 
 ## Steps
@@ -56,7 +56,7 @@ Sheets are committed once, at the end of this step, because each new bake adds a
 
 ### 2. The page, with Onigiri only
 
-`web/live/Face.tsx` and `FaceInside.tsx` draw a turning body where there is a sheet and today's picture where there is none. New files in `web/live/`: `motion.ts` (how far it is turned at a time, no DOM, unit tests), `turning.ts` (one clock for all, which skips what is off the screen), `drawing.ts` (the canvas) and `sheets.ts` (a sheet is loaded once and let go five seconds after its last face). `gaze.ts` also gives the turn to the body. `TURNING` in `lib/looks.ts` lists the sets that turn.
+`web/live/Face.tsx` and `FaceInside.tsx` draw a turning body where there is a sheet and today's picture where there is none. New files in `web/live/`: `motion.ts` (how far it is turned at a time, no DOM, unit tests), `turning.ts` (one clock for all, which skips what is off the screen), `drawing.ts` (the canvas) and `sheets.ts` (a sheet is loaded once and let go two seconds after its last face). `gaze.ts` also gives the turn to the body.
 
 A sleeping or quiet character is greyed once in its picture, never with a CSS `filter`: on five small sleeping ones the filter alone took the real Live page from 3 to 9 points over today.
 
@@ -80,6 +80,8 @@ Measured on 28 Dec with Onigiri, headless Chrome at 2x, all processes, share of 
 | The real Live page with one job working (3 rounds) | 13.4 | 15.3 |
 | Longest gap between pictures, 42 on the page | | 18.5 ms |
 
+Every other set costs what Onigiri does. Side by side in three rounds, drawing only (page and GPU): Onigiri 9.9, Cat 10.0, Robot 10.2, Glass 10.2, Fluffy 9.9, today 5.1. On a busy Mac both Onigiri and Cat read 18. The other Chrome processes add 0.3 in most rounds and about 4 in some, today's characters included; why is not known.
+
 The same bench read 17.6 when other work kept the Mac busy, and the approved example 17.8 beside it, so compare only within one run. The real Live page was not measured with 12 working: that many jobs were not there. Greyed sleeping ones, a sheet that is missing, a dimmed card and a switch of the system's motion setting were tried by hand.
 
 If the large size on Profile looks soft next to today, only the twin's sheet is baked at 288 px, and the file and memory cost is told.
@@ -87,6 +89,10 @@ If the large size on Profile looks soft next to today, only the twin's sheet is 
 ### 3. All the others
 
 The seventeen pairs with their four helpers, then Glass and Candy with their colours for each state. The cat's big pupils, the glowing eyes of Robot and Kitty, and the narrow eyes of Retro keep their own kind. Profile, where all nineteen show at once, keeps still pictures and moves only the one under the mouse and the chosen one.
+
+The kinds of eyes are drawn in `drawing.ts`: the cat's pupil moves inside its iris, a glowing eye keeps its halo, and a cross or a closed eye takes the colour the eye has today. A body turns when `lib/turns.ts` has it. In the picker a tile wakes after 120 ms under the mouse, so passing over it loads nothing. When the picture has to change, the old one stays until the new sheet is there, and a sheet that cannot be read gives today's still picture. Sleeping ones have the grey they have today.
+
+The open picker with the mouse on a tile, nine faces moving, 28 Dec, three rounds each of page and GPU: 19.2 against 11.3 today, 8 points more while it is open. Drawing every size 30 times a second still leaves 6, and resting the ones behind the dialog saved nothing that could be measured, so neither is done.
 
 Done when each look was seen in each mood in Chrome at 30, 46 and 200 px, the picker stays under the limits of step 2, and a change of look never shows an empty place.
 

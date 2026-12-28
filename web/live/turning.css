@@ -1,6 +1,6 @@
 .face .turning-body{position:absolute;left:-9.375%;top:-9.375%;width:118.75%;height:118.75%;visibility:hidden;pointer-events:none}
-.face[data-turns] .turning-body{visibility:visible}
-.face[data-turns] :is(.body,.eyes){display:none}
+.face.turns[data-turns] .turning-body{visibility:visible}
+.face.turns[data-turns] :is(.body,.eyes){display:none}
 .face .dizzy{position:absolute;inset:0;fill:#ffc93f;pointer-events:none}
 .face:not([data-turns]) .dizzy{display:none}
 .face .dizzy polygon{transform-box:fill-box;transform-origin:center;animation:turn-star 1.8s ease-in-out infinite}

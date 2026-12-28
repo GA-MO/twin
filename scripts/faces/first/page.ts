@@ -202,7 +202,7 @@ function build(who: Who, tone: Tone, look: Look) {
   if (look === "glass") {
     const r = who === "twin" ? 0.15 : 0.145;
     add(paint(new T.TubeGeometry(new Closed(outline(who, r)), 420, r, 40, true), colourAt), gloss({ vertexColors: true, roughness: 0.28, envMapIntensity: 1.05 }));
-    add(puff(who, r * 1.1, 0.02, 0.17), gloss({ color: 0x0a0c12, emissive: 0x2d2b2c, roughness: 0.12, envMapIntensity: 0.75 }), -0.03);
+    add(puff(who, r * 1.1, 0.02, 0.17), gloss({ color: 0x0a0c12, emissive: 0x2d2d2c, roughness: 0.12, envMapIntensity: 0.75 }), -0.03);
   } else add(planar(smoothPuff(who, 0.12, who === "twin" ? 0.36 : 0.5)), gloss({ ...(flat ? { color: flat } : { map: RAIN_MAP }), side: T.DoubleSide, roughness: 0.3, sheen: 0.4, envMapIntensity: 1.05 }));
   return all;
 }

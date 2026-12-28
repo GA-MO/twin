@@ -1,4 +1,4 @@
-const KEPT_MS = 5000;
+const KEPT_MS = 2000;
 
 type Sheet = { picture: Promise<ImageBitmap>; users: number; away: ReturnType<typeof setTimeout> | undefined };
 const sheets = new Map<string, Sheet>();

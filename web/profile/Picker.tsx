@@ -5,6 +5,7 @@ import { characterOf, useCharacter, useChooseLook, useMe } from "../me.ts";
 
 const CLOSE_MS = 180;
 const SHOWN_ON_BUTTON = 3;
+const WAKES_AFTER_MS = 120;
 const MOODS: { mood: Mood; name: string }[] = [
   { mood: "work", name: "Working" },
   { mood: "ask", name: "Asks you" },
@@ -32,18 +33,36 @@ function Why({ why }: { why: string | null }) {
   );
 }
 
+function Tile({ id, name, isChosen, onPick }: { id: string; name: string; isChosen: boolean; onPick(next: string): void }) {
+  const [isNear, setNear] = useState(false);
+  const wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const come = () => {
+    clearTimeout(wait.current);
+    wait.current = setTimeout(() => setNear(true), WAKES_AFTER_MS);
+  };
+  const leave = () => {
+    clearTimeout(wait.current);
+    setNear(false);
+  };
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const motion = isChosen || isNear ? "full" : "still";
+  return (
+    <button aria-pressed={isChosen} onClick={() => !isChosen && onPick(id)} onPointerEnter={come} onPointerLeave={(e) => !e.currentTarget.matches(":focus-visible") && leave()} onFocus={come} onBlur={(e) => !e.currentTarget.matches(":hover") && leave()}>
+      <span>
+        <Face who="twin" mood="look" size={100} id={id} look={id} motion={motion} />
+        <Face who="worker" mood="look" size={42} id={`${id} worker`} look={id} motion={motion} />
+      </span>
+      <b>{name}</b>
+    </button>
+  );
+}
+
 function Tiles({ ids, look, onPick }: { ids: readonly string[]; look: string; onPick(next: string): void }) {
   const { looks } = useMe();
   return (
     <div className="picker-tiles">
       {ids.map((id) => (
-        <button key={id} aria-pressed={id === look} onClick={() => id !== look && onPick(id)}>
-          <span>
-            <Face who="twin" mood="look" size={100} id={id} look={id} motion="still" />
-            <Face who="worker" mood="look" size={42} id={`${id} worker`} look={id} motion="still" />
-          </span>
-          <b>{characterOf(id, looks).name}</b>
-        </button>
+        <Tile key={id} id={id} name={characterOf(id, looks).name} isChosen={id === look} onPick={onPick} />
       ))}
     </div>
   );

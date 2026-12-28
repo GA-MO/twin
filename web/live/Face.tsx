@@ -32,7 +32,9 @@ export function Face({ who, mood, size, id, isLow = false, look: only, motion = 
   const at = offsetOf(id);
   useEffect(() => {
     const face = el.current;
-    if (!face || (!turn && !AWAKE.includes(mood))) return;
+    if (!face) return;
+    if (!turn) delete face.dataset["turns"];
+    if (!turn && !AWAKE.includes(mood)) return;
     seen.observe(face);
     const bob = canvas.current?.parentElement;
     const end = turn && canvas.current && bob ? turnFace(face, bob, canvas.current, { body: { ...body, turn }, mood, at, isCalm, isLow }) : followMouse(face);
@@ -43,7 +45,7 @@ export function Face({ who, mood, size, id, isLow = false, look: only, motion = 
   }, [turn?.src, mood, at, isCalm, isLow]);
   const style: Vars = { "--s": `${size}px`, "--at": `-${at}s`, ...faceVars(body), ...(turn && { "--floor": `${percent(turn.shape.floor)}%`, "--rise": percent(turn.shape.rise) }) };
   return (
-    <span ref={el} className={[faceClass(who, mood, body), turn && "turns", isFlat && "calm"].filter(Boolean).join(" ")} style={style} aria-hidden="true">
+    <span ref={el} className={[faceClass(who, mood, body), turn && "turns", motion === "still" && "still", isFlat && "calm"].filter(Boolean).join(" ")} style={style} aria-hidden="true">
       <FaceInside body={body} mood={mood}>
         {turn && <canvas ref={canvas} className="turning-body" />}
       </FaceInside>
