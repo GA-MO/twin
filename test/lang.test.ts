@@ -59,7 +59,7 @@ test("an owner who writes English meets no Thai: not in setup, the commands, the
 
 test("coverage written in one language is read in the other", () => {
   const row = (layer: string) => `| ${layer} | tone | 2 | 1 | 2026-12-01 |`;
-  for (const layer of ["ทำงานกับเขา", "Working with them", "collab"]) expect(parseCoverage(row(layer))).toEqual({ rows: [{ layer: "collab", topic: "tone", confidence: 2, evidence: 1, lastAsked: "2026-12-01" }], problems: [] });
+  for (const layer of ["ทำงานกับเขา", "Working with them", "collab"]) expect(parseCoverage(row(layer))).toEqual({ rows: [{ layer: "collab", topic: "tone", confidence: 2, evidence: 1, lastAsked: "2026-12-01", isSkipped: false }], problems: [] });
 });
 
 test("an owner's English is read for what it means: a yes, a no, a complaint, a send-back, and plain talk is none of them", () => {

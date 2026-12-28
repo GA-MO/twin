@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseCoverage, renderIdentity, starterCoverage, todaysQuestions, type CoverageRow } from "../lib/identity.ts";
+import { parseCoverage, renderCoverage, renderIdentity, skippedIn, starterCoverage, todaysQuestions, type CoverageRow } from "../lib/identity.ts";
 import { cueOf, importLine, quotes, tailLine } from "../lib/mode.ts";
 import { sandbox } from "./harness.ts";
 
@@ -19,12 +19,64 @@ test("rows written with layer ids or bold labels are read; rows that cannot be r
 });
 
 test("daily questions come from the shallowest layers, one per layer, at most three a day", () => {
-  const row = (layer: CoverageRow["layer"], topic: string, confidence: number, lastAsked: string | null = null): CoverageRow => ({ layer, topic, confidence, evidence: confidence, lastAsked });
+  const row = (layer: CoverageRow["layer"], topic: string, confidence: number, lastAsked: string | null = null): CoverageRow => ({ layer, topic, confidence, evidence: confidence, lastAsked, isSkipped: false });
   const rows = [row("identity", "บทบาท", 3), row("work", "ลูกค้า", 2), row("life", "หาความรู้", 0), row("life", "งานอดิเรก", 1), row("collab", "ละเอียดแค่ไหน", 1), row("tools", "แชท", 2, "2026-10-28")];
   const picks = todaysQuestions(rows, "2026-10-28");
   expect(picks.map((r) => r.topic)).toEqual(["หาความรู้", "ละเอียดแค่ไหน"]);
   expect(todaysQuestions(rows.map((r) => ({ ...r, lastAsked: "2026-10-28" })), "2026-10-28")).toEqual([]);
 });
+
+test("a topic marked as skipped is not asked again, keeps its date and its name, and does not make its layer look unknown", () => {
+  const table = (topic: string) => [`| tools | ${topic} | 0 | 0 | 2026-12-27 |`, "| tools | chat | 2 | 2 | 2026-12-01 |", "| work | customers | 2 | 1 | 2026-12-01 |"].join("\n");
+  for (const mark of ["(skip)", "(ข้าม)", "(Skipped)"]) {
+    const { rows, problems } = parseCoverage(table(`mail and calendar ${mark}`));
+    expect(problems).toEqual([]);
+    expect(rows[0]).toMatchObject({ topic: "mail and calendar", lastAsked: "2026-12-27", isSkipped: true });
+    expect(parseCoverage(renderCoverage(rows)).rows).toEqual(rows);
+    for (const day of ["2026-12-28", "2027-06-01"]) expect(todaysQuestions(rows, day).map((r) => r.topic)).toEqual(["customers", "chat"]);
+  }
+  expect(todaysQuestions(parseCoverage(table("mail and calendar")).rows, "2026-12-28").map((r) => r.topic)).toEqual(["mail and calendar", "customers"]);
+});
+
+test("skipping everything asked does not bring more than three questions a day", () => {
+  const { rows } = parseCoverage(starterCoverage());
+  const picks = todaysQuestions(rows, "2026-12-28");
+  expect(picks).toHaveLength(3);
+  const after = rows.map((r) => (picks.includes(r) ? { ...r, lastAsked: "2026-12-28", isSkipped: true } : r));
+  expect(todaysQuestions(after, "2026-12-28")).toEqual([]);
+  const next = todaysQuestions(after, "2026-12-29");
+  expect(next).toHaveLength(3);
+  expect(next.some((r) => r.isSkipped)).toBe(false);
+});
+
+test("the interview log says which topics were last answered with a skip, by word or by the option's number", () => {
+  const log = [
+    "# onboard 2026-12-01",
+    "## 1. Tools: mail and calendar\nAsk: where\nOptions: 1) Mac 2) web 3) it depends on ___ 4) skip\nAnswer: 4\nWhy: -",
+    "## 2. เครื่องมือ: แชท\nถาม: ที่ไหน\nตัวเลือก: 1) LINE 2) ข้าม\nตอบ: ข้าม\nทำไม: -",
+    "## 3. Who they are: role\nOptions: 1) boss 2) skip\nAnswer: skip",
+    "## 4. Who they are: role\nOptions: 1) boss 2) skip\nAnswer: 1",
+    "## 5. Work: routines\nOptions: 1) daily 2) skip\nAnswer: skip the meetings, I only write reports",
+    "## 6. Work: customers\nOptions: 1) many 2) skip\nAnswer:",
+  ].join("\n\n");
+  expect([...skippedIn(log)]).toEqual(["mail and calendar", "แชท"]);
+});
+
+test("an owner who skipped a topic before skips were marked is not asked about it, and one who answered something on it still is", () => {
+  const sb = sandbox("twin-identity-skip-");
+  try {
+    const env = { TWIN_LANG: "en" };
+    sb.write("profile/twin.json", JSON.stringify({ name: "nok", os: process.platform, devRoot: null, capabilities: { pstack: false, browser: "none", claude: false }, collectors: {}, radar: null, onboarded: "2026-12-01" }));
+    sb.write("profile/interview.md", ["mail and calendar", "tone"].map((topic, i) => `## ${i + 1}. Tools: ${topic}\nOptions: 1) yes 2) skip\nAnswer: skip\n`).join("\n"));
+    sb.write("profile/coverage.md", "| Tools | mail and calendar | 0 | 0 | 2026-12-02 |\n| Working with them | tone | 1 | 1 | 2026-12-02 |\n");
+    sb.twin(["sync", "onboard"], "", env);
+    const asks = readFileSync(join(sb.repo, "state/onboard/index.md"), "utf8");
+    expect(asks).toContain("nok would like to know 1 more thing about you: Working with them/tone");
+    expect(asks).not.toContain("calendar");
+  } finally {
+    sb.remove();
+  }
+}, 60_000);
 
 test("the mode import line survives spaces and Windows separators, which Claude Code would otherwise cut", () => {
   expect(importLine("/Users/a b/twin/state/mode.md")).toBe("@/Users/a\\ b/twin/state/mode.md");

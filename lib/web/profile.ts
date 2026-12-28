@@ -127,7 +127,7 @@ export async function profileData(usage: Usage, now: number, onCounted: () => vo
   return {
     since: firstDay(),
     saved,
-    known: identity.coverage.map((r) => ({ topic: r.topic, sure: r.confidence })),
+    known: identity.coverage.filter((r) => !r.isSkipped || r.confidence === 3).map((r) => ({ topic: r.topic, sure: r.confidence })),
     connections: connectionsOf(collectors, canCount ? usage.lastUsed : () => null, profile.capabilities.browser !== "none", new Set(skills.map((s) => s.skill.name))),
     skills: skillRows(skills, canCount ? (name) => usage.uses(name, now) : null, failures),
     may: mayOf(identity),
