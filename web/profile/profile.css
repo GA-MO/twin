@@ -27,8 +27,8 @@
 .picker-stage .name+p{color:var(--body);font-size:15px;line-height:23px}
 .picker-stage ul{display:grid;grid-template-columns:repeat(3,1fr);margin-top:auto;padding-top:28px;color:var(--mut);font-size:13px}
 .picker-stage li{display:grid;justify-items:center;gap:8px}
-.picker-choices{padding:22px 24px 24px}
-.picker-choices header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+.picker-choices{padding:0 24px 24px}
+.picker-choices header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 -24px;padding:22px 24px 14px;background:#13151b}
 .picker .picker-choices h2{font-size:18px;line-height:26px;font-weight:600}
 .picker-choices .why{width:100%;margin-top:4px}
 .picker-choices h3{margin:0 0 10px;font-size:13.5px;line-height:20px;font-weight:400;color:var(--mut)}
@@ -110,6 +110,11 @@
   .self{grid-template-columns:minmax(0,1fr);min-height:0}
   .skills{gap:0 24px}
 }
+@media (min-width:1021px){
+  .picker{overflow:hidden}
+  .picker-in{grid-template-rows:minmax(0,1fr);max-height:calc(100dvh - 32px)}
+  .picker-stage,.picker-choices{overflow:auto;overscroll-behavior:contain}
+}
 @media (max-width:1020px){
   .picker-in{grid-template-columns:minmax(0,1fr)}
   .picker-stage{padding:24px 16px 20px}
@@ -122,7 +127,7 @@
   .picker .duo .twin{--s:150px!important}
   .picker .duo .worker{--s:68px!important}
   .picker-choices{padding:14px 14px 24px}
-  .picker-choices header{position:sticky;top:0;z-index:1;margin:0 -14px 4px;padding:8px 6px 8px 16px;background:#13151b}
+  .picker-choices header{margin:0 -14px 4px;padding:8px 6px 8px 16px}
   .picker-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .picker-tiles button{padding:12px 2px 10px;gap:9px}
   .picker-tiles .twin{--s:80px!important}

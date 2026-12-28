@@ -1556,6 +1556,12 @@ test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page 
       const isCalm = (await tab.run(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) === true, still = [100, 100, 0];
       expect(await tab.runInside(MOVES)).toEqual(isCalm ? { look: still, work: still, ask: still, stuck: still, listen: still, quiet: still, done: still } : { look: [99, 100, 0], work: [91, 105, 14], ask: [88, 107, 19], stuck: [88, 107, 19], listen: [99, 100, 0], quiet: [99, 100, 0], done: [94, 95, 0] });
       expect(await tab.runInside(`[document.querySelectorAll("canvas").length, document.querySelector("main .tw-look .tw-eyes").getAnimations().length > 0, document.querySelector(".mine .tw-bob").getAnimations().length]`)).toEqual([0, !isCalm, 0]);
+      await tab.go(`${web.url}/profile`);
+      expect(await tab.until(`!!document.querySelector(".change:enabled")`, false, 20_000)).toBe(true);
+      await tab.run(`document.querySelector(".change").click()`);
+      expect(await tab.until(`!!document.querySelector(".picker[open] .picker-tiles")`)).toBe(true);
+      await tab.run(`[...document.querySelectorAll(".picker-tiles button")].at(-1).scrollIntoView({ block: "end" })`);
+      expect(await tab.run(`["header button", ".picker-tiles:last-child button:last-child"].map((part) => { const { left, top, width, height } = document.querySelector(".picker-choices " + part).getBoundingClientRect(); return document.querySelector(".picker-choices " + part).contains(document.elementFromPoint(left + width / 2, top + height / 2)); })`)).toEqual([true, true]);
     });
   } finally {
     await web.stop();
