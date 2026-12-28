@@ -1503,17 +1503,18 @@ test.skipIf(!hasBrowser)("nothing is painted behind the last link of Connections
   }
 }, 60_000);
 
-test.skipIf(!hasBrowser || BROWSER === "webkit")("a button reached with the keyboard in a small window is never behind the tabs at the foot", async () => {
+test.skipIf(!hasBrowser)("a button reached with the keyboard in a small window is never behind the tabs at the foot", async () => {
   const f = webFixture("twin-focus-");
   const web = await f.serve();
   try {
     await openTab({ width: 640, height: 400 }, async (tab) => {
       await tab.go(`${web.url}/profile`);
       expect(await tab.until(`document.querySelectorAll(".page button").length > 3`, false, 20_000)).toBe(true);
-      expect(await tab.run(`(() => {
-        const foot = document.querySelector(".nav").getBoundingClientRect().top;
-        return [...document.querySelectorAll(".page button")].filter((b) => (b.focus(), document.activeElement === b && b.getBoundingClientRect().bottom > foot)).map((b) => b.textContent);
-      })()`)).toEqual([]);
+      const count = Number(await tab.run(`document.querySelectorAll(".page button").length`));
+      for (let i = 0; i < count; i++) {
+        await tab.run(`document.querySelectorAll(".page button")[${i}].focus()`);
+        expect(await tab.until(`document.activeElement.getBoundingClientRect().bottom <= document.querySelector(".nav").getBoundingClientRect().top`)).toBe(true);
+      }
     });
   } finally {
     await web.stop();
