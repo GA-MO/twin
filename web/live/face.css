@@ -2,9 +2,9 @@
 @property --gy{syntax:"<number>";inherits:true;initial-value:0}
 @property --own{syntax:"<number>";inherits:true;initial-value:1}
 
-.face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--at:0s;--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;--lift:6.2%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
+.face{position:relative;display:block;flex:none;width:var(--s);height:var(--s);--at:0s;--floor:91%;--rise:41;--dx:6.25%;--dy:3.1%;--gaze-x:8.5%;--gaze-y:8%;--lift:6.2%;transition:--gx .16s ease-out,--gy .16s ease-out,--own .28s ease-out}
 .face svg,.face .body{display:block;width:100%;height:100%;overflow:visible;-webkit-user-drag:none;user-select:none}
-.face .bob{position:absolute;inset:0;transform-origin:50% var(--floor,91%)}
+.face .bob{position:absolute;inset:0;transform-origin:50% var(--floor)}
 .face .eyes{position:absolute;inset:0;fill:#fff;transform-origin:50% 51.5%;--ex:calc(var(--gx)*var(--gaze-x));--ey:calc(var(--gy)*var(--gaze-y));translate:var(--ex) var(--ey)}
 .face.twin{--dx:3.1%;--dy:1.6%;--gaze-x:4%;--gaze-y:4%}
 .face.twin .eyes{transform-origin:50% 61%}
@@ -43,9 +43,9 @@
 @keyframes face-blink{0%,94%,100%{scale:1}97%{scale:1 .12}}
 @keyframes face-scan{0%,8%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}55%,62%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}72%,100%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}}
 @keyframes face-look{0%,22%{translate:var(--ex) var(--ey)}30%,48%{translate:calc(var(--ex) - var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}58%,78%{translate:calc(var(--ex) + var(--own)*var(--dx)) calc(var(--ey) + var(--own)*var(--dy))}88%,100%{translate:var(--ex) var(--ey)}}
-@keyframes face-hop{0%,12.5%{translate:0 0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}24.25%{translate:0 calc(var(--rise,41)*-.46%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}36%,100%{translate:0 0}}
+@keyframes face-hop{0%,12.5%{translate:0 0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}24.25%{translate:0 calc(var(--rise)*-.46%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}36%,100%{translate:0 0}}
 @keyframes face-squash{0%,12.5%,24%,36%,46%,100%{scale:1}8.5%{scale:1.066 .88}15.5%{scale:.9667 1.07}33%{scale:.9806 1.04}39.5%{scale:1.0541 .9}}
-@keyframes face-work-hop{0%,16.88%{translate:0 0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}50.63%{translate:0 calc(var(--rise,41)*-.34%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}84.38%,100%{translate:0 0}}
+@keyframes face-work-hop{0%,16.88%{translate:0 0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}50.63%{translate:0 calc(var(--rise)*-.34%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}84.38%,100%{translate:0 0}}
 @keyframes face-work-squash{0%,100%{scale:1.0483 .91}16.88%,52.5%,84.38%{scale:1}28.12%{scale:.9759 1.05}75%{scale:.9853 1.03}}
 @keyframes face-work-lean{from{rotate:-4.5deg}to{rotate:4.5deg}}
 @keyframes face-breathe{50%{scale:1.004 .988}}

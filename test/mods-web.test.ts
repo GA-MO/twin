@@ -1488,7 +1488,7 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
   await line.cut();
 }, 90_000);
 
-test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page of their own, never turns, and an owner's own style still wins", async () => {
+test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page of their own, never turns, keeps its motion beside names of the owner's, and an owner's own style still wins", async () => {
   const f = webFixture("twin-own-moves-");
   const part = { at: [[24, 34], [40, 34]], w: 3.4, h: 6.6, eyes: "dark" };
   f.write("profile/looks/boba/look.json", JSON.stringify({ name: "Boba", helper: "Pearl", shine: "#f0b48a", skin: "candy", twin: part, worker: part }));
@@ -1496,7 +1496,7 @@ test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page 
   f.write("profile/pages/moves/page.ts", `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Moves" });\n`);
   f.write(
     "profile/pages/moves/index.html",
-    `<!doctype html><link rel="stylesheet" href="_twin/face.css"><style>:where(.mine) .tw-bob{animation:none}</style><main></main><p class="mine"></p><script type="module">import { character, fill, html } from "./_twin/kit.js"; fill(document.querySelector("main"), html\`\${["look", "work", "ask", "stuck", "listen", "quiet", "done"].map((mood) => character(mood))}\`); fill(document.querySelector(".mine"), character("look"));</script>`,
+    `<!doctype html><link rel="stylesheet" href="_twin/face.css"><style>:where(.mine) .tw-bob{animation:none}main{--rise:#1f8a4c;--floor:120px}@keyframes face-hop{to{translate:200px 0}}</style><main></main><p class="mine"></p><script type="module">import { character, fill, html } from "./_twin/kit.js"; fill(document.querySelector("main"), html\`\${["look", "work", "ask", "stuck", "listen", "quiet", "done"].map((mood) => character(mood))}\`); fill(document.querySelector(".mine"), character("look"));</script>`,
   );
   f.twin(["profile", "look=boba"]);
   const web = await f.serve();

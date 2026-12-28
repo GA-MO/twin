@@ -792,6 +792,10 @@ async function send(id: string, approve: Gate[], message: string, opts: { secret
   const { status, turn } = readRun(id);
   if (status !== "running") await drain(id, turn, isClaimed);
   const view = readRun(id);
+  if (approve.length && existsSync(file) && existsSync(join(turnDir(id, lastTurn(id)), SENT_BACK))) {
+    rmSync(file);
+    throw new Error(tr("ผู้ตรวจอิสระเพิ่งส่งงานนี้กลับไปแก้ งานที่คุณเห็นจึงยังเปลี่ยนได้ อนุมัติใหม่เมื่อ turn นี้จบ", "the independent check just sent this run back to work, so what you saw may still change: approve again when this turn ends"));
+  }
   return { queued: existsSync(file) || view.turn === turn, view };
 }
 
@@ -1000,7 +1004,7 @@ function decisions(run: Run, n: number): string[] {
     if (!said) return [];
     const { question = "", pending = "" } = readTurn(run, turn - 1).report ?? {};
     const open = [["The worker had asked", question], ["The worker had left open", pending]].filter(([, text]) => text && !/^\s*-?\s*$/.test(text));
-    return [[...open.map(([label, text]) => `${label}: ${text}`), `It was then told: ${said}`].join("\n")];
+    return [[...open.map(([label, text]) => `${label}: ${text?.replace(/\s+/g, " ")}`), `It was then told: ${said}`].join("\n")];
   });
 }
 

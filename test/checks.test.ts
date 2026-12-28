@@ -44,6 +44,7 @@ beforeAll(() => {
   stub(s.bin, "claude", [
       'if [ "$1" = agents ]; then echo "[]"; exit 0; fi',
       'case "$*" in *dontAsk*) cat > "\${STUB_VERIFY_OUT:-/dev/null}"; echo "$*" > "\${STUB_VERIFY_OUT:-/dev/null}.args"; printf \'{"is_error":false,"structured_output":{"rows":[%s]}}\' "${STUB_VERDICT:-}"; sleep "\${STUB_VERIFY_SLEEP:-0}"; exit 0;; esac',
+      'sleep "${STUB_SLEEP:-0}"',
       STUB_LEDGER,
       'for f in $STUB_FILES; do [ -e "$f" ] || { mkdir -p "$(dirname "$f")"; echo "export const x = 1;" > "$f"; }; done',
       'git add -A && git -c user.email=t@t -c user.name=t commit -qm stub >/dev/null 2>&1',
@@ -353,6 +354,29 @@ test("an answer reaches the verifier with the question it answers, and a landing
   expect(existsSync(join(r.dir, "turn-4/check"))).toBe(true);
   expect(existsSync(join(r.dir, "turn-5"))).toBe(false);
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
+}, 120_000);
+
+test("an approval that meets work the verifier sent back is refused, since the owner has not seen what comes of it", async () => {
+  const rows = ["d1", "s1", "r1", "k1"];
+  const env = {
+    STUB_LEDGER_ROWS: rows.map((ask) => JSON.stringify({ ask, where: "stub", how: "stub", evidence: "measured", result: "pass" })).join(","),
+    STUB_VERDICT: rows.map((ask) => JSON.stringify({ ask, verdict: ask === "s1" ? "fail" : "pass", reason: "ยังได้ 0", looked_at: "diff" })).join(","),
+    STUB_SLEEP: "3",
+  };
+  const id = s.twin(["dispatch", project, "verify-approve"], BRIEF, env).out.match(/ส่งแล้ว (\S+)/)?.[1] ?? "";
+  const dir = join(s.repo, "runs", id);
+  for (let i = 0; i < 300 && !existsSync(join(dir, "turn-2/pid")); i++) await Bun.sleep(100);
+  expect(existsSync(join(dir, "turn-2/sent-back"))).toBe(true);
+  const refused = s.twin(["followup", id, "--approve", "push"], "ลงได้เลย", env);
+  expect(refused.code).not.toBe(0);
+  expect(`${refused.out}${refused.err}`).toContain("อนุมัติใหม่เมื่อ turn นี้จบ");
+  expect(readdirSync(join(dir, "queue"))).toHaveLength(0);
+  s.twin(["wait", id], "", env);
+  expect(existsSync(join(dir, "turn-3"))).toBe(false);
+  expect(s.twin(["followup", id, "--approve", "push"], "ลงได้เลย", { ...env, STUB_SLEEP: "0" }).code).toBe(0);
+  s.twin(["wait", id], "", env);
+  expect(readFileSync(join(dir, "turn-3/prompt.md"), "utf8")).toStartWith("Approved: push");
+  expect(s.twin(["close", id, "--discard"]).code).toBe(0);
 }, 120_000);
 
 test("work done after a turn that crashed is still judged", () => {

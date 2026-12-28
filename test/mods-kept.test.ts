@@ -134,6 +134,7 @@ for (const version of versions.filter((v) => existsSync(join(KEPT, v, "pages/nes
         expect(await inside(`[...document.querySelectorAll("#grid .w, #grid h2")].map((e) => e.matches("h2") ? "# " + e.textContent : e.getAttribute("aria-label"))`)).toEqual(["Bed", "# Mine", "Three", "One"]);
         expect(await inside(`[document.querySelector(".w-three").offsetWidth, document.querySelector(".cup").textContent, document.querySelector(".w-one .tw-back").textContent.includes("Counts cups."), document.querySelector(".w-one pre").textContent]`)).toEqual([178, "5", true, 'keep("cups", 6)']);
         expect(await comes(`document.querySelector(".w-one .tw-worker img").naturalWidth > 0 && document.querySelector(".w-one .tw-face").offsetWidth === 40`)).toBe(true);
+        expect(await inside(`getComputedStyle(document.querySelector(".w-one .tw-face")).getPropertyValue("--at")`)).toBe("-1.3s");
         expect(await comes(`!!document.querySelector(".w-bed .companion")`)).toBe(true);
         await inside(`document.querySelector(".call").click()`);
         expect(await comes(`!!document.querySelector(".companion .tw-ask")`)).toBe(true);
