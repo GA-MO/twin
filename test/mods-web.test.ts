@@ -1488,6 +1488,24 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
   await line.cut();
 }, 90_000);
 
+test.skipIf(!hasBrowser || BROWSER === "webkit")("a button reached with the keyboard in a small window is never behind the tabs at the foot", async () => {
+  const f = webFixture("twin-focus-");
+  const web = await f.serve();
+  try {
+    await openTab({ width: 640, height: 400 }, async (tab) => {
+      await tab.go(`${web.url}/profile`);
+      expect(await tab.until(`document.querySelectorAll(".page button").length > 3`, false, 20_000)).toBe(true);
+      expect(await tab.run(`(() => {
+        const foot = document.querySelector(".nav").getBoundingClientRect().top;
+        return [...document.querySelectorAll(".page button")].filter((b) => (b.focus(), document.activeElement === b && b.getBoundingClientRect().bottom > foot)).map((b) => b.textContent);
+      })()`)).toEqual([]);
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);
+
 test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page of their own, never turns, keeps its motion beside names of the owner's, and an owner's own style still wins", async () => {
   const f = webFixture("twin-own-moves-");
   const part = { at: [[24, 34], [40, 34]], w: 3.4, h: 6.6, eyes: "dark" };
