@@ -3,6 +3,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { askId, designRefs, namesDesign, type Ask } from "./briefs.ts";
 import type { Lang } from "./lang.ts";
+import { claudeBin } from "./os.ts";
 
 export const VERIFY_FILE = "verify.json";
 export const VERIFY_PENDING = "verify.pending";
@@ -100,7 +101,7 @@ export const verifierArgs = (dirs: string[]) => [
 
 export async function runVerifier(input: VerifyInput, cwd: string, env: Record<string, string | undefined>, onStart: (pid: number, argv: string[]) => void): Promise<Verdict | null> {
   const argv = verifierArgs([dirname(input.diffFile), ...evidenceDirs(input)]);
-  const child = Bun.spawn(argv, { cwd, env, stdin: new Blob([verifyPrompt(input)]), stdout: "pipe", stderr: "inherit" });
+  const child = Bun.spawn([claudeBin(), ...argv.slice(1)], { cwd, env, stdin: new Blob([verifyPrompt(input)]), stdout: "pipe", stderr: "inherit" });
   onStart(child.pid, argv);
   const timer = setTimeout(() => child.kill(), VERIFY_MS);
   const out = await new Response(child.stdout).text();
