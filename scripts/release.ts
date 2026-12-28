@@ -62,7 +62,7 @@ const jobs = await Promise.all(
   runs.text().split("\n").filter(Boolean).map(async (id) => CiJobs.parse(await $`gh run view ${id} --json jobs --jq .jobs`.cwd(ROOT).quiet().json())),
 );
 const missing = missingSystems(jobs.flat());
-if (missing.length) fail(`no passed CI run of ${head.slice(0, 7)} on ${missing.join(", ")}`, `gh workflow run test.yml --ref ${BRANCH}, wait until it is green, then release again`);
+if (missing.length) fail(`no passed CI run of ${head.slice(0, 7)} on ${missing.join(", ")}`, `gh workflow run test.yml --ref ${BRANCH} -f system=${missing.length > 1 ? "all" : missing[0]}, wait until it is green, then release again`);
 
 if (!findChrome()) fail("there is no Chrome here, so the pages cannot be opened", "install Chrome, then release again");
 
