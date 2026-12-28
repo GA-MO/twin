@@ -15,11 +15,13 @@ test("a gate is open until it is closed, and again once something it covers chan
   ]);
 });
 
-test("a system counts only when its own job passed, over all runs of the commit", () => {
+test("a system counts only when its own job passed, over all runs of the commit, and the one that releases is tested right there", () => {
   const job = (name: string, conclusion: string | null) => ({ name, conclusion });
-  expect(missingSystems([])).toEqual(["ubuntu", "macos", "windows"]);
-  expect(missingSystems([job("test (ubuntu-latest)", "success"), job("test (macos-latest)", "cancelled"), job("test (windows-latest)", null), job("try (windows-latest)", "success")])).toEqual(["macos", "windows"]);
-  expect(missingSystems([job("test (macos-latest)", "cancelled"), job("test (macos-latest)", "success"), job("test (ubuntu-latest)", "success"), job("test (windows-latest)", "success")])).toEqual([]);
+  expect(missingSystems([], "darwin")).toEqual(["ubuntu", "windows"]);
+  expect(missingSystems([], "linux")).toEqual(["macos", "windows"]);
+  expect(missingSystems([], "win32")).toEqual(["ubuntu", "macos"]);
+  expect(missingSystems([job("test (ubuntu-latest)", "success"), job("test (macos-latest)", "cancelled"), job("test (windows-latest)", null), job("try (windows-latest)", "success")], "linux")).toEqual(["macos", "windows"]);
+  expect(missingSystems([job("test (macos-latest)", "cancelled"), job("test (macos-latest)", "success"), job("test (ubuntu-latest)", "success"), job("test (windows-latest)", "success")], "linux")).toEqual([]);
 });
 
 test("each release plan names every gate that its list holds", () => {

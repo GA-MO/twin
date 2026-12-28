@@ -87,7 +87,7 @@ The commit goes to `develop`. The owner's own twin runs on it for seven days wit
 
 ### 8. The door
 
-`bun run release` refuses unless CI is green on Mac, Linux and Windows for this very commit, all tests pass here, and every gate in `gates.json` is closed on a commit after which nothing it covers changed. Then the owner orders it. The day after, the installer and an update from 0.8.1 are run once more from the public address.
+`bun run release` refuses unless CI is green for this very commit on the two systems it does not run on, all tests pass here, and every gate in `gates.json` is closed on a commit after which nothing it covers changed. Then the owner orders it. The day after, the installer and an update from 0.8.1 are run once more from the public address.
 
 ## What stops the release
 
