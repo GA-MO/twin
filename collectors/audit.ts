@@ -262,13 +262,14 @@ function verifierStats(commands: Command[], since: Date, until: Date) {
       const td = join(dir, name);
       const verdict = readVerdict(td);
       const at = verdict ? statSync(join(td, VERIFY_FILE)).mtimeMs : 0;
+      if (existsSync(join(td, SENT_BACK)) && startedAt(name) >= since.getTime() && startedAt(name) < until.getTime()) {
+        const cleared = verdict?.rows.every((r) => r.verdict === "pass") ?? false;
+        stats.returned++;
+        if (cleared) stats.cleared++;
+        if (cleared && readVerdict(join(dir, names[i - 1] ?? name))?.head === verdict?.head) stats.clearedAsIs++;
+      }
       if (!verdict || verdict.carried || at < since.getTime() || at >= until.getTime()) return;
       const flagged = verdict.rows.some((r) => r.verdict === "fail");
-      if (existsSync(join(td, SENT_BACK))) {
-        stats.returned++;
-        if (!flagged) stats.cleared++;
-        if (!flagged && readVerdict(join(dir, names[i - 1] ?? name))?.head === verdict.head) stats.clearedAsIs++;
-      }
       const next = names[i + 1];
       if (next !== undefined && turnSender(commands, id, startedAt(name), startedAt(next)) === "twin") return;
       const back = next !== undefined && sentBack(join(dir, next));

@@ -791,7 +791,8 @@ async function send(id: string, approve: Gate[], message: string, opts: { secret
   writeFileSync(file, JSON.stringify({ message: text, approve, fix: opts.fix === true, pick: picked.length > 0 && !message.trim() }));
   const { status, turn } = readRun(id);
   if (status !== "running") await drain(id, turn, isClaimed);
-  return { queued: existsSync(file), view: readRun(id) };
+  const view = readRun(id);
+  return { queued: existsSync(file) || view.turn === turn, view };
 }
 
 const UI_FILE = /\.(tsx|jsx|vue|svelte|astro|html|css|scss|mdx)$/;
@@ -979,24 +980,35 @@ export function stopVerifier(id: string, n: number): void {
   } catch {}
 }
 
+function startedByEngine(dir: string): boolean {
+  const has = (mark: string) => existsSync(join(dir, mark));
+  return isEngineTurn(readFileSync(join(dir, "prompt.md"), "utf8"), { check: CHECK_MARKS.some(has), touch: has("touch") });
+}
+
+function askedTurn(id: string, n: number): number {
+  return n > 1 && startedByEngine(turnDir(id, n)) ? askedTurn(id, n - 1) : n;
+}
+
 function decisions(run: Run, n: number): string[] {
   return Array.from({ length: n - 1 }, (_, i) => i + 2).flatMap((turn) => {
     const dir = turnDir(run.id, turn);
     const file = join(dir, "prompt.md");
     if (!existsSync(file)) return [];
     const sent = readFileSync(file, "utf8");
-    if (isEngineTurn(sent, { check: CHECK_MARKS.some((m) => existsSync(join(dir, m))), touch: existsSync(join(dir, "touch")) })) return [];
+    if (startedByEngine(dir)) return [];
     const said = withoutChecks(beforeAskList(sent)).trim();
     if (!said) return [];
-    const { question = "", pending = "" } = parseTurn(turnDir(run.id, turn - 1)).report ?? {};
+    const { question = "", pending = "" } = readTurn(run, turn - 1).report ?? {};
     const open = [["The worker had asked", question], ["The worker had left open", pending]].filter(([, text]) => text && !/^\s*-?\s*$/.test(text));
     return [[...open.map(([label, text]) => `${label}: ${text}`), `It was then told: ${said}`].join("\n")];
   });
 }
 
+const LANDS: readonly string[] = ["push", "shared-write"] satisfies Gate[];
+
 async function returnFailed(id: string, n: number, verdict: Verdict): Promise<void> {
-  const dir = turnDir(id, n);
-  if (existsSync(join(dir, SENT_BACK)) || APPROVED.test(readFileSync(join(dir, "prompt.md"), "utf8"))) return;
+  const approved = readFileSync(join(turnDir(id, askedTurn(id, n)), "prompt.md"), "utf8").match(APPROVED)?.[1]?.split(", ") ?? [];
+  if (existsSync(join(turnDir(id, n), SENT_BACK)) || approved.some((g) => LANDS.includes(g))) return;
   const message = sendBack(verdict);
   if (message) await drain(id, n, false, [{ message: `${message}\n${CHECK_END}`, approve: [], check: true, sentBack: true }]);
 }

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseAsks } from "../lib/briefs.ts";
 import { sandbox, STUB_LEDGER, type Sandbox } from "./harness.ts";
@@ -347,6 +347,34 @@ test("an answer reaches the verifier with the question it answers, and a landing
   expect(readFileSync(out, "utf8")).toMatch(/It was then told: Approved: push \(this turn only\)\nถูกแล้ว ลงได้เลย/);
   expect(done).toContain("s1 fail: ยังได้ 0");
   expect(existsSync(join(r.dir, "turn-3"))).toBe(false);
+
+  expect(s.twin(["followup", r.id, "--approve", "push"], "ลงอีกไฟล์", { ...env, STUB_FILES: "src/landed.ts" }).code).toBe(0);
+  expect(s.twin(["wait", r.id], "", env).out).toContain("s1 fail: ยังได้ 0");
+  expect(existsSync(join(r.dir, "turn-4/check"))).toBe(true);
+  expect(existsSync(join(r.dir, "turn-5"))).toBe(false);
+  expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
+}, 120_000);
+
+test("work done after a turn that crashed is still judged", () => {
+  const rows = ["d1", "s1", "r1", "k1"];
+  const env = {
+    STUB_LEDGER_ROWS: rows.map((ask) => JSON.stringify({ ask, where: "stub", how: "stub", evidence: "measured", result: "pass" })).join(","),
+    STUB_VERDICT: rows.map((ask) => JSON.stringify({ ask, verdict: "pass", reason: "ok", looked_at: "diff" })).join(","),
+  };
+  const r = run("verify-crashed", env);
+  for (const file of ["exit", "result.json", "verify.json"]) rmSync(join(r.dir, "turn-1", file), { force: true });
+  expect(s.twin(["followup", r.id], "ทำต่อ", env).code).toBe(0);
+  expect(s.twin(["wait", r.id], "", env).out).toContain("ตรวจอิสระ: 4/4 ผ่าน");
+  expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
+}, 120_000);
+
+test("a followup sent as another turn is starting waits in the queue, and says so", () => {
+  const r = run("verify-starting", {});
+  mkdirSync(join(r.dir, "turn-2"));
+  expect(s.twin(["followup", r.id], "เพิ่มอีกข้อ").out).toContain("เข้าคิวแล้ว");
+  expect(readdirSync(join(r.dir, "queue"))).toHaveLength(1);
+  expect(readdirSync(join(r.dir, "turn-2"))).toHaveLength(0);
+  rmSync(join(r.dir, "turn-2"), { recursive: true });
   expect(s.twin(["close", r.id, "--discard"]).code).toBe(0);
 }, 120_000);
 
