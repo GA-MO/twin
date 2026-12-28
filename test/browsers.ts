@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { findChrome, type Size, type Tab, withTab as withChrome } from "../lib/chrome.ts";
 import { removeDir, workDir } from "./system.ts";
@@ -147,8 +146,9 @@ let built: string | null = null;
 function webkit(): string {
   if (built) return built;
   const source = join(import.meta.dir, "webkit.swift");
-  const file = join(tmpdir(), `twin-webkit-${Bun.hash(readFileSync(source)).toString(36)}`);
+  const file = join(import.meta.dir, "../node_modules/.cache", `twin-webkit-${Bun.hash(readFileSync(source)).toString(36)}`);
   if (!existsSync(file)) {
+    mkdirSync(dirname(file), { recursive: true });
     const making = `${file}.${process.pid}`;
     const r = Bun.spawnSync(["swiftc", "-O", "-o", making, source]);
     if (r.exitCode !== 0) throw new Error(r.stderr.toString());

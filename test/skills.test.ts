@@ -1,8 +1,8 @@
-import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkSkills, type Finding } from "../lib/skills.ts";
-import { removeDir, workDir } from "./system.ts";
+import { workDir } from "./system.ts";
 
 const lang = process.env.TWIN_LANG;
 beforeAll(() => {
@@ -13,11 +13,8 @@ afterAll(() => {
   else process.env.TWIN_LANG = lang;
 });
 
-let root = "";
-afterEach(() => root && removeDir(root));
-
 function repo(files: Record<string, string>): string {
-  root = workDir("twin-skills-");
+  const root = workDir("twin-skills-");
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     writeFileSync(join(root, rel), text);

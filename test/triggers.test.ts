@@ -1,16 +1,12 @@
-import { afterEach, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Case, grade, parseOptions, readCases } from "../evals/triggers.ts";
 import { firstSkill } from "../lib/triggers.ts";
-import { removeDir, workDir } from "./system.ts";
-
-let dir = "";
-afterEach(() => dir && removeDir(dir));
+import { workDir } from "./system.ts";
 
 const file = (text: string) => {
-  dir = workDir("twin-triggers-");
-  const at = join(dir, "triggers.json");
+  const at = join(workDir("twin-triggers-"), "triggers.json");
   writeFileSync(at, text);
   return at;
 };

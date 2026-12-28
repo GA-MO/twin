@@ -36,7 +36,6 @@ function launcher(): string {
   writeFileSync(join(dir, "launcher.ts"), LAUNCHER.replace("process.env.TWIN_TEST_SHELL", JSON.stringify(shell())));
   const r = Bun.spawnSync([process.execPath, "build", "--compile", join(dir, "launcher.ts"), "--outfile", join(dir, "launcher.exe")]);
   if (r.exitCode !== 0) throw new Error(r.stderr.toString());
-  process.once("exit", () => removeDir(dir));
   return (built = join(dir, "launcher.exe"));
 }
 

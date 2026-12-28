@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, normalize, resolve } from "node:path";
 import { z } from "zod";
+import { insideHome } from "../lib/chrome.ts";
 import { tr } from "../lib/lang.ts";
 
 const CHECK_TIMEOUT_MS = 20_000;
@@ -28,7 +29,7 @@ export async function uiCheck(root: string, checksFile: string): Promise<{ pass:
     },
   });
   const profile = mkdtempSync(join(tmpdir(), "twin-ui-"));
-  const browser = Bun.spawn([chrome(), "--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stderr: "pipe" });
+  const browser = Bun.spawn([chrome(), "--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { env: insideHome(profile), stderr: "pipe" });
   const port = await (async () => {
     const reader = browser.stderr.getReader();
     let text = "";

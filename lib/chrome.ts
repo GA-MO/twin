@@ -20,6 +20,8 @@ function needChrome(): string {
   return bin;
 }
 
+export const insideHome = (home: string) => ({ ...process.env, TMPDIR: home, MAC_CHROMIUM_TMPDIR: home });
+
 function cleared(home: string) {
   try {
     rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
@@ -30,7 +32,7 @@ export async function chrome(args: string[]): Promise<string> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
   try {
-    const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, ...args], { stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT_MS });
+    const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, ...args], { env: insideHome(home), stdin: "ignore", stdout: "pipe", stderr: "ignore", timeout: LIMIT_MS });
     const [out] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     return out;
   } finally {
@@ -75,7 +77,7 @@ async function answerOf(url: string): Promise<string> {
 export async function withTab<T>(size: Size, work: (tab: KeyTab) => Promise<T>): Promise<T> {
   const bin = needChrome();
   const home = mkdtempSync(join(tmpdir(), "twin-chrome-"));
-  const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, "--remote-debugging-port=0", "about:blank"], { stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LIMIT_MS, killSignal: "SIGKILL" });
+  const p = Bun.spawn([bin, ...QUIET, `--user-data-dir=${home}`, "--remote-debugging-port=0", "about:blank"], { env: insideHome(home), stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LIMIT_MS, killSignal: "SIGKILL" });
   const end = async () => {
     p.kill("SIGKILL");
     await p.exited;

@@ -1,3 +1,3 @@
 [test]
 root = "test"
-preload = ["./test/lang-default.ts"]
+preload = ["./test/lang-default.ts", "./test/temp.ts"]
