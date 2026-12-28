@@ -358,3 +358,18 @@ test("an owner who writes English reads the audit, its decision log and what it 
   expect(index).toContain("- 1 rule · no new evidence for 60 days 1 (old) · no date confirmed 0");
   expect(items.map((i) => i.title)).toContain('1 rule with no new evidence for 60 days (state/audit/) → type "improve" to confirm or delete');
 });
+
+test("what the verifier returned to the worker is counted from the return, and passes only when every ask then passed", () => {
+  const verdict = (head: string, second: string) => JSON.stringify({ rows: [{ ask: "d1", verdict: "pass", reason: "", looked_at: "" }, { ask: "s1", verdict: second, reason: "", looked_at: "" }], head, carried: false });
+  const returned = (id: string, after: string | null) => {
+    run(id, [{ prompt: "brief" }, { prompt: "An independent verifier", marks: ["check", "sent-back"] }]);
+    sb.write(`runs/${id}/turn-1/verify.json`, verdict("a", "fail"));
+    if (after) sb.write(`runs/${id}/turn-2/verify.json`, after);
+  };
+  returned("returned-fixed", verdict("b", "pass"));
+  returned("returned-as-is", verdict("a", "pass"));
+  returned("returned-unproven", verdict("a", "unsupported"));
+  returned("returned-unjudged", null);
+  expect(sb.twin(["sync", "audit"]).err).toBe("");
+  expect(readFileSync(join(sb.repo, "state/audit/index.md"), "utf8")).toContain("ผู้ตรวจส่งกลับให้ worker เอง 4 ครั้ง · ตรวจซ้ำแล้วผ่าน 2 · ในนั้นผ่านโดยไม่มี commit ใหม่ 1");
+});

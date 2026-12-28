@@ -885,7 +885,7 @@ const COMMANDS: Record<string, { help: string; run(args: string[]): Promise<void
     },
   },
   _verify: {
-    help: tr("_verify <id> <turn>  (ภายใน) ผู้ตรวจอิสระ context ใหม่ตัดสินทีละข้อของ run หลัง turn ที่ ledger ครบ เขียน verify.json (โหมด observe ไม่บล็อก)", "_verify <id> <turn>  (internal) an independent verifier with a fresh context judges each ask of the run after a turn with a full ledger and writes verify.json (observes, does not block)"),
+    help: tr("_verify <id> <turn>  (ภายใน) ผู้ตรวจอิสระ context ใหม่ตัดสินทีละข้อของ run หลัง turn ที่ ledger ครบ เขียน verify.json และส่งข้อที่ไม่ผ่านกลับให้ worker หนึ่งครั้ง", "_verify <id> <turn>  (internal) an independent verifier with a fresh context judges each ask of the run after a turn with a full ledger, writes verify.json and sends what fails back to the worker once"),
     run: async ([id, turn, flag]) => {
       if (!id || !turn) return;
       if (flag === "--mark") markVerify(id, Number(turn));

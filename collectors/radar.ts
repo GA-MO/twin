@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
 import { tr } from "../lib/lang.ts";
+import { claudeBin } from "../lib/os.ts";
 import { ROOT } from "../lib/profile.ts";
 
 const DIR = join(ROOT, "state/radar");
@@ -249,7 +250,7 @@ async function askClaude<T>(prompt: string, schema: z.ZodType<T>): Promise<T> {
   const { $schema: _, ...json } = z.toJSONSchema(schema);
   const cwd = join(tmpdir(), "twin-radar");
   await $`mkdir -p ${cwd}`.quiet();
-  const r = await $`claude -p --safe-mode --no-session-persistence --tools "" --model ${MODEL} --output-format json --json-schema ${JSON.stringify(json)} < ${new Response(prompt)}`.cwd(cwd).quiet().nothrow();
+  const r = await $`${claudeBin()} -p --safe-mode --no-session-persistence --tools "" --model ${MODEL} --output-format json --json-schema ${JSON.stringify(json)} < ${new Response(prompt)}`.cwd(cwd).quiet().nothrow();
   if (r.exitCode !== 0) throw new Error(`claude -p exit ${r.exitCode}: ${(r.stderr.toString() || r.stdout.toString()).trim().split("\n")[0]}`);
   const out = ClaudeOut.parse(JSON.parse(r.stdout.toString()));
   if (out.is_error) throw new Error(tr("claude -p ตอบ error", "claude -p answered with an error"));

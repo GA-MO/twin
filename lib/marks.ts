@@ -19,5 +19,11 @@ export const APPROVED = /^(?:Approved|อนุมัติแล้ว): ([^\n(
 export const ACCEPTED = /^(?:Wrap up:|เก็บงาน)/i;
 
 export const endsAsCheck = (text: string) => [CHECK_END, OLD.checkEnd].some((end) => text.trimEnd().endsWith(`\n${end}`));
+export const withoutChecks = (prompt: string) =>
+  prompt
+    .split("\n\n")
+    .filter((part) => !endsAsCheck(part))
+    .join("\n\n");
+export const isEngineTurn = (prompt: string, marks: { check: boolean; touch: boolean }) => marks.check && !marks.touch && !APPROVED.test(prompt);
 export const asksForSteps = (prompt: string) => STEP_MARKS.some((m) => prompt.includes(m));
 export const beforeAskList = (prompt: string) => prompt.slice(0, Math.min(prompt.length, ...ASK_LIST_HEADS.map((h) => prompt.indexOf(h)).filter((at) => at >= 0)));

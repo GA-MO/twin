@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { claudeBin } from "./os.ts";
 import { oneLine } from "./web/plain.ts";
 import { BUSY, withLock } from "./lock.ts";
 import { OPEN_DIR, readJson, writeJson } from "./mod-state.ts";
@@ -104,7 +105,7 @@ async function search(wish: string, shape: z.ZodType, now: Date, seen: Seen[]): 
   const cwd = mkdtempSync(join(tmpdir(), "twin-ask-"));
   const args = ["-p", "--safe-mode", "--setting-sources", "", "--strict-mcp-config", "--permission-mode", "dontAsk", "--no-session-persistence", "--system-prompt", "You find things on the web for one person and give back only what you found.", "--tools", TOOLS, "--allowedTools", TOOLS, "--model", MODEL, "--output-format", "json", "--json-schema", JSON.stringify(jsonOf(shape))];
   try {
-    const child = Bun.spawn([Bun.which("claude") ?? "claude", ...args], { cwd, stdin: new Blob([requestFor(wish, now, seen)]), stdout: "pipe", stderr: "pipe", timeout: SEARCH_MS, killSignal: "SIGKILL" });
+    const child = Bun.spawn([claudeBin(), ...args], { cwd, stdin: new Blob([requestFor(wish, now, seen)]), stdout: "pipe", stderr: "pipe", timeout: SEARCH_MS, killSignal: "SIGKILL" });
     const [said, wrong, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     if (child.signalCode) throw new Error(`the search took longer than ${SEARCH_MS / 60_000} minutes`);
     const answer = saidIn(said);

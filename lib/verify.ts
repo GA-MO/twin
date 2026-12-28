@@ -3,13 +3,14 @@ import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { askId, designRefs, namesDesign, type Ask } from "./briefs.ts";
 import type { Lang } from "./lang.ts";
+import { claudeBin } from "./os.ts";
 
 export const VERIFY_FILE = "verify.json";
 export const VERIFY_PENDING = "verify.pending";
 export const VERIFY_PID = "verify.pid";
 export const VERIFY_MODEL = "opus";
-export const VERIFIER_BLOCKS = false;
-const VERIFY_MS = 15 * 60_000;
+export const SENT_BACK = "sent-back";
+export const VERIFY_MS = 15 * 60_000;
 const PENDING_MS = 5 * 60_000;
 const DATA_CHARS = 80_000;
 const MEDIA = /(?:^|[\s"'`(:=])(\/(?!\/)[^\s"'`,;(){}]+\.(?:png|jpe?g|webp|gif|mp4|webm|mov))\b/gi;
@@ -35,7 +36,7 @@ const { $schema: _draft, ...verdictSchema } = z.toJSONSchema(Verdict);
 const ClaudeOut = z.object({ is_error: z.boolean().optional(), structured_output: z.unknown().optional() });
 
 export type Claim = { where: string; how: string; evidence: string };
-export type VerifyInput = { kind: string | undefined; asks: { ask: Ask; claim: Claim | null }[]; diffFile: string; logFile: string; taste: string };
+export type VerifyInput = { kind: string | undefined; asks: { ask: Ask; claim: Claim | null }[]; diffFile: string; logFile: string; taste: string; decisions: string[] };
 
 export const readVerdict = (dir: string): StoredVerdict | null => {
   const file = join(dir, VERIFY_FILE);
@@ -81,6 +82,13 @@ export function verifyPrompt(input: VerifyInput): string {
     `Kind of work: ${input.kind ?? "-"}.`,
     "Asks and the worker's notes:",
     fenced(asks.join("\n")),
+    ...(input.decisions.length
+      ? [
+          "",
+          "What the worker was told after the brief, oldest first, each with what the worker had asked or left open before it. Words the worker was told that accept the very difference you see, change or drop an ask, or change how it is checked replace that ask: judge by them and quote them in reason. A general go-ahead settles only what the turn before it had openly reported.",
+          fenced(input.decisions.join("\n\n---\n\n")),
+        ]
+      : []),
     ...(input.taste ? ["", "What the owner sends UI back for (judge UI asks against it too):", input.taste] : []),
   ].join("\n");
 }
@@ -93,7 +101,7 @@ export const verifierArgs = (dirs: string[]) => [
 
 export async function runVerifier(input: VerifyInput, cwd: string, env: Record<string, string | undefined>, onStart: (pid: number, argv: string[]) => void): Promise<Verdict | null> {
   const argv = verifierArgs([dirname(input.diffFile), ...evidenceDirs(input)]);
-  const child = Bun.spawn(argv, { cwd, env, stdin: new Blob([verifyPrompt(input)]), stdout: "pipe", stderr: "inherit" });
+  const child = Bun.spawn([claudeBin(), ...argv.slice(1)], { cwd, env, stdin: new Blob([verifyPrompt(input)]), stdout: "pipe", stderr: "inherit" });
   onStart(child.pid, argv);
   const timer = setTimeout(() => child.kill(), VERIFY_MS);
   const out = await new Response(child.stdout).text();
@@ -106,6 +114,16 @@ export async function runVerifier(input: VerifyInput, cwd: string, env: Record<s
   } catch {
     return null;
   }
+}
+
+export function sendBack(verdict: Verdict): string | null {
+  const failed = verdict.rows.filter((r) => r.verdict === "fail");
+  if (!failed.length) return null;
+  return [
+    "An independent verifier that did not write this work read your evidence and the code, and failed these asks:",
+    ...failed.map((r) => `- ${askId(r.ask)}: ${r.reason.replace(/\s+/g, " ").trim()}`),
+    "Take each in turn. It is right: fix it, check it again on the real thing and write its row anew. Only the proof was missing or stale: make the proof. It is wrong, or the point was already decided: leave the code and put what shows that in the row's evidence, with the owner's words when there are any. Change nothing else. Then report the whole job again, not only this turn.",
+  ].join("\n");
 }
 
 export const fencedFile = (text: string) => fenced(text);
