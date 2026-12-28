@@ -367,7 +367,7 @@ test("an approval that meets work the verifier sent back is refused, since the o
   const dir = join(s.repo, "runs", id);
   for (let i = 0; i < 300 && !existsSync(join(dir, "turn-2/pid")); i++) await Bun.sleep(100);
   expect(existsSync(join(dir, "turn-2/sent-back"))).toBe(true);
-  const refused = s.twin(["followup", id, "--approve", "push"], "ลงได้เลย", env);
+  const refused = s.twin(["followup", id, "--approve", "push"], "ลงได้เลย", { ...env, STUB_SLEEP: "0" });
   expect(refused.code).not.toBe(0);
   expect(`${refused.out}${refused.err}`).toContain("อนุมัติใหม่เมื่อ turn นี้จบ");
   expect(readdirSync(join(dir, "queue"))).toHaveLength(0);
