@@ -15,7 +15,7 @@
 .change span{display:flex}
 .change+.why{margin-top:8px}
 .change .face+.face{margin-left:-10px}
-.change .face :is(.bob,.eyes,.pupil),.picker-tiles .face :is(.bob,.eyes,.pupil){animation:none}
+.change .face :is(.bob,.eyes,.pupil),.picker-tiles .still :is(.bob,.eyes,.pupil){animation:none}
 .picker{position:fixed;inset:0;margin:auto;width:min(1000px,calc(100vw - 2*var(--edge)));height:fit-content;max-height:calc(100dvh - 32px);max-width:none;padding:0;border:0;border-radius:28px;text-align:left;color:var(--fore);background:#13151b;box-shadow:0 0 0 1px var(--line),0 40px 80px -30px #000;overflow:auto;overscroll-behavior:contain;opacity:0;scale:.97;transition:opacity .18s ease-in,scale .18s ease-in,display .18s allow-discrete,overlay .18s allow-discrete}
 .picker[open]{opacity:1;scale:1;transition:opacity .2s ease-out,scale .32s var(--out)}
 .picker::backdrop{background:rgb(5 6 9 / .6);opacity:0;transition:opacity .18s ease,display .18s allow-discrete,overlay .18s allow-discrete}
@@ -27,8 +27,8 @@
 .picker-stage .name+p{color:var(--body);font-size:15px;line-height:23px}
 .picker-stage ul{display:grid;grid-template-columns:repeat(3,1fr);margin-top:auto;padding-top:28px;color:var(--mut);font-size:13px}
 .picker-stage li{display:grid;justify-items:center;gap:8px}
-.picker-choices{padding:22px 24px 24px}
-.picker-choices header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:14px}
+.picker-choices{padding:0 24px 24px}
+.picker-choices header{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 -24px;padding:22px 24px 14px;background:#13151b}
 .picker .picker-choices h2{font-size:18px;line-height:26px;font-weight:600}
 .picker-choices .why{width:100%;margin-top:4px}
 .picker-choices h3{margin:0 0 10px;font-size:13.5px;line-height:20px;font-weight:400;color:var(--mut)}
@@ -89,9 +89,9 @@
 .chips .failed{box-shadow:inset 0 0 0 1.5px var(--late)}
 .chips .failed i{background:var(--late);box-shadow:0 0 10px var(--late)}
 .chips .btn{margin-right:-8px}
-.chips .add{padding:0;background:none;font-weight:400;font-size:14px;color:var(--mut)}
-.chips .add a{padding:8px 6px;text-decoration:underline;text-decoration-color:rgb(255 255 255 / .25);text-underline-offset:4px;transition:color .15s}
-@media (hover:hover){.chips .add a:hover{color:var(--fore)}}
+.chips .add-link{padding:0;background:none;font-weight:400;font-size:14px;color:var(--mut)}
+.chips .add-link a{padding:8px 6px;text-decoration:underline;text-decoration-color:rgb(255 255 255 / .25);text-underline-offset:4px;transition:color .15s}
+@media (hover:hover){.chips .add-link a:hover{color:var(--fore)}}
 
 .skills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px;margin-top:10px}
 .skills li{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center;gap:0 10px;min-height:42px}
@@ -110,6 +110,11 @@
   .self{grid-template-columns:minmax(0,1fr);min-height:0}
   .skills{gap:0 24px}
 }
+@media (min-width:1021px){
+  .picker{overflow:hidden}
+  .picker-in{grid-template-rows:minmax(0,1fr);max-height:calc(100dvh - 32px)}
+  .picker-stage,.picker-choices{overflow:auto;overscroll-behavior:contain}
+}
 @media (max-width:1020px){
   .picker-in{grid-template-columns:minmax(0,1fr)}
   .picker-stage{padding:24px 16px 20px}
@@ -122,7 +127,7 @@
   .picker .duo .twin{--s:150px!important}
   .picker .duo .worker{--s:68px!important}
   .picker-choices{padding:14px 14px 24px}
-  .picker-choices header{position:sticky;top:0;z-index:1;margin:0 -14px 4px;padding:8px 6px 8px 16px;background:#13151b}
+  .picker-choices header{margin:0 -14px 4px;padding:8px 6px 8px 16px}
   .picker-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .picker-tiles button{padding:12px 2px 10px;gap:9px}
   .picker-tiles .twin{--s:80px!important}

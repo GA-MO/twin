@@ -8,7 +8,7 @@ import { enabledCollectors, readFragments } from "./collector.ts";
 import { claudeIssue, discardProbe, discardStaleProbes, listRuns, start, waitProbe } from "./dispatch.ts";
 import { readIdentity, type Rule } from "./identity.ts";
 import { tr } from "./lang.ts";
-import { scheduleInstalled } from "./os.ts";
+import { claudeBin, scheduleInstalled } from "./os.ts";
 import { HOME, ROOT, readProfile, type Profile } from "./profile.ts";
 import { installProblems } from "./setup.ts";
 import { checkSkills } from "./skills.ts";
@@ -322,7 +322,7 @@ const schemaOf = (schema: z.ZodType) => {
 type Asked = { ok: true; text: string; data: unknown } | { ok: false; why: string };
 
 async function askClaude(args: string[], prompt: string): Promise<Asked> {
-  const r = await exec(["claude", "-p", ...args, "--no-session-persistence", "--output-format", "json"], { stdin: prompt, ms: CLAUDE_MS });
+  const r = await exec([claudeBin(), "-p", ...args, "--no-session-persistence", "--output-format", "json"], { stdin: prompt, ms: CLAUDE_MS });
   if (r.timedOut) return { ok: false, why: tr(`claude ไม่ตอบใน ${CLAUDE_MS / 60_000} นาที`, `claude did not answer within ${CLAUDE_MS / 60_000} minutes`) };
   const parsed = (() => {
     try {

@@ -33,7 +33,7 @@ Every question is a short real situation with one choice only (never "pick all t
 - Ask red lines directly: "อะไรที่ห้ามทำในนามคุณเด็ดขาด แม้คุณไม่อยู่".
 - Find criteria with paired situations that change one thing at a time until the answer flips (an amount of money, a new or an old customer, internal or external, reversible or not). The flip point is the rule and the autonomy criterion: "ลูกน้องขอซื้อ tool 5,000 บาท…", then 15,000, then 40,000.
 - When an answer contradicts their history, ask with the evidence: "บอกว่า X แต่เมื่อ <date> คุยกับ Claude เรื่อง Y (\"<short quote>\") อันไหนใกล้ตัวคุณกว่า". Never assume the history wins.
-- "แล้วแต่ ___" earns exactly one follow-up question about what it depends on. "ข้าม" moves on without asking again today.
+- "แล้วแต่ ___" earns exactly one follow-up question about what it depends on. "ข้าม" on a topic is a decision, not a gap: before the next question, add `(ข้าม)` (`(skip)`) after its name in `profile/coverage.md`, and never raise it again, today or in a later session, until the owner does (then take the mark off). A skip on one drafted rule, or one situation in a series, drops only that one.
 
 ## 1. Resume or start
 
@@ -78,7 +78,7 @@ Evidence: <quote and date from history that supports or contradicts it, or "-">
 
 For a Thai owner the five labels are `ถาม:` `ตัวเลือก:` `ตอบ:` `ทำไม:` `หลักฐาน:`; keep the ones a log already uses. No other language has its own.
 
-Update `profile/coverage.md` as you go: per topic, `Confidence` (`มั่นใจ`) 0 not known · 1 guessed · 2 heard from the owner · 3 heard and seen in history alike; `Evidence` (`หลักฐาน`) is the number of answers and quotes behind it; `Last asked` (`ถามล่าสุด`) today's date when you asked about it. Add a topic row when a new one comes up. Keep the table's five columns and the layer names exactly as they are.
+Update `profile/coverage.md` as you go: per topic, `Confidence` (`มั่นใจ`) 0 not known · 1 guessed · 2 heard from the owner · 3 heard and seen in history alike; `Evidence` (`หลักฐาน`) is the number of answers and quotes behind it; `Last asked` (`ถามล่าสุด`) today's date when you asked about it, skipped or not. Add a topic row when a new one comes up. Keep the table's five columns and the layer names exactly as they are.
 
 ## 5. Write the identity
 
@@ -109,7 +109,7 @@ Sessions load only `rule`, `never`, and each category's `name`, `level`, `criter
 
 Levels: `observe` (watch only), `ask` (ask every time), `draft` (prepare, the owner sends), `tell` (act, then tell), `silent`. `criteria` holds the flip points the paired situations found. `ceiling` is the highest level the owner will ever allow for that category, when they said one.
 
-`profile/mode/SKILL.md`: who the owner is, in prose, short, in the owner's language. Keep its frontmatter `name` as is. Sections: one paragraph on who they are; one short section per layer with what you know (tools they actually use, their work and people by role, what they learn and enjoy, how they want help); a last one, `## Not known yet` (`## ยังไม่รู้`), with the open questions. Rules, red lines and the autonomy table are printed from the JSON files after this text, so do not repeat them here.
+`profile/mode/SKILL.md`: who the owner is, in prose, short, in the owner's language. Keep its frontmatter `name` as is. Sections: one paragraph on who they are; one short section per layer with what you know (tools they actually use, their work and people by role, what they learn and enjoy, how they want help); a last one, `## Not known yet` (`## ยังไม่รู้`), with the open questions, never a topic they skipped. Rules, red lines and the autonomy table are printed from the JSON files after this text, so do not repeat them here.
 
 Then run `bun twin.ts identity`. It prints what every session will see and exits 1 with the problem when a file does not parse; fix it before going on.
 
@@ -122,10 +122,10 @@ After onboarding, the brief lists one to three topics from the shallowest layers
 One command with only the keys the answers support:
 
 ```bash
-bun twin.ts profile devRoot=<folder|none> collector.calendar=on collector.radar=on radar="<who they are, and what they learn and follow outside work>" onboarded=today
+bun twin.ts profile devRoot=<folder|none> collector.<name>=<on|off> collector.radar=on radar="<who they are, and what they learn and follow outside work>" onboarded=today
 ```
 
-`radar` comes from the life layer first and the work layer second. `calendar` and `inbox` work only on a Mac. `projects` and `deps` need `devRoot`. A tool with no collector yet (Outlook, Jira, Trello, LINE) goes under that last section of the mode as a source to add. A key or token is set by the owner in a terminal with `bun twin.ts secret <name>`; never ask for one in chat.
+`radar` comes from the life layer first and the work layer second. `calendar` and `inbox` work only on a Mac: `on` when the owner said they want it read, `off` when they skipped it or said no, which is what keeps later sessions from bringing it up. `projects` and `deps` need `devRoot`. A tool with no collector yet (Outlook, Jira, Trello, LINE) goes under that last section of the mode as a source to add. A key or token is set by the owner in a terminal with `bun twin.ts secret <name>`; never ask for one in chat.
 
 Then run `bun twin.ts doctor 3` with a 10-minute timeout on the command (it took about two minutes when measured, longer than the default). It tries three of the rules they just confirmed on new situations and judges whether your answers follow them.
 

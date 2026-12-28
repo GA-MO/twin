@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { KINDS, designRefs, parseBrief } from "../lib/briefs.ts";
 import { ROOT } from "../lib/profile.ts";
 import { PLAYBOOK_NAMED, promptContext, skillAsks } from "../lib/steps.ts";
-import { FINDING_TAGS, RESOLUTIONS, REVIEW_ROUNDS, contract, tasteSection } from "../lib/contract.ts";
+import { FINDING_TAGS, RESOLUTIONS, REVIEW_ROUNDS, REVIEW_ROUNDS_CAP, contract, tasteSection } from "../lib/contract.ts";
 import { isWindows } from "./system.ts";
 
 const BRIEF = `title: Fix the button
@@ -86,8 +86,9 @@ test("both methods ask the worker to try unlisted inputs and list them, and put 
 test("both methods cap review rounds, tag every finding and name every resolution the report schema takes", () => {
   for (const method of [{ kind: "lean" } as const, { kind: "poteto", dir: "/p" } as const]) {
     const text = contract("nok", method, "th");
-    expect(text).toContain(`at most ${REVIEW_ROUNDS} per turn`);
-    expect(text).toContain(`raised in round ${REVIEW_ROUNDS} is not fixed`);
+    expect(text).toContain(`at most ${REVIEW_ROUNDS_CAP} per turn, and past ${REVIEW_ROUNDS} only`);
+    expect(text).toContain(`raised in round ${REVIEW_ROUNDS} or later means`);
+    expect(text).toContain(`still open after round ${REVIEW_ROUNDS_CAP}`);
     for (const tag of FINDING_TAGS) expect(text).toContain(`${tag} (`);
     const resolutions = text.slice(text.indexOf("with its resolution:"));
     for (const r of RESOLUTIONS) expect(resolutions).toMatch(new RegExp(`\\b${r}\\b`));

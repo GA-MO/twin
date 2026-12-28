@@ -2,6 +2,7 @@ import "./tokens.css";
 import "./ui/ui.css";
 import "./live/live.css";
 import "./live/face.css";
+import "./live/turning.css";
 import "./projects/projects.css";
 import "./profile/profile.css";
 import "./notes/notes.css";
@@ -55,7 +56,7 @@ function Header({ name, isReady, children }: { name: string; isReady: boolean; c
   const now = useNow(1_000);
   return (
     <header className="bar">
-      <span className="logo">{isReady && <Face who="twin" mood="look" size={30} id="logo" />}</span>
+      <span className="logo">{isReady && <Face who="twin" mood="look" size={30} id="logo" motion="calm" />}</span>
       <b>{name}</b>
       {children}
       <time>{clock(now)}</time>

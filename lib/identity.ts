@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { type Lang, lang, tr } from "./lang.ts";
-import { PROFILE_DIR } from "./profile.ts";
+import { INTERVIEW_FILE, PROFILE_DIR } from "./profile.ts";
 
 const LAYER_WORDS = {
   identity: { th: "ตัวตน", en: "Who they are" },
@@ -88,12 +88,16 @@ const Category = z.object({
 });
 const Autonomy = z.object({ categories: z.array(Category) });
 
+const SKIP_MARK = /\((?:skip(?:ped)?|ข้าม)\)$/i;
+const SKIP_ANSWER = /^(?:\d+[.)]?\s*)?(?:skip(?:ped)?|ข้าม)$/i;
+
 const CoverageRow = z.object({
   layer: Layer,
   topic: z.string().min(1),
   confidence: z.number().int().min(0).max(3),
   evidence: z.number().int().min(0),
   lastAsked: z.iso.date().nullable(),
+  isSkipped: z.boolean(),
 });
 export type CoverageRow = z.infer<typeof CoverageRow>;
 
@@ -127,10 +131,11 @@ export function parseCoverage(text: string): { rows: CoverageRow[]; problems: st
     const layer = cells.length === 5 ? layerOf(cells[0]!) : undefined;
     const row = CoverageRow.safeParse({
       layer,
-      topic: cells[1],
+      topic: cells[1]?.replace(SKIP_MARK, "").trimEnd(),
       confidence: count(cells[2] ?? ""),
       evidence: count(cells[3] ?? ""),
       lastAsked: cells[4] === "-" ? null : cells[4],
+      isSkipped: SKIP_MARK.test(cells[1] ?? ""),
     });
     if (row.success) rows.push(row.data);
     else problems.push(tr(`coverage.md แถว "${line.slice(0, 60)}" อ่านไม่ได้: ต้องมี 5 ช่อง ชั้น | หัวข้อ | มั่นใจ 0-3 | หลักฐาน | ถามล่าสุด (YYYY-MM-DD หรือ -)`, `the coverage.md row "${line.slice(0, 60)}" cannot be read: it needs 5 cells, layer | topic | confidence 0-3 | evidence | last asked (YYYY-MM-DD or -)`));
@@ -142,17 +147,27 @@ export function renderCoverage(rows: CoverageRow[]): string {
   return [
     tr("# รู้จักเจ้าของแค่ไหน", "# How well the owner is known"),
     "",
-    tr("มั่นใจ: 0 ยังไม่รู้ · 1 เดา · 2 ได้ยินจากเจ้าของ · 3 ได้ยินและเห็นจากหลักฐานตรงกัน. หลักฐาน: จำนวนคำตอบหรือ quote ที่รองรับ.", "Confidence: 0 not known · 1 guessed · 2 heard from the owner · 3 heard, and evidence agrees. Evidence: how many answers or quotes support it."),
+    tr("มั่นใจ: 0 ยังไม่รู้ · 1 เดา · 2 ได้ยินจากเจ้าของ · 3 ได้ยินและเห็นจากหลักฐานตรงกัน. หลักฐาน: จำนวนคำตอบหรือ quote ที่รองรับ. (ข้าม) หลังหัวข้อ: เจ้าของไม่อยากตอบ ไม่ถามอีกจนกว่าเจ้าของจะพูดถึงเอง.", "Confidence: 0 not known · 1 guessed · 2 heard from the owner · 3 heard, and evidence agrees. Evidence: how many answers or quotes support it. (skip) after a topic: the owner does not want to answer, not asked again until they bring it up."),
     "",
     tr("| ชั้น | หัวข้อ | มั่นใจ | หลักฐาน | ถามล่าสุด |", "| Layer | Topic | Confidence | Evidence | Last asked |"),
     "|---|---|---|---|---|",
-    ...rows.map((r) => `| ${layerName(r.layer)} | ${r.topic} | ${r.confidence} | ${r.evidence} | ${r.lastAsked ?? "-"} |`),
+    ...rows.map((r) => `| ${layerName(r.layer)} | ${r.topic}${r.isSkipped ? tr(" (ข้าม)", " (skip)") : ""} | ${r.confidence} | ${r.evidence} | ${r.lastAsked ?? "-"} |`),
     "",
   ].join("\n");
 }
 
 export const starterCoverage = () =>
-  renderCoverage(LAYER_IDS.flatMap((layer) => STARTER_TOPICS[lang()][layer].map((topic) => ({ layer, topic, confidence: 0, evidence: 0, lastAsked: null }))));
+  renderCoverage(LAYER_IDS.flatMap((layer) => STARTER_TOPICS[lang()][layer].map((topic) => ({ layer, topic, confidence: 0, evidence: 0, lastAsked: null, isSkipped: false }))));
+
+export function skippedIn(interview: string): Set<string> {
+  const isSkip = new Map<string, boolean>();
+  for (const entry of interview.split(/^## /m).slice(1)) {
+    const topic = entry.match(/^\d+\.[^:\n]*:[ \t]*(.+)/)?.[1]?.trim();
+    const answer = entry.match(/^(?:ตอบ|Answer):[ \t]*(\S.*)$/m)?.[1]?.trim();
+    if (topic && answer) isSkip.set(topic, SKIP_ANSWER.test(answer) || answer === entry.match(/(\d+)\)\s*(?:skip|ข้าม)/i)?.[1]);
+  }
+  return new Set([...isSkip].filter(([, is]) => is).map(([topic]) => topic));
+}
 
 function parseJson<T>(name: string, read: () => string, schema: z.ZodType<T>, problems: string[]): T | null {
   try {
@@ -178,6 +193,7 @@ export function problemsIn(name: keyof typeof SCHEMAS, text: string): string[] {
 
 export function readIdentity(): Identity {
   const problems: string[] = [];
+  const skipped = skippedIn(existsSync(INTERVIEW_FILE) ? readFileSync(INTERVIEW_FILE, "utf8") : "");
   const coverage = (() => {
     try {
       return existsSync(FILES.coverage) ? parseCoverage(readFileSync(FILES.coverage, "utf8")) : { rows: [], problems: [] };
@@ -189,7 +205,7 @@ export function readIdentity(): Identity {
     rules: readJson(FILES.rules, Rules, problems)?.rules ?? [],
     redLines: readJson(FILES.redLines, RedLines, problems)?.redLines ?? [],
     autonomy: readJson(FILES.autonomy, Autonomy, problems)?.categories ?? [],
-    coverage: coverage.rows,
+    coverage: coverage.rows.map((r) => (r.confidence === 0 && skipped.has(r.topic) ? { ...r, isSkipped: true } : r)),
     problems: [...problems, ...coverage.problems],
   };
 }
@@ -220,9 +236,10 @@ export function renderIdentity(id: Identity): string {
 
 export function todaysQuestions(rows: CoverageRow[], today: string, perDay = 3): CoverageRow[] {
   const asked = rows.filter((r) => r.lastAsked === today).length;
-  const open = rows.filter((r) => r.lastAsked !== today && r.confidence < 3);
+  const wanted = rows.filter((r) => !r.isSkipped);
+  const open = wanted.filter((r) => r.lastAsked !== today && r.confidence < 3);
   const depth = (layer: Layer) => {
-    const inLayer = rows.filter((r) => r.layer === layer);
+    const inLayer = wanted.filter((r) => r.layer === layer);
     return inLayer.reduce((s, r) => s + r.confidence, 0) / Math.max(inLayer.length, 1);
   };
   const ranked = [...open].sort((a, b) => depth(a.layer) - depth(b.layer) || a.confidence - b.confidence || a.evidence - b.evidence);

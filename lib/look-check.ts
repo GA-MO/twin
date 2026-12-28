@@ -33,7 +33,7 @@ export async function checkLook(id: string): Promise<string[]> {
   try {
     mkdirSync(OUT, { recursive: true });
     const picture = join(OUT, `${id}.png`);
-    await chrome(["--force-device-scale-factor=2", "--window-size=900,1080", "--virtual-time-budget=4000", `--screenshot=${picture}`, `http://127.0.0.1:${server.port}/`]);
+    await chrome(["--force-device-scale-factor=2", "--force-prefers-no-reduced-motion", "--window-size=900,1240", "--virtual-time-budget=4000", `--screenshot=${picture}`, `http://127.0.0.1:${server.port}/`]);
     if (!existsSync(picture)) throw new Error(tr("Chrome ไม่ได้ถ่ายภาพ", "Chrome took no picture"));
     return [tr(`ใช้ได้ · ภาพทุกอารมณ์: ${shown(picture)}`, `It works · a picture of every mood: ${shown(picture)}`)];
   } finally {

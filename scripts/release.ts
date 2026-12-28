@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { $ } from "bun";
 import { findChrome } from "../lib/chrome.ts";
 import { CHANGELOG, compareVersions, parseChangelog, parseVersion } from "../lib/version.ts";
@@ -61,8 +61,8 @@ if (runs.exitCode !== 0) fail(`CI could not be read: ${runs.stderr.toString().tr
 const jobs = await Promise.all(
   runs.text().split("\n").filter(Boolean).map(async (id) => CiJobs.parse(await $`gh run view ${id} --json jobs --jq .jobs`.cwd(ROOT).quiet().json())),
 );
-const missing = missingSystems(jobs.flat());
-if (missing.length) fail(`no passed CI run of ${head.slice(0, 7)} on ${missing.join(", ")}`, `gh workflow run test.yml --ref ${BRANCH}, wait until it is green, then release again`);
+const missing = missingSystems(jobs.flat(), process.platform);
+if (missing.length) fail(`no passed CI run of ${head.slice(0, 7)} on ${missing.join(", ")}`, `gh workflow run test.yml --ref ${BRANCH} -f system=<${missing.join(" or ")}>, one run for each, wait until it is green, then release again`);
 
 if (!findChrome()) fail("there is no Chrome here, so the pages cannot be opened", "install Chrome, then release again");
 
@@ -70,7 +70,11 @@ const checks = [
   ["bunx tsc --noEmit -p .", () => $`bunx tsc --noEmit -p .`],
   ["bun test", () => $`bun test`],
 ] as const;
-for (const [name, run] of checks) if ((await run().cwd(ROOT).quiet().nothrow()).exitCode !== 0) fail(`${name} failed`, `run ${name}, fix what it names, commit, then release again`);
+const testedFile = resolve(ROOT, await git("rev-parse", "--git-path", "release-tested"));
+const tested = existsSync(testedFile) && readFileSync(testedFile, "utf8") === head;
+if (tested) console.log(`${head.slice(0, 7)} passed every test here already`);
+else for (const [name, run] of checks) if ((await run().cwd(ROOT).quiet().nothrow()).exitCode !== 0) fail(`${name} failed`, `run ${name}, fix what it names, commit, then release again`);
+writeFileSync(testedFile, head);
 
 const since = latest ? `v${latest}..HEAD` : "HEAD";
 const count = (await git("rev-list", "--count", since)) || "0";

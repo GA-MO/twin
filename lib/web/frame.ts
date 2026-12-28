@@ -58,7 +58,7 @@ const FACE_TOKENS = ["ink", "body", "late", "asleep-eye"] as const;
 
 export function faceStyle(face: string, tokens: string): string {
   const values = tokenValues(tokens);
-  const own = face.replace(/\.(?=[a-z])/g, `.${OWN}`).replaceAll(" Geist,", ' "Twin Geist",');
+  const own = face.replaceAll("face-", `${OWN}face-`).replace(/\.(?=[a-z])/g, `.${OWN}`).replaceAll(" Geist,", ' "Twin Geist",');
   return `${own}\n.${OWN}face{${FACE_TOKENS.map((t) => `--${t}:${values.get(t) ?? "initial"}`).join(";")}}\n@media (prefers-reduced-motion:reduce){.${OWN}face,.${OWN}face *{animation:none!important;transition:none!important}}`;
 }
 

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Body, Gaze, Mood, Who } from "../../lib/looks.ts";
 
 function BigEye({ x, y, w, h }: Record<"x" | "y" | "w" | "h", number>) {
@@ -37,8 +37,10 @@ export type Vars = CSSProperties & Record<`--${string}`, string>;
 const GAZE = { x: "--gaze-x", y: "--gaze-y", dx: "--dx", dy: "--dy", lift: "--lift" } as const satisfies Record<keyof Gaze, `--${string}`>;
 const GAZES = ["x", "y", "dx", "dy", "lift"] as const;
 
-export function faceVars({ gaze, colors }: Body): Vars {
-  const vars: Vars = {};
+const percent = (n: number) => `${Math.round((n / 64) * 10_000) / 100}`;
+
+export function faceVars({ gaze, colors, turn }: Body): Vars {
+  const vars: Vars = turn ? { "--floor": `${percent(turn.shape.floor)}%`, "--rise": percent(turn.shape.rise) } : {};
   for (const key of GAZES) if (gaze?.[key] !== undefined) vars[GAZE[key]] = `${gaze[key]}%`;
   if (colors?.lit) vars["--eye-lit"] = colors.lit;
   if (colors?.halo) vars["--eye-halo"] = colors.halo;
@@ -47,7 +49,7 @@ export function faceVars({ gaze, colors }: Body): Vars {
 
 export const faceClass = (who: Who, mood: Mood, body: Body) => ["face", who, mood, body.eyes, !body.isFirst && "own"].filter(Boolean).join(" ");
 
-export function FaceInside({ body, mood }: { body: Body; mood: Mood }) {
+export function FaceInside({ body, mood, children }: { body: Body; mood: Mood; children?: ReactNode }) {
   return (
     <>
       <span className="bob">
@@ -55,6 +57,7 @@ export function FaceInside({ body, mood }: { body: Body; mood: Mood }) {
         <svg viewBox="0 0 64 64" className="eyes">
           <Eyes body={body} mood={mood} />
         </svg>
+        {children}
       </span>
       {(mood === "ask" || mood === "stuck") && <i>!</i>}
     </>

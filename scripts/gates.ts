@@ -22,4 +22,7 @@ export async function openGates(gates: Gate[], changedSince: ChangedSince): Prom
 export const SYSTEMS = ["ubuntu", "macos", "windows"] as const;
 export const CiJobs = z.array(z.object({ name: z.string(), conclusion: z.string().nullable() }));
 
-export const missingSystems = (jobs: z.infer<typeof CiJobs>): string[] => SYSTEMS.filter((system) => !jobs.some((j) => j.name === `test (${system}-latest)` && j.conclusion === "success"));
+const SYSTEM_OF: Partial<Record<NodeJS.Platform, (typeof SYSTEMS)[number]>> = { darwin: "macos", linux: "ubuntu", win32: "windows" };
+
+export const missingSystems = (jobs: z.infer<typeof CiJobs>, testedHere: NodeJS.Platform): string[] =>
+  SYSTEMS.filter((system) => system !== SYSTEM_OF[testedHere] && !jobs.some((j) => j.name === `test (${system}-latest)` && j.conclusion === "success"));

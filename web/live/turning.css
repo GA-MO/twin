@@ -1,0 +1,13 @@
+.face .turning-body{position:absolute;left:-9.375%;top:-9.375%;width:118.75%;height:118.75%;visibility:hidden;pointer-events:none}
+.face.turns[data-turns] .turning-body{visibility:visible}
+.face.turns[data-turns] :is(.body,.eyes){display:none}
+.face .dizzy{position:absolute;inset:0;fill:#ffc93f;pointer-events:none}
+.face:not([data-turns]) .dizzy{display:none}
+.face .dizzy polygon{transform-box:fill-box;transform-origin:center;animation:turn-star 1.8s ease-in-out infinite}
+.face.calm .bob{animation:none}
+.face.turns.stuck .bob{animation:turn-rock 2.6s ease-in-out var(--at) infinite}
+.face.turns.calm.done .bob{scale:1.031 .94}
+.face[data-poked] .bob{animation:face-hop 2s,face-squash 2s cubic-bezier(.37,0,.63,1)}
+
+@keyframes turn-rock{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes turn-star{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:none}}

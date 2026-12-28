@@ -3,7 +3,7 @@
 <body>
 <script>
 const SHADER = `#version 300 es
-precision highp float;out vec4 o;uniform vec2 R;uniform int M,S;uniform vec3 A,B;
+precision highp float;out vec4 o;uniform vec2 R;uniform int M,S;uniform vec3 A,B;uniform mat3 G;uniform bool T;
 float h1(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 return mix(mix(mix(h1(i),h1(i+vec3(1,0,0)),f.x),mix(h1(i+vec3(0,1,0)),h1(i+vec3(1,1,0)),f.x),f.y),mix(mix(h1(i+vec3(0,0,1)),h1(i+vec3(1,0,1)),f.x),mix(h1(i+vec3(0,1,1)),h1(i+vec3(1,1,1)),f.x),f.y),f.z);}
@@ -175,14 +175,14 @@ vec4 blocks(vec3 ro,vec3 rd){float s=.157;vec3 off=S==5?vec3(0,.0393,0):vec3(s*.
   if(body(m)<-.02){vec3 p=ro+rd*tt;vec3 f=p/s-c-.5;vec3 a=abs(f);vec3 e=smoothstep(.36,.5,a)*(1.-abs(n));vec3 N=normalize(n+e*sign(f)*.9);
    vec3 col=base(m)*(.86+.28*h1(c));
    float ao=1.;vec3 g=m+n*s;for(int k=0;k<4;k++){vec3 q=k==0?vec3(1,0,0):k==1?vec3(-1,0,0):k==2?vec3(0,1,0):vec3(0,-1,0);if(abs(dot(q,n))>.5)q=q.yzx;if(body(g+q*s)<-.02)ao-=.42*smoothstep(-.3,.5,dot(f,q));}
-   float df=max(dot(N,normalize(L)),0.);float sp=pow(max(dot(reflect(rd,N),normalize(L)),0.),22.);
+   float df=max(dot(N,normalize(G*L)),0.);float sp=pow(max(dot(reflect(rd,N),normalize(G*L)),0.),22.);
    float gap=smoothstep(.5,.47,max(a.x*(1.-abs(n.x)),max(a.y*(1.-abs(n.y)),a.z*(1.-abs(n.z)))));
    return vec4((col*(.3+1.05*df)*ao+.16*sp)*(.45+.55*gap),1);}
   if(t.x<t.y&&t.x<t.z){tt=t.x;t.x+=dl.x;c.x+=st.x;n=vec3(-st.x,0,0);}else if(t.y<t.z){tt=t.y;t.y+=dl.y;c.y+=st.y;n=vec3(0,-st.y,0);}else{tt=t.z;t.z+=dl.z;c.z+=st.z;n=vec3(0,0,-st.z);}
   if(tt>8.)break;}
  return vec4(0);}
-vec4 shade(vec2 uv){vec3 ro=M==4?vec3(1.1,1.0,5.6):vec3(0,.0,5.6);vec3 f=normalize(-ro),r=normalize(cross(f,vec3(0,1,0))),u=cross(r,f);
- vec3 rd=normalize(f*4.6+r*uv.x+u*uv.y);vec3 l=normalize(L);
+vec4 shade(vec2 uv){vec3 ro=M==4?vec3(1.1,1.0,5.6):vec3(0,.0,5.6);vec3 f=normalize(-ro),r=normalize(cross(f,vec3(0,1,0))),u=cross(r,f);ro=G*ro;f=G*f;r=G*r;u=G*u;
+ vec3 rd=normalize(f*4.6+r*uv.x+u*uv.y);vec3 l=normalize(G*L);
  if(M==4)return blocks(ro+rd*3.5,rd);
  float t=3.8;bool hit=false;vec3 p;
  if(M==0){vec3 acc=vec3(0);float a=0.;float len=S>=20?.105:.15;
@@ -205,11 +205,11 @@ vec4 shade(vec2 uv){vec3 ro=M==4?vec3(1.1,1.0,5.6):vec3(0,.0,5.6);vec3 f=normali
   c+=mix(b,vec3(1),.12)*.22*smoothstep(.55,.0,abs(d2(p.xy)+.12));
   if(S!=2)for(int i=0;i<14;i++){float k=float(i);vec3 bc=vec3(h1(vec3(k,1,2))-.5,h1(vec3(k,5,3))-.55,h1(vec3(k,8,1))*.4-.2)*vec3(1.25,1.2,1.);float br=.016+.028*h1(vec3(k,9,9));if(body(bc)>-.12)continue;
    vec3 w=bc-p;float pr=dot(w,rr);float ds=length(w-rr*pr);float ring=smoothstep(.012,.0,abs(ds-br));c=mix(c,c*1.5+.1,.6*ring);c+=.5*smoothstep(.012,.0,length((w-rr*pr).xy+vec2(-.3,.35)*br*-1.)-.004);}
-  float s1=smoothstep(.86,.93,dot(rf,normalize(vec3(-.5,.75,.55))));c+=.75*s1+.3*fr*env(rf);
-  c+=.35*smoothstep(.9,.97,dot(rf,normalize(vec3(.8,-.35,.45))));}
+  float s1=smoothstep(.86,.93,dot(rf*G,normalize(vec3(-.5,.75,.55))));c+=.75*s1+.3*fr*env(rf*G);
+  c+=.35*smoothstep(.9,.97,dot(rf*G,normalize(vec3(.8,-.35,.45))));}
  if(M==5){float w=.5+.5*dot(n,l);c=b*(.3+.95*w*w)+b*.35*pow(1.-max(dot(n,v),0.),2.);
   float k=p.z>0.&&(S==50&&rb(p.xy,vec2(0,-.2),vec2(.36,.2),.24)<0.||S==81&&rb(p.xy,vec2(0,-.23),vec2(.27,.09),.3)<0.)?.28:1.;
-  c+=k*.8*smoothstep(.88,.94,dot(rf,normalize(vec3(-.5,.75,.55))))+k*.3*smoothstep(.93,.98,dot(rf,normalize(vec3(.8,-.35,.45))))+.25*fr*env(rf);}
+  c+=k*.8*smoothstep(.88,.94,dot(rf*G,normalize(vec3(-.5,.75,.55))))+k*.3*(T?1.-smoothstep(.9,.975,n.z):1.)*smoothstep(.93,.98,dot(rf*G,normalize(vec3(.8,-.35,.45))))+.25*fr*env(rf*G);}
  return vec4(c,1);}
 void main(){vec4 a=vec4(0);for(int y=0;y<3;y++)for(int x=0;x<3;x++){vec2 q=(gl_FragCoord.xy+(vec2(x,y)-1.)/3.)/R*2.-1.;vec4 c=shade(q*1.16);c.rgb=c.rgb/(1.+.18*c.rgb);a+=vec4(pow(max(c.rgb/max(c.a,.001),0.),vec3(1./2.2))*c.a,c.a);}o=clamp(a/9.,0.,1.);}`;
 
@@ -287,6 +287,11 @@ gl.useProgram(program);
 gl.enable(gl.SCISSOR_TEST);
 const uniform = (name) => gl.getUniformLocation(program, name);
 gl.uniform2f(uniform("R"), N, N);
+const turnBy = (matrix, isTurned) => {
+  gl.uniformMatrix3fv(uniform("G"), false, matrix.flat());
+  gl.uniform1i(uniform("T"), isTurned);
+};
+turnBy([[1, 0, 0], [0, 1, 0], [0, 0, 1]], false);
 
 const rgb = (hex) => (hex ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : [1, 1, 1]);
 
@@ -339,8 +344,7 @@ const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 const cross = ([a, b, c], [d, e, f]) => [b * f - c * e, c * d - a * f, a * e - b * d];
 const unit = (v) => v.map((n) => n / Math.hypot(...v));
 
-function seen(point, material) {
-  const camera = material === BLOCKS ? [1.1, 1, 5.6] : [0, 0, 5.6];
+function seen(point, camera) {
   const ahead = unit(camera.map((n) => -n));
   const right = unit(cross(ahead, [0, 1, 0]));
   const to = point.map((n, i) => n - camera[i]);
@@ -348,29 +352,109 @@ function seen(point, material) {
   return [0.5 + dot(to, right) / far / VIEW / 2, 0.5 - dot(to, cross(right, ahead)) / far / VIEW / 2];
 }
 
-const pictures = {};
-const places = {};
-for (const [name, body] of Object.entries(BODIES)) {
-  const whole = compose(body);
-  const box = boundsOf(whole);
-  const grow = Math.min(0.94 / Math.max(box.w, box.h), Math.sqrt(0.65 / (box.w * box.h)));
-  const out = canvas(OUT);
-  const x = out.getContext("2d");
-  x.imageSmoothingQuality = "high";
-  x.translate(OUT / 2, OUT / 2);
-  x.scale(grow, grow);
-  x.drawImage(whole, -box.x * OUT, -box.y * OUT, OUT, OUT);
-  pictures[name] = out.toDataURL("image/webp", 0.88);
-  const { y, gap, z, w, h } = body.eyes;
-  const material = body.layers.find((l) => l !== leaf).material;
-  const [a, b] = [-gap, gap].map((at) => seen([at, y, z], material));
-  const place = ([px, py]) => [32 + (px - box.x) * 64 * grow, 32 + (py - box.y) * 64 * grow];
-  const size = ((4.6 / (5.6 - z)) * 32 * grow) / VIEW;
-  const round = (n) => Math.round(n * 10) / 10;
-  places[name] = { at: [place(a).map(round), place(b).map(round)], w: round(w * size), h: round(h * size) };
+const cameraOf = (body) => (body.layers.some((l) => l.material === BLOCKS) ? [1.1, 1, 5.6] : [0, 0, 5.6]);
+const growOf = (box) => Math.min(0.94 / Math.max(box.w, box.h), Math.sqrt(0.65 / (box.w * box.h)));
+const round = (n, by = 10) => Math.round(n * by) / by;
+
+function report(result) {
+  const pre = document.createElement("pre");
+  pre.id = "faces";
+  pre.textContent = JSON.stringify(result);
+  document.body.append(pre);
 }
-const result = document.createElement("pre");
-result.id = "faces";
-result.textContent = JSON.stringify({ pictures, places });
-document.body.append(result);
+
+function stills() {
+  const pictures = {};
+  const places = {};
+  for (const [name, body] of Object.entries(BODIES)) {
+    const whole = compose(body);
+    const box = boundsOf(whole);
+    const grow = growOf(box);
+    const out = canvas(OUT);
+    const x = out.getContext("2d");
+    x.imageSmoothingQuality = "high";
+    x.translate(OUT / 2, OUT / 2);
+    x.scale(grow, grow);
+    x.drawImage(whole, -box.x * OUT, -box.y * OUT, OUT, OUT);
+    pictures[name] = out.toDataURL("image/webp", 0.88);
+    const { y, gap, z, w, h } = body.eyes;
+    const [a, b] = [-gap, gap].map((at) => seen([at, y, z], cameraOf(body)));
+    const place = ([px, py]) => [32 + (px - box.x) * 64 * grow, 32 + (py - box.y) * 64 * grow];
+    const size = ((4.6 / (5.6 - z)) * 32 * grow) / VIEW;
+    places[name] = { at: [place(a).map((n) => round(n)), place(b).map((n) => round(n))], w: round(w * size), h: round(h * size) };
+  }
+  report({ pictures, places });
+}
+
+const times = (a, b) => a.map((row) => [0, 1, 2].map((j) => row[0] * b[0][j] + row[1] * b[1][j] + row[2] * b[2][j]));
+const around = {
+  x: (a) => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]],
+  y: (a) => [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]],
+  z: (a) => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]],
+};
+const FALLS = {
+  "onigiri-twin": { roll: 1.75, then: around.y(-0.35) },
+  "onigiri-worker": { roll: Math.PI - 0.12, then: around.x(-0.2) },
+  "cat-worker": { roll: Math.PI - 0.3, then: around.x(-0.2) },
+  "star-twin": { roll: 1.75, then: around.y(-0.3) },
+};
+const CURVES = { "onigiri-twin": 0.35, "onigiri-worker": 0.25, "fluffy-twin": 0.4, "fluffy-worker": 0.4, "blocks-twin": 0, "blocks-worker": 0, "sprout-blocks": 0 };
+
+function turns({ names, cell, span, columns, side }) {
+  const sheets = {};
+  const found = {};
+  const smooth = canvas(OUT);
+  const s = smooth.getContext("2d");
+  s.imageSmoothingQuality = "high";
+  for (const name of names) {
+    const body = BODIES[name];
+    const { roll, then } = FALLS[name] ?? { roll: 1.3, then: around.y(-0.3) };
+    const fallen = times(around.z(roll), then);
+    turnBy(around.y(0), true);
+    const box = boundsOf(compose(body));
+    const grow = growOf(box);
+    turnBy(fallen, true);
+    const low = boundsOf(compose(body));
+    const poses = [...Array.from({ length: 2 * side + 1 }, (_, i) => ({ by: around.y(((i - side) * Math.PI) / 180), x: box.x, y: box.y })), { by: fallen, x: low.x, y: low.y + low.h / 2 - box.h / 2 }];
+    const sheet = canvas(1);
+    sheet.width = cell * columns;
+    sheet.height = cell * Math.ceil(poses.length / columns);
+    const x = sheet.getContext("2d", { willReadFrequently: true });
+    x.imageSmoothingQuality = "high";
+    poses.forEach((pose, i) => {
+      turnBy(pose.by, true);
+      s.clearRect(0, 0, OUT, OUT);
+      s.drawImage(compose(body), 0, 0, OUT, OUT);
+      const [left, top] = [(i % columns) * cell, Math.floor(i / columns) * cell];
+      x.save();
+      x.beginPath();
+      x.rect(left, top, cell, cell);
+      x.clip();
+      x.translate(left + cell / 2, top + cell / 2);
+      x.scale(cell / span, cell / span);
+      x.drawImage(smooth, -pose.x * 64 * grow, -pose.y * 64 * grow, 64 * grow, 64 * grow);
+      x.restore();
+      const edges = [[left, top, cell, 1], [left, top + cell - 1, cell, 1], [left, top, 1, cell], [left + cell - 1, top, 1, cell]];
+      if (edges.some((edge) => x.getImageData(...edge).data.some((v, at) => at % 4 === 3 && v > 20))) throw new Error(`${name}: picture ${i} is cut off at the edge of its cell`);
+    });
+    sheets[name] = sheet.toDataURL("image/webp", 0.8);
+    const { gap, y, z } = body.eyes;
+    const camera = cameraOf(body);
+    const last = poses.at(-1);
+    found[name] = {
+      eye: [gap, y, z],
+      bend: round(Math.atan2(gap, z) * (CURVES[name] ?? 0.8), 1000),
+      camera,
+      scale: round((32 * 4.6 * grow) / VIEW, 100),
+      floor: round(32 + box.h * 32 * grow, 100),
+      rise: round(((4.6 / 5.6) * 32 * grow) / VIEW, 100),
+      fall: [-gap, gap].map((at) => seen(fallen.map((row) => dot(row, [at, y, z])), camera)).map(([px, py]) => [round(32 + (px - last.x) * 64 * grow), round(32 + (py - last.y) * 64 * grow)]),
+      roll: round(-roll, 1000),
+    };
+  }
+  report({ sheets, turns: found });
+}
+
+if (DRAW.turns) turns(DRAW.turns);
+else stills();
 </script>

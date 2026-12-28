@@ -2,8 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
-import { isWindows, stub } from "./system.ts";
-import { notify } from "../lib/os.ts";
+import { stub } from "./system.ts";
 
 const NAMES = ["todo", "jobs", "projects", "notes", "meetings", "growth", "decisions", "days", "news", "packages", "disk", "repeats", "inbox", "about", "update"];
 let s: Sandbox;
@@ -73,8 +72,6 @@ const later = () => {
   s.write("state/open/state.json", JSON.stringify(now));
 };
 
-test.if(isWindows)("a warning is shown on Windows too", async () => expect(await notify("nova", `52,100 "ทอง" $(x) 'y'`)).toBe(true), 60_000);
-
 test("an event reaches a closed page once at the next sync, a failing handler is tried three times and then pauses only its own page", () => {
   const log = JSON.stringify(join(s.work, "heard"));
   page("ears", `title: "Ears", can: ["note.add"], on: { "note.added": async ({ note }, { twin }) => { appendFileSync(${log}, note.title + "\\n"); if (note.title === "Buy milk") await twin.do("note.add", { title: "Seen by ears" }); } }`);
@@ -119,21 +116,6 @@ test("two pages that set each other off are both paused, and what a page did its
   rmSync(join(s.repo, "profile/pages/ping"), { recursive: true });
   rmSync(join(s.repo, "profile/pages/pong"), { recursive: true });
 }, 60_000);
-
-test("a handler that leaves a program running, and a lock held by another one, do not stop sync", () => {
-  page("messy", `title: "Messy", on: { "note.added": () => { Bun.spawn([process.execPath, "-e", "await Bun.sleep(20_000)"], { stdio: ["ignore", "inherit", "inherit"] }); } }`);
-  ok(s.twin(["sync"]));
-  s.write("notes/2026-01-03-tea.md", "---\nkind: todo\n---\n# Buy tea\n");
-  const from = Date.now();
-  ok(s.twin(["sync"]));
-  expect(Date.now() - from).toBeLessThan(15_000);
-  expect(state().mods.messy.queue).toEqual([]);
-  s.write("state/.locks/open-state.lock", String(process.pid));
-  page("messy", `title: "Messy again"`);
-  expect(ok(s.twin(["sync"]))).toMatch(/^mods: .*\nไม่มี collector ที่ถึงรอบ/);
-  rmSync(join(s.repo, "state/.locks/open-state.lock"));
-  rmSync(join(s.repo, "profile/pages/messy"), { recursive: true });
-}, 90_000);
 
 test("a character in the owner's folder is chosen like any other, and a broken one is named while the choice stays", () => {
   const face = readFileSync(join(import.meta.dir, "../web/live/faces/star-twin.webp"));

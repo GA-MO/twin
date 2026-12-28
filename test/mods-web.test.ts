@@ -1487,3 +1487,84 @@ const add = async (n) => { const all = [...((await twin.store.get("jobs")) ?? []
   });
   await line.cut();
 }, 90_000);
+
+test.skipIf(!hasBrowser)("nothing is painted behind the last link of Connections", async () => {
+  const f = webFixture("twin-chips-");
+  const web = await f.serve();
+  try {
+    await openTab({ width: 1280, height: 800 }, async (tab) => {
+      await tab.go(`${web.url}/profile`);
+      expect(await tab.until(`!!document.querySelector(".chips a")`, false, 20_000)).toBe(true);
+      expect(await tab.run(`(() => { const link = document.querySelector(".chips li:last-child"); return [getComputedStyle(link).backgroundImage, getComputedStyle(link, "::after").backgroundImage]; })()`)).toEqual(["none", "none"]);
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);
+
+test.skipIf(!hasBrowser)("a button reached with the keyboard in a small window is never behind the tabs at the foot", async () => {
+  const f = webFixture("twin-focus-");
+  const web = await f.serve();
+  try {
+    await openTab({ width: 640, height: 400 }, async (tab) => {
+      await tab.go(`${web.url}/profile`);
+      expect(await tab.until(`document.querySelectorAll(".page button").length > 3`, false, 20_000)).toBe(true);
+      const count = Number(await tab.run(`document.querySelectorAll(".page button").length`));
+      for (let i = 0; i < count; i++) {
+        await tab.run(`document.querySelectorAll(".page button")[${i}].focus()`);
+        expect(await tab.until(`document.activeElement.getBoundingClientRect().bottom <= document.querySelector(".nav").getBoundingClientRect().top`)).toBe(true);
+      }
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);
+
+test.skipIf(!hasBrowser)("a character an owner made hops and squashes on a page of their own, never turns, keeps its motion beside names of the owner's, and an owner's own style still wins", async () => {
+  const f = webFixture("twin-own-moves-");
+  const part = { at: [[24, 34], [40, 34]], w: 3.4, h: 6.6, eyes: "dark" };
+  f.write("profile/looks/boba/look.json", JSON.stringify({ name: "Boba", helper: "Pearl", shine: "#f0b48a", skin: "candy", twin: part, worker: part }));
+  for (const who of ["twin", "worker"]) writeFileSync(join(f.repo, `profile/looks/boba/${who}.webp`), readFileSync(join(HERE, "../web/live/faces/star-twin.webp")));
+  f.write("profile/pages/moves/page.ts", `import { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Moves" });\n`);
+  f.write(
+    "profile/pages/moves/index.html",
+    `<!doctype html><link rel="stylesheet" href="_twin/face.css"><style>:where(.mine) .tw-bob{animation:none}main{--rise:#1f8a4c;--floor:120px}@keyframes face-hop{to{translate:200px 0}}</style><main></main><p class="mine"></p><script type="module">import { character, fill, html } from "./_twin/kit.js"; fill(document.querySelector("main"), html\`\${["look", "work", "ask", "stuck", "listen", "quiet", "done"].map((mood) => character(mood))}\`); fill(document.querySelector(".mine"), character("look"));</script>`,
+  );
+  f.twin(["profile", "look=boba"]);
+  const web = await f.serve();
+  const MOVES = `(() => {
+    const seen = {};
+    for (const face of document.querySelectorAll("main .tw-face")) {
+      const bob = face.querySelector(".tw-bob"), all = bob.getAnimations(), heights = [], ups = [];
+      for (const a of all) a.pause();
+      for (let ms = 0; ms < 4000; ms += 10) {
+        for (const a of all) a.currentTime = ms;
+        const { scale, translate } = getComputedStyle(bob);
+        heights.push(scale === "none" ? 1 : Number(scale.split(" ").at(-1)));
+        ups.push(translate === "none" ? 0 : -parseFloat(translate.split(" ")[1] ?? "0"));
+      }
+      seen[face.classList[2].slice(3)] = [Math.round(Math.min(...heights) * 100), Math.round(Math.max(...heights) * 100), Math.round(Math.max(...ups))];
+    }
+    return seen;
+  })()`;
+  try {
+    await openTab({ width: 1280, height: 800 }, async (tab) => {
+      await tab.go(`${web.url}/my/moves`);
+      expect(await tab.until(`document.querySelectorAll(".tw-face").length === 8`, true, 20_000)).toBe(true);
+      const isCalm = (await tab.run(`matchMedia("(prefers-reduced-motion: reduce)").matches`)) === true, still = [100, 100, 0];
+      expect(await tab.runInside(MOVES)).toEqual(isCalm ? { look: still, work: still, ask: still, stuck: still, listen: still, quiet: still, done: still } : { look: [99, 100, 0], work: [91, 105, 14], ask: [88, 107, 19], stuck: [88, 107, 19], listen: [99, 100, 0], quiet: [99, 100, 0], done: [94, 95, 0] });
+      expect(await tab.runInside(`[document.querySelectorAll("canvas").length, document.querySelector("main .tw-look .tw-eyes").getAnimations().length > 0, document.querySelector(".mine .tw-bob").getAnimations().length]`)).toEqual([0, !isCalm, 0]);
+      await tab.go(`${web.url}/profile`);
+      expect(await tab.until(`!!document.querySelector(".change:enabled")`, false, 20_000)).toBe(true);
+      await tab.run(`document.querySelector(".change").click()`);
+      expect(await tab.until(`!!document.querySelector(".picker[open] .picker-tiles")`)).toBe(true);
+      await tab.run(`[...document.querySelectorAll(".picker-tiles button")].at(-1).scrollIntoView({ block: "end" })`);
+      expect(await tab.run(`["header button", ".picker-tiles:last-child button:last-child"].map((part) => { const { left, top, width, height } = document.querySelector(".picker-choices " + part).getBoundingClientRect(); return document.querySelector(".picker-choices " + part).contains(document.elementFromPoint(left + width / 2, top + height / 2)); })`)).toEqual([true, true]);
+    });
+  } finally {
+    await web.stop();
+    f.remove();
+  }
+}, 60_000);

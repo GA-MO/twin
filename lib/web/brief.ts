@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { briefHead } from "../briefs.ts";
 import { RUNS } from "../dispatch.ts";
 import { type Label, labelOf } from "../labels.ts";
-import { ADDED_BY_TWIN, APPROVED, endsAsCheck } from "../marks.ts";
+import { ADDED_BY_TWIN, APPROVED, isEngineTurn, withoutChecks } from "../marks.ts";
 import { HOME } from "../profile.ts";
 import { redact } from "../transcript.ts";
 import { blank, numbered } from "./jobs.ts";
@@ -55,12 +55,6 @@ export function spoken(text: string): Spoken {
   return { text: intro, list: items };
 }
 
-export const withoutChecks = (prompt: string) =>
-  prompt
-    .split("\n\n")
-    .filter((part) => !endsAsCheck(part))
-    .join("\n\n");
-
 export function turnsOf(run: string): Turn[] {
   const dir = join(RUNS, run);
   return readdirSync(dir)
@@ -71,7 +65,7 @@ export function turnsOf(run: string): Turn[] {
       const has = (mark: string) => existsSync(join(dir, name, mark));
       const sent = readFileSync(file, "utf8");
       const hasCheck = has("check") || has("click-check");
-      const isCheck = hasCheck && !has("touch") && !APPROVED.test(sent);
+      const isCheck = isEngineTurn(sent, { check: hasCheck, touch: has("touch") });
       return [{ n, sentAt: statSync(file).mtimeMs, prompt: hasCheck && !isCheck ? withoutChecks(sent) : sent, isCheck }];
     })
     .sort((a, b) => a.n - b.n);

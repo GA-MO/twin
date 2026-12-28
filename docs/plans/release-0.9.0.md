@@ -87,7 +87,7 @@ The commit goes to `develop`. The owner's own twin runs on it for seven days wit
 
 ### 8. The door
 
-`bun run release` refuses unless CI is green on Mac, Linux and Windows for this very commit, all tests pass here, and every gate in `gates.json` is closed on a commit after which nothing it covers changed. Then the owner orders it. The day after, the installer and an update from 0.8.1 are run once more from the public address.
+`bun run release` refuses unless CI is green for this very commit on the two systems it does not run on, all tests pass here, and every gate in `gates.json` is closed on a commit after which nothing it covers changed. Then the owner orders it. The day after, the installer and an update from 0.8.1 are run once more from the public address.
 
 ## What stops the release
 
@@ -114,6 +114,10 @@ All eight gates are closed on one commit, no bug of kind 1 or 2 is open, and the
 ## Decided
 
 Watching (`watching.md`) goes into the version after this one (owner, 25 Dec). It is a second large thing with its own files and names to keep for ever, and it would open gates 1 to 6 again.
+
+The moving characters (`moving-characters.md`) go into this version (owner, 28 Dec: "เอาเข้าพร้อม 0.9.0 ไปเลย"). They change `lib`, `web` and the `mod` skill, so gates 1 to 5 were opened again, and closed the same day on `b5d34f70`. What was found is under "28 Dec" in the file of each gate. `8cba2b0b` came after it and only changes which processes `clean` and closing a job stop. It was read against the five gates, touches none of what they check, and they were closed on it. A skip that stays (`d6637348`, `d71c26cc`) goes in too (owner, 28 Dec), from a report of a person on 0.8.1. It opened the five gates, each was gone through for what it changes, and they are closed on `d71c26cc`. No name, class or file a page relies on went or changed.
+
+macOS and Windows run only the tests whose result hangs on the system: starting and stopping programs, files and paths, git, setup, updates, two computers, secrets, warnings (owner, 28 Dec). They are in `test/every-system.txt`; everything runs on Ubuntu, and once more on the Mac that releases. A new test that does one of these things goes into that list.
 
 The tests get lighter after 0.9.0, not before it (owner, 26 Dec). Until then they are the net under a version that cannot be taken back. What to do then:
 

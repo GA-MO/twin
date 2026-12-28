@@ -10,10 +10,10 @@ import { type Change, isLesson, keptIn, LESSONS_FILE, LessonName, type Lessons, 
 import { tr } from "../lib/lang.ts";
 import { clip, isFromChat, type Miss, MISS_DAYS, MISSES_FILE, ownerWords, readJsonl, readMisses, Tag, TAGS_FILE } from "../lib/misses.ts";
 import { bodyOf, NOTES_DIR, readNotes } from "../lib/notes.ts";
+import { claudeBin } from "../lib/os.ts";
 import { ROOT } from "../lib/profile.ts";
 import { type ImproveCommit, improveCommits } from "../lib/rounds.ts";
 import { redact } from "../lib/transcript.ts";
-import { VERIFIER_BLOCKS } from "../lib/verify.ts";
 import { sentWords } from "../lib/web/brief.ts";
 
 const MODEL = "sonnet";
@@ -33,7 +33,7 @@ const NAMING_MS = 240_000;
 const LEVEL_LABEL: Record<(typeof LADDER)[number] | "unrated", string> = { unrated: tr("ยังไม่ระบุ (ร่างก่อนมีบันได)", "not set (drafted before the ladder)"), structure: tr("โครงสร้าง (ทำผิดไม่ได้)", "structure (the mistake cannot happen)"), check: tr("ตัวตรวจใน engine หรือ hook", "a check in the engine or a hook"), test: "test", verifier: tr("ผู้ตรวจอิสระตาม checklist", "the independent verifier, by checklist"), prose: tr("ข้อความ (ไม่มีอะไรบังคับ)", "prose (nothing enforces it)") };
 const unenforced = (r: Rule | undefined) => {
   const by = r?.enforced_by?.trim() ?? "";
-  return !by || /^(none|-|ไม่มี)$/i.test(by) || (/^verifier\b/i.test(by) && !VERIFIER_BLOCKS);
+  return !by || /^(none|-|ไม่มี)$/i.test(by);
 };
 const ROUTE_LABEL: Record<(typeof ROUTES)[number], string> = { rule: "rules.json", mode: "mode prose", skill: "skill", contract: "worker contract", collector: "collector/brief", engine: "engine (lib, hook, test)", project: tr("CLAUDE.md ของโปรเจกต์", "the project's CLAUDE.md") };
 
@@ -110,7 +110,7 @@ async function askClaude<T>(schema: z.ZodType<T>, text: string, withinMs?: numbe
   const { $schema: _, ...json } = z.toJSONSchema(schema);
   const cwd = join(tmpdir(), "twin-reflect");
   mkdirSync(cwd, { recursive: true });
-  const claude = Bun.which("claude") ?? "claude";
+  const claude = claudeBin();
   const args = ["-p", "--safe-mode", "--no-session-persistence", "--tools", "", "--model", MODEL, "--output-format", "json", "--json-schema", JSON.stringify(json)];
   const run = Bun.spawn([claude, ...args], { cwd, stdin: new Blob([text]), stdout: "pipe", stderr: "pipe", ...(withinMs ? { timeout: withinMs } : {}) });
   const [said, wrong, code] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);

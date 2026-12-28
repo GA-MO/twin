@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Gates, missingSystems, openGates } from "../scripts/gates.ts";
 
@@ -15,11 +15,13 @@ test("a gate is open until it is closed, and again once something it covers chan
   ]);
 });
 
-test("a system counts only when its own job passed, over all runs of the commit", () => {
+test("a system counts only when its own job passed, over all runs of the commit, and the one that releases is tested right there", () => {
   const job = (name: string, conclusion: string | null) => ({ name, conclusion });
-  expect(missingSystems([])).toEqual(["ubuntu", "macos", "windows"]);
-  expect(missingSystems([job("test (ubuntu-latest)", "success"), job("test (macos-latest)", "cancelled"), job("test (windows-latest)", null), job("try (windows-latest)", "success")])).toEqual(["macos", "windows"]);
-  expect(missingSystems([job("test (macos-latest)", "cancelled"), job("test (macos-latest)", "success"), job("test (ubuntu-latest)", "success"), job("test (windows-latest)", "success")])).toEqual([]);
+  expect(missingSystems([], "darwin")).toEqual(["ubuntu", "windows"]);
+  expect(missingSystems([], "linux")).toEqual(["macos", "windows"]);
+  expect(missingSystems([], "win32")).toEqual(["ubuntu", "macos"]);
+  expect(missingSystems([job("test (ubuntu-latest)", "success"), job("test (macos-latest)", "cancelled"), job("test (windows-latest)", null), job("try (windows-latest)", "success")], "linux")).toEqual(["macos", "windows"]);
+  expect(missingSystems([job("test (macos-latest)", "cancelled"), job("test (macos-latest)", "success"), job("test (ubuntu-latest)", "success"), job("test (windows-latest)", "success")], "linux")).toEqual([]);
 });
 
 test("each release plan names every gate that its list holds", () => {
@@ -27,4 +29,10 @@ test("each release plan names every gate that its list holds", () => {
     const plan = readFileSync(join(PLANS, `${dir}.md`), "utf8");
     for (const { gate } of Gates.parse(JSON.parse(readFileSync(join(PLANS, dir, "gates.json"), "utf8")))) expect(plan).toContain(`### ${gate.replace(" ", ". ")}\n`);
   }
+});
+
+test("every file CI runs on macOS and Windows is there, since bun passes over a name it cannot find", () => {
+  const files = readFileSync(join(import.meta.dir, "every-system.txt"), "utf8").split(/\r?\n/).filter(Boolean);
+  expect(files.filter((f) => !existsSync(join(import.meta.dir, "..", f)))).toEqual([]);
+  expect(files.length).toBeGreaterThan(0);
 });

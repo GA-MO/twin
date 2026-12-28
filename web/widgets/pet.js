@@ -6,11 +6,11 @@ const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 const CLIP = "inset(-200% -200% var(--dip,0px) -200%)";
 const DIVE = {
   ms: 430, wait: 0, clip: [["none", 0], ["none", 0.52], [CLIP, 0.52], [CLIP, 1]],
-  path: [[0, "none", "ease-out"], [0.24, "scale(1.13,.83)", "cubic-bezier(.2,.7,.3,1)"], [0.52, "translateY(-34%) scale(.94,1.09)", "cubic-bezier(.6,0,.9,.55)"], [1, "translateY(130%) scale(.96,1.05)"]],
+  path: [[0, "none", "ease-out"], [0.24, "scale(1.066,.88)", "cubic-bezier(.2,.7,.3,1)"], [0.52, "translateY(-34%) scale(.967,1.07)", "cubic-bezier(.6,0,.9,.55)"], [1, "translateY(130%) scale(.976,1.05)"]],
 };
 const RISE = {
   ms: 880, wait: 90, clip: [[CLIP, 0], [CLIP, 0.7], ["none", 0.7], ["none", 1]],
-  path: [[0, "translateY(130%)", "cubic-bezier(.2,.8,.3,1)"], [0.25, "translateY(16%)", "linear"], [0.44, "translateY(16%)", "ease-in-out"], [0.54, "translateY(27%) scale(1.06,.94)", "cubic-bezier(.2,.7,.3,1)"], [0.7, "translateY(-40%) scale(.92,1.11)", "cubic-bezier(.6,0,.9,.6)"], [0.84, "scale(1.16,.8)", "ease-out"], [0.93, "scale(.97,1.05)", "ease-in-out"], [1, "none"]],
+  path: [[0, "translateY(130%)", "cubic-bezier(.2,.8,.3,1)"], [0.25, "translateY(16%)", "linear"], [0.44, "translateY(16%)", "ease-in-out"], [0.54, "translateY(27%) scale(1.06,.94)", "cubic-bezier(.2,.7,.3,1)"], [0.7, "translateY(-40%) scale(.967,1.07)", "cubic-bezier(.6,0,.9,.6)"], [0.84, "scale(1.066,.88)", "ease-out"], [1, "none"]],
 };
 
 function lookAt(x, y) {

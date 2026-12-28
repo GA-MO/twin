@@ -324,8 +324,9 @@ float ownPuff(vec2 p){ if(S==200)return sq(p,vec2(0,-.1),vec2(.62)); return dq(p
 vec3 ownPaint(vec3 p,vec3 c){ return c; }
 ```
 
-- `ownShape` is the outline: below zero inside. Helpers: `el(p,centre,radii)` an ellipse, `rb(p,centre,half,round)` a rounded box, `cp(p,from,to,r0,r1)` a rod, `tz(p,bottom,top,halfHeight)` a cup, `tri(p,r,round)`, `rot(p,angle)`, `sm(a,b,k)` joins two softly, `min` joins them hard.
-- `ownPuff` is how thick it is at `p`: `dq` for a dome, `sq` for a squarer one, 0 for a thin even slab.
+- `ownShape` is the outline: below zero inside. Helpers: `el(p,centre,radii)` an ellipse, `rb(p,centre,half,round)` a rounded box (`round` is added outside `half`), `cp(p,from,to,r0,r1)` a rod, `tz(p,bottom,top,halfHeight)` a cup around 0,0 (`bottom` and `top` are half its width there, plain numbers; for another place give it `p-vec2(x,y)`), `tri(p,r,round)`, `rot(p,angle)`, `sm(a,b,k)` joins two softly, `min` joins them hard.
+- `ownPuff` is how thick it is at `p`: `dq` for a dome, `sq` for a squarer one, 0 for a thin even slab. Let it reach a little past the outline everywhere, or the edge comes out as a flat plate with a pillow on it.
+- Every name you add yourself starts with `own` (`ownEar`): the engine has names of its own beside yours, and a later version may have more.
 - `ownPaint` changes the colour at a point, for spots or stripes; `p.z > 0.` is the front.
 
 `look.json`: `name`, `helper` (what a worker is called), `shine` (a colour), `skin` (`fur`, `jelly`, `candy` or `blocks`; it picks the helper's helper), and for `twin` and `worker`: `at`, `w`, `h` on a 64 × 64 square, `eyes` (`dark`, `light` on a dark body, `glow`, `big`), optional `colors` (`lit`, `halo`) and `gaze` (`x`, `y`, `dx`, `dy`, `lift`, in percent, for how far the eyes travel; keep it near 1 when the eyes sit inside glasses). `look draw` writes `at`, `w` and `h` again and keeps the rest.

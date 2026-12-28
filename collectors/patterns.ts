@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 import { defineCollector } from "../lib/collector.ts";
 import { tr } from "../lib/lang.ts";
+import { claudeBin } from "../lib/os.ts";
 import { ROOT } from "../lib/profile.ts";
 import { checkSkills, overlaps, type Skill } from "../lib/skills.ts";
 import { fire, pool } from "../lib/triggers.ts";
@@ -152,7 +153,7 @@ async function cluster(text: string): Promise<Group[]> {
   const { $schema: _, ...json } = z.toJSONSchema(Answer);
   const cwd = join(tmpdir(), "twin-patterns");
   mkdirSync(cwd, { recursive: true });
-  const claude = Bun.which("claude") ?? "claude";
+  const claude = claudeBin();
   const r = await $`${claude} -p --safe-mode --no-session-persistence --tools "" --model ${CLUSTER_MODEL} --output-format json --json-schema ${JSON.stringify(json)} < ${new Response(text)}`.cwd(cwd).quiet().nothrow();
   if (r.exitCode !== 0) throw new Error(`claude -p exit ${r.exitCode}: ${(r.stderr.toString() || r.stdout.toString()).trim().split("\n")[0]}`);
   const out = ClaudeOut.parse(JSON.parse(r.stdout.toString()));
