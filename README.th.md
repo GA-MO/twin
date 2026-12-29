@@ -183,7 +183,7 @@ twin พูดได้ทั้งไทยและอังกฤษ ตา�
 
 ## ข้อมูลของคุณ
 
-`profile/`, `notes/`, `journal/` เป็นของคุณ อยู่ในเครื่องคุณ ไม่ถูก commit ลง branch ที่คุณ `git pull` จาก repo ต้นทาง และไม่ถูก push ไปที่นั่น ทุกชั่วโมง `sync` เก็บ snapshot ไว้ใน ref `refs/twin/backup` ในเครื่อง (ไม่ใช่ branch) ถ้าอยากสำรองนอกเครื่อง: สร้าง repo private แล้ว `git remote add backup <url>` ระบบจะ push ไปเป็น branch `twin-backup` ที่นั่นเอง รูปและวิดีโอใน `notes/` (ภาพหน้าจอ คลิปทดสอบ) ไม่ถูกเก็บใน snapshot ถ้าต้องใช้ในเครื่องใหม่ให้ copy ไปเอง ส่วนรูปใน `profile/` ยังเก็บอยู่
+`profile/`, `notes/`, `journal/` เป็นของคุณ อยู่ในเครื่องคุณ ไม่ถูก commit ลง branch ที่คุณ `git pull` จาก repo ต้นทาง และไม่ถูก push ไปที่นั่น ทุกชั่วโมง `sync` เก็บ snapshot ไว้ใน ref `refs/twin/backup` ในเครื่อง (ไม่ใช่ branch) ถ้าอยากสำรองนอกเครื่อง: สร้าง repo private แล้ว `git remote add backup <url>` ระบบจะ push ไปเป็น branch `twin-backup` ที่นั่นเอง รูปและวิดีโอใน `notes/` ขึ้นไปที่ repo เดียวกันเป็นไฟล์ของ release แทนการเก็บใน git และลงมาที่เครื่องที่เชื่อมไว้เอง ต้องใช้ repo สำรองที่เป็น private บน GitHub และล็อกอิน [`gh`](https://cli.github.com) แล้ว ถ้าไม่มี ไฟล์พวกนี้อยู่แค่เครื่องนี้ และ `bun twin.ts machines` จะบอก
 
 ใช้ 2 เครื่อง (Mac หรือ Windows): ติดตั้ง twin ในเครื่องที่สอง แล้วรัน `bun twin.ts machines join <url ของ repo สำรอง>` จากนั้นตัวตนและโน้ต sync กันทุกชั่วโมง ย้ายเครื่อง: คำสั่งเดียวกันเติม `--main`
 

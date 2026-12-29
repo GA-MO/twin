@@ -2,6 +2,14 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.9.1 · 2026-12-29
+
+- Pictures and video in your notes are backed up too. They go to your private GitHub backup and to the other computers you joined. It starts by itself when you have a `backup` remote on GitHub and `gh` is signed in. Update twin on each of those computers.
+- Two chats no longer mix up the widgets you pick from. When another chat is already drawing for the same page, your agent tells you what you are choosing there, and can bring it over.
+- A page with a large widget fits your screen. Before, it could run past the bottom, so you had to scroll. It also keeps its size while you drag a widget.
+- A topic you skipped in onboard can come back. Tell your agent it may ask about it again, and it returns to the daily questions.
+- twin no longer leaves Chrome's temporary files on a Mac. Each picture it took of a page left a few folders behind.
+
 ## 0.9.0 · 2026-12-28
 
 - Make a page of your own. Press **+** and say what you want to see, like the gold price or the days until a trip. Your agent draws three widgets, and the one you pick is built. Drag them, group them, point at one to change it, or go back to an earlier version.
