@@ -1333,12 +1333,16 @@ inBrowser("what a widget calls its own parts is never taken for twin's, and one 
   const widget = (id: string, inside: string) => f.write(`profile/pages/names/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "l";\nexport const draw = (w) => fill(w.front, html\`${inside}\`);\n`);
   page("names", `{ title: "Names" }`);
   rmSync(join(f.repo, "profile/pages/names/index.html"));
-  widget("mine", `<b class="none new">0</b><header class="heading"><h2>Mine</h2></header><button data-add data-group data-done data-undo style="position:absolute;inset:60px 10px 10px">Add</button>`);
+  widget("mine", `<b class="none new held">0</b><header class="heading"><h2>Mine</h2></header><button data-add data-group data-done data-undo style="position:absolute;inset:60px 10px 10px">Add</button>`);
   for (const id of ["b", "c", "d", "last"]) widget(id, `<p>${id}</p>`);
   f.write("profile/pages/names/layout.js", `export const layout = ["mine", "b", "c", "d", "last"];\nexport const options = {};\n`);
   await withTab({ width: 420, height: 700 }, async (tab) => {
     await tab.go(`${web.url}/my/names`);
     expect(await tab.until(`document.querySelectorAll(".front:not(.wait)").length === 5`, true, 15_000)).toBe(true);
+    for (const [width, columns] of [[900, 4], [420, 2]] as const) {
+      await tab.resize({ width, height: 700 });
+      expect([width, await tab.until(`document.querySelector("#grid").style.getPropertyValue("--n") === "${columns}"`, true)]).toEqual([width, true]);
+    }
     const own = () => tab.runInside(`document.querySelector(".w-mine .front").textContent`);
     const before = await own();
     await arrange(tab);

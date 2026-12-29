@@ -418,7 +418,7 @@ const PHONE = 600, WIDE = 1_180;
 const NEARLY = 0.9, SCROLLED = 1.15;
 const ROW = 214, AROUND = 60, PERCH = 44, FOOT = 74, HEADING = 54;
 function fit() {
-  if (grid.querySelector(".held")) return;
+  if (grid.querySelector(".w.held")) return;
   const wide = document.documentElement.clientWidth;
   const groups = groupsOf(shown).filter(({ heading, ids }) => ids.length || (isArranging && heading !== null)).map(({ heading, ids }) => {
     const boxes = ids.map((id) => BOXES[widgets.get(id).size]);
