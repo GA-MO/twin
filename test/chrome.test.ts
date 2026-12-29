@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readlinkSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findChrome, withTab } from "../lib/chrome.ts";
+import { chrome, findChrome, withTab } from "../lib/chrome.ts";
 import { isWindows } from "./system.ts";
 
 test.skipIf(findChrome() === null)("a question to a frame that goes away is refused at once, and the next one is answered by the new frame", async () => {
@@ -25,11 +25,29 @@ test.skipIf(findChrome() === null)("a question to a frame that goes away is refu
   }
 }, 60_000);
 
+const homes = () => readdirSync(tmpdir()).filter((name) => name.startsWith("twin-chrome-"));
+
 test.skipIf(findChrome() === null || isWindows)("what Chrome writes in the temp folder stays in the folder that is removed with it", async () => {
-  const homes = () => readdirSync(tmpdir()).filter((name) => name.startsWith("twin-chrome-"));
   await withTab({ width: 600, height: 400 }, async () => {
     const [home = ""] = homes();
     expect(readlinkSync(join(tmpdir(), home, "SingletonSocket"))).toStartWith(join(tmpdir(), home));
   });
   expect(homes()).toEqual([]);
 }, 60_000);
+
+test.skipIf(isWindows)("a part of Chrome that still writes for a moment after Chrome has ended leaves no folder", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "slow-chrome-"));
+  const bin = join(dir, "chrome"), before = process.env["CHROME"];
+  writeFileSync(bin, `#!/bin/sh\n(for i in 1 2 3 4 5 6 7 8; do sleep 0.05; mkdir -p "$TMPDIR/Default"; echo x > "$TMPDIR/Default/$i"; done) > /dev/null 2>&1 &\necho drawn\n`);
+  chmodSync(bin, 0o755);
+  process.env["CHROME"] = bin;
+  try {
+    expect(await chrome([])).toBe("drawn\n");
+    await Bun.sleep(700);
+    expect(homes()).toEqual([]);
+  } finally {
+    if (before === undefined) delete process.env["CHROME"];
+    else process.env["CHROME"] = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

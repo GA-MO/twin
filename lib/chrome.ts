@@ -11,6 +11,8 @@ const PLACES: Partial<Record<NodeJS.Platform, string[]>> = {
 const NAMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"];
 const QUIET = ["--headless=new", "--no-first-run", "--hide-scrollbars", "--use-mock-keychain", "--password-store=basic"];
 const LIMIT_MS = 5 * 60_000;
+const CLEAR_MS = 5_000;
+const SETTLE_MS = 100;
 
 export const findChrome = (): string | null => process.env["CHROME"] ?? (PLACES[process.platform] ?? []).find(existsSync) ?? NAMES.map((n) => Bun.which(n)).find((p) => p !== null) ?? null;
 
@@ -22,10 +24,14 @@ function needChrome(): string {
 
 export const insideHome = (home: string) => ({ ...process.env, TMPDIR: home, MAC_CHROMIUM_TMPDIR: home });
 
-function cleared(home: string) {
-  try {
-    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-  } catch {}
+async function cleared(home: string) {
+  for (const end = Date.now() + CLEAR_MS; Date.now() < end; ) {
+    try {
+      rmSync(home, { recursive: true, force: true });
+    } catch {}
+    await Bun.sleep(SETTLE_MS);
+    if (!existsSync(home)) return;
+  }
 }
 
 export async function chrome(args: string[]): Promise<string> {
@@ -36,7 +42,7 @@ export async function chrome(args: string[]): Promise<string> {
     const [out] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     return out;
   } finally {
-    cleared(home);
+    await cleared(home);
   }
 }
 
@@ -81,7 +87,7 @@ export async function withTab<T>(size: Size, work: (tab: KeyTab) => Promise<T>):
   const end = async () => {
     p.kill("SIGKILL");
     await p.exited;
-    cleared(home);
+    await cleared(home);
   };
   const stopped = () => void end().finally(() => process.exit(1));
   for (const signal of SIGNALS) process.once(signal, stopped);
