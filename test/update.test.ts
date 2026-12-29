@@ -161,7 +161,9 @@ test("plain setup keeps the owner's schedule choice, and --schedule turns it bac
   const schedule = () => JSON.parse(readFileSync(file, "utf8")).schedule;
   expect(twin(["setup", "--no-sync"]).code).toBe(0);
   expect(schedule()).toBe(false);
-  expect(twin(["setup", "--no-sync", "--schedule"]).code).toBe(0);
+  const on = twin(["setup", "--no-sync", "--schedule"]);
+  expect(on.code).toBe(0);
+  expect(on.out).toContain("ไม่ใช่ home จริงของ user: ไม่ลงตารางเวลากับระบบ");
   expect(schedule()).toBe(true);
   expect(twin(["setup", "--no-sync", "--no-schedule", "--no-doctor"]).code).toBe(0);
   expect(schedule()).toBe(false);

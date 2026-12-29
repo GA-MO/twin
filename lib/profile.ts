@@ -64,9 +64,17 @@ export function writeProfile(p: Profile) {
 }
 
 export function isSandboxedHome(): boolean {
-  if (process.platform === "win32") return false;
-  const real = Bun.spawnSync(["sh", "-c", 'eval echo "~$(id -un)"']).stdout.toString().trim();
-  return real !== "" && resolve(real) !== resolve(HOME);
+  const real = accountHome();
+  const plain = (path: string) => (process.platform === "win32" ? resolve(path).toLowerCase() : resolve(path));
+  return real !== "" && plain(real) !== plain(HOME);
+}
+
+function accountHome(): string {
+  if (process.platform !== "win32") return Bun.spawnSync(["sh", "-c", 'eval echo "~$(id -un)"']).stdout.toString().trim();
+  const powershell = join(process.env.SystemRoot ?? "C:/Windows", "System32/WindowsPowerShell/v1.0/powershell.exe");
+  if (!existsSync(powershell)) return "";
+  const script = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Environment]::GetFolderPath('UserProfile')";
+  return Bun.spawnSync([powershell, "-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true }).stdout.toString().trim();
 }
 
 const InstalledPlugins = z.object({ plugins: z.record(z.string(), z.array(z.object({ installPath: z.string() }))) });
