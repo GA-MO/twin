@@ -89,7 +89,7 @@ export function createModHub(context: () => OpenContext, onStart: (p: Bun.Subpro
     const f = collected(id);
     if (!f) return { value: null, at: null, looked: null, failed: null };
     const looked = f.okAt ? Date.parse(f.okAt) : null;
-    return { value: f.data ?? null, at: (isAsk ? foundAt(id) : null) ?? looked, looked, failed: f.status !== "ok" ? { why: f.why ?? "", since: Date.parse(f.failedAt ?? f.ranAt) } : null };
+    return { value: f.data ?? null, at: (isAsk ? foundAt(id) : null) ?? looked, looked, failed: f.status !== "ok" ? { why: f.said ?? f.why ?? "", since: Date.parse(f.failedAt ?? f.ranAt) } : null };
   };
 
   const dataOf = async (name: string): Promise<Record<string, unknown>> => {

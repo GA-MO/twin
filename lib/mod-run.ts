@@ -10,6 +10,7 @@ import { changeState, modOf, readState } from "./mod-state.ts";
 import { isHeading, isWidgetPage, Layout, type Widgets, type Manifest, pageDir, pageFile, pageNamed, PAGE_NAME } from "./mods.ts";
 import { isOpenName, OPEN } from "./open/index.ts";
 import type { ModContext, Page, Store } from "./page.ts";
+import { computerWords, sourceWords } from "./plain-why.ts";
 import { getStored, removeStored, setStored } from "./store.ts";
 import { ownKeyProblem } from "./store-value.ts";
 import { getSecret } from "./secrets.ts";
@@ -152,11 +153,14 @@ async function runAction(name: string, action: string) {
   const { page } = await load(name);
   const own = page.actions?.[action];
   if (!own) throw new Error(`this page has no action ${action}`);
-  const value = await own.run(input, contextFor(name, page, 0, { has: () => false, add: async () => {} }));
-  process.stdout.write(`\n${JSON.stringify({ value: value ?? null })}`);
+  try {
+    const value = await own.run(input, contextFor(name, page, 0, { has: () => false, add: async () => {} }));
+    process.stdout.write(`\n${JSON.stringify({ value: value ?? null })}`);
+  } catch (e) {
+    const words = computerWords(e);
+    throw words === null ? e : new Error(words);
+  }
 }
-
-const reasonOf = (e: unknown) => (e instanceof Error ? (e.message.split("\n")[0] ?? "") : String(e)) || "it did not say why";
 
 async function runLive(name: string, wanted: string[]) {
   const { page, manifest } = await load(name);
@@ -174,7 +178,7 @@ async function runLive(name: string, wanted: string[]) {
         try {
           say(await run({ now: new Date(), secret: getSecret }), null);
         } catch (e) {
-          say(null, reasonOf(e));
+          say(null, sourceWords(e) || "it did not say why");
         } finally {
           clearTimeout(late);
         }

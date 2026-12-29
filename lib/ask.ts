@@ -68,7 +68,7 @@ function fitted<T>(shape: z.ZodType<T>, value: unknown): T {
   const { data, error } = shape.safeParse(value);
   if (!error) return data;
   const [issue] = error.issues;
-  throw new Error(`what Claude found does not fit the shape: ${issue?.path.join(".")} ${issue?.message}`);
+  throw new TypeError(`what Claude found does not fit the shape: ${issue?.path.join(".")} ${issue?.message}`);
 }
 
 const TRACKING = /^(utm_|fbclid$|gclid$|ref$)/;

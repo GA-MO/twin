@@ -10,6 +10,7 @@ import { isResting } from "./mod-off.ts";
 import { isDraft, isSource, pageSources } from "./mods.ts";
 import type { Page } from "./page.ts";
 import { inside } from "./paths.ts";
+import { causeOf, sourceWords } from "./plain-why.ts";
 import { getSecret } from "./secrets.ts";
 
 const STATE = join(ROOT, "state");
@@ -77,6 +78,7 @@ export type Fragment = {
   ranAt: string;
   okAt?: string;
   why?: string;
+  said?: string;
   dir: string;
   inBrief: boolean;
   body: string;
@@ -235,10 +237,11 @@ function releaseLock(name: string) {
 
 type FragmentBase = Pick<Fragment, "name" | "title" | "order" | "ranAt" | "dir" | "inBrief">;
 
-const failedFragment = (base: FragmentBase, prev: Fragment | null, why: string): Fragment => ({
+const failedFragment = (base: FragmentBase, prev: Fragment | null, why: string, said?: string): Fragment => ({
   ...base,
   status: "error",
   why,
+  ...(said === undefined ? {} : { said }),
   failedAt: (prev?.status === "error" ? prev.failedAt : null) ?? base.ranAt,
   ...(prev?.okAt ? { okAt: prev.okAt } : {}),
   body: prev?.body ?? "",
@@ -288,7 +291,7 @@ export async function runCollector(name: string, profile: Profile): Promise<Frag
         fragment = { ...base, status: "ok", okAt: now.toISOString(), body: r.brief, owned: r.owned ?? [], items: r.items, ...(r.data === undefined ? {} : { data: r.data }) };
       }
     } catch (e) {
-      fragment = failedFragment(base, prev, e instanceof Error ? e.message.split("\n")[0]! : String(e));
+      fragment = failedFragment(base, prev, causeOf(e), isSource(name) ? sourceWords(e) : undefined);
     }
     writeAtomic(fragmentFile(name), JSON.stringify(fragment, null, 2));
     return fragment.status;

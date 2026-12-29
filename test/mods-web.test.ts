@@ -733,7 +733,7 @@ inBrowser("a group made while twin turned one widget into two stays, with its wi
 inBrowser("old numbers say so and why, a form takes what was typed instead of adding to it, and a second press on Done opens nothing", async () => {
   const beans = join(f.work, "beans.json");
   writeFileSync(beans, "2.4");
-  f.write("profile/pages/stock/page.ts", `import { readFileSync } from "node:fs";\nimport { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Stock", sources: { beans: { everyMinutes: 60, run: async () => { const n = Number(readFileSync(${JSON.stringify(beans)}, "utf8")); if (Number.isNaN(n)) throw new Error("line 1 has no weight"); return n; } } } });\n`);
+  f.write("profile/pages/stock/page.ts", `import { readFileSync } from "node:fs";\nimport { definePage } from "../../../lib/page.ts";\nexport default definePage({ title: "Stock", sources: { beans: { everyMinutes: 60, run: async () => { const n = Number(readFileSync(${JSON.stringify(beans)}, "utf8")); if (n < 0) await fetch("https://api.beans.invalid/today"); if (Number.isNaN(n)) throw new Error("line 1 has no weight"); return n; } } } });\n`);
   f.write("profile/pages/stock/layout.js", `export const layout = ["beans"];\nexport const options = {};\n`);
   f.write("profile/pages/stock/widgets/beans.css", "");
   f.write("profile/pages/stock/widgets/beans.js", `import { fill, form, from, html, keep, press } from "../_twin/kit.js";\nexport const title = "Beans";\nexport const size = "l";\nexport const keeps = ["left"];\nexport const draw = (w, { sources: { beans }, kept }) => from(w, beans, [kept.left], (now) => {\n  fill(w.front, html\`<button class="kg" style="position:absolute;inset:0">\${kept.left ?? now}</button>\`);\n  press(w, ".kg", () => form(w, { title: "Beans", note: "", fields: [{ name: "kg", label: "Kilos", hint: "1", value: kept.left ?? now, min: 0, max: 50 }], save: ({ kg }, changed) => { window.changed = Object.keys(changed).join(); return keep("left", kg); } }));\n});\n`);
@@ -787,6 +787,9 @@ inBrowser("old numbers say so and why, a form takes what was typed instead of ad
     f.twin(["sync", "stock.beans"]);
     expect(await tab.until(`document.querySelector(".w-beans .tw-name.tw-old")?.textContent === "⚠ Not updated: line 1 has no weight"`, true, 15_000)).toBe(true);
     expect(await tab.runInside(`document.querySelector(".kg").textContent`)).toBe("0");
+    writeFileSync(beans, "-1");
+    f.twin(["sync", "stock.beans"]);
+    expect(await tab.until(`document.querySelector(".w-beans .tw-name.tw-old")?.textContent === "⚠ Not updated: no connection"`, true, 15_000)).toBe(true);
     writeFileSync(beans, "3");
     f.twin(["sync", "stock.beans"]);
     expect(await tab.until(`document.querySelector(".w-beans .tw-name").textContent === "Beans"`, true, 15_000)).toBe(true);

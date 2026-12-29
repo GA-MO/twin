@@ -109,7 +109,7 @@ sources: {
 - One bad row must not stop the rest. Look at each row or record alone, count the good ones, and say on the widget how many were left out and which. A row with more or fewer cells than the first line is a bad one too: 1,200 typed without quotes makes two cells, and counts as 1. Throw only when nothing can be read.
 - When a site answers in pages, compare what you got with the total it names. "14 papers" out of the first 200 hits is not a count.
 - `run` gets `now` and `secret`, not what the page remembers.
-- When the newest try failed, the widget keeps the last good value and its name says since when and why, so throw words the owner understands ("line 110 has no amount").
+- When the newest try failed, the widget keeps the last good value and its name says since when and why, so throw an `Error` in words the owner understands ("line 110 has no amount"). Let every other error through as it is: twin has the words for no connection, an answer that is late or cannot be read, and a file that is missing. The cause is `why` in `state/brief/<page>.<source>.json`, so read it before you run the source again. A source with `everySeconds` writes that file only when you run `bun twin.ts sync <page>.<source>`.
 
 ## Sources that look
 

@@ -162,5 +162,5 @@ export async function runCollectorAct({ name, act }: CollectorBody): Promise<Act
     if (!ran.ok) return ran;
   }
   const [row] = readFragments([name]);
-  return row?.status === "error" ? { ok: false, why: row.why ?? "", moved: false } : { ok: true };
+  return row?.status === "error" ? { ok: false, why: row.said ?? row.why ?? "", moved: false } : { ok: true };
 }
