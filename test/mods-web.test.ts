@@ -875,6 +875,24 @@ inBrowser("a form says the day it understood in words, saves once however often 
   });
 }, 90_000);
 
+inBrowser("a page that fits the screen is not made larger than it, also when a large widget leaves a hole above it", async () => {
+  page("holes", `{ title: "Holes" }`);
+  rmSync(join(f.repo, "profile/pages/holes/index.html"));
+  const at = "profile/pages/holes/", sizes = ["m", "m", "s", "l", "s"];
+  f.write(`${at}layout.js`, `export const layout = ${JSON.stringify(sizes.map((_, i) => `w${i}`))};\nexport const options = {};\n`);
+  sizes.forEach((size, i) => {
+    f.write(`${at}widgets/w${i}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "w${i}";\nexport const size = "${size}";\nexport const draw = (w) => fill(w.front, html\`<p>${size}</p>\`);\n`);
+    f.write(`${at}widgets/w${i}.css`, `.w-w${i}{}\n`);
+  });
+  await withTab({ width: 1470, height: 840 }, async (tab) => {
+    await tab.go(`${web.url}/my/holes`);
+    for (const [width, height] of [[1470, 840], [1920, 1000]] as const) {
+      await tab.resize({ width, height });
+      expect([width, await tab.until(`document.querySelectorAll(".w").length === 5 && Number(document.querySelector("#grid").style.zoom) > 1 && document.documentElement.clientWidth > ${width - 40} && document.documentElement.scrollHeight <= innerHeight`, true)]).toEqual([width, true]);
+    }
+  });
+}, 60_000);
+
 inBrowser("the names of widgets and groups can be read on any background, and a widget keeps its own colours", async () => {
   page("shade", `{ title: "Shade" }`);
   rmSync(join(f.repo, "profile/pages/shade/index.html"));

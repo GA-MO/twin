@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
 
 const { carried, carriedLast } = await import("../lib/arranged.ts");
-const { headingFrom, moved, movedGroup, ordered, renamedNow, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
+const { headingFrom, moved, movedGroup, ordered, renamedNow, rowsOf, woven } = await import(join(import.meta.dir, "../web/widgets/order.js"));
 
 const ROLL = `import { fill, from, html, press, run } from "../_twin/kit.js";
 export const title = "Roll";
@@ -19,9 +19,11 @@ const PAGE = `import { definePage } from "../../../lib/page.ts";
 export default definePage({ title: "Desk", uses: ["jobs", "notes"], can: ["open"], sources: { rate: { everyMinutes: 60, run: async () => ({ price: 1 }) } } });
 `;
 
-async function desk(work: (s: Sandbox, page: (...args: string[]) => { code: number; out: string; err: string }) => void | Promise<void>) {
+type Said = { code: number; out: string; err: string };
+async function desk(work: (s: Sandbox, page: (...args: string[]) => Said, pageIn: (chat: string, ...args: string[]) => Said) => void | Promise<void>) {
   const s = sandbox("twin-mod-pick-");
-  const run = (...args: string[]) => s.twin(args, "", { TWIN_LANG: "en" });
+  const runIn = (chat: string, ...args: string[]) => s.twin(args, "", { TWIN_LANG: "en", CLAUDE_CODE_SESSION_ID: chat });
+  const run = (...args: string[]) => runIn("", ...args);
   try {
     expect(run("setup", "nova", "--no-schedule", "--no-doctor", "--no-sync").code).toBe(0);
     s.git(s.repo, "init", "-q");
@@ -33,7 +35,7 @@ async function desk(work: (s: Sandbox, page: (...args: string[]) => { code: numb
     s.write(`${at}/layout.js`, `export const layout = ["roll"];\nexport const options = {};\n`);
     const kept = run("page", "keep", "desk");
     expect(kept.err).toBe("");
-    await work(s, (...args) => run("page", ...args));
+    await work(s, (...args) => run("page", ...args), (chat, ...args) => runIn(chat, "page", ...args));
   } finally {
     s.remove();
   }
@@ -107,6 +109,60 @@ test("a drawing is picked, cannot be used until it works, and is noted as the ow
     expect(page("keep", "desk").err).toBe("");
     expect(readFileSync(join(s.repo, "profile/pages/desk/layout.js"), "utf8")).toContain(`["big","roll"]`);
   }), 60_000);
+
+test("a draft belongs to the chat that started it: a second chat hears what the owner is choosing from, and a pick never lands on its drawings", () =>
+  desk((s, page, pageIn) => {
+    const at = "profile/pages/draft-desk";
+    const draws = (id: string, says: string) => {
+      s.write(`${at}/widgets/${id}.js`, `import { fill, html } from "../_twin/kit.js";\nexport const title = "${id}";\nexport const size = "s";\nexport const draw = (w) => fill(w.front, html\`<p>1</p>\`);\n`);
+      s.write(`${at}/widgets/${id}.css`, "");
+      s.write(`${at}/layout.js`, `export const layout = ["roll", "new"];\nexport const options = { a: { widget: "${id}", says: "${says}" } };\n`);
+    };
+    const isThere = (id: string) => existsSync(join(s.repo, at, `widgets/${id}.js`));
+    expect(pageIn("run", "draft", "desk").code).toBe(0);
+    draws("air", "Good air to run");
+    expect(pageIn("run", "draft", "desk").err).toContain("go on with it");
+
+    const second = pageIn("gold", "draft", "desk").err;
+    for (const said of ["another chat", `"Good air to run"`, "page take desk"]) expect(second).toContain(said);
+    for (const command of [["pick", "desk", "a"], ["keep", "desk", "a"], ["drop", "desk"]]) expect(pageIn("gold", ...command).err).toContain("another chat");
+    expect(isThere("air")).toBe(true);
+
+    expect(pageIn("gold", "take", "desk").out).toContain(`a: "Good air to run"`);
+    draws("gold", "Gold as a line");
+    const late = pageIn("run", "pick", "desk", "a").err;
+    for (const said of ["another chat", `"Gold as a line"`]) expect(late).toContain(said);
+    expect(existsSync(join(s.repo, "profile/pages/taste.md"))).toBe(false);
+    expect(pageIn("gold", "pick", "desk", "a").code).toBe(0);
+    expect(isThere("gold")).toBe(true);
+
+    expect(pageIn("run", "take", "nothing").err).toContain("there is no draft");
+    expect(page("drop", "desk").code).toBe(0);
+    expect(pageIn("run", "draft", "desk").code).toBe(0);
+  }), 60_000);
+
+test("a draft from before chats were written down belongs to the first chat that goes on with it", () =>
+  desk((s, page, pageIn) => {
+    const file = join(s.repo, "profile/pages/draft-desk/.draft.json");
+    expect(page("draft", "desk").code).toBe(0);
+    s.write("profile/pages/draft-desk/.draft.json", JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), chat: undefined }));
+    s.write("profile/pages/draft-desk/layout.js", `export const layout = ["roll"];\nexport const options = { a: { layout: ["roll"], says: "As it is" } };\n`);
+    expect(pageIn("run", "pick", "desk", "a").err).toBe("");
+    expect(pageIn("gold", "keep", "desk").err).toContain("another chat");
+    expect(pageIn("run", "keep", "desk").err).toBe("");
+  }), 60_000);
+
+test("the rows of a page are counted where the grid puts them, with the holes that a large widget leaves", () => {
+  const [S, M, L] = [[1, 1], [2, 1], [2, 2]];
+  expect(rowsOf([], 6)).toBe(0);
+  expect(rowsOf([S], 6)).toBe(1);
+  expect(rowsOf([L], 2)).toBe(2);
+  expect(rowsOf([M, M, S, L, S], 6)).toBe(3);
+  expect(rowsOf([M, M, S, S, L], 6)).toBe(3);
+  expect(rowsOf([L, M, M, M, S, S], 6)).toBe(2);
+  expect(rowsOf([S, M], 2)).toBe(2);
+  expect(rowsOf([S, M, S], 2)).toBe(2);
+});
 
 test("using a draft names every power the page gains, so the twin can tell the owner", () =>
   desk((s, page) => {

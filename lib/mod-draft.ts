@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { Arranged, arrangedOn, carried } from "./arranged.ts";
 import { fragmentFile } from "./collector.ts";
+import { thisSession } from "./dispatch.ts";
 import { tr } from "./lang.ts";
 import { OPEN_DIR, readJson, writeJson } from "./mod-state.ts";
 import { DRAFT, isHeading, type Layout, type Manifest, PAGE_NAME, pageDir, pageFile, PAGES_DIR, readPages, refreshPages, type Widgets } from "./mods.ts";
@@ -22,9 +23,10 @@ const STORE = "store/";
 const ROUNDS_KEPT = 5;
 const ARRANGED_FILE = `${STORE}${ARRANGED}.json`;
 
-const From = z.object({ page: z.string().nullable(), at: z.number(), keys: z.array(z.string()) });
+const From = z.object({ page: z.string().nullable(), at: z.number(), keys: z.array(z.string()), chat: z.string().nullable().default(null) });
 const Fragment = z.looseObject({ name: z.string(), dir: z.string(), ranAt: z.string() });
 export const draftOf = (name: string) => `${DRAFT}${name}`;
+const fromFile = (draft: string) => join(pageDir(draft), FROM);
 const foundFile = (id: string) => join(OPEN_DIR, "found", `${id}.json`);
 
 const filesIn = (dir: string): Map<string, string> =>
@@ -72,11 +74,34 @@ function mustBeDraft(name: string): string {
   return draft;
 }
 
+const choicesIn = (draft: string) => Object.entries(manifestOf(draft)?.widgets?.options ?? {}).map(([letter, { says }]) => `${letter}: "${says}"`);
+
+async function claimDraft(name: string, take = false): Promise<string> {
+  const draft = mustBeDraft(name);
+  await refreshPages();
+  const from = readJson(fromFile(draft), From), chat = thisSession();
+  if (!from || !chat || from.chat === chat) return draft;
+  if (from.chat && !take) {
+    const choices = choicesIn(draft).join(" · "), at = new Date(from.at).toLocaleString("sv-SE").slice(0, 16);
+    throw new Error(tr(`ร่างของหน้า ${name} เป็นของอีกแชท เริ่มเมื่อ ${at}${choices ? ` เจ้าของกำลังเลือกจาก ${choices}` : ""} · อย่าแตะไฟล์ในร่างนี้ ถามเจ้าของก่อนว่าจะทำในแชทนั้นให้จบ หรือรับร่างมาทำต่อที่นี่ด้วย page take ${name}`, `the draft of the page ${name} belongs to another chat, started ${at}${choices ? `, where the owner chooses from ${choices}` : ""} · leave its files alone, and ask the owner: finish it in that chat first, or bring it here with page take ${name}`));
+  }
+  writeJson(fromFile(draft), { ...from, chat });
+  return draft;
+}
+
+export async function takeDraft(name: string): Promise<string[]> {
+  const draft = await claimDraft(name, true);
+  return [`profile/pages/${draft}/`, ...choicesIn(draft)];
+}
+
 export async function startDraft(name: string, example?: string): Promise<string[]> {
   const draft = draftOf(name);
   const examples = [WHOLE, ...readdirSync(EXAMPLES)];
   if (name.startsWith(DRAFT) || !PAGE_NAME.test(draft)) throw new Error(tr(`ใช้ชื่อ ${name} ทำร่างไม่ได้`, `${name} cannot be the name of a draft`));
-  if (existsSync(pageDir(draft))) throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว: ทำต่อ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already: go on with it, or drop it with page drop ${name}`));
+  if (existsSync(pageDir(draft))) {
+    await claimDraft(name);
+    throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว: ทำต่อ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already: go on with it, or drop it with page drop ${name}`));
+  }
   if (example !== undefined && !examples.includes(example)) throw new Error(tr(`ไม่มีตัวอย่างชื่อ ${example} · มี: ${examples.join(", ")}`, `there is no example named ${example} · there are: ${examples.join(", ")}`));
   await refreshPages();
   const hasPage = existsSync(pageDir(name));
@@ -91,7 +116,7 @@ export async function startDraft(name: string, example?: string): Promise<string
   }
   if (hasPage) carrySources(name, draft);
   const now = hasPage ? filesIn(pageDir(name)) : null;
-  writeJson(join(pageDir(draft), FROM), { page: now && contentOf(now), at: Date.now(), keys: [...(now?.keys() ?? [])].filter((file) => !isCode(file)) });
+  writeJson(fromFile(draft), { page: now && contentOf(now), at: Date.now(), keys: [...(now?.keys() ?? [])].filter((file) => !isCode(file)), chat: thisSession() });
   await refreshPages();
   return [
     `profile/pages/${draft}/`,
@@ -124,8 +149,7 @@ function picked(files: Files, { layout, options, drawings }: Widgets, letter: st
 type Plan = { draft: string; hasPage: boolean; next: Files; now: Files; from: z.infer<typeof From> | null; added: string[]; changed: string[]; gone: string[]; lost: string[]; ids: { now: string[]; next: string[] }; unasked: string[]; gains: { reads: string[]; can: string[]; asks: string[]; unconfirmed: string[]; hears: string[] } };
 
 async function planDraft(name: string, letter: string | null): Promise<Plan> {
-  const draft = mustBeDraft(name);
-  await refreshPages();
+  const draft = await claimDraft(name);
   const stopped = readPages().paused.find((p) => p.name === draft);
   if (stopped) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${stopped.why} · ${stopped.file}`, `the draft does not work yet: ${stopped.why} · ${stopped.file}`));
   const [was, will] = [manifestOf(name), manifestOf(draft)];
@@ -170,8 +194,7 @@ function writeTaste(name: string, letter: string, options: Layout["options"]) {
 }
 
 export async function pickOption(name: string, letter: string): Promise<string[]> {
-  const draft = mustBeDraft(name);
-  await refreshPages();
+  const draft = await claimDraft(name);
   const widgets = manifestOf(draft)?.widgets;
   if (!widgets) throw new Error(tr("ร่างนี้ไม่มีแบบให้เลือกใน layout.js", "this draft has no options in layout.js"));
   const drawn = filesIn(pageDir(draft));
@@ -252,8 +275,7 @@ export async function keepDraft(name: string, letter: string | null, allowed: st
 }
 
 export async function dropDraft(name: string): Promise<void> {
-  const draft = mustBeDraft(name);
-  await refreshPages();
+  const draft = await claimDraft(name);
   forget(draft);
   await refreshPages();
 }

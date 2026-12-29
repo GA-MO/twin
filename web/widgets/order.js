@@ -14,6 +14,20 @@ export function groupsOf(ids) {
   }
   return groups.filter((g) => g.heading !== null || g.ids.length > 0);
 }
+
+export function rowsOf(boxes, columns) {
+  const taken = new Set();
+  let rows = 0;
+  for (const [wide, high] of boxes) {
+    const cellsAt = (at) => Array.from({ length: wide * high }, (_, i) => at + (i % wide) + Math.floor(i / wide) * columns);
+    let at = 0;
+    while ((at % columns) + wide > columns || cellsAt(at).some((cell) => taken.has(cell))) at++;
+    for (const cell of cellsAt(at)) taken.add(cell);
+    rows = Math.max(rows, Math.floor(at / columns) + high);
+  }
+  return rows;
+}
+
 export const flat = (groups) => groups.flatMap((g) => (g.heading === null ? g.ids : [g.heading, ...g.ids]));
 export const headingOver = (ids, id) => ids.slice(0, ids.indexOf(id)).findLast(isHeading) ?? null;
 

@@ -3,12 +3,12 @@ import { createArranging } from "./arrange.js";
 import { createDock } from "./dock.js";
 import { character, fill, html, some } from "./kit.js";
 import { broke, page, save } from "./page.js";
-import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, woven } from "./order.js";
+import { groupsOf, headingFrom, headingText, isHeading, ordered, renamedNow, rowsOf, woven } from "./order.js";
 import { labelOn } from "./label.js";
 import { createPet } from "./pet.js";
 import { markNumbers, selectOnPress } from "./select.js";
 
-const CELLS = { s: 1, m: 2, l: 4 }, ACROSS_OF = { s: 1, m: 2, l: 2 };
+const BOXES = { s: [1, 1], m: [2, 1], l: [2, 2] };
 const BEHIND = ["reads", "looks", "hears", "keeps", "does"];
 const letters = Object.keys(options);
 const grid = document.getElementById("grid"), foot = document.getElementById("foot");
@@ -28,7 +28,7 @@ async function load(id) {
   const root = document.createElement("section");
   const w = { id, root, title: id, size: "s", front: null, back: null, name: null, drawn: null, trouble: null, draw: null };
   const [module] = await Promise.allSettled([import(`../widgets/${id}.js`), styled(`widgets/${id}.css`)]);
-  if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: Object.hasOwn(CELLS, module.value.size) ? module.value.size : "s", draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
+  if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: Object.hasOwn(BOXES, module.value.size) ? module.value.size : "s", draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
   root.className = `w ${w.size} w-${id}`;
   root.setAttribute("aria-label", w.title);
   fill(root, html`<div class="tw-turn"><div class="tw-box front wait"></div>${w.about && html`<div class="tw-box tw-back" inert><h3>${w.title}</h3><p class="says">${w.about.says}</p>${w.about.code && html`<pre>${w.about.code}</pre>`}<dl>${BEHIND.filter((k) => namesIn(w, k).length).map((k) => html`<div class="${k}"><dt>${k}</dt><dd>${namesIn(w, k).map((name) => html`<code>${behindWords(name)}</code>`)}</dd></div>`)}</dl></div>`}</div>${w.about ? html`<button class="tw-name"></button>` : html`<p class="tw-name"></p>`}<button class="tw-take" tabindex="-1" aria-label="Take ${w.title || id} off the page"></button>`);
@@ -419,9 +419,8 @@ const ROW = 214, AROUND = 60, PERCH = 44, FOOT = 74, HEADING = 54;
 function fit() {
   const wide = document.documentElement.clientWidth;
   const groups = groupsOf(shown).filter(({ heading, ids }) => ids.length || (isArranging && heading !== null)).map(({ heading, ids }) => {
-    const sizes = ids.map((id) => widgets.get(id).size);
-    const sum = (of) => sizes.reduce((all, size) => all + of[size], 0);
-    return { heading, cells: sum(CELLS), across: sum(ACROSS_OF) };
+    const boxes = ids.map((id) => BOXES[widgets.get(id).size]);
+    return { heading, boxes, across: boxes.reduce((all, [cells]) => all + cells, 0) };
   });
   const across = Math.max(0, ...groups.map((g) => g.across));
   const most = isGallery() || across > 4 ? 6 : across > 2 ? 4 : 2;
@@ -429,7 +428,7 @@ function fit() {
   const columns = Math.min(most, wide < ACROSS[4] * NEARLY ? 2 : isWide ? 6 : 4);
   const hasPet = !letters.length && shown.length > 0;
   grid.classList.toggle("perched", hasPet);
-  const high = AROUND + (hasPet ? PERCH : 0) + (foot.hidden ? 0 : FOOT) + ROW * Math.max(2, groups.reduce((rows, g) => rows + Math.ceil(g.cells / columns), 0)) + HEADING * groups.filter((g) => g.heading !== null).length;
+  const high = AROUND + (hasPet ? PERCH : 0) + (foot.hidden ? 0 : FOOT) + ROW * Math.max(2, groups.reduce((rows, g) => rows + rowsOf(g.boxes, columns), 0)) + HEADING * groups.filter((g) => g.heading !== null).length;
   grid.style.setProperty("--n", columns);
   const inHeight = innerHeight / high, inWidth = wide / ACROSS[isWide ? 6 : columns];
   grid.style.zoom = !isWide ? Math.min(wide < PHONE ? 1.25 : SCROLLED, inWidth) : inHeight < NEARLY ? Math.min(SCROLLED, inWidth) : Math.min(1.7, inWidth, inHeight);
