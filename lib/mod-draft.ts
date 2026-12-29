@@ -25,7 +25,7 @@ const ARRANGED_FILE = `${STORE}${ARRANGED}.json`;
 
 const From = z.object({ page: z.string().nullable(), at: z.number(), keys: z.array(z.string()), chat: z.string().nullable().default(null) });
 const Fragment = z.looseObject({ name: z.string(), dir: z.string(), ranAt: z.string() });
-export const draftOf = (name: string) => `${DRAFT}${name}`;
+const draftOf = (name: string) => `${DRAFT}${name}`;
 const fromFile = (draft: string) => join(pageDir(draft), FROM);
 const foundFile = (id: string) => join(OPEN_DIR, "found", `${id}.json`);
 
@@ -75,22 +75,36 @@ function mustBeDraft(name: string): string {
 }
 
 const choicesIn = (draft: string) => Object.entries(manifestOf(draft)?.widgets?.options ?? {}).map(([letter, { says }]) => `${letter}: "${says}"`);
+const choosing = (draft: string) => {
+  const choices = choicesIn(draft).join(" · ");
+  return choices && tr(` เจ้าของกำลังเลือกจาก ${choices}`, `, where the owner chooses from ${choices}`);
+};
 
-async function claimDraft(name: string, take = false): Promise<string> {
+async function openDraft(name: string) {
   const draft = mustBeDraft(name);
   await refreshPages();
   const from = readJson(fromFile(draft), From), chat = thisSession();
-  if (!from || !chat || from.chat === chat) return draft;
-  if (from.chat && !take) {
-    const choices = choicesIn(draft).join(" · "), at = new Date(from.at).toLocaleString("sv-SE").slice(0, 16);
-    throw new Error(tr(`ร่างของหน้า ${name} เป็นของอีกแชท เริ่มเมื่อ ${at}${choices ? ` เจ้าของกำลังเลือกจาก ${choices}` : ""} · อย่าแตะไฟล์ในร่างนี้ ถามเจ้าของก่อนว่าจะทำในแชทนั้นให้จบ หรือรับร่างมาทำต่อที่นี่ด้วย page take ${name}`, `the draft of the page ${name} belongs to another chat, started ${at}${choices ? `, where the owner chooses from ${choices}` : ""} · leave its files alone, and ask the owner: finish it in that chat first, or bring it here with page take ${name}`));
+  if (from?.chat && chat && from.chat !== chat) {
+    const at = new Date(from.at).toLocaleString("sv-SE").slice(0, 16);
+    throw new Error(tr(`ร่างของหน้า ${name} เป็นของอีกแชท เริ่มเมื่อ ${at}${choosing(draft)} · อย่าแตะไฟล์ในร่างนี้ ถามเจ้าของก่อนว่าจะทำในแชทนั้นให้จบ หรือรับร่างมาทำต่อที่นี่ด้วย page take ${name}`, `the draft of the page ${name} belongs to another chat, started ${at}${choosing(draft)} · leave its files alone, and ask the owner: finish it in that chat first, or bring it here with page take ${name}`));
   }
-  writeJson(fromFile(draft), { ...from, chat });
+  return { draft, from, chat };
+}
+
+export async function claimDraft(name: string): Promise<string> {
+  const { draft, from, chat } = await openDraft(name);
+  if (from && chat && from.chat !== chat) writeJson(fromFile(draft), { ...from, chat });
   return draft;
 }
 
 export async function takeDraft(name: string): Promise<string[]> {
-  const draft = await claimDraft(name, true);
+  const chat = thisSession();
+  if (!chat) throw new Error(tr("ใช้ page take ได้จากใน session ของ Claude Code เท่านั้น (ไม่พบ CLAUDE_CODE_SESSION_ID)", "page take works only inside a Claude Code session (no CLAUDE_CODE_SESSION_ID)"));
+  const draft = mustBeDraft(name);
+  await refreshPages();
+  const from = readJson(fromFile(draft), From);
+  if (!from) throw new Error(tr(`อ่าน ${FROM} ของร่าง ${name} ไม่ได้ จึงไม่รู้ว่าร่างเป็นของแชทไหน: เก็บสิ่งที่ทำไว้ ทิ้งด้วย page drop ${name} แล้วเริ่มใหม่`, `the ${FROM} of the draft of ${name} cannot be read, so it belongs to no chat: put your part aside, drop it with page drop ${name} and start again`));
+  writeJson(fromFile(draft), { ...from, chat });
   return [`profile/pages/${draft}/`, ...choicesIn(draft)];
 }
 
@@ -99,8 +113,8 @@ export async function startDraft(name: string, example?: string): Promise<string
   const examples = [WHOLE, ...readdirSync(EXAMPLES)];
   if (name.startsWith(DRAFT) || !PAGE_NAME.test(draft)) throw new Error(tr(`ใช้ชื่อ ${name} ทำร่างไม่ได้`, `${name} cannot be the name of a draft`));
   if (existsSync(pageDir(draft))) {
-    await claimDraft(name);
-    throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว: ทำต่อ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already: go on with it, or drop it with page drop ${name}`));
+    const isUnowned = !(await openDraft(name)).from?.chat;
+    throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว${isUnowned ? choosing(draft) : ""}: ทำต่อ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already${isUnowned ? choosing(draft) : ""}: go on with it, or drop it with page drop ${name}`));
   }
   if (example !== undefined && !examples.includes(example)) throw new Error(tr(`ไม่มีตัวอย่างชื่อ ${example} · มี: ${examples.join(", ")}`, `there is no example named ${example} · there are: ${examples.join(", ")}`));
   await refreshPages();

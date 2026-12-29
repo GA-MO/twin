@@ -556,7 +556,7 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
   if (what === "data" && !rest.length && isOpenName(name)) return console.log(JSON.stringify(await readOpen(name), null, 2));
   if ((name && !PAGE_NAME.test(name)) || (["look", "resume", "draft", "take", "pick", "keep", "drop"].includes(what ?? "") && !name)) throw usage;
   if (what === "draft" || what === "take" || what === "pick" || what === "keep" || what === "drop") {
-    const { draftOf, dropDraft, keepDraft, pickOption, startDraft, takeDraft } = await import("./lib/mod-draft.ts");
+    const { claimDraft, dropDraft, keepDraft, pickOption, startDraft, takeDraft } = await import("./lib/mod-draft.ts");
     if (what === "draft" ? rest.length > 1 : (what === "take" || what === "drop") && rest.length) throw usage;
     if (what === "drop") return void (await dropDraft(name));
     if (what === "take") {
@@ -569,7 +569,7 @@ async function pageCmd([what, name = "", ...rest]: string[]) {
       return;
     }
     if (what === "keep" && findChrome()) {
-      const [wrong] = await (await import("./lib/mod-look.ts")).tryPages(draftOf(name));
+      const [wrong] = await (await import("./lib/mod-look.ts")).tryPages(await claimDraft(name));
       if (wrong) throw new Error(tr(`ร่างยังใช้ไม่ได้: ${wrong.why}`, `the draft does not work yet: ${wrong.why}`));
     }
     const letter = rest[0] !== undefined && /^[a-z]$/i.test(rest[0]) ? rest[0].toLowerCase() : null;

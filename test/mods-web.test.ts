@@ -890,6 +890,27 @@ inBrowser("a page that fits the screen is not made larger than it, also when a l
       await tab.resize({ width, height });
       expect([width, await tab.until(`document.querySelectorAll(".w").length === 5 && Number(document.querySelector("#grid").style.zoom) > 1 && document.documentElement.clientWidth > ${width - 40} && document.documentElement.scrollHeight <= innerHeight`, true)]).toEqual([width, true]);
     }
+    const zoom = async () => z.number().parse(await tab.runInside(`Number(document.querySelector("#grid").style.zoom)`));
+    const at = async (id: string): Promise<[number, number]> => {
+      const [x, y] = z.tuple([z.number(), z.number()]).parse(await tab.runInside(`(() => { const r = document.querySelector(".w-${id}").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
+      return [x, y + z.number().parse(await tab.run(`document.querySelector("iframe").getBoundingClientRect().top`))];
+    };
+    await tab.until(`[...document.querySelectorAll(".edit")].some((b) => b.textContent === "Arrange" && (b.click(), true))`);
+    expect(await tab.until(`!!document.querySelector(".arranging")`, true)).toBe(true);
+    await tab.until(IS_STILL, true);
+    await tab.runInside(`{ window.held = new Set(); (function look() { if (document.querySelector(".held")) held.add(Number(document.querySelector("#grid").style.zoom)); requestAnimationFrame(look); })(); }`);
+    const dragged = async (id: string, onto: string) => {
+      await tab.runInside("held.clear()");
+      const [x, y] = await at(onto);
+      await tab.drag(await at(id), [x, y], [x + 20, y + 5], [x + 40, y]);
+      const seen = z.array(z.number()).parse(await tab.runInside("[...held]"));
+      await tab.until(IS_STILL, true);
+      return { seen, now: await zoom() };
+    };
+    const three = await zoom(), up = await dragged("w3", "w0");
+    expect(up.seen).toEqual([three]);
+    expect(up.now).toBeGreaterThan(three + 0.1);
+    expect(await dragged("w3", "w2")).toEqual({ seen: [up.now], now: three });
   });
 }, 60_000);
 

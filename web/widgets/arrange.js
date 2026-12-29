@@ -125,20 +125,18 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
     if (!held) return;
     if (isDropped) seek(true);
     const { el, frame, id, isOver, cells } = held;
-    if (cells) slide(() => {
-      cells.style.minHeight = "";
-      change(idsNow());
-    });
     const rect = el.querySelector(".tw-turn").getBoundingClientRect();
     cancelAnimationFrame(frame);
-    const from = el.style.translate;
-    el.style.translate = "";
-    el.classList.remove("held", "leaving");
     held = null;
+    slide(() => {
+      el.style.translate = "";
+      el.classList.remove("held", "leaving");
+      if (cells) cells.style.minHeight = "";
+      change(idsNow());
+    });
     if (isOver && isDropped) return takeOff(id, rect);
     if (isOver) dock.hole(id, false);
     label();
-    if (from && !isCalm.matches) el.animate([{ translate: from }, { translate: "0 0" }], { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", id: "slide" });
   }
 
   const idAt = (e) => (e.target.closest(".tw-take") ? undefined : widgetsNow().find((id) => rootOf(id).contains(e.target)));

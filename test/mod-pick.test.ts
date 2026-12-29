@@ -127,7 +127,10 @@ test("a draft belongs to the chat that started it: a second chat hears what the 
     for (const said of ["another chat", `"Good air to run"`, "page take desk"]) expect(second).toContain(said);
     for (const command of [["pick", "desk", "a"], ["keep", "desk", "a"], ["drop", "desk"]]) expect(pageIn("gold", ...command).err).toContain("another chat");
     expect(isThere("air")).toBe(true);
+    s.write(`${at}/widgets/air.js`, "export const title = ;\n");
+    expect(pageIn("gold", "keep", "desk", "a").err).toContain("another chat");
 
+    expect(page("take", "desk").err).toContain("only inside a Claude Code session");
     expect(pageIn("gold", "take", "desk").out).toContain(`a: "Good air to run"`);
     draws("gold", "Gold as a line");
     const late = pageIn("run", "pick", "desk", "a").err;
@@ -147,9 +150,14 @@ test("a draft from before chats were written down belongs to the first chat that
     expect(page("draft", "desk").code).toBe(0);
     s.write("profile/pages/draft-desk/.draft.json", JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), chat: undefined }));
     s.write("profile/pages/draft-desk/layout.js", `export const layout = ["roll"];\nexport const options = { a: { layout: ["roll"], says: "As it is" } };\n`);
+    expect(pageIn("gold", "draft", "desk").err).toContain(`the owner chooses from a: "As it is"`);
     expect(pageIn("run", "pick", "desk", "a").err).toBe("");
     expect(pageIn("gold", "keep", "desk").err).toContain("another chat");
     expect(pageIn("run", "keep", "desk").err).toBe("");
+    expect(pageIn("run", "draft", "desk").code).toBe(0);
+    s.write("profile/pages/draft-desk/.draft.json", "{");
+    expect(pageIn("gold", "take", "desk").err).toContain("belongs to no chat");
+    expect(pageIn("gold", "drop", "desk").code).toBe(0);
   }), 60_000);
 
 test("the rows of a page are counted where the grid puts them, with the holes that a large widget leaves", () => {
