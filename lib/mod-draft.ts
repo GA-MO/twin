@@ -113,8 +113,9 @@ export async function startDraft(name: string, example?: string): Promise<string
   const examples = [WHOLE, ...readdirSync(EXAMPLES)];
   if (name.startsWith(DRAFT) || !PAGE_NAME.test(draft)) throw new Error(tr(`ใช้ชื่อ ${name} ทำร่างไม่ได้`, `${name} cannot be the name of a draft`));
   if (existsSync(pageDir(draft))) {
-    const isUnowned = !(await openDraft(name)).from?.chat;
-    throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว${isUnowned ? choosing(draft) : ""}: ทำต่อ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already${isUnowned ? choosing(draft) : ""}: go on with it, or drop it with page drop ${name}`));
+    const { from, chat } = await openDraft(name);
+    if (chat && !from?.chat) throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว${choosing(draft)} และยังไม่เป็นของแชทไหน: ถามเจ้าของก่อน แล้วพิมพ์ page take ${name} ก่อนแตะไฟล์เพื่อทำต่อที่นี่ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already${choosing(draft)}, and it belongs to no chat yet: ask the owner, then run page take ${name} before you touch its files to go on with it here, or drop it with page drop ${name}`));
+    throw new Error(tr(`มีร่างของ ${name} อยู่แล้ว: ทำต่อ หรือทิ้งด้วย page drop ${name}`, `there is a draft of ${name} already: go on with it, or drop it with page drop ${name}`));
   }
   if (example !== undefined && !examples.includes(example)) throw new Error(tr(`ไม่มีตัวอย่างชื่อ ${example} · มี: ${examples.join(", ")}`, `there is no example named ${example} · there are: ${examples.join(", ")}`));
   await refreshPages();

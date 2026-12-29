@@ -150,7 +150,8 @@ test("a draft from before chats were written down belongs to the first chat that
     expect(page("draft", "desk").code).toBe(0);
     s.write("profile/pages/draft-desk/.draft.json", JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), chat: undefined }));
     s.write("profile/pages/draft-desk/layout.js", `export const layout = ["roll"];\nexport const options = { a: { layout: ["roll"], says: "As it is" } };\n`);
-    expect(pageIn("gold", "draft", "desk").err).toContain(`the owner chooses from a: "As it is"`);
+    const unowned = pageIn("gold", "draft", "desk").err;
+    for (const said of [`the owner chooses from a: "As it is"`, "belongs to no chat yet", "page take desk"]) expect(unowned).toContain(said);
     expect(pageIn("run", "pick", "desk", "a").err).toBe("");
     expect(pageIn("gold", "keep", "desk").err).toContain("another chat");
     expect(pageIn("run", "keep", "desk").err).toBe("");
