@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, renameSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isWindows, SLOW, stub, systemPath } from "./system.ts";
+import { canLinkFiles, isWindows, SLOW, stub, systemPath } from "./system.ts";
 import { freePort, webFixture, type WebFixture, type WebServer } from "./web-fixture.ts";
 
 let s: WebFixture;
@@ -17,7 +17,7 @@ afterAll(async () => {
   s.remove();
 });
 
-test("a note shows the pictures, videos and sounds in its own folder, and no path reaches anything else", async () => {
+test.if(canLinkFiles)("a note shows the pictures, videos and sounds in its own folder, and no path reaches anything else", async () => {
   const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
   const put = (path: string, body: string | Buffer) => {
     mkdirSync(dirname(join(s.repo, path)), { recursive: true });

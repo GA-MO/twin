@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandbox, type Sandbox } from "./harness.ts";
-import { isWindows, REAL_GIT, stub, systemPath, unstub } from "./system.ts";
+import { canLinkFiles, isWindows, REAL_GIT, SLOW, stub, systemPath, unstub } from "./system.ts";
 
 let a: Sandbox;
 let b: Sandbox;
@@ -43,7 +43,7 @@ beforeAll(() => {
   a.write("notes/2026-12-02-gone.md", "---\nkind: fact\n---\n# gone\n");
   a.write("profile/scripts/run.sh", "#!/bin/sh\n");
   a.write("journal/2026-12-01.md", "# 2026-12-01\n\nfrom A\n");
-}, 120_000);
+}, 120_000 * SLOW);
 
 afterAll(() => {
   a.remove();
@@ -83,7 +83,7 @@ test("joining brings the identity and notes over, and keeps this computer's own 
   expect(profile(a)).toMatchObject({ maxRuns: 7 });
   expect(files(a).filter((f) => f.endsWith("twin.json"))).toHaveLength(2);
   expect(files(a).some((f) => f.includes("machine.json"))).toBe(false);
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("with nothing new, both computers settle on one commit and make no more", () => {
   for (const s of [a, b, a, b]) expect(sync(s).code).toBe(0);
@@ -91,7 +91,7 @@ test("with nothing new, both computers settle on one commit and make no more", (
   expect(head(b)).toBe(settled);
   for (const s of [b, a, b]) expect(sync(s).out).toContain("ไม่มีอะไรเปลี่ยน");
   expect([head(a), head(b)]).toEqual([settled, settled]);
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("edits to different parts of one note merge, deletions travel, and pictures stay where they are", () => {
   const note = "notes/2026-12-01-ก่อน.md";
@@ -105,7 +105,7 @@ test("edits to different parts of one note merge, deletions travel, and pictures
     expect(has(s, "notes/2026-12-02-gone.md")).toBe(false);
   }
   expect(has(a, "notes/2026-12-01-ก่อน/shot.png")).toBe(true);
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("the same line changed on both keeps both versions, tells the owner, and settling it on one computer settles the other", () => {
   a.write("profile/rules.json", '{ "rules": ["A"] }\n');
@@ -122,14 +122,14 @@ test("the same line changed on both keeps both versions, tells the owner, and se
   rmSync(join(a.repo, "profile/conflicts"), { recursive: true });
   for (const s of [a, b]) expect(sync(s).code).toBe(0);
   expect(has(b, "profile/conflicts")).toBe(false);
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("a note edited on one computer survives being deleted on the other", () => {
   rmSync(join(a.repo, "notes/2026-12-03-b.md"));
   b.write("notes/2026-12-03-b.md", "---\nkind: fact\n---\n# b, still in use\n");
   for (const s of [a, b, a]) expect(sync(s).code).toBe(0);
   for (const s of [a, b]) expect(read(s, "notes/2026-12-03-b.md")).toContain("still in use");
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("each computer writes its own journal of the day, and both can read both", () => {
   for (const [s, text] of [[a, "asked on A"], [b, "asked on B"]] as const) {
@@ -145,7 +145,7 @@ test("each computer writes its own journal of the day, and both can read both", 
     expect(read(s, `journal/${today}.md`)).toContain("asked on A");
     expect(read(s, `journal/${days.find((f) => f.includes("@"))}`)).toContain("asked on B");
   }
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("offline work is kept and goes out later", () => {
   b.git(b.repo, "remote", "set-url", "backup", join(b.work, "offline.git"));
@@ -158,7 +158,7 @@ test("offline work is kept and goes out later", () => {
   b.git(b.repo, "remote", "set-url", "backup", remote);
   for (const s of [b, a]) expect(sync(s).code).toBe(0);
   for (const s of [a, b]) for (const f of ["offline", "a"]) expect(has(s, `notes/2026-12-04-${f}.md`)).toBe(true);
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("a replacement computer takes the main one's place", () => {
   const c = boot("twin-c-", "fresh");
@@ -174,7 +174,7 @@ test("a replacement computer takes the main one's place", () => {
   } finally {
     c.remove();
   }
-}, 120_000);
+}, 120_000 * SLOW);
 
 const note = (text: string) => `---\nkind: fact\n---\n# ${text}\n`;
 const everything = (s: Sandbox) => readdirSync(s.repo, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /[\\/](notes|profile|journal)([\\/]|$)/.test(f.parentPath)).map((f) => readFileSync(join(f.parentPath, f.name), "utf8")).join("\n");
@@ -225,7 +225,7 @@ test("an edit made while a sync is writing is never overwritten", () =>
     unstubGit(y);
     settles(x, y);
     for (const s of [x, y]) for (const text of ["from x", "typed during sync"]) expect(everything(s)).toContain(text);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("files that cannot be read, a folder that went missing and a repo inside notes stop the sync instead of deleting elsewhere", () =>
   pair((x, y) => {
@@ -246,7 +246,7 @@ test("files that cannot be read, a folder that went missing and a repo inside no
     y.git(join(y.repo, "notes/sub"), "commit", "-q", "--allow-empty", "-m", "x");
     refused(() => rmSync(join(y.repo, "notes/sub/.git"), { recursive: true }));
     expect(has(y, "notes/sub/one.md")).toBe(true);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("names that differ only by case, and a file named like a folder, keep every version and settle", () =>
   pair((x, y) => {
@@ -260,7 +260,7 @@ test("names that differ only by case, and a file named like a folder, keep every
     x.write("notes/swap", "swap file");
     settles(x, y);
     for (const s of [x, y]) for (const text of ["todo x", "todo y", "dir x", "dir y", "plan folder", "plan file", "swap folder", "swap file"]) expect(everything(s)).toContain(text);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test.skipIf(isWindows)("a sync that stops half way still leaves the conflict copy", () =>
   pair((x, y) => {
@@ -273,9 +273,9 @@ test.skipIf(isWindows)("a sync that stops half way still leaves the conflict cop
     chmodSync(join(y.repo, "notes/sub"), 0o755);
     settles(x, y);
     for (const s of [x, y]) for (const text of ["x wins", "y version", "one from x"]) expect(everything(s)).toContain(text);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
-test("a file turned into a link stays a link there and a file here", () =>
+test.if(canLinkFiles)("a file turned into a link stays a link there and a file here", () =>
   pair((x, y) => {
     x.write("notes/target.md", note("target"));
     rmSync(join(x.repo, "profile/taste.md"));
@@ -284,7 +284,7 @@ test("a file turned into a link stays a link there and a file here", () =>
     expect(read(x, "profile/taste.md")).toContain("target");
     expect(read(y, "profile/taste.md")).toBe("taste\n");
     expect(sync(y).out).toContain("เครื่องนี้เก็บไม่ได้ 1 ไฟล์");
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("Windows line endings on one side do not turn an edit into a conflict", () =>
   pair((x, y) => {
@@ -295,7 +295,7 @@ test("Windows line endings on one side do not turn an edit into a conflict", () 
     settles(x, y);
     expect(read(x, "notes/base.md")).toBe("a from x\n\nb\n\nc from y\n");
     expect(has(x, "profile/conflicts")).toBe(false);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("a computer restored by the old steps is not joined on its own, and --main keeps its current files", () =>
   pair((x, _y, url) => {
@@ -316,7 +316,7 @@ test("a computer restored by the old steps is not joined on its own, and --main 
     } finally {
       z.remove();
     }
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("a joined computer can become the main one, and the old main steps down", () =>
   pair((x, y, url) => {
@@ -341,14 +341,14 @@ test("a joined computer can become the main one, and the old main steps down", (
     expect(sync(x).code).toBe(1);
     expect(x.twin(["machines", "join", url]).code).toBe(0);
     expect(sync(x).out).toContain("เครื่องเสริม");
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("syncs started together take turns", async () => {
   a.write("notes/together.md", note("together"));
   const env = { ...process.env, HOME: a.home, PATH: systemPath(), TWIN_LANG: "th" };
   const runs = [1, 2, 3].map(() => Bun.spawn([process.execPath, join(a.repo, "twin.ts"), "machines"], { cwd: a.repo, env, stdout: "ignore", stderr: "ignore" }).exited);
   expect(await Promise.all(runs)).toEqual([0, 0, 0]);
-}, 120_000);
+}, 120_000 * SLOW);
 
 const stubGit = (s: Sandbox, body: string) => stub(s.bin, "git", `${body}\nexec "${REAL_GIT}" "$@"`);
 const unstubGit = (s: Sandbox) => unstub(s.bin, "git");
@@ -368,9 +368,9 @@ test("a promotion whose push fails is finished by the next sync, and one main is
     expect(sync(y).out).toContain("เครื่องเสริม");
     expect(sync(x).out).toContain("เครื่องหลัก");
     settles(x, y);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
-test("a file that was a link elsewhere can be edited here and there without blocking the sync", () =>
+test.if(canLinkFiles)("a file that was a link elsewhere can be edited here and there without blocking the sync", () =>
   pair((x, y) => {
     rmSync(join(x.repo, "profile/taste.md"));
     symlinkSync("../notes/base.md", join(x.repo, "profile/taste.md"));
@@ -383,7 +383,7 @@ test("a file that was a link elsewhere can be edited here and there without bloc
     settles(x, y);
     expect(read(y, "profile/taste.md")).toBe("taste from x\n");
     expect(has(y, "notes/new.md")).toBe(true);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("files put where another computer has its own git repo stay here and do not block the sync, also after the repo is gone", () =>
   pair((x, y) => {
@@ -403,7 +403,7 @@ test("files put where another computer has its own git repo stay here and do not
     for (const s of [x, y, y]) sync(s);
     settles(x, y);
     for (const s of [x, y]) for (const text of ["from x", "from y"]) expect(everything(s)).toContain(text);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test.skipIf(isWindows)("a sync stopped while a folder is respelled loses nothing", () =>
   pair((x, y) => {
@@ -416,7 +416,7 @@ test.skipIf(isWindows)("a sync stopped while a folder is respelled loses nothing
     chmodSync(join(y.repo, "notes/sub"), 0o755);
     settles(y, x);
     for (const s of [x, y]) for (const text of ["only copy", "one changed"]) expect(everything(s)).toContain(text);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("on a single computer, a repo inside a skill, a missing folder or an unreadable one does not stop the backup of the rest", () => {
   const s = boot("twin-one-", "nok");
@@ -438,7 +438,7 @@ test("on a single computer, a repo inside a skill, a missing folder or an unread
   } finally {
     s.remove();
   }
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("a file named like an empty folder, or like a folder of pictures, does not block the sync", () =>
   pair((x, y) => {
@@ -453,7 +453,7 @@ test("a file named like an empty folder, or like a folder of pictures, does not 
     rmSync(join(x.repo, "notes/pictures"));
     settles(x, y);
     expect(read(y, "notes/pictures/shot.png")).toBe("png");
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("a backup kept on this computer is said in the owner's language, and still known as one after the language changes", () => {
   const s = boot("twin-words-", "nok");
@@ -469,7 +469,7 @@ test("a backup kept on this computer is said in the owner's language, and still 
   } finally {
     s.remove();
   }
-}, 120_000);
+}, 120_000 * SLOW);
 
 test("what a page remembers reaches the other computer, and different keys changed on both lose nothing", () =>
   pair((x, y) => {
@@ -489,7 +489,7 @@ test("what a page remembers reaches the other computer, and different keys chang
     settles(x, y);
     for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/water/store/step.json")).value.line).toBe("newest");
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("one bill paid on one computer and corrected on the other keeps both, and a bill taken off does not come back from a draft", () =>
   pair((x, y) => {
@@ -510,7 +510,7 @@ test("one bill paid on one computer and corrected on the other keeps both, and a
       expect([bill("bin"), draft].filter((file) => existsSync(join(s.repo, file)))).toEqual([]);
     }
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("a bill corrected on one computer after it was deleted on the other stays, whichever computer was used last", () =>
   pair((x, y) => {
@@ -528,7 +528,7 @@ test("a bill corrected on one computer after it was deleted on the other stays, 
     keep(x, [{ ...fan, paid: true }]);
     settles(x, y);
     for (const s of [x, y]) expect(JSON.parse(read(s, "profile/pages/home/store/bills.json")).value).toEqual([{ ...paper, amount: 1_020 }, { ...fan, paid: true }]);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("an amount and a widget's place changed on both computers follow the later change, though the first computer did something else to the same thing afterwards", () =>
   pair((x, y) => {
@@ -555,7 +555,7 @@ test("an amount and a widget's place changed on both computers follow the later 
       expect(valueOf(s, "bills")).toEqual([{ ...paper, amount: 1_020, name: "Paper A4" }]);
       expect(valueOf(s, "twin.order").order).toEqual(["bills", "# Office", "# Later", "budget"]);
     }
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("widgets arranged on two computers keep the group made on one and the newest order, and what was picked on each is kept", () =>
   pair((x, y) => {
@@ -574,7 +574,7 @@ test("widgets arranged on two computers keep the group made on one and the newes
       expect(read(s, taste).split("\n").filter((l) => l.startsWith("- ")).sort()).toEqual(["- from x", "- from y", "- one"]);
     }
     expect(files(x).filter((f) => f.includes("conflicts"))).toEqual([]);
-  }), 120_000);
+  }), 120_000 * SLOW);
 
 test("the backup keeps every byte of the owner's files, the line ends of Windows included", () => {
   const attributes = readFileSync(join(import.meta.dir, "../.gitattributes"), "utf8");

@@ -22,7 +22,20 @@ export const workDir = (prefix: string): string => {
   return isWindows ? realpathSync.native(dir) : dir;
 };
 export const removeDir = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+export const canLinkFiles = !isWindows || linksFiles();
 export const linkDir = (target: string, at: string) => symlinkSync(target, at, isWindows ? "junction" : "dir");
+
+function linksFiles(): boolean {
+  const dir = workDir("twin-link-");
+  try {
+    symlinkSync("target", join(dir, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    removeDir(dir);
+  }
+}
 
 const LAUNCHER = `
 const script = process.execPath.replace(/\\.exe$/i, ".sh");

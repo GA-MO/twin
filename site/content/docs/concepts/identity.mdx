@@ -105,4 +105,4 @@ Whether an improve helped is answered by one number: the share of handed-off run
 
 The number has known edges. An approval that also carries a correction counts as untouched unless it was sent with `--fix`. A run that was squash-merged and then closed with `--discard` counts as thrown away.
 
-Evals are a guardrail, not that number. Every commit whose message starts with `improve:` runs a fast check of about a minute that blocks only breakage it can detect for certain. The full eval suite runs only when you ask (`bun twin.ts eval full`). [Design](/docs/design#measured-not-assumed) has the measurements.
+Evals are a guardrail, not that number. Every commit whose message starts with `improve:` runs a fast check of about a minute (10 to 25 on Windows) that blocks only breakage it can detect for certain. The full eval suite runs only when you ask (`bun twin.ts eval full`). [Design](/docs/design#measured-not-assumed) has the measurements.

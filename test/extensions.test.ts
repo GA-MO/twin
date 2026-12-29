@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { GIT_ID, sandbox, type Sandbox } from "./harness.ts";
-import { isWindows } from "./system.ts";
+import { canLinkFiles, isWindows } from "./system.ts";
 
 let s: Sandbox;
 
@@ -169,7 +169,7 @@ test("setup links the owner's skills where Claude Code reads them, in either sco
   expect(readFileSync(join(s.home, ".claude/skills/foo/SKILL.md"), "utf8")).toContain("name: foo");
 }, 120_000);
 
-test("a dangling link in profile/skills costs only that skill", () => {
+test.if(canLinkFiles)("a dangling link in profile/skills costs only that skill", () => {
   symlinkSync(join(s.work, "nowhere"), join(s.repo, "profile/skills/ghost"));
   const brief = s.twin(["brief"]);
   expect(brief.code).toBe(0);

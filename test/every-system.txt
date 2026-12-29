@@ -4,6 +4,7 @@ test/clean.test.ts
 test/contract.test.ts
 test/dispatch.test.ts
 test/doctor.test.ts
+test/evalgate.test.ts
 test/extensions.test.ts
 test/files.test.ts
 test/guard-bash.test.ts

@@ -198,6 +198,7 @@ async function runArms(items: Item[], o: ArmsOptions): Promise<void> {
 
 async function atHead(run: (root: string) => Promise<void>): Promise<void> {
   const dir = join(ROOT, ".twin-scratch", `eval-head-${process.pid}`);
+  const modules = join(dir, "node_modules");
   const gitAt = (...args: string[]) => Bun.spawnSync(["git", "-C", ROOT, ...args], { env: childEnv() });
   if (gitAt("worktree", "add", "-q", "--detach", dir, "HEAD").exitCode !== 0) return;
   try {
@@ -206,9 +207,10 @@ async function atHead(run: (root: string) => Promise<void>): Promise<void> {
       mkdirSync(dirname(join(dir, rel)), { recursive: true });
       copyFileSync(join(ROOT, rel), join(dir, rel));
     }
-    if (existsSync(join(ROOT, "node_modules"))) symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    if (existsSync(join(ROOT, "node_modules"))) symlinkSync(join(ROOT, "node_modules"), modules, process.platform === "win32" ? "junction" : "dir");
     await run(dir);
   } finally {
+    rmSync(modules, { force: true });
     gitAt("worktree", "remove", "--force", dir);
   }
 }
@@ -301,9 +303,13 @@ function staticChecks(ctx: Context): { blocks: string[]; lines: string[] } {
   return { blocks, lines };
 }
 
-async function bunTest(): Promise<string | null> {
+const WINDOWS_TESTS = join(ROOT, "test/every-system.txt");
+const WINDOWS_FLAGS = ["--timeout=60000", "--parallel=4"];
+const testFiles = () => (process.platform === "win32" && existsSync(WINDOWS_TESTS) ? readFileSync(WINDOWS_TESTS, "utf8").split(/\r?\n/).filter(Boolean) : []);
+
+async function bunTest(files: string[]): Promise<string | null> {
   if (process.env["TWIN_IN_GATE"]) return null;
-  const child = Bun.spawn([process.execPath, "test"], { cwd: ROOT, stdout: "pipe", stderr: "pipe", env: childEnv({ TWIN_IN_GATE: "1" }) });
+  const child = Bun.spawn([process.execPath, "test", ...(files.length ? [...WINDOWS_FLAGS, ...files] : [])], { cwd: ROOT, stdout: "pipe", stderr: "pipe", env: childEnv({ TWIN_IN_GATE: "1" }) });
   const [out, err] = [await new Response(child.stdout).text(), await new Response(child.stderr).text()];
   await child.exited;
   if (child.exitCode === 0) return "";
@@ -335,7 +341,7 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
   const triggers = staged.filter((p) => [...ENGINE, ...IDENTITY].some((e) => covers(e, p)));
   const ctx = context();
   const files = snapshot();
-  const key = hash({ tree: git("write-tree").trim(), owned: ownedFiles([...ENTRIES, "profile/coverage.md", "profile/twin.json"]), ctx, lang: lang() });
+  const key = hash({ tree: git("write-tree").trim(), owned: ownedFiles([...ENTRIES, "profile/coverage.md", "profile/twin.json"]), ctx, lang: lang(), platform: process.platform });
   const cached = readJson(join(RECEIPTS, `${key}.json`), Receipt);
   if (cached && !again) return { ...cached, cached: true };
   const { blocks, lines } = staticChecks(ctx);
@@ -350,14 +356,16 @@ export async function check(again = false): Promise<Receipt & { cached: boolean 
   if (busy + needNow.length > loadProfile().maxRuns) return fail([tr(`ช่อง run เต็ม (${busy}/${loadProfile().maxRuns}) ตรวจ fixture ไม่ได้: รอ run ที่ทำอยู่จบแล้วรัน bun twin.ts eval อีกครั้ง`, `no room for more runs (${busy}/${loadProfile().maxRuns}), so the fixtures cannot be checked: wait for the current ones to finish, then run bun twin.ts eval again`)]);
   const needReplay = replay.filter((i) => again || !readRecord(i).runs.length);
   const gateArms = { via: "gate" as const, capMinutes: GATE_CAP_MINUTES };
+  const tests = testFiles();
   const [test] = await Promise.all([
-    bunTest(),
+    bunTest(tests),
     runArms(needNow, { ...gateArms, reps: 1 }),
     needHead.length ? atHead((root) => runArms(needHead, { ...gateArms, reps: 1, root })) : null,
     runReplay(needReplay, 1, needReplay.length, "gate"),
   ]);
   if (test === null) lines.push(tr("bun test ข้าม (รันอยู่ใน bun test ของ gate ชั้นนอก)", "bun test skipped (already inside the bun test of an outer gate)"));
   else if (test) blocks.push(tr(`bun test ล้ม: ${test}`, `bun test failed: ${test}`));
+  else if (tests.length) lines.push(tr(`bun test ผ่าน (${tests.length} ไฟล์ที่ใช้บน Windows)`, `bun test passed (the ${tests.length} files for Windows)`));
   else lines.push(tr("bun test ผ่าน", "bun test passed"));
   const retry = fast.filter((i) => !finished(i).length || (finished(head.get(i.id)!).every((r) => r.score === 1) && finished(head.get(i.id)!).length > 0 && finished(i).at(-1)!.score < 1));
   if (retry.length) await runArms(retry, { ...gateArms, reps: 1 });
