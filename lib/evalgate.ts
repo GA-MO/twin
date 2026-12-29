@@ -198,6 +198,7 @@ async function runArms(items: Item[], o: ArmsOptions): Promise<void> {
 
 async function atHead(run: (root: string) => Promise<void>): Promise<void> {
   const dir = join(ROOT, ".twin-scratch", `eval-head-${process.pid}`);
+  const modules = join(dir, "node_modules");
   const gitAt = (...args: string[]) => Bun.spawnSync(["git", "-C", ROOT, ...args], { env: childEnv() });
   if (gitAt("worktree", "add", "-q", "--detach", dir, "HEAD").exitCode !== 0) return;
   try {
@@ -206,9 +207,10 @@ async function atHead(run: (root: string) => Promise<void>): Promise<void> {
       mkdirSync(dirname(join(dir, rel)), { recursive: true });
       copyFileSync(join(ROOT, rel), join(dir, rel));
     }
-    if (existsSync(join(ROOT, "node_modules"))) symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"));
+    if (existsSync(join(ROOT, "node_modules"))) symlinkSync(join(ROOT, "node_modules"), modules, process.platform === "win32" ? "junction" : "dir");
     await run(dir);
   } finally {
+    rmSync(modules, { force: true });
     gitAt("worktree", "remove", "--force", dir);
   }
 }

@@ -46,7 +46,7 @@ const evalCmd = (...args: string[]) => sb.twin(["eval", ...args], "", env());
 const contractFile = () => join(sb.repo, "lib/contract.ts");
 
 function commit(message: string, ...flags: string[]) {
-  const r = Bun.spawnSync(["git", "-C", sb.repo, "commit", "-q", ...flags, "-m", message], { env: { ...process.env, ...GIT_ID, HOME: sb.home, PATH: systemPath(), ...env() } });
+  const r = Bun.spawnSync(["git", "-C", sb.repo, "commit", "-q", ...flags, "-m", message], { env: { ...process.env, ...GIT_ID, HOME: sb.home, USERPROFILE: sb.home, PATH: systemPath(), ...env() } });
   return { code: r.exitCode, err: r.stderr.toString(), body: sb.git(sb.repo, "log", "-1", "--format=%B") };
 }
 
