@@ -914,6 +914,19 @@ inBrowser("a page that fits the screen is not made larger than it, also when a l
     expect(up.seen).toEqual([three]);
     expect(up.now).toBeGreaterThan(three + 0.1);
     expect(await dragged("w3", "w2")).toEqual({ seen: [up.now], now: three });
+    expect(await tab.runInside(`(async () => {
+      Element.prototype.setPointerCapture = () => {};
+      Element.prototype.hasPointerCapture = () => true;
+      const el = document.querySelector(".w-w1"), centre = () => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+      el.focus();
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+      const [clientX, clientY] = centre(), isGliding = el.getAnimations().length > 0, press = { bubbles: true, pointerId: 7, pointerType: "mouse", button: 0, buttons: 1, clientX, clientY };
+      el.dispatchEvent(new PointerEvent("pointerdown", press));
+      await new Promise((done) => setTimeout(done, 500));
+      const [x, y] = centre();
+      dispatchEvent(new PointerEvent("pointerup", press));
+      return JSON.stringify({ isGliding, off: Math.round(Math.hypot(x - clientX, y - clientY)) });
+    })()`)).toBe(`{"isGliding":true,"off":0}`);
   });
 }, 60_000);
 

@@ -22,11 +22,12 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
   };
   const widgetsNow = () => idsNow().filter((id) => !isHeading(id));
   const firstPlace = () => (isHeading(idsNow()[0]) ? 1 : 0);
+  const settle = (el) => el.getAnimations().forEach((a) => a.id === "slide" && a.cancel());
   const scaleOf = (el) => el.getBoundingClientRect().width / el.offsetWidth;
 
   function slide(act) {
     const before = new Map(idsNow().map((id) => [id, rectOf(id)]));
-    for (const id of idsNow()) rootOf(id).getAnimations().forEach((a) => a.id === "slide" && a.cancel());
+    for (const id of idsNow()) settle(rootOf(id));
     if (held) held.el.style.translate = "";
     const focused = document.activeElement;
     act();
@@ -105,16 +106,18 @@ export function createArranging({ grid, idsNow, rootOf, areaOf, titleOf, say, ch
   function pickUp({ id, el, x, y, pointer, isPulled = false }) {
     waiting = null;
     if (!el.isConnected || !capture(el, pointer)) return;
+    const seen = areaOf(id).getBoundingClientRect();
+    settle(el);
     measure();
     const slot = slots.get(id);
-    const dx = isPulled ? slot.width / 2 : x + scrollX - slot.left, dy = isPulled ? slot.height / 2 : y + scrollY - slot.top;
+    const dx = isPulled ? slot.width / 2 : x - seen.left, dy = isPulled ? slot.height / 2 : y - seen.top;
     const cells = el.closest(".cells"), group = headingOver(idsNow(), id);
     held = { id, el, pointer, x, y, dx, dy, lastX: x + scrollX, lastY: y + scrollY, scale: scaleOf(el), frame: 0, edgeAt: 0, isOver: isPulled, cells, group, groupAt: 0, was: idsNow() };
     if (cells) cells.style.minHeight = `${cells.offsetHeight}px`;
     el.style.setProperty("--grip", `${dx / held.scale}px ${dy / held.scale}px`);
     el.classList.add("held");
     el.classList.toggle("leaving", isPulled);
-    if (isPulled) follow();
+    follow();
     cross();
     held.frame = requestAnimationFrame(roll);
   }
