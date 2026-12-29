@@ -229,7 +229,7 @@ test.if(process.platform === "win32")("on Windows the gate runs only the test fi
   const other = twin("twin-evalgate-listed-");
   for (const f of readdirSync(join(other.repo, "test")).filter((f) => f.endsWith(".test.ts"))) rmSync(join(other.repo, "test", f));
   other.write("test/broken.test.ts", `import { test, expect } from "bun:test";\ntest("broken", () => expect(1).toBe(2));\n`);
-  other.write("test/fine.test.ts", `import { test, expect } from "bun:test";\ntest("fine", () => expect(1).toBe(1));\n`);
+  other.write("test/fine.test.ts", `import { test, expect } from "bun:test";\ntest("fine", async () => { await Bun.sleep(5500); expect(1).toBe(1); });\n`);
   other.write("test/every-system.txt", "test/fine.test.ts\r\n");
   other.git(other.repo, "add", "-A");
   other.git(other.repo, "commit", "-q", "-m", "one listed test");

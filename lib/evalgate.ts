@@ -304,11 +304,12 @@ function staticChecks(ctx: Context): { blocks: string[]; lines: string[] } {
 }
 
 const WINDOWS_TESTS = join(ROOT, "test/every-system.txt");
+const WINDOWS_FLAGS = ["--timeout=60000", "--parallel=4"];
 const testFiles = () => (process.platform === "win32" && existsSync(WINDOWS_TESTS) ? readFileSync(WINDOWS_TESTS, "utf8").split(/\r?\n/).filter(Boolean) : []);
 
 async function bunTest(files: string[]): Promise<string | null> {
   if (process.env["TWIN_IN_GATE"]) return null;
-  const child = Bun.spawn([process.execPath, "test", ...files], { cwd: ROOT, stdout: "pipe", stderr: "pipe", env: childEnv({ TWIN_IN_GATE: "1" }) });
+  const child = Bun.spawn([process.execPath, "test", ...(files.length ? [...WINDOWS_FLAGS, ...files] : [])], { cwd: ROOT, stdout: "pipe", stderr: "pipe", env: childEnv({ TWIN_IN_GATE: "1" }) });
   const [out, err] = [await new Response(child.stdout).text(), await new Response(child.stderr).text()];
   await child.exited;
   if (child.exitCode === 0) return "";
