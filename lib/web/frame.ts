@@ -6,6 +6,7 @@ import { LOOK_ID } from "../looks.ts";
 import { isWidgetPage, pageDir, pageNamed } from "../mods.ts";
 import { inside } from "../paths.ts";
 import { CODE_ROOT } from "../profile.ts";
+import { widgetStyle } from "./widget-style.ts";
 
 const WEB = join(CODE_ROOT, "web");
 const WIDGETS = join(WEB, "widgets");
@@ -89,7 +90,7 @@ function ownFile(page: string, parts: string[]): string | null {
   return inside(dir, file) && first.toLowerCase() !== "store" && !HIDDEN.has(extname(file).toLowerCase()) && statSync(file).isFile() ? file : null;
 }
 
-export type Frames = { at: string; hostPolicy(host: string): string; serve(host: string, parts: string[]): Response };
+export type Frames = { at: string; hostPolicy(host: string): string; serve(host: string, parts: string[], query: URLSearchParams): Response };
 
 export function createFrames(made: Record<MadeFile, () => string>): Frames {
   const key = crypto.randomUUID().replaceAll("-", "");
@@ -97,7 +98,7 @@ export function createFrames(made: Record<MadeFile, () => string>): Frames {
   return {
     at,
     hostPolicy: (host) => `frame-src http://${host}/mod/`,
-    serve(host, [given, page = "", ...rest]) {
+    serve(host, [given, page = "", ...rest], query) {
       const missing = new Response("Not found", { status: 404 });
       if (given !== key || !pageNamed(page)) return missing;
       const base = `${at}${encodeURIComponent(page)}/`;
@@ -123,6 +124,7 @@ export function createFrames(made: Record<MadeFile, () => string>): Frames {
       if (isEngines && WIDGET_STYLE.test(path.join("/"))) return text("", "text/css");
       const file = isEngines && path.join("/") === "index.html" ? join(WIDGETS, "index.html") : own;
       if (!file) return missing;
+      if (query.has("scoped") && extname(file) === ".css") return text(widgetStyle(readFileSync(file, "utf8")), "text/css");
       return /\.html?$/i.test(file) ? text(headed(ownRewriter.transform(readFileSync(file, "utf8")), base), "text/html") : new Response(Bun.file(file), { headers: { ...headers, "content-security-policy": FILE_CSP } });
     },
   };

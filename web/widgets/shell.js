@@ -15,6 +15,8 @@ const grid = document.getElementById("grid"), foot = document.getElementById("fo
 const widgets = new Map(), sections = new Map();
 const ORDER = "twin.order";
 let shown = [], whole = [], renamed = {};
+const SCOPED = "CSSScopeRule" in window ? "?scoped" : "";
+const FROM_PAGE = ["color", "color-scheme", "font-family", "font-style", "font-variant", "font-feature-settings", "letter-spacing", "word-spacing", "text-transform", "text-shadow"];
 const widgetsShown = () => shown.filter((id) => !isHeading(id)).map((id) => widgets.get(id));
 
 const styled = (href) => new Promise((ready) => {
@@ -27,7 +29,7 @@ const namesIn = (w, key) => [w.about[key] ?? []].flat();
 async function load(id) {
   const root = document.createElement("section");
   const w = { id, root, title: id, size: "s", front: null, back: null, name: null, drawn: null, trouble: null, draw: null };
-  const [module] = await Promise.allSettled([import(`../widgets/${id}.js`), styled(`widgets/${id}.css`)]);
+  const [module] = await Promise.allSettled([import(`../widgets/${id}.js`), styled(`widgets/${id}.css${SCOPED}`)]);
   if (module.status === "fulfilled") Object.assign(w, { title: module.value.title, size: Object.hasOwn(BOXES, module.value.size) ? module.value.size : "s", draw: module.value.draw, about: module.value.about, keeps: [module.value.keeps ?? []].flat(), isNest: module.value.isNest === true });
   root.className = `w ${w.size} w-${id}`;
   root.setAttribute("aria-label", w.title);
@@ -79,15 +81,27 @@ function draw(w) {
 page.redraw = () => {
   if (!page.data) return;
   widgetsShown().forEach(draw);
+  dressNames();
   placePet();
   pet.hear(widgetsShown().some((w) => w.readsJobs) ? page.data.jobs : []);
 };
 
+const worn = {};
+function dressNames() {
+  const now = getComputedStyle(grid);
+  for (const property of FROM_PAGE) {
+    const value = now.getPropertyValue(property);
+    if (worn[property] === value) continue;
+    worn[property] = value;
+    document.documentElement.style.setProperty(`--tw-${property}`, value);
+  }
+}
 function paintLabels() {
+  dressNames();
   const name = widgetsShown()[0]?.name, root = document.documentElement;
   root.classList.remove("relabelled", "halo");
   const { colour, isOver = false, hasHalo = false } = labelOn(grid, name ?? foot);
-  root.style.setProperty("--label", colour);
+  root.style.setProperty("--tw-label", colour);
   root.classList.toggle("relabelled", isOver);
   root.classList.toggle("halo", hasHalo);
 }
@@ -444,6 +458,10 @@ async function start() {
   twin.on((data) => { page.data = structuredClone(data); placeWhenQuiet(); page.redraw(); });
 }
 addEventListener("resize", fit);
+addEventListener("resize", dressNames);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", dressNames);
+document.addEventListener("transitionend", ({ target }) => target.contains(grid) && dressNames());
+for (const el of [document.documentElement, document.body]) new MutationObserver(dressNames).observe(el, { attributes: true });
 new ResizeObserver(() => requestAnimationFrame(fit)).observe(document.documentElement);
 setInterval(page.redraw, 30_000);
 void start();

@@ -248,8 +248,9 @@ export async function serveWeb(port: number, isFixed: boolean, idleMs: number | 
   async function handle(req: Request, server: Bun.Server<undefined>): Promise<Response> {
     const host = req.headers.get("host") ?? "";
     if (req.method === "GET" && isOwnHost(host, server.port ?? port)) {
-      const [, first, ...file] = decoded(new URL(req.url).pathname) ?? [];
-      if (first === "mod") return frames.serve(host, file);
+      const { pathname, searchParams } = new URL(req.url);
+      const [, first, ...file] = decoded(pathname) ?? [];
+      if (first === "mod") return frames.serve(host, file, searchParams);
     }
     const no = refuse(req, server.port ?? port);
     if (no) return json({ ok: false, why: no.why }, no.status);
