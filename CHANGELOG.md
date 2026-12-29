@@ -2,6 +2,14 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.9.2 · 2026-12-29
+
+- The check before an improve can now pass on Windows. It stopped every time there, so what you taught your agent could not be saved. It takes 10 to 25 minutes on Windows, in the background. Thanks to reetoto, [#2](https://github.com/GA-MO/twin/pull/2).
+- A widget says in plain words why its numbers are old. You read "no connection" or "it took too long to answer" instead of an error from the computer.
+- A widget you catch while it moves stays under your pointer. Before, it could jump away from where you held it.
+- Your agent asks before it goes on with a left-over draft. When a page has a draft that no chat is working on, you decide if it goes on with it or drops it.
+- The docs have more ideas for a page of your own. Copy one of nine widgets or eight characters, and see how to have a character of your own: [Your own pages](https://ga-mo.github.io/twin/docs/own-pages).
+
 ## 0.9.1 · 2026-12-29
 
 - Pictures and video in your notes are backed up too. They go to your private GitHub backup and to the other computers you joined. It starts by itself when you have a `backup` remote on GitHub and `gh` is signed in. Update twin on each of those computers.
