@@ -215,12 +215,28 @@ test("bun test failing refuses an improve commit", () => {
   const other = twin("twin-evalgate-tests-");
   for (const f of readdirSync(join(other.repo, "test")).filter((f) => f.endsWith(".test.ts"))) rmSync(join(other.repo, "test", f));
   other.write("test/broken.test.ts", `import { test, expect } from "bun:test";\ntest("broken", () => expect(1).toBe(2));\n`);
+  other.write("test/every-system.txt", "test/broken.test.ts\n");
   other.git(other.repo, "add", "-A");
   other.git(other.repo, "commit", "-q", "-m", "broken test");
   expect(other.twin(["eval", "before"]).code).toBe(0);
   const r = Bun.spawnSync(["git", "-C", other.repo, "commit", "-q", "--allow-empty", "-m", "improve: with a failing test"], { env: { ...process.env, ...GIT_ID, HOME: other.home, PATH: systemPath(), TWIN_IN_GATE: "" } });
   expect(r.exitCode).not.toBe(0);
   expect(r.stderr.toString()).toContain("bun test ล้ม: (fail) broken");
+  other.remove();
+}, 60_000);
+
+test.if(process.platform === "win32")("on Windows the gate runs only the test files listed for it, and says so", () => {
+  const other = twin("twin-evalgate-listed-");
+  for (const f of readdirSync(join(other.repo, "test")).filter((f) => f.endsWith(".test.ts"))) rmSync(join(other.repo, "test", f));
+  other.write("test/broken.test.ts", `import { test, expect } from "bun:test";\ntest("broken", () => expect(1).toBe(2));\n`);
+  other.write("test/fine.test.ts", `import { test, expect } from "bun:test";\ntest("fine", () => expect(1).toBe(1));\n`);
+  other.write("test/every-system.txt", "test/fine.test.ts\r\n");
+  other.git(other.repo, "add", "-A");
+  other.git(other.repo, "commit", "-q", "-m", "one listed test");
+  expect(other.twin(["eval", "before"]).code).toBe(0);
+  const r = other.twin(["eval"], "", { TWIN_IN_GATE: "" });
+  expect(r.out).toContain("bun test ผ่าน (1 ไฟล์ที่ใช้บน Windows)");
+  expect(r.out).toContain("gate ชั้นเร็วผ่าน");
   other.remove();
 }, 60_000);
 
