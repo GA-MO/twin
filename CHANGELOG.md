@@ -2,6 +2,11 @@
 
 What changed for you in each version of twin, newest first. `bun twin.ts update` shows the lines between your version and the new one.
 
+## 0.9.3 · 2027-01-01
+
+- An improve leaves nothing behind on Windows. The check before it added two jobs to Task Scheduler each time, and they kept failing after it was done. Jobs from before stay: ask your agent to remove the ones that point to a `twin-update-` folder. Thanks to reetoto, [#3](https://github.com/GA-MO/twin/pull/3).
+- A widget keeps its looks to itself. Before, the style of one could also change the name under it, the button that takes it off or your character.
+
 ## 0.9.2 · 2026-12-29
 
 - The check before an improve can now pass on Windows. It stopped every time there, so what you taught your agent could not be saved. It takes 10 to 25 minutes on Windows, in the background. Thanks to reetoto, [#2](https://github.com/GA-MO/twin/pull/2).
